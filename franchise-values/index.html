@@ -216,6 +216,40 @@ a.fig{color:var(--ink);text-decoration:underline dotted var(--mute);text-underli
 footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--mute);font-size:13px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ownership */
+.netwrap{position:relative}
+.net{position:relative;width:100%;touch-action:pan-y;min-height:200px}
+.net svg{display:block;overflow:visible}
+.net line{stroke:var(--mute);stroke-width:1.6;opacity:.7;transition:opacity .15s}
+.net line.min{stroke-dasharray:5 4}
+.net line.sold{stroke-dasharray:1.5 4;opacity:.4}
+.net .nd{cursor:pointer;transition:opacity .15s}
+.net .nd text{fill:var(--ink);font:600 11.5px var(--text);paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.net .nd.club text{display:none;font-weight:500;fill:var(--mute)}
+.net .nd circle{stroke:var(--card);stroke-width:2}
+.net .nd:focus{outline:none}
+.net .nd:focus-visible circle{stroke:var(--accent);stroke-width:3}
+.net.has-hl .nd{opacity:.18}
+.net.has-hl .nd.on{opacity:1}
+.net.has-hl .nd.club.on text{display:block}
+.net.has-hl line{opacity:.08}
+.net.has-hl line.on{opacity:1;stroke:var(--ink);stroke-width:2.2}
+.netcard{position:absolute;top:8px;left:8px;max-width:min(340px,calc(100% - 16px));background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.15);display:none;z-index:4}
+.netcard.on{display:block}
+.netcard .nc-h{font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.netcard ul{list-style:none;margin:0;padding:0}
+.netcard li{padding:4px 0;border-top:1px solid var(--line)}
+.legend .lk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);padding:0 8px;min-height:30px}
+.legend button.on{border-color:var(--ink);background:var(--card2)}
+.ocard .oc-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ocard .oc-name{font-family:var(--display);font-weight:800;font-size:18px;color:var(--ink)}
+.ochip{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;max-width:100%}
+.ochip .oc-n{font-weight:600}
+.ochip .oc-s{font-size:12px}
+.ochip.sold .oc-n,.ochip.sold .oc-n a{text-decoration:line-through;color:var(--mute)}
+.ochip.sold{opacity:.75}
+tr.soldrow td.team a,tr.soldrow td.team{text-decoration:line-through;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -232,6 +266,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-bet
 <footer><div class="wrap" id="foot"></div></footer>
 
 <script src="data.js"></script>
+<script src="ownership.js"></script>
 <script>
 (function(){
 "use strict";
@@ -687,6 +722,7 @@ function viewAbout(){
   var h='<section><div class="kicker">About</div><h1>Sources &amp; caveats</h1><p class="lede">Data last updated '+esc(D.updated||"—")+'.'+(D.notes?' '+esc(D.notes):'')+'</p></section>';
   h+='<section class="two"><div class="card"><h2 style="margin-bottom:6px">Pro team valuations</h2>'+list(D.sources)+(sp.length?'<h3 style="margin:16px 0 6px">Sportico comparison figures</h3><ul class="srclist">'+sp.map(function(t){return '<li><span><a href="#/team/'+encodeURIComponent(t.id)+'">'+esc(t.name)+'</a> · '+money(t.sportico.value)+(t.sportico.year?' ('+t.sportico.year+')':'')+'</span>'+urlLink(t.sportico.url,t.sportico.url?"Sportico":"Sportico (no link)")+'</li>';}).join("")+'</ul>':'')+'</div>';
   h+='<div class="card"><h2 style="margin-bottom:6px">College</h2>'+list(D.college.sources)+'</div></section>';
+  h+=aboutOwnership();
   h+='<section>'+methodBox()+'</section>';
   h+='<section class="card"><h2 style="margin-bottom:8px">Coverage by league</h2><ul class="caveats">'+D.leagues.filter(function(l){return l.notes;}).map(function(l){return '<li><b>'+esc(l.name)+':</b> '+esc(l.notes)+'</li>';}).join('')+'</ul></section>';
   h+='<section class="card"><h2 style="margin-bottom:8px">Caveats</h2><ul class="caveats">'+
@@ -702,6 +738,196 @@ function viewAbout(){
   return "Sources · Franchise Values";
 }
 
+/* ---------- ownership ---------- */
+var OD=window.OWNERSHIP_DATA||{owners:[],rules:[]};
+OD.owners=(OD.owners||[]).filter(function(o){return o&&o.id;});OD.rules=OD.rules||[];
+var OWN={},OWN_BY_NAME={};
+OD.owners.forEach(function(o){o.stakes=(o.stakes||[]).filter(function(s){return s&&s.club;});OWN[o.id]=o;OWN_BY_NAME[String(o.name||"").toLowerCase()]=o;});
+var KIND_LABEL={person:"Person",family:"Family",group:"Ownership group",company:"Company",fund:"Investment fund",sovereign:"Sovereign fund"};
+var LG_PAL=["#7048e8","#0c8599","#c2255c","#5c940d","#e67700","#1864ab","#a61e4d","#2b8a3e","#862e9c","#d9480f"];
+function isOG(s){return s.league==="Owner group";}
+function ogTarget(s){return isOG(s)?OWN_BY_NAME[String(s.club).toLowerCase()]||null:null;}
+function lgColor(l){if(LG[l])return LG[l].color;if(l==="Owner group")return "#868e96";var h=0;String(l||"").split("").forEach(function(c){h=(h*31+c.charCodeAt(0))>>>0;});return LG_PAL[h%LG_PAL.length];}
+function sportOf(l){l=String(l||"");if(l==="NFL")return "American football";if(l==="NBA"||l==="WNBA")return "Basketball";if(l==="MLB")return "Baseball";if(l==="NHL")return "Ice hockey";if(/MLS|NWSL|Premier|Liga|Serie|Bundesliga|Ligue|Championship|Eredivisie|Primeira|League One|League Two|Super League|Soccer|Football Club|Scottish|Women.s Super/i.test(l))return "Soccer";return l;}
+function curStakes(o){return o.stakes.filter(function(s){return s.status!=="sold";});}
+function clubStakes(o){return curStakes(o).filter(function(s){return !isOG(s);});}
+function clubKey(s){var t=ogTarget(s);if(t)return "o:"+t.id;return s.teamId&&TM[s.teamId]?"t:"+s.teamId:"c:"+String(s.club).toLowerCase()+"|"+String(s.league||"").toLowerCase();}
+function hostOf(u){var m=/^https?:\/\/([^\/?#]+)/i.exec(u||"");return m?m[1].replace(/^www\./i,""):"";}
+function stakeSrc(s){var h=hostOf(s.src);return (h?'<a class="src" href="'+esc(s.src)+'" target="_blank" rel="noopener" title="Source: '+esc(s.src)+'">'+esc(h)+'</a>':'<span class="src">No source link</span>')+' <span class="muted small">'+(s.srcDate?esc(s.srcDate):"date not given")+'</span>';}
+function pctTxt(s){return s.pct!=null&&isFinite(s.pct)?trimZ(Number(s.pct).toFixed(2))+"%":"";}
+function typeTxt(s){var t=s.type==="control"?"Control":s.type==="minority"?"Minority":(s.type?String(s.type):"Stake");var p=pctTxt(s);return t+(p?" "+p:"");}
+function clubLink(s){var t=ogTarget(s);if(t)return '<a href="#/owner/'+encodeURIComponent(t.id)+'">'+esc(s.club)+'</a>';if(s.teamId&&TM[s.teamId])return '<a href="#/team/'+encodeURIComponent(s.teamId)+'">'+esc(s.club)+'</a>';return esc(s.club);}
+function lgDot(l){return '<span class="dot" style="background:'+col(lgColor(l))+'"></span>';}
+function ownSampleBanner(){return /sample/i.test(OD.notes||"")?'<div class="card small" style="background:var(--est-bg);color:var(--est);margin-bottom:16px">Sample ownership data: the owners and stakes shown are made up for layout testing and will be replaced.</div>':'';}
+function ownerStats(){
+  var multi=0,sport=0,border=0;
+  OD.owners.forEach(function(o){var cs=clubStakes(o),sp={},co={};cs.forEach(function(s){sp[sportOf(s.league)]=1;if(s.country)co[s.country]=1;});if(cs.length>=2)multi++;if(Object.keys(sp).length>=2)sport++;if(Object.keys(co).length>=2)border++;});
+  return {n:OD.owners.length,multi:multi,sport:sport,border:border};
+}
+/* owners linked to o: shared club, or stake in/of o */
+function connectedOwners(o){
+  var res={};function add(x,why){if(!x||x.id===o.id)return;(res[x.id]=res[x.id]||{o:x,why:[]}).why.push(why);}
+  var mine={};o.stakes.forEach(function(s){if(!isOG(s))mine[clubKey(s)]=s;});
+  OD.owners.forEach(function(x){if(x.id===o.id)return;x.stakes.forEach(function(s){
+    if(isOG(s)){if(ogTarget(s)===o)add(x,"holds a stake in "+o.name+(s.status==="sold"?" (sold)":""));return;}
+    var k=clubKey(s);if(mine[k])add(x,"also in "+s.club+((s.status==="sold"||mine[k].status==="sold")?" (past)":""));});});
+  o.stakes.forEach(function(s){var t=ogTarget(s);if(t)add(t,o.name+" holds a stake in it"+(s.status==="sold"?" (sold)":""));});
+  return Object.keys(res).map(function(k){return res[k];});
+}
+function buildGraph(owners,showSold){
+  var ok=function(s){return showSold||s.status!=="sold";};
+  var clubOwners={},clubInfo={};
+  owners.forEach(function(o){o.stakes.filter(ok).forEach(function(s){var k=clubKey(s);(clubOwners[k]=clubOwners[k]||[]).indexOf(o.id)<0&&clubOwners[k].push(o.id);if(!clubInfo[k])clubInfo[k]=s;});});
+  var inSet={};owners.forEach(function(o){if(o.stakes.filter(ok).length>=2)inSet[o.id]=1;});
+  Object.keys(clubOwners).forEach(function(k){if(clubOwners[k].length>=2)clubOwners[k].forEach(function(id){inSet[id]=1;});});
+  var nodes=[],idx={},edges=[];
+  function node(id,o){if(idx[id]==null){idx[id]=nodes.length;o.id=id;nodes.push(o);}return idx[id];}
+  owners.forEach(function(o){if(inSet[o.id])node("o:"+o.id,{kind:"owner",label:o.name,owner:o,color:"#495057"});});
+  owners.forEach(function(o){if(!inSet[o.id])return;o.stakes.filter(ok).forEach(function(s){
+    var k=clubKey(s),t=ogTarget(s),b;
+    if(t)b=node("o:"+t.id,{kind:"owner",label:t.name,owner:t,color:"#495057"});
+    else b=node(k,{kind:"club",label:s.club,stake:s,league:s.league,color:lgColor(s.league)});
+    edges.push({a:idx["o:"+o.id],b:b,type:s.type,sold:s.status==="sold",s:s,o:o});});});
+  nodes.forEach(function(n){n.deg=0;});edges.forEach(function(e){nodes[e.a].deg++;nodes[e.b].deg++;});
+  return {nodes:nodes,edges:edges};
+}
+function layoutGraph(g){
+  var n=g.nodes.length;if(!n)return;
+  var seed=12345;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+  g.nodes.forEach(function(nd,i){var a=i/n*Math.PI*2;nd.x=0.5+0.35*Math.cos(a)+(rnd()-0.5)*0.05;nd.y=0.5+0.35*Math.sin(a)+(rnd()-0.5)*0.05;});
+  var k=Math.min(0.25,0.9*Math.sqrt(1/n)),T=0.1,IT=400;
+  for(var it=0;it<IT;it++){
+    var t=T*(1-it/IT)+0.002;
+    g.nodes.forEach(function(a){a.dx=0;a.dy=0;});
+    for(var i=0;i<n;i++)for(var j=i+1;j<n;j++){var a=g.nodes[i],b=g.nodes[j],dx=a.x-b.x,dy=a.y-b.y,d=Math.sqrt(dx*dx+dy*dy)||1e-4,f=k*k/d;a.dx+=dx/d*f;a.dy+=dy/d*f;b.dx-=dx/d*f;b.dy-=dy/d*f;}
+    g.edges.forEach(function(e){var a=g.nodes[e.a],b=g.nodes[e.b];if(a===b)return;var dx=a.x-b.x,dy=a.y-b.y,d=Math.sqrt(dx*dx+dy*dy)||1e-4,f=d*d/k;a.dx-=dx/d*f;a.dy-=dy/d*f;b.dx+=dx/d*f;b.dy+=dy/d*f;});
+    g.nodes.forEach(function(a){a.dx+=(0.5-a.x)*k*0.6;a.dy+=(0.5-a.y)*k*0.6;var d=Math.sqrt(a.dx*a.dx+a.dy*a.dy)||1e-9,m=Math.min(d,t);a.x=Math.min(1,Math.max(0,a.x+a.dx/d*m));a.y=Math.min(1,Math.max(0,a.y+a.dy/d*m));});
+  }
+}
+function mountNetwork(el,g,card){
+  var c={el:el,g:g,sel:null};
+  var adj={};g.nodes.forEach(function(n,i){adj[i]={};adj[i][i]=1;});g.edges.forEach(function(e){adj[e.a][e.b]=1;adj[e.b][e.a]=1;});
+  function cardHTML(i){
+    var n=g.nodes[i],h='<div class="nc-h">'+(n.kind==="owner"?'<a href="#/owner/'+encodeURIComponent(n.owner.id)+'">'+esc(n.label)+'</a> <span class="muted small">'+esc(KIND_LABEL[n.owner.kind]||n.owner.kind||"Owner")+'</span>':lgDot(n.league)+' '+clubLink(n.stake)+' <span class="muted small">'+esc(n.league||"")+'</span>')+'</div><ul>';
+    g.edges.forEach(function(e){if(e.a!==i&&e.b!==i)return;var other=g.nodes[e.a===i?e.b:e.a];
+      h+='<li>'+(n.kind==="owner"&&e.a===i?clubLink(e.s):'<a href="#/owner/'+encodeURIComponent(e.o.id)+'">'+esc(e.o.name)+'</a>')+' <span class="muted small">'+(e.a===i?'':'holds ')+esc(typeTxt(e.s))+(e.sold?' · sold':'')+'</span> · '+stakeSrc(e.s)+'</li>';});
+    return h+'</ul>';
+  }
+  c.highlight=function(i){
+    var sv=el.querySelector("svg");if(!sv)return;el.classList.toggle("has-hl",i!=null);
+    $all("[data-n]",sv).forEach(function(x){var j=+x.getAttribute("data-n");x.classList.toggle("on",i!=null&&!!adj[i][j]);});
+    $all("[data-e]",sv).forEach(function(x){var e=g.edges[+x.getAttribute("data-e")];x.classList.toggle("on",i!=null&&(e.a===i||e.b===i));});
+    if(card){if(i==null){card.classList.remove("on");card.innerHTML="";}else{card.innerHTML=cardHTML(i);card.classList.add("on");}}
+  };
+  c.draw=function(){
+    if(!g.nodes.length){el.innerHTML='<div class="empty">No shared ownership links match these filters.</div>';return;}
+    var W=Math.max(300,el.clientWidth||600),narrow=W<520,H=narrow?Math.max(520,Math.round(W*1.55)):Math.min(640,Math.max(420,Math.round(W*0.56)));
+    var pad=narrow?34:50,xs=[],ys=[];g.nodes.forEach(function(n){xs.push(n.x);ys.push(n.y);});
+    var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
+    function X(v){return x1===x0?W/2:pad+(v-x0)/(x1-x0)*(W-2*pad);}function Y(v){return y1===y0?H/2:pad+(v-y0)/(y1-y0)*(H-2*pad);}
+    var s='<svg width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Network of owners and the clubs they hold stakes in"><g class="edges">';
+    g.edges.forEach(function(e,i){var a=g.nodes[e.a],b=g.nodes[e.b];s+='<line data-e="'+i+'" class="'+(e.type==="control"?"ctl":"min")+(e.sold?" sold":"")+'" x1="'+X(a.x).toFixed(1)+'" y1="'+Y(a.y).toFixed(1)+'" x2="'+X(b.x).toFixed(1)+'" y2="'+Y(b.y).toFixed(1)+'"/>';});
+    s+='</g><g class="nodes">';
+    g.nodes.forEach(function(n,i){var x=X(n.x),y=Y(n.y),r=n.kind==="owner"?Math.min(16,8+n.deg*1.5):6.5,lab=n.label.length>26?n.label.slice(0,25)+"…":n.label;
+      var inner='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+(n.kind==="owner"?"var(--ink)":col(n.color))+'"/><text x="'+x.toFixed(1)+'" y="'+(y+r+13).toFixed(1)+'" text-anchor="middle">'+esc(lab)+'</text>';
+      s+=n.kind==="owner"?'<a data-n="'+i+'" class="nd own" href="#/owner/'+encodeURIComponent(n.owner.id)+'" aria-label="'+esc(n.label)+'">'+inner+'</a>':'<g data-n="'+i+'" class="nd club" tabindex="0" role="button" aria-label="'+esc(n.label)+'">'+inner+'</g>';});
+    s+='</g></svg>';
+    el.innerHTML=s;
+    $all("[data-n]",el).forEach(function(x){var i=+x.getAttribute("data-n");
+      x.addEventListener("pointerenter",function(){c.highlight(i);});
+      x.addEventListener("focus",function(){c.highlight(i);});
+      x.addEventListener("click",function(){if(g.nodes[i].kind==="club"){c.sel=c.sel===i?null:i;c.highlight(c.sel);}});
+      x.addEventListener("keydown",function(ev){if(ev.key==="Enter"||ev.key===" "){ev.preventDefault&&ev.preventDefault();c.sel=c.sel===i?null:i;c.highlight(c.sel);}});
+    });
+    var sv=el.querySelector("svg");if(sv)sv.addEventListener("pointerleave",function(){c.highlight(c.sel);});
+    if(c.sel!=null)c.highlight(c.sel);
+  };
+  CHARTS.push(c);c.draw();return c;
+}
+function stakeChip(s,showSold){
+  var sold=s.status==="sold";if(sold&&!showSold)return "";
+  return '<span class="ochip'+(sold?" sold":"")+'">'+lgDot(s.league)+'<span class="oc-n">'+clubLink(s)+'</span><span class="muted small">'+esc(s.league||"")+' · '+esc(typeTxt(s))+(s.since?' · since '+esc(s.since):'')+(sold?' · sold':'')+'</span><span class="oc-s">'+stakeSrc(s)+'</span></span>';
+}
+function rulesBox(){
+  if(!OD.rules.length)return "";
+  return '<div class="method"><div class="kicker" style="color:var(--accent)">League rules on fund ownership</div><ul class="caveats" style="margin:0;padding-left:18px">'+OD.rules.map(function(r){return '<li><b>'+esc(r.league)+':</b> '+esc(r.text)+' <span class="small">'+(hostOf(r.src)?'<a class="src" href="'+esc(r.src)+'" target="_blank" rel="noopener">'+esc(hostOf(r.src))+'</a>':'<span class="src">No source link</span>')+' <span class="muted">'+(r.srcDate?esc(r.srcDate):"date not given")+'</span></span></li>';}).join("")+'</ul></div>';
+}
+var OWN_ST={kind:"",lgs:[],q:"",sold:false};
+function viewOwnership(){
+  var st=ownerStats(),lgs=[];
+  OD.owners.forEach(function(o){o.stakes.forEach(function(s){if(s.league&&!isOG(s)&&lgs.indexOf(s.league)<0)lgs.push(s.league);});});
+  var order=D.leagues.map(function(l){return l.id;});lgs.sort(function(a,b){var ia=order.indexOf(a),ib=order.indexOf(b);if(ia<0)ia=99;if(ib<0)ib=99;return ia-ib||a.localeCompare(b);});
+  var h='<section><div class="kicker">Ownership</div><h1>Who owns whom.</h1><p class="lede">Owners, ownership groups and funds that hold stakes in more than one club, and how they connect across sports and borders. Every stake links its source and shows the source date, because ownership changes.</p></section>'+ownSampleBanner();
+  h+='<section class="grid stats">'+
+    '<div class="card stat"><div class="lbl">Owners tracked</div><div class="big">'+st.n+'</div><div class="sub">People, families, groups, companies and funds</div></div>'+
+    '<div class="card stat"><div class="lbl">Multi-club owners</div><div class="big">'+st.multi+'</div><div class="sub">Hold current stakes in 2+ clubs</div></div>'+
+    '<div class="card stat"><div class="lbl">Cross-sport links</div><div class="big">'+st.sport+'</div><div class="sub">Owners with current stakes in 2+ sports</div></div>'+
+    '<div class="card stat"><div class="lbl">Cross-border links</div><div class="big">'+st.border+'</div><div class="sub">Owners with current stakes in 2+ countries</div></div></section>';
+  h+='<section><div class="controls"><div class="seg" id="okind">'+[["","All"],["Private equity & investment firms","Private equity"],["Sovereign & state funds","Sovereign funds"],["Former athletes","Former athletes"],["Families & billionaires","Families & billionaires"],["Multi-club groups","Club groups"],["Companies & media","Companies"]].map(function(k){return '<button type="button" data-k="'+k[0]+'" class="'+(OWN_ST.kind===k[0]?"on":"")+'" aria-pressed="'+(OWN_ST.kind===k[0])+'">'+esc(k[1])+'</button>';}).join("")+'</div>'+
+    '<label class="search">'+ICON_SEARCH+'<span class="sr">Search owners and clubs</span><input id="oq" type="search" placeholder="Search owners, people or clubs" autocomplete="off" value="'+esc(OWN_ST.q)+'"></label>'+
+    '<button type="button" class="btn" id="osold" aria-pressed="'+OWN_ST.sold+'">'+(OWN_ST.sold?"Hide sold stakes":"Show sold stakes")+'</button></div>'+
+    '<div class="legend" id="olgs"><button type="button" data-lg="" aria-pressed="'+(!OWN_ST.lgs.length)+'" class="'+(!OWN_ST.lgs.length?"on":"")+'">All leagues</button>'+lgs.map(function(l){var on=OWN_ST.lgs.indexOf(l)>=0;return '<button type="button" data-lg="'+esc(l)+'" aria-pressed="'+on+'" class="'+(on?"on":"")+'">'+lgDot(l)+esc(l)+'</button>';}).join("")+'</div></section>';
+  h+='<section><div class="head"><h2>Connections</h2><span class="muted small">Owners with 2+ stakes, and clubs shared by 2+ owners. Hover or tap a dot; tap an owner to open it.</span></div>'+
+    '<div class="chartcard"><div class="netwrap"><div class="net" id="onet"></div><div class="netcard" id="ocard" aria-live="polite"></div></div>'+
+    '<div class="legend" style="margin-top:6px"><span class="lk"><svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4" stroke="currentColor" stroke-width="2"/></svg>Control</span><span class="lk"><svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/></svg>Minority</span>'+(OWN_ST.sold?'<span class="lk"><svg width="26" height="8" aria-hidden="true"><line x1="1" y1="4" x2="25" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray="1.5 4" opacity=".5"/></svg>Sold</span>':'')+'<span class="lk"><span class="dot" style="background:var(--ink)"></span>Owner</span><span class="lk"><span class="dot" style="background:var(--mute)"></span>Club (coloured by league)</span></div>'+
+    '<div class="chartnote">The list below has every owner and stake, with sources, if the diagram is hard to read on a small screen.</div></div></section>';
+  h+='<section><div class="head"><h2>Owners</h2><span class="muted small" id="ocount"></span></div><div class="grid" id="olist"></div></section>';
+  h+='<section>'+rulesBox()+'</section>';
+  app.innerHTML=h;
+  function match(o){
+    var k=OWN_ST.kind;
+    if(k&&o.category!==k)return false;
+    var vis=o.stakes.filter(function(s){return OWN_ST.sold||s.status!=="sold";});
+    if(OWN_ST.lgs.length&&!vis.some(function(s){return OWN_ST.lgs.indexOf(s.league)>=0;}))return false;
+    var q=OWN_ST.q.trim().toLowerCase();
+    if(q&&!(String(o.name).toLowerCase().indexOf(q)>=0||String(o.people||"").toLowerCase().indexOf(q)>=0||o.stakes.some(function(s){return String(s.club).toLowerCase().indexOf(q)>=0;})))return false;
+    return true;
+  }
+  function render(){
+    var os=OD.owners.filter(match).sort(function(a,b){return curStakes(b).length-curStakes(a).length||String(a.name).localeCompare(b.name);});
+    var g=buildGraph(os,OWN_ST.sold);layoutGraph(g);
+    for(var i=CHARTS.length-1;i>=0;i--)if(CHARTS[i].el===$("#onet"))CHARTS.splice(i,1);
+    $("#ocard").classList.remove("on");$("#ocard").innerHTML="";
+    mountNetwork($("#onet"),g,$("#ocard"));
+    $("#ocount").textContent=os.length+" of "+OD.owners.length+" owner"+(OD.owners.length===1?"":"s");
+    var CATS=["Private equity & investment firms","Sovereign & state funds","Former athletes","Families & billionaires","Multi-club groups","Companies & media"];
+    function card(o){var n=curStakes(o).length;return '<div class="card ocard"><div class="oc-top"><a class="oc-name" href="#/owner/'+encodeURIComponent(o.id)+'">'+esc(o.name)+'</a><span class="pill">'+esc(KIND_LABEL[o.kind]||o.kind||"Owner")+'</span><span class="muted small">'+n+' current stake'+(n===1?"":"s")+'</span></div>'+(o.people?'<div class="muted small" style="margin:2px 0 8px">'+esc(o.people)+'</div>':'')+'<div class="chips">'+o.stakes.map(function(s){return stakeChip(s,OWN_ST.sold);}).join("")+'</div></div>';}
+    $("#olist").innerHTML=os.length?CATS.concat(["Other"]).map(function(c){var g=os.filter(function(o){return (CATS.indexOf(o.category)>=0?o.category:"Other")===c;});if(!g.length)return "";return '<div class="ogroup" style="grid-column:1/-1"><h3 style="margin:18px 0 8px">'+esc(c)+' <span class="muted small">'+g.length+'</span></h3></div>'+g.map(card).join("");}).join(""):'<div class="card empty">No owners match these filters.</div>';
+  }
+  $all("#okind button").forEach(function(b){b.addEventListener("click",function(){OWN_ST.kind=b.getAttribute("data-k");$all("#okind button").forEach(function(x){x.classList.toggle("on",x===b);x.setAttribute("aria-pressed",x===b);});render();});});
+  $all("#olgs button").forEach(function(b){b.addEventListener("click",function(){var l=b.getAttribute("data-lg");if(!l)OWN_ST.lgs=[];else{var i=OWN_ST.lgs.indexOf(l);if(i>=0)OWN_ST.lgs.splice(i,1);else OWN_ST.lgs.push(l);}
+    $all("#olgs button").forEach(function(x){var v=x.getAttribute("data-lg"),on=v?OWN_ST.lgs.indexOf(v)>=0:!OWN_ST.lgs.length;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on);});render();});});
+  $("#oq").addEventListener("input",function(e){OWN_ST.q=e.target.value;render();});
+  $("#osold").addEventListener("click",function(){OWN_ST.sold=!OWN_ST.sold;route();});
+  render();
+  return "Ownership · Franchise Values";
+}
+function viewOwner(id){
+  var o=OWN[id];if(!o)return notFound("Owner not found.");
+  var cur=curStakes(o),cs=clubStakes(o),sp={},co={};cs.forEach(function(s){sp[sportOf(s.league)]=1;if(s.country)co[s.country]=1;});
+  var h='<section class="hero"><div><div class="kicker"><a href="#/ownership">Ownership</a> · '+esc(KIND_LABEL[o.kind]||o.kind||"Owner")+'</div><h1>'+esc(o.name)+'</h1>'+(o.people?'<p class="lede">'+esc(o.people)+'</p>':'')+
+    '<div class="meta"><span class="pill">'+cur.length+' current stake'+(cur.length===1?"":"s")+'</span><span class="pill">'+Object.keys(sp).length+' sport'+(Object.keys(sp).length===1?"":"s")+'</span><span class="pill">'+Object.keys(co).length+' countr'+(Object.keys(co).length===1?"y":"ies")+'</span></div></div></section>'+ownSampleBanner();
+  var rows=o.stakes.slice().sort(function(a,b){return (a.status==="sold")-(b.status==="sold")||(a.since||9999)-(b.since||9999);});
+  h+='<section><div class="head"><h2>Stakes</h2><span class="muted small">Latest value is the team\'s most recent published valuation, where we track the team.</span></div><div class="tscroll"><table><thead><tr><th class="team">Club</th><th>League</th><th>Country</th><th>Type</th><th class="num">%</th><th class="num">Since</th><th>Status</th><th class="num">Latest value</th><th>Source</th></tr></thead><tbody>';
+  rows.forEach(function(s){var t=s.teamId&&TM[s.teamId];
+    h+='<tr'+(s.status==="sold"?' class="soldrow"':'')+'><td class="team">'+lgDot(s.league)+' '+clubLink(s)+'</td><td>'+esc(s.league||"—")+'</td><td>'+esc(s.country||"—")+'</td><td>'+esc(s.type==="control"?"Control":s.type==="minority"?"Minority":(s.type||"—"))+'</td><td class="num">'+(pctTxt(s)||'<span class="muted">—</span>')+'</td><td class="num">'+(s.since?esc(s.since):'<span class="muted">—</span>')+'</td><td>'+(s.status==="sold"?'<span class="pill">Sold</span>':'Current')+'</td><td class="num">'+(t&&t.last?figLink(t.last[1],t.last[2])+'<span class="yr">'+t.last[0]+'</span>':'<span class="muted">—</span>')+'</td><td>'+stakeSrc(s)+'</td></tr>';});
+  if(!rows.length)h+='<tr><td colspan="9" class="empty">No stakes on record.</td></tr>';
+  h+='</tbody></table></div></section>';
+  var con=connectedOwners(o);
+  h+='<section><div class="head"><h2>Connected owners</h2></div>'+(con.length?'<div class="grid lgcards">'+con.map(function(c){return '<a class="lgcard" href="#/owner/'+encodeURIComponent(c.o.id)+'"><div class="nm">'+esc(c.o.name)+'</div><div class="muted small" style="margin-top:4px">'+esc(KIND_LABEL[c.o.kind]||c.o.kind||"Owner")+'</div><div class="small" style="margin-top:6px">'+c.why.map(esc).join("<br>")+'</div></a>';}).join("")+'</div>':'<div class="card muted">No other tracked owner shares a club with '+esc(o.name)+'.</div>')+'</section>';
+  app.innerHTML=h;
+  return o.name+" · Franchise Values";
+}
+function aboutOwnership(){
+  if(!OD.owners.length&&!OD.rules.length)return "";
+  var h='<section class="card"><h2 style="margin-bottom:6px">Ownership</h2><p class="muted small" style="margin:0 0 8px">Ownership data updated '+esc(OD.updated||"—")+'. Sources grouped by owner; the date is when the source was published or checked.</p><ul class="srclist">';
+  OD.owners.slice().sort(function(a,b){return String(a.name).localeCompare(b.name);}).forEach(function(o){
+    var seen={},items=[];o.stakes.forEach(function(s){var key=(s.src||"")+"|"+(s.srcDate||"");if(seen[key]){seen[key].clubs.push(s.club);return;}seen[key]={s:s,clubs:[s.club]};items.push(seen[key]);});
+    h+='<li><span><a href="#/owner/'+encodeURIComponent(o.id)+'">'+esc(o.name)+'</a></span><span class="small">'+items.map(function(it){return esc(it.clubs.join(", "))+': '+stakeSrc(it.s);}).join("<br>")+'</span></li>';});
+  if(OD.rules.length)h+='<li><span>League rules</span><span class="small">'+OD.rules.map(function(r){return esc(r.league)+': '+stakeSrc(r);}).join("<br>")+'</span></li>';
+  return h+'</ul></section>';
+}
+
 function notFound(msg){app.innerHTML='<div class="card empty"><h2 style="margin-bottom:8px">'+esc(msg)+'</h2><a class="btn" href="#/">Back to rankings</a></div>';return "Not found · Franchise Values";}
 
 /* ---------- router ---------- */
@@ -711,7 +937,7 @@ function parse(){
   return {parts:path.split("/").filter(Boolean).map(decodeURIComponent),params:params};
 }
 function navHTML(active){
-  var items=[["#/","Rankings","home"]].concat(D.leagues.filter(function(l){return leagueTeams(l.id).length;}).map(function(l){return ["#/league/"+encodeURIComponent(l.id),l.name,"league:"+l.id];})).concat([["#/compare","Compare","compare"],["#/college","College","college"],["#/about","Sources","about"]]);
+  var items=[["#/","Rankings","home"]].concat(D.leagues.filter(function(l){return leagueTeams(l.id).length;}).map(function(l){return ["#/league/"+encodeURIComponent(l.id),l.name,"league:"+l.id];})).concat([["#/compare","Compare","compare"],["#/college","College","college"],["#/ownership","Ownership","ownership"],["#/about","Sources","about"]]);
   return items.map(function(i){return '<a href="'+i[0]+'" class="'+(i[2]===active?"on":"")+'"'+(i[2]===active?' aria-current="page"':'')+'>'+esc(i[1])+'</a>';}).join("");
 }
 function route(){
@@ -723,6 +949,8 @@ function route(){
     else if(p[0]==="team"){var t=TM[p[1]];act=t?"league:"+t.league:"";title=viewTeam(p[1]);}
     else if(p[0]==="compare"){act="compare";title=viewCompare(r.params);}
     else if(p[0]==="college"){act="college";title=p[1]?viewProgram(p[1]):viewCollege();}
+    else if(p[0]==="ownership"){act="ownership";title=viewOwnership();}
+    else if(p[0]==="owner"){act="ownership";title=viewOwner(p[1]);}
     else if(p[0]==="about"){act="about";title=viewAbout();}
     else title=notFound("Page not found.");
   }catch(err){app.innerHTML='<div class="card empty">Something went wrong drawing this page.</div>';if(window.console)console.error(err);title="Franchise Values";}
