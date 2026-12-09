@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shorts Mode · Cross-Era Sims</title>
+<meta name="description" content="A vertical 9:16 view of the cross-era NFL, college football, NBA and MLB simulators, made to screen-record straight into a YouTube Short.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Same scoreboard look as the cross-era sims, on a 1080×1920 stage scaled to fit the screen */
+:root{--bg:#0e1013;--panel:#171a1e;--line:#2a2e34;--ink:#f5f3ec;--mute:#9a9fa6;--acc:#f0a04b;--a:#9e1b32;--b:#3d6fb0;--spd:1}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif}
+#app{display:grid;grid-template-columns:360px minmax(0,1fr);height:100dvh}
+#panel{overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:18px 18px 40px}
+#panel h1{font:700 30px/1.05 "Barlow Condensed";margin:0 0 4px}
+#panel .lede{color:var(--mute);margin:0 0 14px;font-size:14px}
+#panel h2{font:600 13px Barlow;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:18px 0 8px}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+select,input[type=text],button{font:inherit;font-size:15px;min-height:40px;border-radius:6px;border:1px solid var(--line);background:#0f1215;color:var(--ink);padding:0 10px;width:100%}
+button{cursor:pointer;width:auto;font-weight:600}
+button:hover{border-color:#4a5058}
+select:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:8px}
+.row2b{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;min-height:38px;font-weight:500;padding:0 8px;background:transparent}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btns button.primary{background:var(--acc);color:#1a1205;border-color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{min-height:32px;font-size:13px;font-weight:500;border-radius:16px;padding:0 11px}
+.hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+.hint b{color:var(--ink);font-weight:600}
+#status{color:var(--acc);font-size:13px;min-height:18px;margin-top:8px}
+[hidden]{display:none!important}
+#view{position:relative;display:grid;place-items:center;overflow:hidden;padding:16px}
+#frame{position:relative;overflow:hidden;border-radius:14px;box-shadow:0 20px 50px -20px #000}
+#stage{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:0 0;overflow:hidden;background:var(--bg);font-family:Barlow}
+body.rec #app{grid-template-columns:1fr}
+body.rec #panel{display:none}
+body.rec #view{padding:0;cursor:pointer}
+body.rec #frame{border-radius:0;box-shadow:none}
+#tapper{position:absolute;inset:0;display:grid;place-items:center;background:#000a;z-index:5;font:700 64px "Barlow Condensed";color:#fff;text-align:center}
+#tapper small{display:block;font:500 30px Barlow;color:#cfd2d6;margin-top:14px}
+#endbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:8px;z-index:20}
+#endbar button{background:#000c;border-color:#555}
+
+/* ---- stage ---- */
+.bgwash{position:absolute;inset:0;background:radial-gradient(900px 700px at 0% 18%,color-mix(in srgb,var(--a) 42%,transparent),transparent 70%),radial-gradient(900px 700px at 100% 38%,color-mix(in srgb,var(--b) 42%,transparent),transparent 70%),linear-gradient(#0e1013,#0b0c0e)}
+.grain{position:absolute;inset:0;background:repeating-linear-gradient(0deg,#ffffff05 0 2px,transparent 2px 6px)}
+.abs{position:absolute;left:60px;right:60px}
+.pill{top:130px;display:flex;justify-content:center;gap:14px}
+.pill span{font:700 30px "Barlow Condensed";letter-spacing:.12em;text-transform:uppercase;padding:8px 22px;border-radius:40px;background:#ffffff14;border:2px solid #ffffff26}
+.pill span.hot{background:var(--acc);border-color:var(--acc);color:#1a1205}
+.hook{top:205px;text-align:center;font:800 86px/1 "Barlow Condensed";letter-spacing:-.005em;text-wrap:balance;text-shadow:0 4px 24px #0009}
+.kicker{text-align:center;font:600 38px/1.15 Barlow;color:#e6e2d8}
+.cards{top:440px;height:400px;display:grid;grid-template-columns:1fr 1fr;gap:80px}
+.card{position:relative;border-radius:22px;padding:16px 20px 18px;background:color-mix(in srgb,var(--c) 26%,#121418);border-top:12px solid var(--c);text-align:center;box-shadow:0 24px 40px -24px #000;display:flex;flex-direction:column;align-items:center}
+.logo{width:120px;height:120px;display:grid;place-items:center;margin-bottom:6px}
+.logo img{max-width:120px;max-height:120px;filter:drop-shadow(0 6px 10px #0008)}
+.disc{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;font:800 40px "Barlow Condensed";color:#fff;background:var(--c);border:7px solid var(--c2);box-shadow:0 6px 16px #0008}
+.yr{font:700 50px/1 "Barlow Condensed";color:#fff;opacity:.92}
+.nick{font:800 76px/1 "Barlow Condensed";white-space:nowrap;overflow:hidden;max-width:100%;margin-top:2px}
+.full{font:500 25px/1.2 Barlow;color:#d6d3cb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;margin-top:4px}
+.rec{font:600 27px/1.25 Barlow;color:#fff;margin-top:auto}
+.rec small{display:block;font:500 23px Barlow;color:#c9c6be}
+.vs{position:absolute;left:50%;top:584px;width:112px;height:112px;margin-left:-56px;border-radius:50%;display:grid;place-items:center;background:#0e1013;border:5px solid #ffffff40;font:800 50px "Barlow Condensed";z-index:2}
+.low{left:60px;right:140px}
+.simhead{top:860px;display:flex;justify-content:space-between;align-items:baseline}
+.simhead .lbl{font:600 30px Barlow;color:#d6d3cb}
+.simhead .cnt{font:800 64px/1 "Barlow Condensed";font-variant-numeric:tabular-nums}
+.tally{top:935px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.tally div{border-radius:12px;padding:8px 16px;font:700 34px/1.1 "Barlow Condensed";display:flex;justify-content:space-between;align-items:baseline;background:#ffffff0d;border-left:10px solid var(--a);font-variant-numeric:tabular-nums}
+.tally div+div{border-left-color:var(--b)}
+.tally b{font:800 44px "Barlow Condensed"}
+#hist{top:1000px;height:190px}
+#hist canvas{width:100%;height:100%;display:block}
+.histax{top:1192px;display:flex;justify-content:space-between;font:600 24px Barlow;color:#bfbcb4}
+.winbar{top:1240px;height:96px;border-radius:16px;overflow:hidden;display:flex;background:#ffffff12}
+.winbar i{display:block;height:100%;width:0;transition:width calc(1.2s*var(--spd)) cubic-bezier(.3,.8,.2,1)}
+.winbar i.a{background:var(--a)}.winbar i.b{background:var(--b);margin-left:auto}
+.winpct{top:1240px;height:96px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font:800 70px/1 "Barlow Condensed";text-shadow:0 3px 10px #000a;font-variant-numeric:tabular-nums}
+.verdict{top:1355px;text-align:center;font:800 54px/1.05 "Barlow Condensed";text-wrap:balance}
+.verdict em{font-style:normal;color:var(--acc)}
+.score{top:1425px;text-align:center;font:600 31px/1.3 Barlow;color:#e6e2d8}
+.cta{top:1488px;text-align:center;font:600 28px/1.3 Barlow;color:#cfd2d6}
+.cta b{color:var(--acc);font-weight:700}
+
+/* top 10 */
+.t10title{top:190px;text-align:center;font:800 78px/1 "Barlow Condensed";text-wrap:balance;text-shadow:0 4px 24px #0009}
+.t10kick{text-align:center;font:600 32px/1.2 Barlow;color:#d6d3cb;margin-top:10px}
+.t10{left:60px;right:140px;top:395px}
+.t10 .r{position:relative;height:100px;margin-bottom:9px;border-radius:14px;display:grid;grid-template-columns:76px 96px minmax(0,1fr) auto;align-items:center;gap:10px;padding:0 20px 0 10px;background:#ffffff0b;border-left:10px solid #ffffff22;overflow:hidden}
+.t10 .rk{font:800 58px "Barlow Condensed";text-align:center;color:#ffffff66}
+.t10 .r.on{background:color-mix(in srgb,var(--c) 30%,#14171b);border-left-color:var(--c)}
+.t10 .r.on .rk{color:#fff}
+.t10 .r .body,.t10 .r .lg,.t10 .r .el{opacity:0;transform:translateX(60px);transition:opacity calc(.45s*var(--spd)),transform calc(.55s*var(--spd)) cubic-bezier(.2,.8,.2,1)}
+.t10 .r.on .body,.t10 .r.on .lg,.t10 .r.on .el{opacity:1;transform:none}
+.t10 .lg{width:86px;height:86px;display:grid;place-items:center}
+.t10 .lg img{max-width:84px;max-height:84px}
+.t10 .lg .disc{width:78px;height:78px;border-width:5px;font-size:27px}
+.t10 .nm{font:800 46px/1 "Barlow Condensed";white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t10 .sub{font:500 22px/1.2 Barlow;color:#d6d3cb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.t10 .el{font:800 52px/1 "Barlow Condensed";text-align:right;font-variant-numeric:tabular-nums}
+.t10 .el small{display:block;font:600 18px Barlow;color:#c9c6be;letter-spacing:.08em}
+.t10 .r.top{border:4px solid var(--acc);border-left-width:10px;box-shadow:0 0 0 0 var(--acc)}
+.t10 .r.top.on{animation:glow calc(1.6s*var(--spd)) ease-out}
+@keyframes glow{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 80%,transparent)}100%{box-shadow:0 0 0 40px transparent}}
+.t10cta{top:1500px}
+
+/* entrance animations */
+.anim{opacity:0;transform:translateY(36px);transition:opacity calc(.5s*var(--spd)),transform calc(.6s*var(--spd)) cubic-bezier(.2,.8,.2,1)}
+.anim.fl{transform:translateX(-120px)}.anim.fr{transform:translateX(120px)}.anim.pop{transform:scale(.6)}
+.anim.on{opacity:1;transform:none}
+#safe{position:absolute;inset:0;pointer-events:none;z-index:4}
+#safe div{position:absolute;background:#ff2a2a2e;outline:2px dashed #ff5a5a}
+#safe span{position:absolute;font:600 22px Barlow;color:#ffb3b3;padding:6px 10px}
+
+@media (max-width:820px){
+  #app{grid-template-columns:1fr;grid-template-rows:auto auto;height:auto}
+  #panel{border-right:0;border-bottom:1px solid var(--line);order:2}
+  #view{order:1;height:78dvh}
+  body.rec #view{height:100dvh}
+}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="panel" aria-label="Controls">
+  <h1>Shorts mode</h1>
+  <p class="lede">A 9:16 view of your cross-era sims. Set it up, press Record mode, start your screen recording, then tap the screen.</p>
+
+  <h2>Format</h2>
+  <div class="seg" id="fmt"><button data-v="m" aria-pressed="true">Matchup reveal</button><button data-v="t" aria-pressed="false">Top 10 countdown</button></div>
+  <h2>League</h2>
+  <div class="seg" id="lg"><button data-v="nfl" aria-pressed="true">NFL</button><button data-v="cfb" aria-pressed="false">CFB</button><button data-v="nba" aria-pressed="false">NBA</button><button data-v="mlb" aria-pressed="false">MLB</button></div>
+
+  <div id="mCtl">
+    <h2>Matchup</h2>
+    <label for="tA">Team A</label>
+    <div class="row2"><select id="tA"></select><select id="yA" aria-label="Team A season"></select></div>
+    <label for="tB">Team B</label>
+    <div class="row2"><select id="tB"></select><select id="yB" aria-label="Team B season"></select></div>
+    <div class="btns"><button id="swap">Swap</button><button id="rand">Random cross-era matchup</button></div>
+    <div class="chips" id="presets"></div>
+  </div>
+
+  <div id="tCtl" hidden>
+    <h2>Countdown</h2>
+    <label for="tTeam">Teams</label>
+    <select id="tTeam"></select>
+    <label for="tBy">Ranked by</label>
+    <div class="seg" id="tBy"><button data-v="end" aria-pressed="true">Season-end Elo</button><button data-v="peak" aria-pressed="false">Peak Elo</button></div>
+    <label for="tFrom">Seasons</label>
+    <div class="row2b"><select id="tFrom" aria-label="From season"></select><select id="tTo" aria-label="To season"></select></div>
+    <p class="hint" id="tNote"></p>
+  </div>
+
+  <h2>On-screen text</h2>
+  <label for="hook">Headline (leave empty for the automatic one)</label>
+  <input type="text" id="hook" maxlength="80" autocomplete="off">
+  <label for="kick">Line under it</label>
+  <input type="text" id="kick" maxlength="90" autocomplete="off">
+  <label for="cta">Closing line</label>
+  <input type="text" id="cta" maxlength="90" autocomplete="off">
+
+  <h2>Play</h2>
+  <label>Speed</label>
+  <div class="seg" id="spd"><button data-v="1" aria-pressed="true">Normal</button><button data-v="1.35" aria-pressed="false">Slower</button><button data-v="0.75" aria-pressed="false">Faster</button></div>
+  <div class="btns">
+    <button class="primary" id="play">▶ Play</button>
+    <button id="recBtn">Record mode</button>
+    <button id="safeBtn" aria-pressed="false">Show Shorts safe zone</button>
+    <button id="copy">Copy link</button>
+  </div>
+  <p id="status" role="status"></p>
+  <p class="hint"><b>Recording:</b> Record mode hides these controls and fills the screen. Start your phone's or computer's screen recording, tap the stage to play, and trim the first second. Tap again when it ends to replay or exit (Esc works too).</p>
+  <p class="hint">Every matchup plays the same 10,000 games each time, using the same model as the full sim (neutral site, blend of Elo and ratings). The red safe zone marks where YouTube's buttons and caption sit.</p>
+</aside>
+
+<main id="view">
+  <div id="frame"><div id="stage"></div><div id="tapper" hidden>Tap to play<small>Start your screen recording first</small></div></div>
+</main>
+</div>
+<div id="endbar" hidden><button id="again">Replay</button><button id="exitRec">Exit record mode</button></div>
+
+<script src="sim.js?v=1"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const HOST='zachzc3.github.io';
+
+/* ---------- leagues ---------- */
+const LG={
+  nfl:{nm:'NFL',dir:'nfl-cross-era-sim',sport:'football',ot:'Overtime',presets:[['CHI',1985,'NE',2007],['SF',1989,'KC',2023],['MIA',1972,'PHI',2024],['GB',1962,'BAL',2000]],rand:300},
+  nba:{nm:'NBA',dir:'nba-cross-era-sim',sport:'basketball',ot:'Overtime',presets:[['CHI',1996,'GSW',2017],['LAL',1987,'BOS',1986],['BOS',2024,'CHI',1992],['LAL',2001,'MIL',1971]],rand:300},
+  mlb:{nm:'MLB',dir:'mlb-cross-era-sim',sport:'baseball',ot:'Extra innings',presets:[['NYY',1927,'SEA',2001],['CIN',1975,'NYY',1998],['HG',1943,'NYY',1943],['LAD',2024,'BAL',1970]],rand:400},
+  cfb:{nm:'CFB',long:'college football',dir:'cfb-cross-era-sim',sport:'football',ot:'Overtime',presets:[['Notre Dame',1988,'Alabama',2020],['Nebraska',1995,'Georgia',2021],['Notre Dame',2024,'Ohio State',2024],['Miami',2001,'LSU',2019]],rand:500}
+};
+const DATA={};   // per league: {rows, M, teams:{id:{nm,c1,c2,active,names}}, byId:{id:{y:row}}}
+const J=u=>fetch(u).then(r=>{if(!r.ok)throw new Error(u+' '+r.status);return r.json()});
+function load(lg){
+  if(DATA[lg])return DATA[lg].p;
+  const L=LG[lg],base='/'+L.dir+'/',D={};DATA[lg]=D;
+  D.p=(lg==='cfb'
+    ? J(base+'ratings.json').then(d=>{
+        D.M=d.meta;D.teams={};D.byId={};D.rows=[];
+        for(const r of d.rows){
+          const x={id:r.id,s:r.y,nm:r.n,w:r.w,l:r.l,t:r.t||0,e:r.e,o:r.o,d:r.d,mu:r.mu,eloEnd:r.e,peak:r.ep??r.e,res:'',lg:'',g:r.w+r.l+(r.t||0)};
+          D.rows.push(x);(D.byId[x.id]??={})[x.s]=x;
+          const t=D.teams[x.id]??={id:x.id,nm:r.n,c1:'#'+(r.c||'777777'),c2:'#'+(r.a2||'ffffff'),active:true,last:0};
+          if(x.s>=t.last){t.last=x.s;t.nm=r.n;t.c1='#'+(r.c||'777777');t.c2='#'+(r.a2||'ffffff')}
+        }
+      })
+    : Promise.all(['seasons','teams','meta'].map(f=>J(base+f+'.json'))).then(([s,t,m])=>{
+        D.M=m;D.teams={};D.byId={};
+        for(const x of t)D.teams[x.id]=x;
+        D.rows=s.filter(r=>lg!=='mlb'||r.g>=20);
+        for(const r of D.rows)(D.byId[r.id]??={})[r.s]=r;
+      })
+  ).then(()=>{
+    // comparable pools: the ABA and the Negro Leagues had their own Elo pools
+    D.pool=r=>lg==='nba'?(r.lg==='ABA'?'aba':'main'):lg==='mlb'?(D.teams[r.id]?.nel?'nel':'main'):'main';
+    const pools={};for(const r of D.rows)(pools[D.pool(r)]??=[]).push(r);
+    D.rank=new Map();for(const k in pools){pools[k].sort((a,b)=>b.eloEnd-a.eloEnd).forEach((r,i)=>D.rank.set(r,i+1))}
+    D.years=[Math.min(...D.rows.map(r=>r.s)),Math.max(...D.rows.map(r=>r.s))];
+    return D;
+  });
+  D.p.catch(()=>{delete DATA[lg]});
+  return D.p;
+}
+
+/* ---------- names, labels, colors ---------- */
+const TWO=new Set(['Red','White','Blue','Trail','Maple','Golden','Black','Green']);
+function nick(lg,r){
+  if(lg==='cfb')return r.nm;
+  const w=r.nm.split(' ');if(w.length<2)return r.nm;
+  if(w[w.length-1]==='Team')return w.slice(0,-2).join(' ')||r.nm;
+  if(w.length>2&&TWO.has(w[w.length-2]))return w.slice(-2).join(' ');
+  return w[w.length-1];
+}
+const yl=(lg,y)=>lg==='nba'?`${y-1}–${String(y).slice(2)}`:String(y);
+const label=(lg,r)=>`${yl(lg,r.s)} ${nick(lg,r)}`;
+function recTxt(r){return `${r.w}–${r.l}${r.t?'–'+r.t:''}`}
+function seasonName(lg,id,y){const D=DATA[lg],t=D.teams[id];if(!t)return id;if(t.names)for(const [a,b,n] of t.names)if(y>=a&&y<=b)return n;return t.nm}
+function logoSrc(lg,r){
+  const t=DATA[lg].teams[r.id];
+  if(lg==='cfb')return `/cfb-cross-era-sim/logos/${encodeURIComponent(r.id)}.png`;
+  if(lg==='nfl'&&t&&t.active){const n1=r.nm.split(' ').pop(),n2=t.nm.split(' ').pop();if(n1===n2)return `/nfl-cross-era-sim/logos/${r.id}.png`}
+  return '';
+}
+function abbr(lg,r){if(lg!=='cfb')return r.id;const w=r.nm.replace(/[()]/g,'').split(/[\s-]+/).filter(Boolean);return w.length>1?w.map(x=>x[0]).join('').slice(0,4).toUpperCase():r.nm.slice(0,4).toUpperCase()}
+function teamCols(lg,a,b){
+  const T=DATA[lg].teams,c=id=>T[id]?.c1||'#777',c2=id=>T[id]?.c2||'#ccc';
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)||0),dist=(p,q)=>Math.hypot(...rgb(p).map((v,i)=>v-rgb(q)[i]));
+  let cA=c(a.id),cB=c(b.id);
+  if(dist(cA,cB)<110){const alt=c2(b.id);cB=dist(cA,alt)>=110&&dist('#ffffff',alt)>150?alt:'#5b6470'}
+  return [cA,cB];
+}
+function lift(h){const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)||0),l=.2126*v[0]+.7152*v[1]+.0722*v[2];if(l>=60)return h;const k=60/Math.max(l,8),m=v.map(x=>Math.min(255,Math.round(x*k+28)));return '#'+m.map(x=>x.toString(16).padStart(2,'0')).join('')}
+function logoHTML(lg,r,cls){
+  const t=DATA[lg].teams[r.id]||{},src=logoSrc(lg,r),disc=`<div class="disc" style="--c:${t.c1||'#555'};--c2:${t.c2||'#ccc'}">${esc(abbr(lg,r))}</div>`;
+  return src?`<img src="${src}" alt="" data-fb="${esc(disc)}" onerror="this.outerHTML=this.dataset.fb">`:disc;
+}
+function rankLine(lg,r){const k=DATA[lg].rank.get(r);if(!k||k>100)return '';const D=DATA[lg],p=D.pool(r);return `No. ${k} Elo of all time${p==='aba'?' in the ABA':p==='nel'?' in the Negro Leagues':''}`}
+function fitText(el,max,min){let s=max;el.style.fontSize=s+'px';while(el.scrollWidth>el.clientWidth+1&&s>min){s-=2;el.style.fontSize=s+'px'}}
+function fitBlock(el,maxH,max,min){let s=max;el.style.fontSize=s+'px';while(el.scrollHeight>maxH&&s>min){s-=2;el.style.fontSize=s+'px'}}
+
+/* ---------- state and hash ---------- */
+const st={fmt:'m',lg:'nfl',A:null,B:null,tTeam:'all',tBy:'end',from:null,to:null,spd:1};
+function hashOut(){
+  if(st.fmt==='m')return `m/${st.lg}/${st.A[0]}-${st.A[1]}/${st.B[0]}-${st.B[1]}`;
+  return `t/${st.lg}/${st.tBy}/${st.from}-${st.to}/${st.tTeam}`;
+}
+function setHash(){const h='#'+hashOut();if(location.hash!==h)history.replaceState(null,'',h)}
+function parseSlot(s){if(!s)return null;const i=s.lastIndexOf('-');if(i<1)return null;return [decodeURIComponent(s.slice(0,i)),+s.slice(i+1)]}
+function readHash(){
+  const p=location.hash.slice(1).split('/');
+  if(!['m','t'].includes(p[0])||!LG[p[1]])return false;
+  st.fmt=p[0];st.lg=p[1];
+  if(p[0]==='m'){st.A=parseSlot(p[2]);st.B=parseSlot(p[3])}
+  else{st.tBy=p[2]==='peak'?'peak':'end';const [f,t]=(p[3]||'').split('-').map(Number);st.from=f||null;st.to=t||null;st.tTeam=p[4]?decodeURIComponent(p[4]):'all'}
+  return true;
+}
+
+/* ---------- controls ---------- */
+function seg(id,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg(id,b.dataset.v);fn(b.dataset.v)})}
+function setSeg(id,v){for(const x of $(id).children)x.setAttribute('aria-pressed',x.dataset.v===String(v))}
+function teamList(lg){
+  const D=DATA[lg],has=id=>D.byId[id]&&Object.keys(D.byId[id]).length;
+  const all=Object.values(D.teams).filter(t=>has(t.id));
+  if(lg==='cfb')return [['',all.sort((a,b)=>a.nm.localeCompare(b.nm))]];
+  return [['Current teams',all.filter(t=>t.active).sort((a,b)=>a.nm.localeCompare(b.nm))],['Former teams',all.filter(t=>!t.active).sort((a,b)=>a.nm.localeCompare(b.nm))]];
+}
+function fillTeams(sel,lg,withAll){
+  const g=teamList(lg),o=t=>`<option value="${esc(t.id)}">${esc(t.nm)}</option>`;
+  sel.innerHTML=(withAll?`<option value="all">All teams</option>`:'')+g.map(([n,ts])=>n?`<optgroup label="${n}">${ts.map(o).join('')}</optgroup>`:ts.map(o).join('')).join('');
+}
+function fillYears(sel,lg,id){const ys=Object.keys(DATA[lg].byId[id]||{}).map(Number).sort((a,b)=>b-a);sel.innerHTML=ys.map(y=>`<option value="${y}">${yl(lg,y)}</option>`).join('')}
+function findTeam(lg,key){const D=DATA[lg];if(D.byId[key])return key;const t=Object.values(D.teams).find(t=>t.nm===key);return t?t.id:null}
+function presetPairs(lg){const out=[];for(const [a,ya,b,yb] of LG[lg].presets){const ia=findTeam(lg,a),ib=findTeam(lg,b);if(ia&&ib&&DATA[lg].byId[ia][ya]&&DATA[lg].byId[ib][yb])out.push([[ia,ya],[ib,yb]])}return out}
+function syncMatchCtl(){
+  const lg=st.lg;
+  $('tA').value=st.A[0];fillYears($('yA'),lg,st.A[0]);$('yA').value=st.A[1];
+  $('tB').value=st.B[0];fillYears($('yB'),lg,st.B[0]);$('yB').value=st.B[1];
+  $('presets').innerHTML=presetPairs(lg).map(([a,b],i)=>{const ra=DATA[lg].byId[a[0]][a[1]],rb=DATA[lg].byId[b[0]][b[1]];return `<button data-i="${i}">${esc(label(lg,ra))} vs ${esc(label(lg,rb))}</button>`}).join('');
+}
+function validSlot(lg,s){return s&&DATA[lg].byId[s[0]]&&DATA[lg].byId[s[0]][s[1]]}
+function defaultsFor(lg){
+  const D=DATA[lg];const pp=presetPairs(lg);
+  if(!validSlot(lg,st.A)||!validSlot(lg,st.B)){if(pp.length){st.A=pp[0][0];st.B=pp[0][1]}else{const top=[...D.rows].sort((a,b)=>b.eloEnd-a.eloEnd);st.A=[top[0].id,top[0].s];st.B=[top[1].id,top[1].s]}}
+  if(st.tTeam!=='all'&&!D.byId[st.tTeam])st.tTeam='all';
+  const [y0,y1]=D.years;
+  if(!st.from||st.from<y0||st.from>y1)st.from=lg==='mlb'?1901:y0;
+  if(!st.to||st.to>y1||st.to<st.from)st.to=y1;
+}
+async function switchLeague(lg,keep){
+  st.lg=lg;setSeg('lg',lg);$('status').textContent=`Loading the ${LG[lg].nm} data…`;
+  try{await load(lg)}catch(e){$('status').textContent='Could not load the data. Reload the page to try again.';console.error(e);return}
+  $('status').textContent='';
+  if(!keep){st.A=null;st.B=null;st.tTeam='all';st.from=null;st.to=null}
+  fillTeams($('tA'),lg);fillTeams($('tB'),lg);fillTeams($('tTeam'),lg,true);
+  defaultsFor(lg);
+  const ys=[];for(let y=DATA[lg].years[0];y<=DATA[lg].years[1];y++)ys.push(y);
+  for(const s of [$('tFrom'),$('tTo')])s.innerHTML=ys.map(y=>`<option value="${y}">${yl(lg,y)}</option>`).join('');
+  syncMatchCtl();syncTopCtl();build();
+}
+function syncTopCtl(){$('tTeam').value=st.tTeam;setSeg('tBy',st.tBy);$('tFrom').value=st.from;$('tTo').value=st.to;
+  const lg=st.lg;$('tNote').textContent=lg==='nba'?'All teams leaves out the ABA, which had its own Elo pool; pick an ABA team to rank its seasons.':lg==='mlb'?'All teams leaves out the Negro Leagues, which had their own Elo pool; pick a Negro Leagues club to rank its seasons. Seasons start at 1901 by default.':''}
+function setFmt(f){st.fmt=f;setSeg('fmt',f);$('mCtl').hidden=f!=='m';$('tCtl').hidden=f!=='t';build()}
+
+/* ---------- stage ---------- */
+const stage=$('stage');
+let TL=null;
+function stopTL(){if(TL){cancelAnimationFrame(TL.raf);TL=null}}
+function runTL(steps,onEnd){
+  stopTL();const t0=performance.now();const S=steps.map(s=>({...s}));TL={raf:0};
+  const tick=now=>{const t=(now-t0)/st.spd;let open=false;
+    for(const s of S){
+      if(!s.fired&&t>=s.at){s.fired=true;s.fn&&s.fn()}
+      if(s.dur){if(t>=s.at&&!s.fin){const p=Math.min(1,(t-s.at)/s.dur);s.step(p);if(p>=1)s.fin=true}if(!s.fin)open=true}
+      if(!s.fired)open=true;
+    }
+    if(open)TL.raf=requestAnimationFrame(tick);else{TL=null;onEnd&&onEnd()}};
+  TL.raf=requestAnimationFrame(tick);
+}
+function finishSteps(steps){for(const s of steps){s.fn&&s.fn();s.step&&s.step(1)}}
+const on=sel=>{for(const el of stage.querySelectorAll(sel))el.classList.add('on')};
+const ease=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+const fmtN=n=>Math.round(n).toLocaleString('en-US');
+let STEPS=[],BUILD=0;
+
+function bg(cA,cB){stage.style.setProperty('--a',cA);stage.style.setProperty('--b',cB)}
+function ctaDefault(){const L=LG[st.lg];return st.fmt==='m'?`Pick your own matchup at <b>${HOST}/${L.dir}</b>`:`Every season ranked at <b>${HOST}/${L.dir}</b>`}
+function textOr(id,auto){const v=$(id).value.trim();return v?esc(v):auto}
+
+function buildMatch(){
+  const lg=st.lg,D=DATA[lg],a=D.byId[st.A[0]][st.A[1]],b=D.byId[st.B[0]][st.B[1]],L=LG[lg];
+  const [cA,cB]=teamCols(lg,a,b);bg(cA,cB);
+  const res=ShortsSim.simulate(lg,a,b,D.M,`${lg}|${a.id}|${a.s}|${b.id}|${b.s}`,10000),fin=ShortsSim.summary(res);
+  const lA=label(lg,a),lB=label(lg,b),same=nick(lg,a)===nick(lg,b),nA=same?lA:nick(lg,a),nB=same?lB:nick(lg,b);
+  $('hook').placeholder=`${lA} vs ${lB}`;$('kick').placeholder='We simulated it 10,000 times';$('cta').placeholder=ctaDefault().replace(/<[^>]+>/g,'');
+  const card=(r,c,side)=>{const t=D.teams[r.id]||{},rk=rankLine(lg,r),sub=[r.res,rk].filter(Boolean).join(' · ');
+    return `<div class="card anim ${side==='A'?'fl':'fr'}" id="card${side}" style="--c:${c}"><div class="logo">${logoHTML(lg,r)}</div><div class="yr">${yl(lg,r.s)}</div><div class="nick">${esc(nick(lg,r))}</div><div class="full">${esc(r.nm)}</div><div class="rec">${recTxt(r)} · Elo ${Math.round(r.eloEnd)}<small>${esc(sub)||'&nbsp;'}</small></div></div>`};
+  // histogram bins (A wins on the left, under team A's card)
+  const span=lg==='mlb'?10:lg==='nba'?40:42,step=lg==='mlb'?1:lg==='nba'?2:2;
+  const nb=Math.floor(span/step)*2+1,binOf=m=>{const k=Math.max(-span,Math.min(span,m));return Math.round((span-k)/step)};
+  const finalBins=new Uint32Array(nb);for(let i=0;i<res.N;i++)finalBins[binOf(res.sa[i]-res.sb[i])]++;
+  const hmax=Math.max(...finalBins);
+  const fav=fin.pA>=.5?{n:lA,p:fin.pA}:{n:lB,p:1-fin.pA},favWin=lg==='cfb'?`${esc(fav.n)} wins`:`The ${esc(fav.n)} win`;
+  const close=Math.abs(fin.pA-.5)<.006;
+  const dec=lg==='mlb'?1:0,sc=(x)=>x.toFixed(dec);
+  const hiA=fin.avgA>=fin.avgB;
+  const scoreTxt=`Average score: ${esc(hiA?nA:nB)} ${sc(hiA?fin.avgA:fin.avgB)}, ${esc(hiA?nB:nA)} ${sc(hiA?fin.avgB:fin.avgA)} · ${L.ot} in ${(fin.ot*100).toFixed(1)}%`;
+  const verdict=close?`Dead even: <em>${(fin.pA*100).toFixed(1)}%</em> to <em>${((1-fin.pA)*100).toFixed(1)}%</em>`:`${favWin} <em>${(fav.p*100).toFixed(1)}%</em> of the time`;
+  stage.innerHTML=`<div class="bgwash"></div><div class="grain"></div>
+  <div class="abs pill anim" id="pill"><span>Cross-era ${esc(L.long||L.nm)} sim</span><span class="hot">10,000 games</span></div>
+  <div class="abs hook anim" id="hookEl">${textOr('hook',esc(lA+' vs '+lB))}</div>
+  <div class="abs kicker anim" id="kickEl">${textOr('kick','We simulated it 10,000 times')}</div>
+  <div class="abs cards">${card(a,cA,'A')}${card(b,cB,'B')}</div>
+  <div class="vs anim pop" id="vs">VS</div>
+  <div class="abs low simhead anim" id="simhead"><span class="lbl">Games simulated</span><span class="cnt" id="cnt">0</span></div>
+  <div class="abs low tally anim" id="tally"><div><span>${esc(nA)}</span><b id="wA">0</b></div><div><span>${esc(nB)}</span><b id="wB">0</b></div></div>
+  <div class="abs low anim" id="hist"><canvas width="880" height="190"></canvas></div>
+  <div class="abs low histax anim" id="hax"><span>◀ ${esc(nA)} win by more</span><span>${esc(nB)} win by more ▶</span></div>
+  <div class="abs low winbar anim" id="wbar"><i class="a" id="barA"></i><i class="b" id="barB"></i></div>
+  <div class="abs low winpct anim" id="wpct"><span id="pA">0%</span><span id="pB">0%</span></div>
+  <div class="abs low verdict anim" id="verd">${verdict}</div>
+  <div class="abs low score anim" id="score">${scoreTxt}</div>
+  <div class="abs low cta anim" id="ctaEl">${textOr('cta',ctaDefault())}</div>
+  <div id="safe" hidden></div>`;
+  drawSafe();
+  // fit long names and the headline
+  const tok=++BUILD;document.fonts.ready.then(()=>{if(tok!==BUILD)return;for(const el of stage.querySelectorAll('.nick'))fitText(el,76,40);fitBlock($('hookEl'),176,86,52);$('kickEl').style.top=(205+Math.max(90,$('hookEl').offsetHeight)+10)+'px';fitBlock($('kickEl'),48,38,26);fitBlock($('verd'),62,54,34);fitBlock($('score'),44,31,22)});
+  $('kickEl').style.top='305px';
+  const cv=stage.querySelector('#hist canvas'),cx=cv.getContext('2d');
+  const drawHist=n=>{
+    const bins=new Uint32Array(nb);for(let i=0;i<n;i++)bins[binOf(res.sa[i]-res.sb[i])]++;
+    cx.clearRect(0,0,880,190);const bw=880/nb;
+    cx.fillStyle='#ffffff22';cx.fillRect(440-1,0,2,190);
+    for(let k=0;k<nb;k++){if(!bins[k])continue;const h=bins[k]/hmax*180,m=span-k*step;cx.fillStyle=m>0?lift(cA):m<0?lift(cB):'#999';cx.fillRect(k*bw+1,190-h,Math.max(1,bw-2),h)}
+  };
+  const tick=p=>{const n=Math.round(ease(p)*res.N),s=ShortsSim.summary(res,n);$('cnt').textContent=fmtN(n);$('wA').textContent=fmtN(s.wa);$('wB').textContent=fmtN(s.wb);drawHist(n)};
+  tick(0);
+  const pct=(el,v,p)=>{el.textContent=(v*ease(p)*100).toFixed(1)+'%'};
+  STEPS=[
+    {at:0,fn:()=>on('#pill')},
+    {at:250,fn:()=>on('#hookEl')},
+    {at:900,fn:()=>on('#kickEl')},
+    {at:1600,fn:()=>on('#cardA')},
+    {at:2200,fn:()=>on('#cardB')},
+    {at:2700,fn:()=>on('#vs')},
+    {at:3300,fn:()=>on('#simhead,#tally,#hist,#hax')},
+    {at:3700,dur:5200,step:tick},
+    {at:9100,fn:()=>{on('#wbar,#wpct');const ba=$('barA'),bb=$('barB');requestAnimationFrame(()=>{ba.style.width=(fin.pA*100)+'%';bb.style.width=((1-fin.pA)*100)+'%'})}},
+    {at:9100,dur:1200,step:p=>{pct($('pA'),fin.pA,p);pct($('pB'),1-fin.pA,p)}},
+    {at:10600,fn:()=>on('#verd')},
+    {at:11600,fn:()=>on('#score')},
+    {at:12700,fn:()=>on('#ctaEl')},
+    {at:15000,fn:()=>{}}
+  ];
+}
+
+function topRows(){
+  const lg=st.lg,D=DATA[lg],key=st.tBy==='peak'?'peak':'eloEnd';
+  let rows=D.rows.filter(r=>r.s>=st.from&&r.s<=st.to);
+  if(st.tTeam!=='all')rows=rows.filter(r=>r.id===st.tTeam);
+  else rows=rows.filter(r=>D.pool(r)==='main');
+  return rows.sort((a,b)=>b[key]-a[key]).slice(0,10);
+}
+function buildTop(){
+  const lg=st.lg,D=DATA[lg],L=LG[lg],key=st.tBy==='peak'?'peak':'eloEnd',rows=topRows();
+  const team=st.tTeam!=='all'?D.teams[st.tTeam]:null;
+  const [y0,y1]=D.years,full=st.from<=y0&&st.to>=y1;
+  const who=team?team.nm:(lg==='cfb'?'college football':L.nm);
+  const when=full?'ever':st.to>=y1?`since ${yl(lg,st.from)}`:st.from<=y0?`through ${yl(lg,st.to)}`:st.from===st.to?`of ${yl(lg,st.from)}`:`from ${yl(lg,st.from)} to ${yl(lg,st.to)}`;
+  const autoT=`The ${rows.length>=10?10:rows.length} best ${who} teams ${when}`;
+  const autoK=`Ranked by ${st.tBy==='peak'?'peak':'season-end'} Elo, from the cross-era ${L.long||L.nm} sim`;
+  $('hook').placeholder=autoT;$('kick').placeholder=autoK;$('cta').placeholder=ctaDefault().replace(/<[^>]+>/g,'');
+  const c0=rows[0]?(D.teams[rows[0].id]?.c1||'#777'):'#777',c1=rows[1]?(D.teams[rows[1].id]?.c1||'#555'):c0;bg(c0,c1);
+  const slot=(r,i)=>{if(!r)return `<div class="r" data-i="${i}"><div class="rk">${i+1}</div></div>`;
+    const t=D.teams[r.id]||{},bits=[recTxt(r),r.res].filter(Boolean);if(team==null&&seasonName(lg,r.id,r.s)!==r.nm)bits.push(r.nm);
+    return `<div class="r${i===0?' top':''}" data-i="${i}" style="--c:${t.c1||'#777'}"><div class="rk">${i+1}</div><div class="lg">${logoHTML(lg,r)}</div><div class="body"><div class="nm">${esc(label(lg,r))}</div><div class="sub">${esc(bits.join(' · '))}</div></div><div class="el">${Math.round(r[key])}<small>ELO</small></div></div>`};
+  const slots=[];for(let i=0;i<10;i++)slots.push(slot(rows[i],i));
+  stage.innerHTML=`<div class="bgwash"></div><div class="grain"></div>
+  <div class="abs pill anim" id="pill"><span>Cross-era ${esc(L.long||L.nm)} sim</span><span class="hot">Top 10</span></div>
+  <div class="abs t10title anim" id="hookEl">${textOr('hook',esc(autoT))}<div class="t10kick" id="kickEl">${textOr('kick',esc(autoK))}</div></div>
+  <div class="t10" id="list">${slots.join('')}</div>
+  <div class="abs low cta t10cta anim" id="ctaEl">${textOr('cta',ctaDefault())}</div>
+  <div id="safe" hidden></div>`;
+  drawSafe();
+  const tok=++BUILD;document.fonts.ready.then(()=>{if(tok!==BUILD)return;const h=$('hookEl'),k=$('kickEl');k.remove();fitBlock(h,146,78,44);h.appendChild(k);fitBlock(k,42,32,22);for(const el of stage.querySelectorAll('.t10 .nm'))fitText(el,46,30)});
+  STEPS=[{at:0,fn:()=>on('#pill')},{at:250,fn:()=>on('#hookEl')}];
+  let t=1700;
+  for(let i=rows.length-1;i>=1;i--){const k=i;STEPS.push({at:t,fn:()=>stage.querySelector(`.r[data-i="${k}"]`).classList.add('on')});t+=1350}
+  if(rows.length){t+=900;STEPS.push({at:t,fn:()=>stage.querySelector('.r[data-i="0"]').classList.add('on')});t+=1800}
+  STEPS.push({at:t,fn:()=>on('#ctaEl')},{at:t+2200,fn:()=>{}});
+  if(!rows.length)$('status').textContent='No seasons in that span.';
+}
+function build(){
+  if(!DATA[st.lg]||!DATA[st.lg].rows)return;
+  stopTL();$('status').textContent='';
+  if(st.fmt==='m')buildMatch();else buildTop();
+  setHash();showFinal();
+}
+function showFinal(){finishSteps(STEPS);applySafe()}
+function play(){
+  if(st.fmt==='m')buildMatch();else buildTop();applySafe();
+  $('endbar').hidden=true;
+  runTL(STEPS,()=>{if(document.body.classList.contains('rec'))setTimeout(()=>{if(!TL)$('endbar').hidden=false},1500)});
+}
+
+/* safe zone: where the Shorts player puts its own buttons and caption */
+let safeOn=false;
+function drawSafe(){$('safe').innerHTML=`<div style="left:0;right:0;top:0;height:120px"></div><div style="left:0;right:0;top:1560px;bottom:0"><span>Caption, channel and music</span></div><div style="right:0;width:130px;top:840px;height:720px"><span style="writing-mode:vertical-rl;right:0">Like, comment, share</span></div>`}
+function applySafe(){const s=$('safe');if(s)s.hidden=!safeOn}
+
+/* ---------- scaling ---------- */
+function fit(){
+  const v=$('view'),cs=getComputedStyle(v),pw=v.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ph=v.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  const k=Math.max(.05,Math.min(pw/1080,ph/1920));
+  stage.style.transform=`scale(${k})`;$('frame').style.width=1080*k+'px';$('frame').style.height=1920*k+'px';
+}
+new ResizeObserver(fit).observe($('view'));addEventListener('resize',fit);
+
+/* ---------- record mode ---------- */
+function enterRec(){document.body.classList.add('rec');$('tapper').hidden=false;$('endbar').hidden=true;stopTL();showFinal();
+  if(document.documentElement.requestFullscreen&&matchMedia('(pointer:fine)').matches)document.documentElement.requestFullscreen().catch(()=>{});setTimeout(fit,50)}
+function exitRec(){document.body.classList.remove('rec');$('tapper').hidden=true;$('endbar').hidden=true;if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});setTimeout(fit,50)}
+$('view').addEventListener('click',()=>{
+  if(!document.body.classList.contains('rec'))return;
+  if(!$('tapper').hidden){$('tapper').hidden=true;if(st.fmt==='m')buildMatch();else buildTop();applySafe();setTimeout(play,700);return}
+  if(!TL)$('endbar').hidden=!$('endbar').hidden;
+});
+$('again').onclick=e=>{e.stopPropagation();$('endbar').hidden=true;$('tapper').hidden=false;stopTL();showFinal()};
+$('exitRec').onclick=e=>{e.stopPropagation();exitRec()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('rec'))exitRec();else if(e.key===' '&&e.target===document.body){e.preventDefault();play()}});
+
+/* ---------- wiring ---------- */
+seg('fmt',setFmt);
+seg('lg',v=>switchLeague(v,false));
+seg('tBy',v=>{st.tBy=v;build()});
+seg('spd',v=>{st.spd=+v;stage.style.setProperty('--spd',v)});
+$('tA').onchange=()=>{const id=$('tA').value;fillYears($('yA'),st.lg,id);st.A=[id,+$('yA').value];build()};
+$('tB').onchange=()=>{const id=$('tB').value;fillYears($('yB'),st.lg,id);st.B=[id,+$('yB').value];build()};
+$('yA').onchange=()=>{st.A=[$('tA').value,+$('yA').value];build()};
+$('yB').onchange=()=>{st.B=[$('tB').value,+$('yB').value];build()};
+$('swap').onclick=()=>{[st.A,st.B]=[st.B,st.A];syncMatchCtl();build()};
+$('presets').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=presetPairs(st.lg)[+b.dataset.i];st.A=p[0];st.B=p[1];syncMatchCtl();build()};
+$('rand').onclick=()=>{
+  const D=DATA[st.lg],pool=D.rows.filter(r=>D.pool(r)==='main'&&r.g>=(st.lg==='mlb'?100:8)).sort((a,b)=>b.eloEnd-a.eloEnd).slice(0,LG[st.lg].rand);
+  let a,b,tries=0;do{a=pool[Math.floor(Math.random()*pool.length)];b=pool[Math.floor(Math.random()*pool.length)];tries++}while(tries<200&&(a.id===b.id&&a.s===b.s||Math.abs(a.s-b.s)<20));
+  st.A=[a.id,a.s];st.B=[b.id,b.s];syncMatchCtl();build();
+};
+$('tTeam').onchange=()=>{st.tTeam=$('tTeam').value;build()};
+$('tFrom').onchange=()=>{st.from=+$('tFrom').value;if(st.to<st.from){st.to=st.from;$('tTo').value=st.to}build()};
+$('tTo').onchange=()=>{st.to=+$('tTo').value;if(st.from>st.to){st.from=st.to;$('tFrom').value=st.from}build()};
+for(const id of ['hook','kick','cta'])$(id).addEventListener('input',()=>{stopTL();build()});
+$('play').onclick=play;
+$('recBtn').onclick=enterRec;
+$('safeBtn').onclick=()=>{safeOn=!safeOn;$('safeBtn').setAttribute('aria-pressed',safeOn);$('safeBtn').textContent=safeOn?'Hide Shorts safe zone':'Show Shorts safe zone';applySafe()};
+$('copy').onclick=()=>{const u=location.href;(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>$('status').textContent='Link copied.',()=>$('status').textContent=u)};
+addEventListener('hashchange',()=>{if(readHash()){setFmt(st.fmt);switchLeague(st.lg,true)}});
+
+fit();
+const fromHash=readHash();
+setSeg('fmt',st.fmt);$('mCtl').hidden=st.fmt!=='m';$('tCtl').hidden=st.fmt!=='t';
+switchLeague(st.lg,fromHash);
+</script>
+</body>
+</html>
