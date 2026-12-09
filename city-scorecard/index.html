@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>City Scorecard</title>
+<meta name="claude:search" content="An interactive scorecard that ranks 56 large US cities on income, poverty, education, housing cost, jobs, safety, commute and growth, with sliders to change what matters. It also shows how each city's population rose or fell across eras since 1950 and how its county voted for president from 2008 to 2024. Looks like a transit-map style almanac with a skyline chart of every city's score.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a civic almanac, dense and exact, a little bit of fun in the skyline
+   IDEA a printed city almanac crossed with a transit map: each city a building, each era a colored line
+   PICTURE a skyline of all 56 cities, building height = score, best on the left; it re-sorts as sliders move
+   COLOUR white / near-black ink; transit orange leads, steel grey support; blue and red kept only for vote margins
+   TYPE Overpass (the highway-sign letterforms) for everything, 800 for titles and figures
+   LAYOUT laptop: title + two leader figures across the top, skyline full width, sliders beneath; phone: title, skyline, sliders, then sections stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101216);--ink:light-dark(#121417,#eef0f3);--mut:light-dark(#5c6470,#a3abb6);--line:light-dark(#dfe3e8,#2a2f37);--panel:light-dark(#f3f5f7,#181b21);--or:#ff6319;--or2:light-dark(#ffd9c7,#5a2a14);--bld:light-dark(#c9cfd6,#3a414c);--dem:#2f62d9;--gop:#d23a2f;--grn:light-dark(#11865a,#3ccf8e);--bad:light-dark(#c2361f,#ff7a5f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(24px,3.2vw,32px);margin-bottom:8px}h3{font-size:17px}
+p{margin:.4em 0;max-width:68ch}.mut{color:var(--mut)}.sm{font-size:13.5px}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{border-top:10px solid var(--or)}
+.head{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end}
+.lead{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.chip{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.chip b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.1;font-weight:800}
+.chip span{font-size:13.5px;color:var(--mut)}
+.chip.best{border-color:var(--or);box-shadow:inset 0 0 0 1px var(--or)}
+.fig{position:relative;height:clamp(230px,34vw,340px);margin-top:18px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:Overpass,sans-serif}
+.ctrls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 22px;margin-top:18px}
+.sl label{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+.sl label i{font-style:normal;color:var(--mut);font-weight:400}
+input[type=range]{width:100%;height:44px;-webkit-appearance:none;appearance:none;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--or) var(--p,33%),var(--line) var(--p,33%))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--or) var(--p,33%),var(--line) var(--p,33%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--bg);border:4px solid var(--or);margin-top:-8px}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--bg);border:4px solid var(--or)}
+input[type=range]:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.pre{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button,select{font:600 15px Overpass,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+select{font-size:16px;border-radius:10px}
+.alt{background:var(--panel)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:nth-child(2),td:nth-child(2){text-align:left}
+th{font-size:13px;color:var(--mut);font-weight:600;cursor:pointer;user-select:none}
+th[aria-sort]{color:var(--ink)}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel)}tr.sel{background:var(--or2)!important}
+td.num{font-variant-numeric:tabular-nums}
+.rk{font-weight:800}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:14px;padding:2px 0}
+.bar .t{height:14px;border-radius:2px;background:var(--bld)}
+.bar.hi .t{background:var(--or)}.bar.neg .t{background:var(--mut);opacity:.55}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.axis{position:relative}.axis .z{position:absolute;top:0;bottom:0;width:1px;background:var(--ink);opacity:.5}
+.eras{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.era-line{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:16px 0 6px;border-top:6px solid var(--or);position:relative}
+.era-line div{padding-top:10px;font-size:13.5px}.era-line b{display:block;font-size:15px}
+.era-line div::before{content:"";position:absolute;top:-12px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:5px solid var(--or);margin-left:-2px}
+.card{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--bg)}
+.mets{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px;margin-top:10px}
+.mets div{font-size:13.5px;color:var(--mut)}.mets b{display:block;font-size:20px;color:var(--ink);font-weight:800;white-space:nowrap}
+.good{color:var(--grn)}.poor{color:var(--bad)}
+.dmb{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:14px;height:24px}
+.dmb .tr{position:relative;height:100%}
+.dmb .tr i{position:absolute;top:50%;height:2px;background:var(--mut);opacity:.6}
+.dmb .tr u{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;margin:-6px 0 0 -6px}
+.dmb .tr .mid{position:absolute;top:0;bottom:0;width:1px;left:50%;background:var(--line)}
+.dmb .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:13.5px;color:var(--mut);margin:6px 0 10px}
+.key u{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.spark{height:120px;position:relative}.spark svg{position:absolute;inset:0;width:100%;height:100%}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+ul.src{padding-left:18px}ul.src li{margin:4px 0}
+a{color:inherit;text-decoration-color:var(--or);text-underline-offset:3px}
+@media(max-width:900px){.ctrls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.head,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.bar,.dmb{grid-template-columns:7.2em minmax(0,1fr) 3.8em;font-size:13px}.era-line div{font-size:12.5px}.era-line b{font-size:13.5px}}
+@media(prefers-reduced-motion:no-preference){.fig rect.b{transition:y .5s,height .5s,x .5s}}
+</style></head><body>
+<header class="band top"><div class="wrap">
+ <div class="head">
+  <div><h1 id="title">Which big US city has it best?</h1>
+  <p class="mut" id="sub">56 cities scored on money, opportunity, housing cost, safety and growth. Move the sliders to decide what matters to you.</p></div>
+  <div class="lead"><div class="chip best"><span>Best right now</span><b id="bestN">–</b><span id="bestS"></span></div><div class="chip"><span>Toughest right now</span><b id="worstN">–</b><span id="worstS"></span></div></div>
+ </div>
+ <div class="fig" id="sky" aria-label="Skyline chart: one building per city, taller is a better score"><svg id="skySvg"></svg></div>
+ <p class="sm mut" style="margin-top:6px">Each building is a city, tallest on the left. Tap one to see its details below.</p>
+ <div class="pre" role="group" aria-label="Presets"><button data-p="bal" aria-pressed="true">Balanced</button><button data-p="budget">Tight budget</button><button data-p="career">Career</button><button data-p="safe">Safety first</button><button data-p="boom">Boomtowns</button></div>
+ <div class="ctrls" id="ctrls"></div>
+</div></header>
+
+<section class="band alt" id="city"><div class="wrap two">
+ <div><label for="pick" class="sm mut">City</label><br><select id="pick"></select>
+  <div class="card" style="margin-top:12px"><h2 id="cN"></h2><p class="mut sm" id="cR"></p><div class="mets" id="cM"></div></div></div>
+ <div><h3>Population, 1950 to 2020</h3><div class="spark" id="cP"><svg></svg></div>
+  <h3 style="margin-top:14px">How its county voted for president</h3><div class="spark" id="cV"><svg></svg></div>
+  <p class="sm mut" id="cNote"></p></div>
+</div></section>
+
+<section class="band" id="rank"><div class="wrap">
+ <h2>Full ranking</h2><p class="mut sm">Tap a column to sort. Green beats the 56-city median, red trails it.</p>
+ <div class="scroll"><table id="tbl"><thead><tr></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band alt" id="eras"><div class="wrap">
+ <h2 id="eraT">Who won each era</h2>
+ <p class="mut">Older eras have no comparable income or crime data for every city, so each era is judged on the one measure counted the same way since 1950: whether people moved in or left.</p>
+ <div class="era-line" id="eraLine"></div>
+ <div class="eras" id="eraBtns" role="group" aria-label="Eras"></div>
+ <div class="two"><div><h3 id="eraUp">Grew fastest</h3><div id="eraTop"></div></div><div><h3 id="eraDn">Shrank or lagged</h3><div id="eraBot"></div></div></div>
+ <p class="sm mut">° City merged with its county during or before this era (Nashville 1963, Jacksonville 1968, Indianapolis 1970, Louisville 2003), so part of its jump is new land, not new people.</p>
+</div></section>
+
+<section class="band" id="politics"><div class="wrap">
+ <h2 id="polT">Politics: how each city's county voted, 2008 to 2024</h2>
+ <p class="mut">Margin between the Democratic and Republican presidential candidates in the county (or counties) that hold each city. Counties are bigger than cities, and city voters usually lean further Democratic than their county.</p>
+ <div class="key"><span><u style="background:var(--mut)"></u>2008</span><span><u style="background:var(--dem)"></u>2024, Democratic margin</span><span><u style="background:var(--gop)"></u>2024, Republican margin</span></div>
+ <div class="two"><div id="polA"></div><div id="polB"></div></div>
+ <h3 style="margin-top:22px">Does lean line up with outcomes?</h3>
+ <p class="mut sm">Correlation (r) across the 56 cities between the 2024 county margin and each measure. Near 0 means no pattern. A pattern here is not proof that politics causes the outcome: big, dense, older and richer metros differ in many ways at once, and county votes are a rough stand-in for city politics.</p>
+ <div id="corr"></div>
+</div></section>
+
+<section class="band alt" id="method"><div class="wrap two">
+ <div><h2>How the score works</h2>
+ <p>Each measure is turned into a standard score (how far a city sits above or below the 56-city average, in standard deviations), flipped where lower is better, capped at ±2.5 so one extreme number can't dominate, then averaged with your weights. The result is shown as 50 ± 15 per standard deviation, so 50 is an average big city.</p>
+ <p>Affordability uses two pieces: yearly rent as a share of household income, and median home value divided by household income.</p>
+ <p class="sm mut">Figures describe the city proper (not the metro), except votes, which are county results. City stats are rounded values compiled from the releases below rather than pulled live from them, so check any single number at its source before quoting it. Vote margins are computed directly from county-level results.</p></div>
+ <div><h3>Sources</h3><ul class="src sm">
+  <li>Population 1950–1990: U.S. Census Bureau, decennial counts as tabulated in Gibson, <a href="https://www.census.gov/library/working-papers/1998/demo/POP-twps0027.html">Population of the 100 Largest Cities, 1790–1990</a></li>
+  <li>Population 2010, 2020: U.S. Census Bureau decennial census</li>
+  <li>Income, poverty, education, home value, rent, unemployment, commute: <a href="https://www.census.gov/programs-surveys/acs">American Community Survey</a> 5-year estimates, about 2019–2023</li>
+  <li>Violent crime per 100,000: <a href="https://cde.ucr.cjis.gov/">FBI Uniform Crime Reporting</a>, about 2022–2023, plus city police reports where the FBI series has gaps; rounded</li>
+  <li>Presidential votes by county 2008–2024: county results compiled by Tony McGovern from news-outlet and state tallies, <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">US_County_Level_Election_Results_08-24</a></li>
+ </ul>
+ <details><summary>Which counties stand in for each city</summary><p class="sm mut">New York uses its five boroughs. Mesa and Phoenix share Maricopa; Long Beach and Los Angeles share Los Angeles County; Arlington and Fort Worth share Tarrant. Independent cities (Baltimore, St. Louis, Virginia Beach) and Washington, D.C. are their own county.</p></details></div>
+</div></section>
+<footer class="band sm mut"><div class="wrap">City scorecard, built December 2026. 56 cities: the 50 largest by the 2020 census plus six legacy cities that shaped earlier eras.</div></footer>
+<script>
+const C=[["New York","NY",[7891957,7894862,7322564,8175133,8804190],79700,17.8,40.0,735000,1700,7.0,580,41,[59.2,62.7,60.6,53.7,38.8]],["Los Angeles","CA",[1970358,2816061,3485398,3792621,3898747],80400,16.6,37.5,905000,1800,6.9,760,31,[40.4,40.1,48.1,44.2,32.9]],["Chicago","IL",[3620962,3366957,2783726,2695598,2746388],75100,17.0,43.0,300000,1370,7.5,880,34,[53.4,49.4,53.0,50.3,42.0]],["Houston","TX",[596163,1232802,1630553,2099451,2304580],62900,19.5,35.0,245000,1240,6.3,1100,27,[1.6,0.0,12.4,13.3,5.5]],["Phoenix","AZ",[106818,581562,983403,1445632,1608139],77000,14.5,30.5,380000,1450,5.0,740,26,[-10.6,-12.0,-3.4,2.2,-3.5]],["Philadelphia","PA",[2071605,1948609,1585577,1526006,1603797],60700,21.7,33.5,230000,1300,8.0,900,32,[66.7,71.2,66.9,63.5,58.8]],["San Antonio","TX",[408442,654153,935933,1327407,1434625],62300,17.6,28.0,220000,1170,5.3,750,26,[5.6,4.6,13.5,18.2,9.7]],["San Diego","CA",[334387,696769,1110549,1307402,1386932],104300,10.8,50.5,825000,2100,5.0,380,24,[10.2,5.1,17.0,22.8,16.8]],["Dallas","TX",[434462,844401,1006877,1197816,1304379],67800,17.4,36.5,290000,1370,5.0,780,27,[15.3,15.4,26.2,31.6,22.2]],["San Jose","CA",[95280,445779,782248,945942,1013240],141600,7.6,48.0,1180000,2600,5.2,420,28,[40.9,42.1,52.4,47.4,40.0]],["Austin","TX",[132459,251808,465622,790390,961855],91500,12.0,58.0,525000,1600,4.0,440,24,[29.4,23.9,38.9,45.0,39.3]],["Jacksonville","FL",[204517,528865,635230,821784,949611],66000,14.4,31.5,260000,1350,5.0,590,26,[-1.9,-3.6,-1.5,3.8,-1.5]],["Fort Worth","TX",[278778,393476,447619,741206,918915],76600,13.0,32.0,275000,1380,5.0,500,28,[-11.7,-15.7,-8.7,0.2,-5.1]],["Columbus","OH",[375901,539677,632910,787033,905748],65300,18.5,39.0,220000,1150,5.3,500,22,[20.7,21.7,25.9,31.4,28.4]],["Indianapolis","IN",[427173,744624,731327,820445,887642],62900,16.4,33.5,210000,1080,5.5,1050,24,[28.4,22.2,22.8,29.2,27.7]],["Charlotte","NC",[134042,241178,395934,731424,874579],80500,11.6,47.0,340000,1450,4.8,650,26,[24.4,22.5,29.9,35.1,32.9]],["San Francisco","CA",[775357,715674,723959,805235,873965],141400,10.5,60.5,1320000,2350,4.6,690,33,[70.5,70.2,75.4,72.6,64.8]],["Seattle","WA",[467591,530831,516259,608660,737015],121000,10.0,67.0,925000,2050,4.2,760,27,[42.1,39.9,50.5,52.7,51.7]],["Denver","CO",[415786,514678,467610,600158,715522],91700,11.5,56.0,600000,1700,4.5,970,25,[52.4,49.0,56.4,61.4,56.2]],["Washington","DC",[802178,756510,606900,601723,689545],106300,14.5,63.5,700000,1900,7.5,1070,30,[85.9,84.2,88.7,86.8,86.1]],["Nashville","TN",[174307,448003,488374,601222,689447],75200,13.2,47.0,410000,1460,3.8,1050,26,[21.0,18.7,26.0,32.1,27.4]],["Oklahoma City","OK",[243504,366481,444719,579999,681054],64300,15.1,31.5,205000,1040,4.3,640,22,[-16.8,-16.7,-10.5,-1.1,-1.7]],["El Paso","TX",[130485,322261,515342,649121,678815],58700,18.0,27.0,175000,1000,5.5,380,23,[32.5,32.6,43.2,35.1,15.1]],["Boston","MA",[801444,641071,574283,617594,675647],94800,17.6,54.5,715000,2000,5.8,650,31,[55.7,56.7,63.0,63.2,52.5]],["Portland","OR",[373628,382619,437319,583776,652503],88800,12.6,53.5,540000,1550,5.5,830,26,[56.1,54.9,58.3,61.3,62.1]],["Las Vegas","NV",[24624,125787,258295,583756,641903],70700,14.6,26.5,400000,1450,7.5,650,26,[19.1,14.5,10.6,9.3,2.6]],["Detroit","MI",[1849568,1511482,1027974,713777,639111],37800,31.5,17.0,80000,1000,13.0,1950,27,[49.5,46.9,37.3,38.1,29.0]],["Memphis","TN",[396000,623530,610337,646889,633104],51200,23.5,27.5,140000,1050,8.0,2500,23,[27.4,26.1,27.6,30.4,25.4]],["Louisville","KY",[369129,361472,269063,597337,633045],64000,15.6,33.5,230000,1000,5.0,720,23,[12.0,11.1,13.3,20.1,16.5]],["Baltimore","MD",[949708,905759,736014,620961,585708],58300,20.2,35.0,210000,1300,7.0,1650,30,[75.5,76.4,74.6,76.6,73.0]],["Milwaukee","WI",[637392,717099,628088,594833,577222],51900,23.5,27.5,160000,1000,7.0,1500,23,[35.9,34.6,37.4,39.9,38.5]],["Albuquerque","NM",[96815,243751,384736,545852,564559],62200,15.7,37.5,270000,1050,5.0,1300,22,[21.4,16.2,17.8,24.4,21.0]],["Tucson","AZ",[45454,262933,405390,520116,542629],52000,19.9,30.0,260000,1050,6.0,800,23,[6.1,5.8,13.5,18.7,15.2]],["Fresno","CA",[91669,165655,354202,494665,542107],63000,20.0,23.0,330000,1250,9.0,560,22,[2.1,-2.9,2.0,7.8,-4.4]],["Sacramento","CA",[137572,254413,369365,466488,524943],83800,14.0,37.0,470000,1600,6.5,780,26,[19.0,16.3,22.3,25.3,19.7]],["Kansas City","MO",[456622,507087,435146,459787,508090],67400,15.0,38.5,250000,1150,5.0,1650,22,[25.4,19.0,16.6,22.0,19.3]],["Mesa","AZ",[16790,63049,288091,439041,504258],79100,10.2,30.0,405000,1450,4.5,380,25,[-10.6,-12.0,-3.4,2.2,-3.5]],["Atlanta","GA",[331314,496973,394017,420003,498715],81900,17.7,58.0,420000,1550,7.5,880,28,[35.0,29.6,42.1,46.4,44.9]],["Omaha","NE",[251117,346929,335795,408958,486051],72000,11.8,40.0,240000,1050,3.8,480,19,[4.6,-4.3,1.4,11.3,10.2]],["Colorado Springs","CO",[45472,135060,281140,416427,478961],83200,9.5,42.0,425000,1450,4.5,650,22,[-18.8,-21.3,-22.6,-10.8,-9.8]],["Raleigh","NC",[65679,122830,207951,403892,467665],82400,11.3,52.5,380000,1450,4.0,400,23,[14.4,10.3,20.5,26.5,25.5]],["Long Beach","CA",[250767,358879,429433,462257,466742],78000,15.2,33.5,750000,1700,7.0,560,30,[40.4,40.1,48.1,44.2,32.9]],["Virginia Beach","VA",[5390,172106,393069,437994,459470],91200,7.5,40.0,360000,1650,3.8,140,23,[-0.7,-2.5,-4.4,5.4,2.7]],["Miami","FL",[249276,334859,358548,399457,442241],59400,19.8,34.0,515000,1600,4.5,450,28,[16.1,23.7,29.6,7.4,-11.4]],["Oakland","CA",[384575,361561,372242,390724,440646],97400,14.0,49.0,860000,1850,6.5,1400,31,[59.5,59.8,64.4,62.5,53.6]],["Minneapolis","MN",[521718,434400,368383,382578,429954],76300,16.8,52.5,330000,1300,4.5,1050,22,[28.6,27.1,35.3,43.2,42.6]],["Tulsa","OK",[182740,330350,367302,391906,413066],56500,18.5,33.5,195000,1000,4.8,1100,19,[-24.5,-27.4,-22.8,-15.6,-15.2]],["Bakersfield","CA",[34784,69515,174820,347483,403455],76000,16.0,22.0,350000,1350,8.0,500,22,[-17.8,-20.9,-17.8,-10.2,-21.1]],["Wichita","KS",[168279,276554,304011,382368,397532],61400,15.0,31.5,175000,950,4.8,1050,19,[-12.7,-19.7,-19.1,-12.6,-13.8]],["Arlington","TX",[7692,90229,261721,365438,394266],74400,12.0,32.0,275000,1350,5.0,520,27,[-11.7,-15.7,-8.7,0.2,-5.1]],["New Orleans","LA",[570445,593471,496938,343829,383997],51100,23.0,40.0,280000,1150,7.0,1250,25,[60.3,62.5,66.2,68.2,67.0]],["Cleveland","OH",[914808,750903,505616,396815,372624],37300,31.2,19.5,85000,850,11.0,1700,24,[38.9,38.7,35.0,34.1,31.5]],["St. Louis","MO",[856796,622236,396685,319294,301578],52900,20.0,39.5,180000,950,6.0,1900,23,[68.2,66.6,63.7,66.2,64.7]],["Pittsburgh","PA",[676806,520117,369879,305704,302971],60200,19.0,47.0,190000,1100,5.5,700,24,[15.5,14.5,16.4,20.4,20.3]],["Cincinnati","OH",[503998,452524,364040,296943,309317],49200,23.5,40.5,220000,900,6.5,850,23,[7.0,4.9,9.5,15.9,14.9]],["Buffalo","NY",[580132,462768,328123,261310,278349],46200,27.0,30.0,145000,900,8.0,1100,21,[17.5,15.6,4.8,14.7,9.7]]];
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const YRS=[1950,1970,1990,2010,2020],VY=[2008,2012,2016,2020,2024];
+const MERGE={Nashville:1963,Jacksonville:1968,Indianapolis:1970,Louisville:2003};
+const D=C.map(r=>({n:r[0],st:r[1],pop:r[2],inc:r[3],pov:r[4],edu:r[5],home:r[6],rent:r[7],un:r[8],cr:r[9],com:r[10],v:r[11],
+  rb:r[7]*12/r[3]*100,hr:r[6]/r[3],gr:(r[2][4]/r[2][3]-1)*100}));
+const M=[
+ {k:'inc',l:'Income',f:d=>d.inc,dir:1,fmt:v=>'$'+Math.round(v/1000)+'k',h:'Median household income'},
+ {k:'pov',l:'Low poverty',f:d=>d.pov,dir:-1,fmt:v=>v.toFixed(1)+'%',h:'Poverty rate'},
+ {k:'edu',l:'Education',f:d=>d.edu,dir:1,fmt:v=>Math.round(v)+'%',h:"Adults with a bachelor's"},
+ {k:'aff',l:'Affordability',parts:[{f:d=>d.rb,dir:-1},{f:d=>d.hr,dir:-1}],f:d=>d.rb,fmt:v=>Math.round(v)+'%',h:'Rent as share of income'},
+ {k:'un',l:'Jobs',f:d=>d.un,dir:-1,fmt:v=>v.toFixed(1)+'%',h:'Unemployment rate'},
+ {k:'cr',l:'Safety',f:d=>d.cr,dir:-1,fmt:v=>Math.round(v).toLocaleString(),h:'Violent crimes per 100k'},
+ {k:'com',l:'Short commute',f:d=>d.com,dir:-1,fmt:v=>Math.round(v)+' min',h:'Average commute'},
+ {k:'gr',l:'Growth',f:d=>d.gr,dir:1,fmt:v=>(v>0?'+':'')+v.toFixed(1)+'%',h:'Population change 2010–20'}];
+const PRE={bal:[2,2,2,2,2,2,2,2],budget:[1,3,1,5,2,2,1,0],career:[4,1,3,1,3,1,1,3],safe:[1,2,1,2,1,5,1,1],boom:[2,1,1,1,2,1,0,5]};
+const W={};M.forEach((m,i)=>W[m.k]=PRE.bal[i]);
+let sel='Phoenix',sortK='score',sortDir=-1;
+const mean=a=>a.reduce((s,x)=>s+x,0)/a.length,sd=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)))};
+const zOf=(f,dir)=>{const a=D.map(f),m=mean(a),s=sd(a);return D.map(d=>Math.max(-2.5,Math.min(2.5,dir*(f(d)-m)/s)))};
+const Z={};M.forEach(m=>{Z[m.k]=m.parts?D.map((_,i)=>{const zs=m.parts.map(p=>zOf(p.f,p.dir)[i]);return mean(zs)}):zOf(m.f,m.dir)});
+const med=k=>{const a=D.map(M.find(m=>m.k==k).f).sort((x,y)=>x-y);return (a[27]+a[28])/2};
+function score(){const tw=M.reduce((s,m)=>s+W[m.k],0)||1;D.forEach((d,i)=>{d.z=M.reduce((s,m)=>s+W[m.k]*Z[m.k][i],0)/tw;});
+  const zs=D.map(d=>d.z),m=mean(zs),s=sd(zs)||1;D.forEach(d=>d.sc=Math.max(0,Math.min(100,50+15*(d.z-m)/s)));
+  const r=[...D].sort((a,b)=>b.sc-a.sc);r.forEach((d,i)=>d.rk=i+1);return r}
+/* controls */
+$('#ctrls').innerHTML=M.map(m=>`<div class="sl"><label for="w-${m.k}">${m.l} <i id="o-${m.k}"></i></label><input type="range" id="w-${m.k}" min="0" max="5" step="1" value="${W[m.k]}"></div>`).join('');
+const wl=v=>['off','low','some','medium','high','top'][v];
+function syncCtrls(){M.forEach(m=>{const el=$('#w-'+m.k);el.value=W[m.k];el.style.setProperty('--p',W[m.k]*20+'%');$('#o-'+m.k).textContent=wl(W[m.k])})}
+M.forEach(m=>$('#w-'+m.k).addEventListener('input',e=>{W[m.k]=+e.target.value;document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed','false'));render()}));
+document.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{PRE[b.dataset.p].forEach((v,i)=>W[M[i].k]=v);document.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));render()}));
+/* skyline */
+const sky=$('#skySvg');
+function drawSky(){const r=D.slice().sort((a,b)=>a.rk-b.rk),Wd=sky.clientWidth,H=sky.clientHeight;if(!Wd)return;
+ const top=34,base=H-6,n=r.length,gap=Wd<520?1:2,bw=(Wd-gap*(n-1))/n;
+ const maxS=Math.max(...r.map(d=>d.sc));
+ let s=`<defs><pattern id="win" width="6" height="8" patternUnits="userSpaceOnUse"><rect x="1.5" y="2" width="3" height="3" fill="var(--bg)" opacity=".55"/></pattern></defs>`;
+ r.forEach((d,i)=>{const h=Math.max(6,(d.sc/maxS)*(base-top)),x=i*(bw+gap),y=base-h,hot=i<5,low=i>=n-5;
+  const fill=hot?'var(--or)':low?'var(--mut)':'var(--bld)';
+  s+=`<g data-c="${esc(d.n)}" style="cursor:pointer"><title>${esc(d.n)}: ${d.sc.toFixed(0)} (#${d.rk})</title><rect class="b" x="${x}" y="${y}" width="${bw}" height="${h}" fill="${fill}" ${d.n==sel?'stroke="var(--ink)" stroke-width="2"':''}/>${bw>5?`<rect x="${x}" y="${y+4}" width="${bw}" height="${Math.max(0,h-8)}" fill="url(#win)" pointer-events="none"/>`:''}<rect x="${x}" y="${top-10}" width="${bw+gap}" height="${base-top+10}" fill="transparent"/></g>`});
+ s+=`<line x1="0" x2="${Wd}" y1="${base}" y2="${base}" stroke="var(--ink)" stroke-width="2"/>`;
+ const f=r[0],l=r[n-1],sI=r.findIndex(d=>d.n==sel),sd2=r[sI];
+ const fy=base-(f.sc/maxS)*(base-top);
+ s+=`<text x="0" y="${fy-10}" font-size="14" font-weight="800" fill="var(--ink)">1. ${esc(f.n)} · ${f.sc.toFixed(0)}</text>`;
+ const ly=base-Math.max(6,(l.sc/maxS)*(base-top));
+ s+=`<text x="${Wd}" y="${ly-10}" text-anchor="end" font-size="14" font-weight="800" fill="var(--ink)">${n}. ${esc(l.n)} · ${l.sc.toFixed(0)}</text>`;
+ if(sI>3&&sI<n-4){const x=sI*(bw+gap)+bw/2,y=base-(sd2.sc/maxS)*(base-top);s+=`<line x1="${x}" x2="${x}" y1="${y-4}" y2="${top-14}" stroke="var(--ink)"/><text x="${x}" y="${top-18}" text-anchor="${x<Wd*.25?'start':x>Wd*.75?'end':'middle'}" font-size="14" font-weight="600" fill="var(--ink)">${esc(sd2.n)} #${sd2.rk}</text>`}
+ sky.innerHTML=s}
+sky.addEventListener('click',e=>{const g=e.target.closest('g[data-c]');if(g){sel=g.dataset.c;render();$('#city').scrollIntoView({behavior:'smooth'})}});
+const roSky=new ResizeObserver(drawSky);roSky.observe(sky);
+/* city detail */
+$('#pick').innerHTML=D.slice().sort((a,b)=>a.n.localeCompare(b.n)).map(d=>`<option>${esc(d.n)}</option>`).join('');
+$('#pick').addEventListener('change',e=>{sel=e.target.value;render()});
+const fmtM=v=>Math.abs(v)<0.05?'even':(v>0?'D+':'R+')+Math.abs(v).toFixed(1);
+function line(svg,vals,labels,opt){const Wd=svg.clientWidth,H=svg.clientHeight;if(!Wd)return;const L=opt.padL||8,R=opt.padR||8,T=22,B=20;
+ const lo=opt.lo??Math.min(...vals),hi=opt.hi??Math.max(...vals),sp=hi-lo||1;
+ const X=i=>L+i*(Wd-L-R)/(vals.length-1),Y=v=>T+(1-(v-lo)/sp)*(H-T-B);
+ let s=opt.zero?`<line x1="${L}" x2="${Wd-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-width="1.5"/>`:'';
+ if(opt.area)s+=`<path d="M${X(0)},${H-B} ${vals.map((v,i)=>`L${X(i)},${Y(v)}`).join(' ')} L${X(vals.length-1)},${H-B}Z" fill="var(--or)" opacity=".18"/>`;
+ s+=`<polyline points="${vals.map((v,i)=>X(i)+','+Y(v)).join(' ')}" fill="none" stroke="${opt.col||'var(--or)'}" stroke-width="3"/>`;
+ vals.forEach((v,i)=>{const c=opt.ptCol?opt.ptCol(v):'var(--or)';s+=`<circle cx="${X(i)}" cy="${Y(v)}" r="5" fill="${c}"/>`;
+  if(Wd>360||i%2==0||i==vals.length-1)s+=`<text x="${X(i)}" y="${Y(v)-9}" text-anchor="${i==0?'start':i==vals.length-1?'end':'middle'}" font-size="13" font-weight="600" fill="var(--ink)">${esc(opt.lab(v))}</text>`;
+  s+=`<text x="${X(i)}" y="${H-4}" text-anchor="${i==0?'start':i==vals.length-1?'end':'middle'}" font-size="12.5" fill="var(--mut)">${labels[i]}</text>`});
+ svg.innerHTML=s}
+function drawCity(){const d=D.find(x=>x.n==sel);if(!d)return;$('#pick').value=sel;
+ $('#cN').textContent=d.n+', '+d.st;$('#cR').textContent=`Ranks #${d.rk} of 56 with a score of ${d.sc.toFixed(0)} on these weights.`;
+ $('#cM').innerHTML=M.map(m=>{const v=m.f(d),md=med(m.k),better=m.dir*(v-md)>0||(m.k=='aff'&&v<md);return `<div>${m.h}<b class="${Math.abs(v-md)/Math.abs(md||1)<.03?'':better?'good':'poor'}">${esc(m.fmt(v))}</b></div>`}).join('')+`<div>Median home value<b>$${Math.round(d.home/1000)}k</b></div><div>Home price ÷ income<b>${d.hr.toFixed(1)}×</b></div>`;
+ const pv=$('#cP svg');line(pv,d.pop,YRS,{area:1,lo:0,lab:v=>v>=1e6?(v/1e6).toFixed(1)+'M':Math.round(v/1000)+'k',padR:14});
+ line($('#cV svg'),d.v,VY,{zero:1,lo:Math.min(-30,...d.v)-5,hi:Math.max(30,...d.v)+5,col:'var(--mut)',ptCol:v=>v>=0?'var(--dem)':'var(--gop)',lab:fmtM,padR:14});
+ const peak=d.pop.indexOf(Math.max(...d.pop)),ch=(d.pop[4]/d.pop[0]-1)*100;
+ $('#cNote').textContent=`${peak==4?'Its population is at a record high.':`Population peaked around ${YRS[peak]} (of the years shown) and is ${Math.round((1-d.pop[4]/d.pop[peak])*100)}% below that peak.`} Since 1950: ${ch>0?'+':''}${Math.round(ch).toLocaleString()}%.${MERGE[d.n]?` Includes a ${MERGE[d.n]} city–county merger.`:''} County swing 2008 to 2024: ${d.v[4]-d.v[0]>0?'+':''}${(d.v[4]-d.v[0]).toFixed(1)} points toward ${d.v[4]-d.v[0]>0?'Democrats':'Republicans'}.`}
+['#cP','#cV'].forEach(id=>{const ro=new ResizeObserver(drawCity);ro.observe($(id))});
+/* table */
+const cols=[{k:'rk',l:'#'},{k:'n',l:'City'},{k:'score',l:'Score'},...M.map(m=>({k:m.k,l:m.l,m}))];
+$('#tbl thead tr').innerHTML=cols.map(c=>`<th data-k="${c.k}" scope="col">${esc(c.l)}</th>`).join('');
+$('#tbl thead').addEventListener('click',e=>{const th=e.target.closest('th');if(!th)return;const k=th.dataset.k;if(k=='rk'){sortK='score';sortDir=-1}else if(sortK==k)sortDir*=-1;else{sortK=k;sortDir=k=='n'?1:-1}drawTable()});
+$('#tbl tbody').addEventListener('click',e=>{const tr=e.target.closest('tr');if(tr){sel=tr.dataset.c;render()}});
+function drawTable(){const val=(d,k)=>k=='score'?d.sc:k=='n'?d.n:M.find(m=>m.k==k).f(d);
+ const r=D.slice().sort((a,b)=>{const x=val(a,sortK),y=val(b,sortK);return (typeof x=='string'?x.localeCompare(y):x-y)*sortDir});
+ document.querySelectorAll('#tbl th').forEach(th=>{if(th.dataset.k==sortK||(sortK=='score'&&th.dataset.k=='score'))th.setAttribute('aria-sort',sortDir>0?'ascending':'descending');else th.removeAttribute('aria-sort')});
+ $('#tbl tbody').innerHTML=r.map(d=>`<tr data-c="${esc(d.n)}" class="${d.n==sel?'sel':''}"><td class="rk">${d.rk}</td><td><b>${esc(d.n)}</b> <span class="mut">${d.st}</span></td><td class="num rk">${d.sc.toFixed(0)}</td>${M.map(m=>{const v=m.f(d),md=med(m.k),c=Math.abs(v-md)/Math.abs(md||1)<.03?'':m.dir*(v-md)>0||(m.k=='aff'&&v<md)?'good':'poor';return `<td class="num ${c}">${esc(m.fmt(v))}</td>`}).join('')}</tr>`).join('')}
+/* eras */
+const ERAS=[{n:'Postwar boom',a:0,b:1,t:'Cars, suburbs and air conditioning pull people south and west.'},{n:'Urban crisis',a:1,b:2,t:'Factories close, older cores empty out, the Sun Belt takes off.'},{n:'Comeback',a:2,b:3,t:'Crime falls, downtowns revive, Texas and Arizona keep booming.'},{n:'Back to the city',a:3,b:4,t:'Tech and young graduates fuel growth in costly coastal and southern hubs.'}];
+let era=3;
+$('#eraLine').innerHTML=ERAS.map(e=>`<div><b>${YRS[e.a]}–${String(YRS[e.b]).slice(2)}</b>${esc(e.n)}</div>`).join('');
+$('#eraBtns').innerHTML=ERAS.map((e,i)=>`<button data-e="${i}" aria-pressed="${i==era}">${esc(e.n)}</button>`).join('');
+$('#eraBtns').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;era=+b.dataset.e;document.querySelectorAll('#eraBtns button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));drawEras()});
+const champs=ERAS.map(e=>{const r=D.map(d=>({n:d.n,g:(d.pop[e.b]/d.pop[e.a]-1)*100}));r.sort((a,b)=>b.g-a.g);return r});
+function drawEras(){const e=ERAS[era],r=champs[era];
+ const mark=d=>MERGE[d.n]&&MERGE[d.n]<=YRS[e.b]&&MERGE[d.n]>=YRS[e.a]-1?'°':'';
+ $('#eraT').textContent=`${e.n}, ${YRS[e.a]}–${YRS[e.b]}: ${r[0].n} grew fastest, ${r[r.length-1].n} lost the most`;
+ const hi=Math.max(...r.slice(0,10).map(x=>x.g));
+ $('#eraTop').innerHTML=`<p class="sm mut">${esc(e.t)}</p>`+r.slice(0,10).map((d,i)=>`<div class="bar ${i<3?'hi':''}"><span class="n">${esc(d.n)}${mark(d)}</span><span><span class="t" style="display:block;width:${Math.max(1,d.g/hi*100)}%"></span></span><span class="v">+${Math.round(d.g).toLocaleString()}%</span></div>`).join('');
+ const lo=r.slice(-10).reverse(),mn=Math.max(...lo.map(x=>Math.abs(x.g)),1);
+ $('#eraBot').innerHTML=`<p class="sm mut">${lo.filter(x=>x.g<0).length} of these 10 lost people. Bars show the size of the change.</p>`+lo.map(d=>`<div class="bar ${d.g<0?'neg':''}"><span class="n">${esc(d.n)}${mark(d)}</span><span><span class="t" style="display:block;width:${Math.max(1,Math.abs(d.g)/mn*100)}%"></span></span><span class="v">${d.g>0?'+':''}${d.g.toFixed(0)}%</span></div>`).join('')}
+/* politics */
+function drawPol(){const r=D.slice().sort((a,b)=>b.v[4]-a.v[4]),X=v=>50+Math.max(-90,Math.min(90,v))/90*50;
+ const row=d=>{const a=X(d.v[0]),b=X(d.v[4]);return `<div class="dmb" title="2008 ${fmtM(d.v[0])}, 2024 ${fmtM(d.v[4])}"><span class="n" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.n)}</span><span class="tr"><span class="mid"></span><i style="left:${Math.min(a,b)}%;width:${Math.abs(b-a)}%"></i><u style="left:${a}%;background:var(--mut)"></u><u style="left:${b}%;background:${d.v[4]>=0?'var(--dem)':'var(--gop)'}"></u></span><span class="v">${fmtM(d.v[4])}</span></div>`};
+ $('#polA').innerHTML=r.slice(0,28).map(row).join('');$('#polB').innerHTML=r.slice(28).map(row).join('');
+ const sw=D.map(d=>d.v[4]-d.v[0]),toR=D.filter(d=>d.v[4]<d.v[0]).length;
+ $('#polT').textContent=`Politics: ${toR} of 56 city counties voted more Republican in 2024 than in 2008`;
+ const pr=(xs,ys)=>{const mx=mean(xs),my=mean(ys);let n=0,a=0,b=0;xs.forEach((x,i)=>{n+=(x-mx)*(ys[i]-my);a+=(x-mx)**2;b+=(ys[i]-my)**2});return n/Math.sqrt(a*b)};
+ const v24=D.map(d=>d.v[4]);
+ const CM=[...M,{k:'home',l:'Home value',f:d=>d.home,h:'Median home value'}];
+ $('#corr').innerHTML=CM.map(m=>{const r=pr(v24,D.map(m.f)),w=Math.abs(r)*50;const word=Math.abs(r)<.2?'little or no pattern':Math.abs(r)<.45?'weak pattern':'clear pattern';
+  return `<div class="bar"><span class="n">${esc(m.h)}</span><span class="axis" style="height:14px"><span class="z" style="left:50%"></span><span class="t" style="position:absolute;top:0;height:14px;left:${r<0?50-w:50}%;width:${w}%;background:${r<0?'var(--gop)':'var(--dem)'};opacity:.75"></span></span><span class="v">${r>0?'+':''}${r.toFixed(2)}</span></div>`}).join('')+`<p class="sm mut">Bars to the right mean the measure tends to be higher where the county voted more Democratic; to the left, higher where it voted more Republican.</p>`}
+function render(){const r=score();syncCtrls();$('#bestN').textContent=r[0].n;$('#bestS').textContent=`Score ${r[0].sc.toFixed(0)} · ${r[1].n} and ${r[2].n} next`;
+ $('#worstN').textContent=r[55].n;$('#worstS').textContent=`Score ${r[55].sc.toFixed(0)} · ${r[54].n} and ${r[53].n} close behind`;
+ $('#title').textContent=`${r[0].n} has it best. ${r[55].n} has it hardest.`;
+ drawSky();drawCity();drawTable()}
+render();drawEras();drawPol();
+}
+</script></body></html>
