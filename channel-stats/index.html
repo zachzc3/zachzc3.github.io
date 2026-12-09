@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Channel Stats</title>
+<meta name="claude:search" content="A one-page YouTube analytics dashboard that compares each video format against hook rate, average percent viewed and subscribers per 1,000 views benchmarks. You drop in a YouTube Studio CSV export or paste rows, tag formats with keyword rules, and get a verdict per format with a scatter chart and bar chart. Also known as a Shorts performance tracker or content format scorecard.">
+<meta name="description" content="Drop in a YouTube Studio export and see each video format against your hook, retention and subscriber benchmarks. Your numbers stay in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* A private scoreboard for video formats. Nothing is uploaded: data lives in localStorage on this device. */
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101216);--ink:light-dark(#121418,#eef0f4);--mute:light-dark(#5a6070,#a3a9b6);--line:light-dark(#e3e5ea,#262a33);--card:light-dark(#f6f7f9,#181b21);
+--accent:light-dark(#c4262e,#f05a5f);--good:light-dark(#1d7a3e,#3fbf6c);--warn:light-dark(#a8580a,#ffa340);--bad:light-dark(#c4262e,#f05a5f);--info:light-dark(#2340c4,#7088ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+a{color:inherit}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(30px,4.5vw,46px)/1.05 Archivo,system-ui,sans-serif;letter-spacing:-.02em;margin:0}
+h2{font:700 20px/1.2 Archivo,system-ui,sans-serif;margin:0 0 12px}
+h3{font:600 14px/1.3 Inter,system-ui,sans-serif;margin:0 0 8px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.lede{color:var(--mute);margin:8px 0 0;max-width:70ch}
+.privacy{display:inline-flex;gap:8px;align-items:center;margin-top:12px;padding:6px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px}
+.privacy b{color:var(--good)}
+.grid{display:grid;gap:16px}
+@media(min-width:900px){.grid.two{grid-template-columns:1.2fr 1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+button,.btn{font:600 14px Inter,system-ui,sans-serif;padding:9px 14px;min-height:40px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--info);outline-offset:2px}
+input,select,textarea{font:14px Inter,system-ui,sans-serif;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+textarea{width:100%;min-height:96px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+label{font-size:13px;color:var(--mute);display:block}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mute);cursor:pointer}
+.drop.over{border-color:var(--info);color:var(--ink)}
+.imports{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+.imports li{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
+.bench{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.bench input{width:100%}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi .v{font:800 28px/1.1 Archivo,system-ui,sans-serif}
+.kpi .l{font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-weight:600;color:var(--mute);cursor:pointer;user-select:none;font-size:13px}
+th[aria-sort=ascending]::after{content:" ▲"}th[aria-sort=descending]::after{content:" ▼"}
+.scroll{overflow-x:auto}
+.pass{color:var(--good);font-weight:600}.fail{color:var(--bad);font-weight:600}.na{color:var(--mute)}
+.chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1.5px solid currentColor}
+.chip.repeat{color:var(--good)}.chip.hook,.chip.middle,.chip.subs{color:var(--warn)}.chip.retire{color:var(--bad)}.chip.few{color:var(--mute)}
+.vt td:nth-child(2){text-align:left}
+.vt select{padding:4px 6px;font-size:13px}
+.title-cell{max-width:380px}
+.note{font-size:13px;color:var(--mute)}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+svg text{fill:currentColor;font:12px Inter,system-ui,sans-serif}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+details summary{cursor:pointer;font-weight:600}
+.sample-flag{color:var(--warn);font-weight:600}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Channel Stats</h1>
+  <p class="lede">Drop in a YouTube Studio export and see each video format against your benchmarks: which formats to repeat, which need a better hook or middle, and which to retire.</p>
+  <div class="privacy" role="note"><b>●</b> Your numbers stay in this browser. Nothing is uploaded, and this page's code holds no channel data.</div>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap grid" style="gap:24px">
+
+<section class="grid two">
+  <div class="panel">
+    <h2>1. Add your data</h2>
+    <div class="row" style="margin-bottom:10px">
+      <div style="flex:1 1 200px"><label for="chan">Channel name</label><input id="chan" list="chanlist" placeholder="e.g. Sports trivia" style="width:100%"><datalist id="chanlist"></datalist></div>
+    </div>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a CSV file">
+      <b>Drop “Table data.csv” here</b> or click to choose a file<br>
+      <span class="note">YouTube Studio → Analytics → Advanced mode → Content tab, pick your columns, then Export current view → Comma-separated values (.csv). Unzip and use Table data.csv.</span>
+      <input type="file" id="file" accept=".csv,.tsv,.txt" hidden multiple>
+    </div>
+    <details style="margin-top:12px"><summary>Or paste rows from a spreadsheet</summary>
+      <p class="note">Include the header row. Columns it reads: Video title, Video publish time, Views, Stayed to watch (%), Average percentage viewed (%), Subscribers, and an optional Format column.</p>
+      <textarea id="paste" placeholder="Video title	Views	Stayed to watch (%)	Average percentage viewed (%)	Subscribers"></textarea>
+      <button id="pasteBtn" style="margin-top:8px">Add pasted rows</button>
+    </details>
+    <div class="row" style="margin-top:12px">
+      <button id="sampleBtn">Try with made-up sample data</button>
+      <button id="clearBtn">Clear all data</button>
+    </div>
+    <ul class="imports" id="imports"></ul>
+    <p class="note" id="msg" role="status"></p>
+  </div>
+
+  <div class="panel">
+    <h2>2. Your benchmarks</h2>
+    <div class="bench">
+      <div><label for="bHook">Hook rate at least (%)</label><input id="bHook" type="number" step="1" min="0" max="100"></div>
+      <div><label for="bView">Avg % viewed at least</label><input id="bView" type="number" step="1" min="0" max="300"></div>
+      <div><label for="bSubLo">Subs per 1,000 views, low</label><input id="bSubLo" type="number" step="0.1" min="0"></div>
+      <div><label for="bSubHi">Subs per 1,000 views, high</label><input id="bSubHi" type="number" step="0.1" min="0"></div>
+      <div><label for="bMinN">Videos needed for a verdict</label><input id="bMinN" type="number" step="1" min="1"></div>
+    </div>
+    <p class="note">Hook rate is YouTube's “Stayed to watch” for Shorts. Defaults: 50% hook, 60% viewed, 1.5 to 2.5 subs per 1,000 views.</p>
+    <h3 style="margin-top:16px">Format rules</h3>
+    <p class="note" style="margin-top:0">One format per line, as <code>Format: keyword, keyword</code>. A title takes the first format whose keyword it contains. A Format column in your data, or a pick in the video list, wins over these.</p>
+    <textarea id="rules" style="min-height:130px"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="resetBtn">Reset benchmarks and rules</button>
+      <button id="exportBtn">Save settings file</button>
+      <label class="btn" style="color:var(--ink);display:inline-flex;align-items:center">Load settings file<input type="file" id="importSettings" accept=".json" hidden></label>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="row" style="justify-content:space-between;margin-bottom:12px">
+    <h2 style="margin:0">3. Formats against your benchmarks <span id="sampleFlag" class="sample-flag"></span></h2>
+    <div class="row">
+      <div><label for="fChan">Channel</label><select id="fChan"></select></div>
+      <div><label for="fSince">Published since</label><input id="fSince" type="date"></div>
+    </div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+</section>
+
+<section class="panel">
+  <div class="scroll"><table id="ft"><thead><tr>
+    <th data-k="format">Format</th><th data-k="n">Videos</th><th data-k="views">Views</th><th data-k="med">Median views</th>
+    <th data-k="hook">Hook rate</th><th data-k="viewed">Avg % viewed</th><th data-k="spk">Subs / 1k views</th><th data-k="verdictRank">What to do</th>
+  </tr></thead><tbody></tbody></table></div>
+  <div id="ftEmpty" class="empty">Add a YouTube Studio export, or try the sample data, to see your formats here.</div>
+</section>
+
+<section class="grid two">
+  <div class="panel">
+    <h2>Hook vs. retention by format</h2>
+    <p class="note" style="margin-top:0">Top right clears both gates. Bubble size is total views.</p>
+    <div id="scatter"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="panel">
+    <h2>Subscribers per 1,000 views</h2>
+    <p class="note" style="margin-top:0">The shaded band is your target range.</p>
+    <div id="bars"></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">Every video</h2>
+    <div class="row">
+      <div><label for="vFormat">Format</label><select id="vFormat"></select></div>
+      <div><label for="vSearch">Search titles</label><input id="vSearch" type="search" placeholder="Title contains…"></div>
+    </div>
+  </div>
+  <div class="scroll"><table class="vt" id="vt"><thead><tr>
+    <th data-k="title">Title</th><th data-k="format">Format</th><th data-k="date">Published</th><th data-k="views">Views</th>
+    <th data-k="hook">Hook rate</th><th data-k="viewed">Avg % viewed</th><th data-k="spk">Subs / 1k</th>
+  </tr></thead><tbody></tbody></table></div>
+  <p class="note" id="vtNote"></p>
+</section>
+
+</div></main>
+
+<footer class="band" style="padding-top:0"><div class="wrap note">
+  Built by <a href="https://zachzc3.github.io/">zachzc3</a>. Data is saved only in this browser's local storage; clearing it or using another device starts fresh.
+</div></footer>
+
+<script>
+"use strict";
+const KEY = "channelStats.v1";
+const DEFAULT_RULES = [
+  "Spin the wheel: STW",
+  "Logo silhouettes: silhouette",
+  "Name the logos: logo",
+  "Name the list: name every, name all, how many, list",
+  "Stadiums: stadium",
+  "Trivia quiz: trivia, quiz",
+  "Image hint: can i name, can you name, name the"
+].join("\n");
+const DEFAULT_BENCH = {hook:50, viewed:60, subLo:1.5, subHi:2.5, minN:3};
+const COLORS = ["#2340c4","#1d7a3e","#d9700b","#c4262e","#5b4a9e","#0e7c86","#a8580a","#7a2b8c","#3d6b1f","#b83280"];
+
+let state = load();
+function blank(){ return {bench:{...DEFAULT_BENCH}, rules:DEFAULT_RULES, imports:[], overrides:{}}; }
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.bench) return {...blank(), ...s, bench:{...DEFAULT_BENCH, ...s.bench}}; }catch(e){}
+  return blank();
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){ msg("This browser wouldn't save the data (storage may be full or blocked)."); } }
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function msg(t){ $("#msg").textContent = t; }
+
+/* ---------- parsing ---------- */
+function parseDelimited(text){
+  text = text.replace(/^﻿/, "");
+  const first = text.split(/\r?\n/)[0] || "";
+  const delim = (first.match(/\t/g)||[]).length > (first.match(/,/g)||[]).length ? "\t" : ",";
+  const rows = []; let row = [], cell = "", q = false;
+  for(let i=0;i<text.length;i++){
+    const c = text[i];
+    if(q){ if(c === '"'){ if(text[i+1] === '"'){ cell += '"'; i++; } else q = false; } else cell += c; }
+    else if(c === '"') q = true;
+    else if(c === delim){ row.push(cell); cell = ""; }
+    else if(c === "\n" || c === "\r"){ if(c === "\r" && text[i+1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if(cell !== "" || row.length){ row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ""));
+}
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+const COLS = {
+  id:     h => h === "content" || h === "video" || h === "video id",
+  title:  h => h === "video title" || h === "title",
+  date:   h => h.startsWith("video publish time") || h === "publish date" || h === "published" || h === "date",
+  views:  h => h === "views",
+  hook:   h => h.startsWith("stayed to watch") || h.startsWith("viewed vs swiped") || h === "hook rate" || h === "hook",
+  viewed: h => h.startsWith("average percentage viewed") || h === "avg % viewed" || h.startsWith("avg percentage viewed") || h === "retention",
+  avd:    h => h === "average view duration" || h === "avg view duration",
+  subs:   h => h === "subscribers" || h === "subscribers gained" || h === "subs",
+  format: h => h === "format" || h === "video format",
+  channel:h => h === "channel"
+};
+function num(v){
+  if(v == null) return null;
+  v = String(v).trim().replace(/[,%\s]/g, "");
+  if(v === "" || v === "-" || v === "—") return null;
+  const n = Number(v); return Number.isFinite(n) ? n : null;
+}
+function parseDate(v){
+  if(!v) return "";
+  const m = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return m[0];
+  const d = new Date(v); if(!isNaN(d)) return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  return "";
+}
+function rowsToVideos(rows){
+  if(rows.length < 2) throw new Error("No data rows found.");
+  const head = rows[0].map(h => norm(h));
+  const idx = {};
+  for(const k in COLS){ const i = head.findIndex(COLS[k]); if(i >= 0) idx[k] = i; }
+  if(idx.title == null && idx.id == null) throw new Error("Couldn't find a Video title column.");
+  if(idx.views == null) throw new Error("Couldn't find a Views column.");
+  const out = [];
+  rows.slice(1).forEach((r, n) => {
+    const title = (idx.title != null ? r[idx.title] : r[idx.id]) || "";
+    if(/^total$/i.test(String(r[0]).trim()) || /^total$/i.test(title.trim())) return;
+    const views = num(r[idx.views]);
+    if(views == null) return;
+    out.push({
+      id: (idx.id != null && r[idx.id]) ? r[idx.id].trim() : "t:" + title.trim().toLowerCase(),
+      title: title.trim(),
+      date: idx.date != null ? parseDate(r[idx.date]) : "",
+      views,
+      hook: idx.hook != null ? num(r[idx.hook]) : null,
+      viewed: idx.viewed != null ? num(r[idx.viewed]) : null,
+      subs: idx.subs != null ? num(r[idx.subs]) : null,
+      format: idx.format != null ? (r[idx.format]||"").trim() : "",
+      channel: idx.channel != null ? (r[idx.channel]||"").trim() : ""
+    });
+  });
+  if(!out.length) throw new Error("No video rows with views were found.");
+  const missing = ["hook","viewed","subs"].filter(k => idx[k] == null)
+    .map(k => ({hook:"Stayed to watch (%)", viewed:"Average percentage viewed (%)", subs:"Subscribers"}[k]));
+  return {videos: out, missing};
+}
+function addImport(name, text, sample){
+  try{
+    const {videos, missing} = rowsToVideos(parseDelimited(text));
+    const channel = ($("#chan").value.trim()) || (sample ? "Sample channel" : "My channel");
+    state.imports.push({id: Date.now() + "" + Math.random().toString(36).slice(2,6), name, channel, sample: !!sample, added: new Date().toISOString().slice(0,10), videos});
+    save(); render();
+    msg(`Added ${videos.length} video${videos.length===1?"":"s"} to ${channel}.` + (missing.length ? ` This file has no ${missing.join(", ")} ${missing.length===1?"column":"columns"}, so ${missing.length===1?"that check shows":"those checks show"} a dash.` : ""));
+  }catch(e){ msg("That file couldn't be read: " + e.message); }
+}
+
+/* ---------- formats ---------- */
+function parseRules(text){
+  return text.split(/\n/).map(l => l.trim()).filter(Boolean).map(l => {
+    const i = l.indexOf(":"); if(i < 1) return null;
+    return {name: l.slice(0,i).trim(), keys: l.slice(i+1).split(",").map(k => k.trim().toLowerCase()).filter(Boolean)};
+  }).filter(r => r && r.keys.length);
+}
+function formatOf(v, rules){
+  const o = state.overrides[v.id]; if(o) return o;
+  if(v.format) return v.format;
+  const t = v.title.toLowerCase();
+  for(const r of rules){
+    for(const k of r.keys){
+      const re = /^[a-z0-9]+$/.test(k) && k.length <= 4 ? new RegExp("\\b" + k + "\\b") : null;
+      if(re ? re.test(t) : t.includes(k)) return r.name;
+    }
+  }
+  return "Other";
+}
+
+/* ---------- data views ---------- */
+function allVideos(){
+  // newest import wins when the same video appears twice in one channel
+  const map = new Map();
+  for(const imp of state.imports){
+    for(const v of imp.videos){ const ch = v.channel || imp.channel; map.set(ch + "|" + v.id, {...v, channel: ch, sample: imp.sample}); }
+  }
+  return [...map.values()];
+}
+function filtered(){
+  const rules = parseRules(state.rules), ch = $("#fChan").value, since = $("#fSince").value;
+  return allVideos().filter(v => (!ch || v.channel === ch) && (!since || !v.date || v.date >= since))
+    .map(v => ({...v, fmt: formatOf(v, rules), spk: v.subs != null && v.views > 0 ? v.subs / v.views * 1000 : null}));
+}
+function wavg(list, key){
+  let s = 0, w = 0;
+  for(const v of list){ if(v[key] != null && v.views > 0){ s += v[key] * v.views; w += v.views; } }
+  return w ? s / w : null;
+}
+function median(a){ if(!a.length) return 0; const s = [...a].sort((x,y)=>x-y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1]+s[m])/2; }
+const VERDICTS = {
+  repeat:{label:"Repeat it", rank:0}, subs:{label:"Repeat, add a reason to subscribe", rank:1},
+  hook:{label:"Fix the hook", rank:2}, middle:{label:"Fix the middle", rank:3},
+  retire:{label:"Retire it", rank:4}, few:{label:"Too few videos", rank:5}
+};
+function verdict(f, b){
+  if(f.n < b.minN) return "few";
+  const hOk = f.hook == null ? null : f.hook >= b.hook;
+  const vOk = f.viewed == null ? null : f.viewed >= b.viewed;
+  if(hOk === false && vOk === false) return "retire";
+  if(hOk === false) return "hook";
+  if(vOk === false) return "middle";
+  if(f.spk != null && f.spk < b.subLo) return "subs";
+  return "repeat";
+}
+function byFormat(vids){
+  const b = state.bench, groups = new Map();
+  for(const v of vids){ if(!groups.has(v.fmt)) groups.set(v.fmt, []); groups.get(v.fmt).push(v); }
+  return [...groups].map(([format, list]) => {
+    const views = list.reduce((s,v)=>s+v.views,0);
+    const subsList = list.filter(v => v.subs != null);
+    const subViews = subsList.reduce((s,v)=>s+v.views,0);
+    const f = {format, list, n:list.length, views, med:median(list.map(v=>v.views)),
+      hook:wavg(list,"hook"), viewed:wavg(list,"viewed"),
+      spk: subViews ? subsList.reduce((s,v)=>s+v.subs,0) / subViews * 1000 : null};
+    f.verdict = verdict(f, b); f.verdictRank = VERDICTS[f.verdict].rank;
+    return f;
+  });
+}
+
+/* ---------- rendering ---------- */
+const fmtN = n => n == null ? "—" : n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e4 ? Math.round(n/1e3)+"K" : n >= 1e3 ? (n/1e3).toFixed(1)+"K" : Math.round(n).toLocaleString();
+const pct = n => n == null ? "—" : n.toFixed(1) + "%";
+function gate(val, ok, text){ if(val == null) return `<span class="na">—</span>`; return `<span class="${ok?"pass":"fail"}" title="${ok?"Meets":"Misses"} your benchmark">${text}</span>`; }
+let fSort = {k:"views", dir:-1}, vSort = {k:"views", dir:-1};
+function sortBy(list, s){
+  return [...list].sort((a,b) => {
+    const x = a[s.k], y = b[s.k];
+    if(x == null && y == null) return 0; if(x == null) return 1; if(y == null) return -1;
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * s.dir;
+  });
+}
+function colorMap(formats){ const m = {}; formats.map(f=>f.format).sort().forEach((n,i)=> m[n] = COLORS[i % COLORS.length]); return m; }
+
+function render(){
+  const b = state.bench;
+  // inputs
+  $("#bHook").value = b.hook; $("#bView").value = b.viewed; $("#bSubLo").value = b.subLo; $("#bSubHi").value = b.subHi; $("#bMinN").value = b.minN;
+  if(document.activeElement !== $("#rules")) $("#rules").value = state.rules;
+  // imports list
+  $("#imports").innerHTML = state.imports.map(i => `<li><span><b>${esc(i.channel)}</b> · ${esc(i.name)} · ${i.videos.length} videos${i.sample?' <span class="sample-flag">(sample)</span>':""}</span><button data-rm="${i.id}" aria-label="Remove ${esc(i.name)}">Remove</button></li>`).join("");
+  const chans = [...new Set(state.imports.map(i=>i.channel))];
+  $("#chanlist").innerHTML = chans.map(c=>`<option value="${esc(c)}">`).join("");
+  const cur = $("#fChan").value;
+  $("#fChan").innerHTML = `<option value="">All channels</option>` + chans.map(c=>`<option ${c===cur?"selected":""}>${esc(c)}</option>`).join("");
+
+  const vids = filtered();
+  const formats = byFormat(vids);
+  const colors = colorMap(formats);
+  $("#sampleFlag").textContent = vids.some(v=>v.sample) ? "· showing made-up sample data" : "";
+
+  // KPIs
+  const passing = formats.filter(f => f.verdict === "repeat" || f.verdict === "subs").length;
+  const judged = formats.filter(f => f.verdict !== "few").length;
+  const totViews = vids.reduce((s,v)=>s+v.views,0);
+  const hookAll = wavg(vids,"hook"), viewAll = wavg(vids,"viewed");
+  const sv = vids.filter(v=>v.subs!=null), spkAll = sv.length ? sv.reduce((s,v)=>s+v.subs,0) / sv.reduce((s,v)=>s+v.views,0) * 1000 : null;
+  $("#kpis").innerHTML = vids.length ? [
+    [vids.length.toLocaleString(), "videos"],
+    [fmtN(totViews), "views"],
+    [`${passing} of ${judged}`, "formats clear both gates"],
+    [pct(hookAll), `hook rate (goal ${b.hook}%)`],
+    [pct(viewAll), `avg % viewed (goal ${b.viewed}%)`],
+    [spkAll==null?"—":spkAll.toFixed(2), `subs per 1k views (goal ${b.subLo}–${b.subHi})`]
+  ].map(([v,l])=>`<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("") : "";
+
+  // format table
+  $("#ftEmpty").hidden = !!formats.length;
+  $("#ft tbody").innerHTML = sortBy(formats, fSort).map(f => `<tr>
+    <td><span class="legend"><span><i style="background:${colors[f.format]}"></i><b>${esc(f.format)}</b></span></span></td>
+    <td>${f.n}</td><td>${fmtN(f.views)}</td><td>${fmtN(f.med)}</td>
+    <td>${gate(f.hook, f.hook>=b.hook, pct(f.hook))}</td>
+    <td>${gate(f.viewed, f.viewed>=b.viewed, pct(f.viewed))}</td>
+    <td>${gate(f.spk, f.spk>=b.subLo, f.spk==null?"":f.spk.toFixed(2))}</td>
+    <td><span class="chip ${f.verdict}">${VERDICTS[f.verdict].label}</span></td></tr>`).join("");
+  markSort("#ft", fSort);
+
+  drawScatter(formats, colors);
+  drawBars(formats, colors);
+
+  // video table
+  const fmtNames = [...new Set([...parseRules(state.rules).map(r=>r.name), ...formats.map(f=>f.format), "Other"])];
+  const vf = $("#vFormat").value;
+  $("#vFormat").innerHTML = `<option value="">All formats</option>` + formats.map(f=>`<option ${f.format===vf?"selected":""}>${esc(f.format)}</option>`).join("");
+  const q = $("#vSearch").value.trim().toLowerCase();
+  const rowsV = sortBy(vids.filter(v => (!vf || v.fmt === vf) && (!q || v.title.toLowerCase().includes(q))).map(v=>({...v, format:v.fmt})), vSort);
+  const shown = rowsV.slice(0, 300);
+  $("#vt tbody").innerHTML = shown.map(v => `<tr>
+    <td class="title-cell">${esc(v.title)}${state.overrides[v.id]?' <span class="note">(set by hand)</span>':""}</td>
+    <td><select data-ov="${esc(v.id)}" aria-label="Format for ${esc(v.title)}">${fmtNames.map(n=>`<option ${n===v.fmt?"selected":""}>${esc(n)}</option>`).join("")}<option value="__auto">Use the rules</option></select></td>
+    <td>${v.date||"—"}</td><td>${fmtN(v.views)}</td>
+    <td>${gate(v.hook, v.hook>=b.hook, pct(v.hook))}</td>
+    <td>${gate(v.viewed, v.viewed>=b.viewed, pct(v.viewed))}</td>
+    <td>${gate(v.spk, v.spk>=b.subLo, v.spk==null?"":v.spk.toFixed(2))}</td></tr>`).join("");
+  $("#vtNote").textContent = rowsV.length > shown.length ? `Showing ${shown.length} of ${rowsV.length} videos. Narrow it with the format or search filters.` : "";
+  markSort("#vt", vSort);
+}
+function markSort(sel, s){ document.querySelectorAll(sel+" th").forEach(th => th.setAttribute("aria-sort", th.dataset.k===s.k ? (s.dir>0?"ascending":"descending") : "none")); }
+
+function drawScatter(formats, colors){
+  const pts = formats.filter(f => f.hook != null && f.viewed != null);
+  if(!pts.length){ $("#scatter").innerHTML = `<div class="empty">This needs Stayed to watch (%) and Average percentage viewed (%) columns.</div>`; $("#legend").innerHTML=""; return; }
+  const b = state.bench, W = 560, H = 340, m = {l:48,r:16,t:14,b:40};
+  const xs = pts.map(p=>p.viewed).concat(b.viewed), ys = pts.map(p=>p.hook).concat(b.hook);
+  const x0 = Math.max(0, Math.floor((Math.min(...xs)-10)/10)*10), x1 = Math.ceil((Math.max(...xs)+10)/10)*10;
+  const y0 = Math.max(0, Math.floor((Math.min(...ys)-10)/10)*10), y1 = Math.min(100, Math.ceil((Math.max(...ys)+10)/10)*10);
+  const X = v => m.l + (v-x0)/(x1-x0)*(W-m.l-m.r), Y = v => H-m.b - (v-y0)/(y1-y0)*(H-m.t-m.b);
+  const maxV = Math.max(...pts.map(p=>p.views)), R = v => 6 + 18*Math.sqrt(v/maxV);
+  let g = `<rect x="${X(b.viewed)}" y="${m.t}" width="${W-m.r-X(b.viewed)}" height="${Y(b.hook)-m.t}" fill="var(--good)" opacity=".08"/>`;
+  for(let t=x0;t<=x1;t+=10) g += `<line x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--line)"/><text x="${X(t)}" y="${H-m.b+16}" text-anchor="middle">${t}%</text>`;
+  for(let t=y0;t<=y1;t+=10) g += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(t)+4}" text-anchor="end">${t}%</text>`;
+  g += `<line x1="${X(b.viewed)}" x2="${X(b.viewed)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+  g += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(b.hook)}" y2="${Y(b.hook)}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
+  g += `<text x="${(m.l+W-m.r)/2}" y="${H-6}" text-anchor="middle">Avg % viewed</text><text transform="translate(12 ${(m.t+H-m.b)/2}) rotate(-90)" text-anchor="middle">Hook rate</text>`;
+  for(const p of [...pts].sort((a,c)=>c.views-a.views)){
+    g += `<circle cx="${X(p.viewed)}" cy="${Y(p.hook)}" r="${R(p.views)}" fill="${colors[p.format]}" fill-opacity=".75" stroke="var(--bg)" stroke-width="1.5"><title>${esc(p.format)}: hook ${pct(p.hook)}, viewed ${pct(p.viewed)}, ${fmtN(p.views)} views, ${p.n} videos</title></circle>`;
+  }
+  $("#scatter").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Scatter of formats by hook rate and average percent viewed">${g}</svg>`;
+  $("#legend").innerHTML = pts.map(p=>`<span><i style="background:${colors[p.format]}"></i>${esc(p.format)}</span>`).join("");
+}
+function drawBars(formats, colors){
+  const list = formats.filter(f=>f.spk!=null).sort((a,c)=>c.spk-a.spk);
+  if(!list.length){ $("#bars").innerHTML = `<div class="empty">This needs a Subscribers column.</div>`; return; }
+  const b = state.bench, rowH = 30, m = {l:150,r:50,t:6,b:24}, W = 560, H = m.t + m.b + list.length*rowH;
+  const max = Math.max(b.subHi*1.2, ...list.map(f=>f.spk)) || 1, X = v => m.l + v/max*(W-m.l-m.r);
+  let g = `<rect x="${X(b.subLo)}" y="${m.t}" width="${X(b.subHi)-X(b.subLo)}" height="${H-m.t-m.b}" fill="var(--good)" opacity=".12"/>`;
+  list.forEach((f,i)=>{
+    const y = m.t + i*rowH;
+    const name = f.format.length > 20 ? f.format.slice(0,19)+"…" : f.format;
+    g += `<text x="${m.l-8}" y="${y+rowH/2+4}" text-anchor="end">${esc(name)}</text>`;
+    g += `<rect x="${m.l}" y="${y+6}" width="${Math.max(1,X(f.spk)-m.l)}" height="${rowH-12}" rx="4" fill="${colors[f.format]}"><title>${esc(f.format)}: ${f.spk.toFixed(2)} subs per 1,000 views</title></rect>`;
+    g += `<text x="${X(f.spk)+6}" y="${y+rowH/2+4}">${f.spk.toFixed(2)}</text>`;
+  });
+  g += `<text x="${X(b.subLo)}" y="${H-6}" text-anchor="middle">${b.subLo}</text><text x="${X(b.subHi)}" y="${H-6}" text-anchor="middle">${b.subHi}</text>`;
+  $("#bars").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Bar chart of subscribers per 1,000 views by format">${g}</svg>`;
+}
+
+/* ---------- sample data (made up, clearly labelled) ---------- */
+function sampleCSV(){
+  const fmts = [
+    ["Spin the wheel", "STW - %s", 62, 74, 2.3, 14000],
+    ["Logo silhouettes", "Can you name these %s logo silhouettes?", 58, 66, 1.4, 22000],
+    ["Name the list", "Name every %s champion", 44, 71, 2.0, 6000],
+    ["Stadiums", "Guess the %s stadium", 53, 52, 1.7, 9000],
+    ["Trivia quiz", "%s trivia quiz", 41, 48, 1.1, 3000]
+  ];
+  const leagues = ["NFL","NBA","CFB","MLB","NHL","CBB"];
+  let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  const lines = ["Content,Video title,Video publish time,Views,Stayed to watch (%),Average percentage viewed (%),Subscribers"];
+  let day = new Date("2026-06-01");
+  fmts.forEach(([, t, h, v, s, base], fi) => {
+    for(let i=0;i<6;i++){
+      const views = Math.round(base * (0.3 + rnd()*1.6));
+      const lg = leagues[(i+fi)%leagues.length];
+      day = new Date(day.getTime() + 86400000 * (1 + Math.floor(rnd()*4)));
+      lines.push([`sample${fi}${i}`, `"${t.replace("%s", lg)}"`, day.toISOString().slice(0,10), views,
+        (h + (rnd()-.5)*10).toFixed(1), (v + (rnd()-.5)*14).toFixed(1), Math.round(views*(s+(rnd()-.5)*0.8)/1000)].join(","));
+    }
+  });
+  return lines.join("\n");
+}
+
+/* ---------- events ---------- */
+function readFiles(files){
+  [...files].forEach(f => { const r = new FileReader(); r.onload = () => addImport(f.name, r.result, false); r.readAsText(f); });
+}
+const drop = $("#drop");
+drop.addEventListener("click", () => $("#file").click());
+drop.addEventListener("keydown", e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("#file").click(); } });
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); readFiles(e.dataTransfer.files); });
+$("#file").addEventListener("change", e => { readFiles(e.target.files); e.target.value = ""; });
+$("#pasteBtn").addEventListener("click", () => { const t = $("#paste").value; if(t.trim()){ addImport("Pasted rows", t, false); $("#paste").value = ""; } });
+$("#sampleBtn").addEventListener("click", () => {
+  const keep = $("#chan").value; $("#chan").value = "Sample channel";
+  state.imports = state.imports.filter(i => !i.sample);
+  addImport("Made-up sample", sampleCSV(), true); $("#chan").value = keep;
+});
+let clearArm = 0;
+$("#clearBtn").addEventListener("click", e => {
+  if(Date.now() - clearArm > 4000){ clearArm = Date.now(); e.target.textContent = "Click again to remove all data"; setTimeout(() => { e.target.textContent = "Clear all data"; }, 4000); return; }
+  clearArm = 0; e.target.textContent = "Clear all data";
+  state.imports = []; state.overrides = {}; save(); render(); msg("All imported data removed from this browser. Benchmarks and rules stay.");
+});
+$("#imports").addEventListener("click", e => { const id = e.target.dataset.rm; if(id){ state.imports = state.imports.filter(i => i.id !== id); save(); render(); } });
+[["#bHook","hook"],["#bView","viewed"],["#bSubLo","subLo"],["#bSubHi","subHi"],["#bMinN","minN"]].forEach(([s,k]) =>
+  $(s).addEventListener("change", e => { const n = Number(e.target.value); if(Number.isFinite(n)){ state.bench[k] = n; save(); render(); } }));
+let rt; $("#rules").addEventListener("input", e => { clearTimeout(rt); rt = setTimeout(()=>{ state.rules = e.target.value; save(); render(); }, 300); });
+$("#resetBtn").addEventListener("click", () => { state.bench = {...DEFAULT_BENCH}; state.rules = DEFAULT_RULES; save(); $("#rules").value = DEFAULT_RULES; render(); });
+$("#exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({bench:state.bench, rules:state.rules, overrides:state.overrides}, null, 2)], {type:"application/json"});
+  try{ const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "channel-stats-settings.json"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }catch(err){}
+  blob.text().then(t => navigator.clipboard && navigator.clipboard.writeText(t)).then(() => msg("Settings saved as a file and copied, so you can move them to another device."), () => msg("Settings saved as a file."));
+});
+$("#importSettings").addEventListener("change", e => {
+  const f = e.target.files[0]; if(!f) return; const r = new FileReader();
+  r.onload = () => { try{ const s = JSON.parse(r.result);
+      if(s.bench) state.bench = {...DEFAULT_BENCH, ...s.bench}; if(typeof s.rules === "string") state.rules = s.rules;
+      if(s.overrides && typeof s.overrides === "object") state.overrides = s.overrides;
+      save(); $("#rules").value = state.rules; render(); msg("Settings loaded."); }catch(err){ msg("That settings file couldn't be read."); } };
+  r.readAsText(f); e.target.value = "";
+});
+["#fChan","#fSince","#vFormat"].forEach(s => $(s).addEventListener("change", render));
+$("#vSearch").addEventListener("input", render);
+$("#vt").addEventListener("change", e => {
+  const id = e.target.dataset.ov; if(!id) return;
+  if(e.target.value === "__auto") delete state.overrides[id]; else state.overrides[id] = e.target.value;
+  save(); render();
+});
+function sortable(sel, s){ $(sel+" thead").addEventListener("click", e => { const k = e.target.dataset && e.target.dataset.k; if(!k) return; if(s.k === k) s.dir *= -1; else { s.k = k; s.dir = (k==="format"||k==="title") ? 1 : -1; } render(); }); }
+sortable("#ft", fSort); sortable("#vt", vSort);
+render();
+</script>
+</body>
+</html>
