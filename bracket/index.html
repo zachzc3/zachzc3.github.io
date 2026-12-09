@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bracket Builder</title>
+<meta name="description" content="Build a bracket on any topic: pick the size, add teams or anything else, drag them into place, pick winners and export an image.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101216);--ink:light-dark(#121418,#eef0f4);--mute:light-dark(#5a6070,#a3a9b6);--line:light-dark(#e3e5ea,#262a33);--card:light-dark(#f6f7f9,#181b21);--acc:light-dark(#1d7a3e,#3fbf6c);--accbg:light-dark(#e6f4ea,#13301f);--slot:light-dark(#ffffff,#1d2128);--hl:light-dark(#fff4d6,#3a3116)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
+a{color:var(--acc)}
+header{padding:18px 20px 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font:800 clamp(26px,4vw,38px)/1.05 Archivo,system-ui,sans-serif;letter-spacing:-.02em;margin:0}
+header .back{font-size:14px;color:var(--mute);text-decoration:none}
+header .back:hover{color:var(--ink)}
+.wrap{display:grid;grid-template-columns:310px 1fr;gap:16px;padding:0 20px 24px;align-items:start}
+@media(max-width:820px){.wrap{grid-template-columns:1fr;padding:0 12px 24px}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.panel h2{font:700 15px Archivo,sans-serif;margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.panel h2:first-child{margin-top:0}
+label.f{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+input[type=text],textarea,select{width:100%;font:15px Inter,sans-serif;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+.sizes{display:flex;gap:6px;flex-wrap:wrap}
+.sizes button{flex:1;min-width:44px}
+button{font:600 14px Inter,sans-serif;padding:8px 12px;min-height:38px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mute)}
+button.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.row>*{flex:1}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+#pool{display:flex;flex-direction:column;gap:5px;max-height:46vh;overflow:auto;margin-top:8px;padding:4px;border:1.5px dashed var(--line);border-radius:10px;min-height:60px}
+#pool.over{border-color:var(--acc);background:var(--accbg)}
+#pool .empty{color:var(--mute);font-size:13px;padding:10px;text-align:center}
+.chip,.slot{display:flex;align-items:center;gap:7px;height:34px;padding:0 6px 0 0;border-radius:7px;background:var(--slot);border:1px solid var(--line);user-select:none;-webkit-user-select:none;overflow:hidden;position:relative}
+.chip{cursor:grab;flex:none;-webkit-touch-callout:none}
+.chip .bar,.slot .bar{width:6px;align-self:stretch;flex:none;background:var(--c,#888)}
+.logo{width:24px;height:24px;flex:none;object-fit:contain}
+.ini{width:24px;height:24px;flex:none;border-radius:5px;display:grid;place-items:center;font:800 10px Archivo,sans-serif;color:#fff;background:var(--c,#888)}
+.nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.chip .sd{font-size:11px;color:var(--mute);width:20px;text-align:right;flex:none}
+.mini{border:0;background:none;color:var(--mute);min-height:0;padding:2px 4px;font-size:14px;line-height:1}
+.mini:hover{color:var(--ink)}
+#board{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:300px}
+#titleShow{padding:14px 16px 0}
+#titleShow b{font:800 22px/1.1 Archivo,sans-serif;display:block}
+#titleShow span{color:var(--mute);font-size:14px}
+#bracket{display:flex;gap:0;padding:10px 16px 18px;width:max-content}
+.col{display:flex;flex-direction:column;width:190px}
+.col h3{font:700 12px Archivo,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:0 0 6px;padding-left:4px;height:16px}
+.games{flex:1;display:flex;flex-direction:column;justify-content:space-around}
+.m{display:flex;flex-direction:column;gap:3px;padding:6px 18px 6px 0;position:relative}
+.m::after{content:"";position:absolute;right:6px;top:23px;bottom:23px;border:1.5px solid var(--line);border-left:0;border-radius:0 6px 6px 0}
+.m::before{content:"";position:absolute;right:0;top:50%;width:6px;border-top:1.5px solid var(--line)}
+.slot{width:172px}
+.slot.e{border-style:dashed;background:transparent;color:var(--mute);font-size:13px;padding-left:10px}
+.slot.f{cursor:pointer;-webkit-touch-callout:none}
+.slot.f:hover{border-color:var(--mute)}
+.slot.win{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.slot.lose .nm{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--line)}
+.slot.lose{opacity:.75}
+.over{outline:2px solid var(--acc);outline-offset:1px;background:var(--accbg)!important}
+.champ{display:flex;flex-direction:column;justify-content:center;width:210px;padding-left:4px}
+.champ .slot{width:200px;height:54px;font-size:17px;border:2px solid var(--acc)}
+.champ .slot .logo,.champ .slot .ini{width:34px;height:34px}
+.champ .slot.e{font-size:14px}
+.champ .tro{font:800 13px Archivo,sans-serif;color:var(--acc);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.ghost{position:fixed;pointer-events:none;z-index:50;opacity:.92;box-shadow:0 6px 20px rgba(0,0,0,.25);width:172px;transform:translate(-50%,-50%)}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60;max-width:90vw}
+#toast.show{opacity:1}
+#prev{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;place-items:center;z-index:70;padding:20px}
+#prev.show{display:grid}
+#prev .box{background:var(--bg);border-radius:12px;padding:14px;max-width:min(560px,95vw);max-height:92vh;display:flex;flex-direction:column;gap:10px}
+#prev img{max-width:100%;max-height:70vh;object-fit:contain;border-radius:6px;border:1px solid var(--line)}
+.bar2{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px 0}
+footer{padding:0 20px 20px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>Bracket Builder</h1><a class="back" href="../">← All projects</a></header>
+<div class="wrap">
+<aside class="panel">
+  <h2>Bracket</h2>
+  <label class="f" for="title">Title</label>
+  <input type="text" id="title" placeholder="Best college football stadiums" maxlength="80">
+  <label class="f" for="sub">What it's about (optional)</label>
+  <input type="text" id="sub" placeholder="Fan vote, 2026 season, all-time…" maxlength="100">
+  <label class="f">Size</label>
+  <div class="sizes" id="sizes"></div>
+  <h2>Entries</h2>
+  <label class="f" for="paste">Type or paste, one per line</label>
+  <textarea id="paste" placeholder="Notre Dame Stadium&#10;Michigan Stadium&#10;Neyland Stadium"></textarea>
+  <div class="row"><button id="addBtn">Add to list</button></div>
+  <label class="f" for="setSel">Or start from a ready-made set</label>
+  <div class="row"><select id="setSel"></select><button id="setBtn" style="flex:0 0 auto">Add</button></div>
+  <div class="row">
+    <button id="seedBtn" title="Top of the list is seed 1; 1 plays the lowest seed">Seed from list</button>
+    <button id="shufBtn">Shuffle in</button>
+  </div>
+  <p class="hint">Drag entries onto the bracket, or tap one to drop it in the next open spot. Drag back here to take one out. On a phone, press and hold to drag.</p>
+  <input type="text" id="filter" placeholder="Search the list" style="margin-top:8px">
+  <div id="pool" data-drop="pool"></div>
+  <div class="row"><button id="clrPool">Clear list</button></div>
+</aside>
+<main>
+  <div id="board">
+    <div id="titleShow"></div>
+    <div class="bar2">
+      <button class="pri" id="expV">Image for Shorts</button>
+      <button id="expW">Wide image</button>
+      <button id="linkBtn">Copy link</button>
+      <button id="clrPicks">Clear picks</button>
+      <button id="clrAll">Empty bracket</button>
+      <button id="newBtn">New bracket</button>
+    </div>
+    <p class="hint" style="padding:0 16px">Tap a team, or drag it to the next round, to pick the winner. Tap it again in the next round to keep it going.</p>
+    <div id="bracket"></div>
+  </div>
+</main>
+</div>
+<footer>Picks save in this browser and in the link. Nothing is sent anywhere.</footer>
+<div id="toast"></div>
+<div id="prev"><div class="box"><img id="prevImg" alt="Bracket image"><div class="row"><a id="dlA" download><button class="pri" style="width:100%">Download</button></a><button id="prevClose">Close</button></div><p class="hint">On a phone, you can also press and hold the image to save it.</p></div></div>
+<script>
+const SETDATA={"cfb":[["61","Georgia","#ba0c2f","SEC",1],["87","Notre Dame","#0c2340","Independent",1],["154","Wake Forest","#ceb888","ACC",1],["2390","Miami","#f47321","ACC",1],["251","Texas","#bf5700","SEC",1],["333","Alabama","#9e1b32","SEC",1],["254","Utah","#be0000","Big 12",1],["194","Ohio State","#ba0c2f","Big Ten",1],["2633","Tennessee","#ff8200","SEC",1],["99","LSU","#461d7c","SEC",1],["84","Indiana","#990000","Big Ten",1],["2294","Iowa","#000000","Big Ten",1],["2641","Texas Tech","#c30020","Big 12",1],["145","Ole Miss","#13294b","SEC",1],["2483","Oregon","#007030","Big Ten",1],["30","USC","#990000","Big Ten",1],["252","BYU","#003da5","Big 12",1],["97","Louisville","#c9001f","ACC",1],["2335","Liberty","#0a254e","Conference USA",1],["12","Arizona","#cc0033","Big 12",1],["26","UCLA","#2774ae","Big Ten",1],["167","New Mexico","#ba0c2f","Mountain West",1],["275","Wisconsin","#a00000","Big Ten",1],["158","Nebraska","#d00000","Big Ten",1],["197","Oklahoma State","#fe5c00","Big 12",1],["239","Baylor","#154734","Big 12",1],["248","Houston","#c8102e","Big 12",1],["256","James Madison","#450084","Sun Belt",1],["77","Northwestern","#582c83","Big Ten",1],["68","Boise State","#0033a0","Pac-12",1],["290","Georgia Southern","#041e42","Sun Belt",1],["150","Duke","#00539b","ACC",1],["2","Auburn","#0c2340","SEC",1],["201","Oklahoma","#841617","SEC",1],["57","Florida","#0021a5","SEC",1],["142","Missouri","#f1b82d","SEC",1],["213","Penn State","#001e44","Big Ten",1],["153","North Carolina","#7bafd4","ACC",1],["204","Oregon State","#dc4405","Pac-12",1],["2449","North Dakota State","#00583d","Mountain West",1],["264","Washington","#33006f","Big Ten",1],["249","North Texas","#00853e","American Athletic",1],["326","Texas State","#501214","Pac-12",1],["96","Kentucky","#0033a0","SEC",1],["2348","Louisiana Tech","#003087","Sun Belt",1],["202","Tulsa","#003595","American Athletic",1],["258","Virginia","#232d4b","ACC",1],["2305","Kansas","#0051ba","Big 12",1],["235","Memphis","#00498f","American Athletic",1],["2579","South Carolina","#73000a","SEC",1],["245","Texas A&M","#500000","SEC",1],["2567","SMU","#d70000","ACC",1],["2628","TCU","#4d1979","Big 12",1],["356","Illinois","#ff5f05","Big Ten",1],["2005","Air Force","#003594","Mountain West",1],["2636","UTSA","#0c2340","American Athletic",1],["228","Clemson","#f56600","ACC",1],["66","Iowa State","#c8102e","Big 12",1],["309","Louisiana","#ce181e","Sun Belt",1],["2226","Florida Atlantic","#003366","American Athletic",1],["55","Jacksonville State","#cc0000","Conference USA",1],["349","Army","#000000","American Athletic",1],["41","UConn","#000e2f","Independent",1],["2116","UCF","#000000","Big 12",1],["2649","Toledo","#0b2240","Mid-American",1],["130","Michigan","#00274c","Big Ten",1],["278","Fresno State","#c41230","Pac-12",1],["52","Florida State","#782f40","ACC",1],["2711","Western Michigan","#532e1f","Mid-American",1],["221","Pittsburgh","#003594","ACC",1],["9","Arizona State","#ffc627","Big 12",1],["277","West Virginia","#eaaa00","Big 12",1],["58","South Florida","#006747","American Athletic",1],["2439","UNLV","#cf0a2c","Mountain West",1],["8","Arkansas","#a32136","SEC",1],["2426","Navy","#00225b","American Athletic",1],["2247","Georgia State","#0039a6","Sun Belt",1],["2132","Cincinnati","#000000","Big 12",1],["127","Michigan State","#173f35","Big Ten",1],["135","Minnesota","#7a0019","Big Ten",1],["259","Virginia Tech","#861f41","ACC",1],["38","Colorado","#cfb87c","Big 12",1],["183","Syracuse","#f76900","ACC",1],["344","Mississippi State","#5d1725","SEC",1],["120","Maryland","#ce1126","Big Ten",1],["2306","Kansas State","#512888","Big 12",1],["193","Miami (OH)","#c41230","Mid-American",1],["48","Delaware","#00539f","Conference USA",1],["2509","Purdue","#ceb888","Big Ten",1],["195","Ohio","#024230","Mid-American",1],["338","Kennesaw State","#fdbb30","Conference USA",1],["152","NC State","#cc0000","ACC",1],["238","Vanderbilt","#000000","SEC",1],["6","South Alabama","#00205b","Sun Belt",1],["21","San Diego State","#a6192e","Pac-12",1],["24","Stanford","#8c1515","ACC",1],["328","Utah State","#0f2439","Pac-12",1],["5","UAB","#1a5632","American Athletic",1],["2084","Buffalo","#005bbb","Mid-American",1],["2751","Wyoming","#492f24","Mountain West",1],["151","East Carolina","#592a8a","American Athletic",1],["2229","Florida International","#091f3f","Conference USA",1],["2393","Middle Tennessee","#036eb7","Conference USA",1],["2440","Nevada","#041e42","Mountain West",1],["2026","App State","#000000","Sun Belt",1],["324","Coastal Carolina","#006f71","Sun Belt",1],["2655","Tulane","#006747","American Athletic",1],["265","Washington State","#a60f2d","Pac-12",1],["103","Boston College","#8c2232","ACC",1],["2117","Central Michigan","#6a0032","Mid-American",1],["2032","Arkansas State","#cc092f","Sun Belt",1],["59","Georgia Tech","#b3a369","ACC",1],["23","San Jos\u00e9 State","#0055a2","Mountain West",1],["164","Rutgers","#ce0e2d","Big Ten",1],["62","Hawai'i","#024731","Mountain West",1],["113","Massachusetts","#881c1c","Mid-American",1],["218","Temple","#a41e35","American Athletic",1],["25","California","#041e42","ACC",1],["2623","Missouri State","#5e0009","Conference USA",1],["242","Rice","#00205b","American Athletic",1],["98","Western Kentucky","#c60c30","Conference USA",1],["276","Marshall","#00b140","Sun Belt",1],["166","New Mexico State","#8c0b42","Conference USA",1],["2572","Southern Miss","#ffc72c","Sun Belt",1],["2199","Eastern Michigan","#046a38","Mid-American",1],["2653","Troy","#862633","Sun Belt",1],["36","Colorado State","#1e4d2b","Pac-12",1],["295","Old Dominion","#043657","Sun Belt",1],["189","Bowling Green","#fd5000","Mid-American",1],["2050","Ball State","#ba0c2f","Mid-American",1],["2534","Sam Houston","#f56423","Conference USA",1],["2309","Kent State","#002664","Mid-American",1],["2429","Charlotte","#005035","American Athletic",1],["2006","Akron","#041e42","Mid-American",1],["2433","UL Monroe","#840029","Sun Belt",1],["2459","Northern Illinois","#c8102e","Mountain West",1],["16","Sacramento State","#00573c","Mid-American",1],["2638","UTEP","#ff8200","Mountain West",1]],"nfl":[["ARI","Arizona Cardinals","#97233f"],["ATL","Atlanta Falcons","#a71930"],["BAL","Baltimore Ravens","#241773"],["BUF","Buffalo Bills","#00338d"],["CAR","Carolina Panthers","#0085ca"],["CHI","Chicago Bears","#0b162a"],["CIN","Cincinnati Bengals","#fb4f14"],["CLE","Cleveland Browns","#311d00"],["DAL","Dallas Cowboys","#003594"],["DEN","Denver Broncos","#fb4f14"],["DET","Detroit Lions","#0076b6"],["GB","Green Bay Packers","#203731"],["HOU","Houston Texans","#03202f"],["IND","Indianapolis Colts","#002c5f"],["JAX","Jacksonville Jaguars","#006778"],["KC","Kansas City Chiefs","#e31837"],["OAK","Las Vegas Raiders","#000000"],["LAC","Los Angeles Chargers","#0080c6"],["LAR","Los Angeles Rams","#003594"],["MIA","Miami Dolphins","#008e97"],["MIN","Minnesota Vikings","#4f2683"],["NE","New England Patriots","#002244"],["NO","New Orleans Saints","#d3bc8d"],["NYG","New York Giants","#0b2265"],["NYJ","New York Jets","#125740"],["PHI","Philadelphia Eagles","#004c54"],["PIT","Pittsburgh Steelers","#101820"],["SF","San Francisco 49ers","#aa0000"],["SEA","Seattle Seahawks","#002244"],["TB","Tampa Bay Buccaneers","#d50a0a"],["TEN","Tennessee Titans","#0c2340"],["WSH","Washington Commanders","#5a1414"]],"nba":[["ATL","Atlanta Hawks","#c8102e"],["BOS","Boston Celtics","#007a33"],["BKN","Brooklyn Nets","#000000"],["CHA","Charlotte Hornets","#1d1160"],["CHI","Chicago Bulls","#ce1141"],["CLE","Cleveland Cavaliers","#860038"],["DAL","Dallas Mavericks","#00538c"],["DEN","Denver Nuggets","#0e2240"],["DET","Detroit Pistons","#1d42ba"],["GSW","Golden State Warriors","#1d428a"],["HOU","Houston Rockets","#ce1141"],["IND","Indiana Pacers","#002d62"],["LAC","Los Angeles Clippers","#c8102e"],["LAL","Los Angeles Lakers","#552583"],["MEM","Memphis Grizzlies","#5d76a9"],["MIA","Miami Heat","#98002e"],["MIL","Milwaukee Bucks","#00471b"],["MIN","Minnesota Timberwolves","#0c2340"],["NOP","New Orleans Pelicans","#0c2340"],["NYK","New York Knicks","#006bb6"],["OKC","Oklahoma City Thunder","#007ac1"],["ORL","Orlando Magic","#0077c0"],["PHI","Philadelphia 76ers","#006bb6"],["PHX","Phoenix Suns","#1d1160"],["POR","Portland Trail Blazers","#e03a3e"],["SAC","Sacramento Kings","#5a2d81"],["SAS","San Antonio Spurs","#000000"],["TOR","Toronto Raptors","#ce1141"],["UTA","Utah Jazz","#002b5c"],["WAS","Washington Wizards","#002b5c"]]};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SIZES=[4,8,16,32,64];
+const PAL=['#1d7a3e','#2340c4','#c4262e','#d9700b','#5b4a9e','#0f7c8c','#a8326e','#6b7a12','#3d5a80','#b5651d'];
+const ALL={};const SETS=[];
+(function(){
+  const mk=(id,n,c,img,sn)=>(ALL[id]={id,n,c,img,sn});
+  const nfl=SETDATA.nfl.map(([k,n,c])=>mk('nfl:'+k,n,c,'../nfl-cross-era-sim/logos/'+k+'.png',n.split(' ').pop()));
+  const nba=SETDATA.nba.map(([k,n,c])=>mk('nba:'+k,n,c,null,n.split(' ').pop()));
+  const cfb=SETDATA.cfb.map(([k,n,c,cf,l])=>Object.assign(mk('cfb:'+k,n,c,l?'../cfb-cross-era-sim/logos/'+k+'.png':null),{cf}));
+  const P4=['SEC','Big Ten','ACC','Big 12'];
+  SETS.push({name:'NFL teams (32)',items:nfl},{name:'NBA teams (30)',items:nba},
+    {name:'College football: top 25 by power rating',items:cfb.slice(0,25)},
+    {name:'College football: Power 4 + Notre Dame',items:cfb.filter(t=>P4.includes(t.cf)||t.id==='cfb:87')});
+  for(const c of P4) SETS.push({name:'College football: '+c,items:cfb.filter(t=>t.cf===c)});
+  SETS.push({name:'College football: all FBS',items:cfb});
+})();
+let S;
+const fresh=()=>({t:'',s:'',z:8,ents:[],nu:0,r:blank(8)});
+function blank(z){const R=Math.log2(z),r=[];for(let k=0;k<=R;k++)r.push(Array(z>>k).fill(null));return r}
+const Rn=()=>Math.log2(S.z);
+const ent=id=>S.ents.find(e=>e.id===id);
+function placed(){return new Set(S.r[0].filter(Boolean))}
+function fix(){
+  const ids=new Set(S.ents.map(e=>e.id));
+  S.r=S.r.map(row=>row.map(v=>v&&ids.has(v)?v:null));
+  for(let k=1;k<S.r.length;k++)for(let j=0;j<S.r[k].length;j++){const v=S.r[k][j];if(v&&v!==S.r[k-1][2*j]&&v!==S.r[k-1][2*j+1])S.r[k][j]=null}
+}
+let saveT;
+function commit(){
+  fix();render();
+  try{localStorage.setItem('bracketBuilder',JSON.stringify(S))}catch(e){}
+  clearTimeout(saveT);saveT=setTimeout(async()=>{try{history.replaceState(null,'','#b='+await encode())}catch(e){}},400);
+}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2200)}
+function addCustom(n,img){const e={id:'u'+(++S.nu),n,c:PAL[S.nu%PAL.length],img:img||null};S.ents.push(e);return e}
+/* ---------- link encoding ---------- */
+const b64u=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const ub64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function pipe(bytes,T){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer())}
+async function encode(){
+  const idx=new Map(S.ents.map((e,i)=>[e.id,i+1]));
+  const o={v:1,t:S.t,s:S.s,z:S.z,e:S.ents.map(e=>e.id[0]==='u'?[e.n,e.c,e.img||'']:e.id),r:S.r.map(row=>row.map(v=>v?idx.get(v):0))};
+  const raw=new TextEncoder().encode(JSON.stringify(o));
+  if(window.CompressionStream)return 'z'+b64u(await pipe(raw,CompressionStream));
+  return 'j'+b64u(raw);
+}
+async function decode(h){
+  const raw=h[0]==='z'?await pipe(ub64u(h.slice(1)),DecompressionStream):ub64u(h.slice(1));
+  const o=JSON.parse(new TextDecoder().decode(raw));
+  const z=SIZES.includes(o.z)?o.z:8;const n={t:String(o.t||'').slice(0,80),s:String(o.s||'').slice(0,100),z,ents:[],nu:0,r:blank(z)};
+  const ids=[];
+  for(const e of o.e||[]){
+    if(typeof e==='string'){if(ALL[e]){n.ents.push({...ALL[e]});ids.push(e)}else ids.push(null)}
+    else{const id='u'+(++n.nu);n.ents.push({id,n:String(e[0]).slice(0,60),c:/^#[0-9a-f]{3,8}$/i.test(e[1])?e[1]:PAL[n.nu%PAL.length],img:/^https?:\/\//.test(e[2])?e[2]:null});ids.push(id)}
+  }
+  (o.r||[]).forEach((row,k)=>{if(n.r[k])row.forEach((v,j)=>{if(j<n.r[k].length&&v)n.r[k][j]=ids[v-1]||null})});
+  return n;
+}
+/* ---------- render ---------- */
+function face(e,big){
+  return e.img?`<img class="logo" src="${esc(e.img)}" alt="" draggable="false" onerror="this.outerHTML='<span class=ini>${esc(ini(e.n))}</span>'">`:`<span class="ini">${esc(ini(e.n))}</span>`;
+}
+function ini(n){const w=n.replace(/[^\p{L}\p{N} ]/gu,'').split(/\s+/).filter(Boolean);return (w.length>1?w[0][0]+w[w.length-1][0]:(w[0]||'?').slice(0,2)).toUpperCase()}
+function render(){
+  $('#title').value!==S.t&&document.activeElement!==$('#title')&&($('#title').value=S.t);
+  $('#sub').value!==S.s&&document.activeElement!==$('#sub')&&($('#sub').value=S.s);
+  $('#sizes').innerHTML=SIZES.map(z=>`<button data-z="${z}" class="${z===S.z?'on':''}">${z}</button>`).join('');
+  $('#titleShow').innerHTML=`<b>${esc(S.t||'Untitled bracket')}</b>${S.s?`<span>${esc(S.s)}</span>`:''}`;
+  const pl=placed(),q=$('#filter').value.trim().toLowerCase();
+  const list=S.ents.map((e,i)=>[e,i]).filter(([e])=>!pl.has(e.id)&&(!q||e.n.toLowerCase().includes(q)));
+  $('#pool').innerHTML=list.length?list.map(([e,i])=>`<div class="chip" style="--c:${esc(e.c)}" data-drag="${esc(e.id)}" data-from="pool"><span class="bar"></span><span class="sd">${i+1}</span>${face(e)}<span class="nm">${esc(e.n)}</span><button class="mini" data-act="ed" data-id="${esc(e.id)}" title="Rename or add a picture">✎</button><button class="mini" data-act="del" data-id="${esc(e.id)}" title="Remove from the list">×</button></div>`).join(''):`<div class="empty">${S.ents.length?(q?'Nothing matches that search':'Everything is in the bracket'):'Add entries above to get started'}</div>`;
+  const R=Rn();let h='';
+  for(let k=0;k<R;k++){
+    const n=S.z>>k,lab=n===2?'Final':n===4?'Semifinals':n===8?'Quarterfinals':'Round of '+n;
+    h+=`<div class="col"><h3>${lab}</h3><div class="games">`;
+    for(let m=0;m<n/2;m++)h+=`<div class="m">${slot(k,2*m)}${slot(k,2*m+1)}</div>`;
+    h+='</div></div>';
+  }
+  h+=`<div class="col champ"><h3></h3><div class="games"><div><div class="tro">Champion</div>${slot(R,0)}</div></div></div>`;
+  $('#bracket').innerHTML=h;
+}
+function slot(k,i){
+  const id=S.r[k][i],e=id&&ent(id);
+  if(!e)return `<div class="slot e" data-drop="${k}:${i}">${k===0?'Drop an entry here':''}</div>`;
+  let cls='slot f';const nx=S.r[k+1]&&S.r[k+1][i>>1];
+  if(nx)cls+=nx===id?' win':' lose';
+  return `<div class="${cls}" style="--c:${esc(e.c)}" data-drag="${esc(id)}" data-from="${k}:${i}" data-drop="${k}:${i}"><span class="bar"></span>${face(e)}<span class="nm">${esc(e.n)}</span><button class="mini" data-act="rm" data-k="${k}" data-i="${i}" title="${k===0?'Back to the list':'Undo this pick'}">×</button></div>`;
+}
+/* ---------- drag and tap ---------- */
+let D=null;
+const dropAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.closest('[data-drop]')};
+document.addEventListener('pointerdown',e=>{
+  if(e.button>0||e.target.closest('[data-act]'))return;
+  const el=e.target.closest('[data-drag]');if(!el)return;
+  D={el,id:el.dataset.drag,from:el.dataset.from,x:e.clientX,y:e.clientY,moved:false,ghost:null,over:null,armed:e.pointerType!=='touch'};
+  if(!D.armed){const d=D;d.timer=setTimeout(()=>{if(D===d){d.armed=true;d.el.classList.add('over');navigator.vibrate&&navigator.vibrate(15)}},230)}
+});
+document.addEventListener('touchmove',e=>{if(D&&D.armed)e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>{if(D)e.preventDefault()});
+document.addEventListener('pointermove',e=>{
+  if(!D)return;
+  if(!D.moved){
+    const far=Math.hypot(e.clientX-D.x,e.clientY-D.y)>=8;
+    if(!D.armed){if(far){clearTimeout(D.timer);D=null}return}
+    if(!far)return;
+    D.el.classList.remove('over');
+    D.moved=true;const g=D.el.cloneNode(true);g.classList.add('ghost');g.classList.remove('win','lose');g.querySelectorAll('[data-act]').forEach(b=>b.remove());document.body.appendChild(g);D.ghost=g;
+  }
+  D.ghost.style.left=e.clientX+'px';D.ghost.style.top=e.clientY+'px';
+  const t=dropAt(e.clientX,e.clientY);
+  if(t!==D.over){D.over&&D.over.classList.remove('over');D.over=t;t&&t.classList.add('over')}
+  const b=$('#board').getBoundingClientRect();
+  if(e.clientX>b.right-30)$('#board').scrollLeft+=12;else if(e.clientX<b.left+30&&e.clientX>b.left)$('#board').scrollLeft-=12;
+});
+function endDrag(e,cancel){
+  if(!D)return;const d=D;D=null;clearTimeout(d.timer);d.el.classList.remove('over');
+  if(d.moved){d.ghost.remove();d.over&&d.over.classList.remove('over');if(!cancel){const t=dropAt(e.clientX,e.clientY);if(t)drop(d,t.dataset.drop)}}
+  else if(!cancel)tap(d);
+}
+document.addEventListener('pointerup',e=>endDrag(e,false));
+document.addEventListener('pointercancel',e=>endDrag(e,true));
+const pos=s=>s==='pool'?[-1,-1]:s.split(':').map(Number);
+function drop(d,to){
+  const [fk,fi]=pos(d.from);
+  if(to==='pool'){if(fk<0)return;S.r[fk][fi]=null;return commit()}
+  const [tk,ti]=pos(to);
+  if(tk===0){
+    if(fk===-1)S.r[0][ti]=d.id;
+    else if(fk===0){const t=S.r[0][ti];S.r[0][ti]=S.r[0][fi];S.r[0][fi]=t}
+    else return;
+  }else if(fk>=0&&tk===fk+1&&ti===fi>>1)S.r[tk][ti]=d.id;
+  else if(fk===-1)return toast('Put entries in the first round, then pick winners');
+  else if(fk>=0&&tk>fk)return toast('Move a winner one round at a time');
+  else return;
+  commit();
+}
+function tap(d){
+  const [k,i]=pos(d.from);
+  if(k<0){const j=S.r[0].indexOf(null);if(j<0)return toast('The bracket is full. Drag onto a spot to swap.');S.r[0][j]=d.id;return commit()}
+  if(k>=Rn())return;
+  const nx=S.r[k+1];nx[i>>1]=nx[i>>1]===d.id?null:d.id;commit();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act;
+  if(a==='rm'){S.r[+b.dataset.k][+b.dataset.i]=null;return commit()}
+  const e2=ent(b.dataset.id);if(!e2)return;
+  if(a==='del'){S.ents=S.ents.filter(x=>x!==e2);return commit()}
+  if(a==='ed'){
+    const n=prompt('Name',e2.n);if(n===null)return;
+    const img=prompt('Picture link (optional, starts with https://)',e2.img||'');
+    const nn=n.trim().slice(0,60)||e2.n,ni=img&&/^https?:\/\//.test(img.trim())?img.trim():(img===null?e2.img:null);
+    if(nn===e2.n&&ni===e2.img)return;
+    if(e2.id[0]!=='u'){const old=e2.id;e2.id='u'+(++S.nu);S.r=S.r.map(row=>row.map(v=>v===old?e2.id:v))}
+    e2.n=nn;e2.img=ni;commit();
+  }
+});
+/* ---------- controls ---------- */
+$('#sizes').addEventListener('click',e=>{
+  const b=e.target.closest('[data-z]');if(!b)return;const z=+b.dataset.z;if(z===S.z)return;
+  const old=S.r[0],r=blank(z);
+  if(z>S.z)old.forEach((v,i)=>r[0][i]=v);else old.filter(Boolean).slice(0,z).forEach((v,i)=>r[0][i]=v);
+  S.z=z;S.r=r;commit();
+});
+$('#title').addEventListener('input',e=>{S.t=e.target.value.slice(0,80);commit()});
+$('#sub').addEventListener('input',e=>{S.s=e.target.value.slice(0,100);commit()});
+$('#filter').addEventListener('input',render);
+$('#addBtn').onclick=()=>{
+  const have=new Set(S.ents.map(e=>e.n.toLowerCase()));let c=0;
+  for(const l of $('#paste').value.split('\n')){const n=l.replace(/^\s*\d+[.)]\s*/,'').trim().slice(0,60);if(n&&!have.has(n.toLowerCase())){addCustom(n);have.add(n.toLowerCase());c++}}
+  $('#paste').value='';toast(c?`Added ${c} to the list`:'Nothing new to add');commit();
+};
+$('#setSel').innerHTML=SETS.map((s,i)=>`<option value="${i}">${esc(s.name)}</option>`).join('');
+$('#setBtn').onclick=()=>{
+  const s=SETS[+$('#setSel').value],have=new Set(S.ents.map(e=>e.id));let c=0;
+  for(const it of s.items)if(!have.has(it.id)){S.ents.push({id:it.id,n:it.n,c:it.c,img:it.img});c++}
+  toast(c?`Added ${c} to the list`:'Those are already in your list');commit();
+};
+function seeds(n){let a=[1];while(a.length<n){const m=a.length*2;a=a.flatMap(s=>[s,m+1-s])}return a}
+$('#seedBtn').onclick=()=>{
+  if(!S.ents.length)return toast('Add entries first');
+  const r=blank(S.z),sd=seeds(S.z);sd.forEach((s,k)=>{r[0][k]=S.ents[s-1]?S.ents[s-1].id:null});S.r=r;commit();
+  if(S.ents.length>S.z)toast(`Seeded the top ${S.z} from your list`);
+};
+$('#shufBtn').onclick=()=>{
+  const pl=S.r[0].filter(Boolean),pool=S.ents.map(e=>e.id).filter(id=>!pl.includes(id));
+  const c=pl.concat(pool).slice(0,S.z);if(!c.length)return toast('Add entries first');
+  for(let i=c.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[c[i],c[j]]=[c[j],c[i]]}
+  const r=blank(S.z);c.forEach((v,i)=>r[0][i]=v);S.r=r;commit();
+};
+$('#clrPool').onclick=()=>{const pl=placed();S.ents=S.ents.filter(e=>pl.has(e.id));commit()};
+$('#clrPicks').onclick=()=>{S.r=S.r.map((row,k)=>k?row.map(()=>null):row);commit()};
+$('#clrAll').onclick=()=>{S.r=blank(S.z);commit()};
+$('#newBtn').onclick=()=>{if(confirm('Start a new bracket? This one is cleared unless you saved its link.')){S=fresh();$('#title').value='';$('#sub').value='';commit()}};
+$('#linkBtn').onclick=async()=>{
+  const u=location.origin+location.pathname+'#b='+await encode();history.replaceState(null,'',u);
+  try{await navigator.clipboard.writeText(u);toast('Link copied')}catch(e){prompt('Copy this link',u)}
+};
+/* ---------- image export ---------- */
+function loadImg(src){return new Promise(res=>{const im=new Image();if(/^https?:/.test(src))im.crossOrigin='anonymous';const t=setTimeout(()=>res(null),5000);im.onload=()=>{clearTimeout(t);res(im)};im.onerror=()=>{clearTimeout(t);res(null)};im.src=src})}
+async function exportImg(W,H,two,skipRemote){
+  await document.fonts.ready;
+  const imgs={};await Promise.all(S.ents.filter(e=>e.img&&!(skipRemote&&/^https?:/.test(e.img))).map(async e=>{imgs[e.id]=await loadImg(e.img)}));
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+  const C={bg:'#101216',ink:'#eef0f4',mute:'#a3a9b6',line:'#3a404c',box:'#1d2128',acc:'#3fbf6c'};
+  x.fillStyle=C.bg;x.fillRect(0,0,W,H);
+  const pad=two?50:56,R=Rn();
+  let fs=two?60:68;x.font=`800 ${fs}px Archivo,sans-serif`;const tt=S.t||'My bracket';
+  while(x.measureText(tt).width>W-2*pad&&fs>24){fs-=2;x.font=`800 ${fs}px Archivo,sans-serif`}
+  x.fillStyle=C.ink;x.textBaseline='alphabetic';x.textAlign=two?'center':'left';
+  const tx=two?W/2:pad;let ty=pad+fs;x.fillText(tt,tx,ty);
+  if(S.s){x.font=`500 ${Math.round(fs*.45)}px Inter,sans-serif`;x.fillStyle=C.mute;ty+=fs*.65;x.fillText(S.s,tx,ty,W-2*pad)}
+  const y0=ty+(two?50:64),y1=H-(two?60:80),x0=pad,x1=W-pad;
+  const ncol=two?2*R+1:R+1.35,colW=(x1-x0)/ncol,bw=colW*.9;
+  const rowsPer=two?Math.max(1,S.z/2):S.z,bh=Math.max(14,Math.min(two?58:64,(y1-y0)/rowsPer*.8));
+  const L=(k,i)=>{ // box geometry
+    if(k===R){const w=two?colW*.96:colW*1.3,h=bh*1.5;const cx=two?x0+R*colW+colW/2:x0+R*colW+w/2;return{x:cx-w/2,y:(y0+y1)/2-h/2,w,h,dir:0}}
+    const n=S.z>>k;
+    if(!two){return{x:x0+k*colW,y:y0+(i+.5)*(y1-y0)/n-bh/2,w:bw,h:bh,dir:1}}
+    const half=n/2,left=i<half,j=left?i:i-half,col=left?k:2*R-k;
+    return{x:x0+col*colW+(colW-bw)/2,y:y0+(j+.5)*(y1-y0)/half-bh/2,w:bw,h:bh,dir:left?1:-1};
+  };
+  // round labels
+  x.fillStyle=C.mute;x.textAlign='center';
+  for(let k=0;k<R;k++){const n=S.z>>k,lab=(n===2?'Final':n===4?'Semis':n===8?'Quarters':'Round of '+n).toUpperCase();
+    let lf=two?16:20;do{x.font=`700 ${lf}px Archivo,sans-serif`}while(x.measureText(lab).width>colW*.94&&--lf>9);
+    if(two){const a=L(k,0);x.fillText(lab,a.x+bw/2,y0-16);if(n>2){const b=L(k,n-1);x.fillText(lab,b.x+bw/2,y0-16)}else{const b=L(k,1);x.fillText(lab,b.x+bw/2,y0-16)}}
+    else{const a=L(k,0);x.fillText(lab,a.x+bw/2,y0-18)}}
+  // connectors
+  x.strokeStyle=C.line;x.lineWidth=2;
+  for(let k=0;k<R;k++){const n=S.z>>k;
+    for(let m=0;m<n/2;m++){const a=L(k,2*m),b=L(k,2*m+1),nx=L(k+1,m);x.beginPath();
+      if(two&&k===R-1){for(const p of[a,b]){const sx=p.dir>0?p.x+p.w:p.x,ex=p.dir>0?nx.x:nx.x+nx.w,cy=p.y+p.h/2;x.moveTo(sx,cy);x.lineTo(ex,cy)}}
+      else{const d=a.dir,sx=d>0?a.x+a.w:a.x,ex=d>0?nx.x:nx.x+nx.w,mx=(sx+ex)/2,ay=a.y+a.h/2,by=b.y+b.h/2,ny=nx.y+nx.h/2;
+        x.moveTo(sx,ay);x.lineTo(mx,ay);x.lineTo(mx,by);x.lineTo(sx,by);x.moveTo(mx,(ay+by)/2);x.lineTo(ex,(ay+by)/2);if(Math.abs(ny-(ay+by)/2)>1){x.lineTo(ex,ny)}}
+      x.stroke()}}
+  // boxes
+  for(let k=0;k<=R;k++)for(let i=0;i<S.r[k].length;i++){
+    const g=L(k,i),id=S.r[k][i],e=id&&ent(id),champ=k===R;
+    const nx=k<R&&S.r[k+1][i>>1];const lose=e&&nx&&nx!==id,win=e&&nx===id;
+    x.globalAlpha=lose?.45:1;
+    rr(x,g.x,g.y,g.w,g.h,Math.min(8,g.h/4));x.fillStyle=e?C.box:'rgba(255,255,255,.03)';x.fill();
+    x.lineWidth=champ?3:win?2.5:1.5;x.strokeStyle=champ||win?C.acc:C.line;x.stroke();
+    if(e){
+      x.save();rr(x,g.x,g.y,g.w,g.h,Math.min(8,g.h/4));x.clip();x.fillStyle=e.c;x.fillRect(g.x,g.y,Math.max(5,g.h*.12),g.h);x.restore();
+      const ls=g.h*(champ?.6:.72);let tx2=g.x+Math.max(5,g.h*.12)+g.h*.18;
+      const im=imgs[e.id];
+      if(im){const s=Math.min(ls/im.naturalWidth,ls/im.naturalHeight);x.drawImage(im,tx2+(ls-im.naturalWidth*s)/2,g.y+(g.h-im.naturalHeight*s)/2,im.naturalWidth*s,im.naturalHeight*s);tx2+=ls+g.h*.18}
+      const base=Math.round(g.h*(champ?.42:.46)),fam=champ?'800 %spx Archivo,sans-serif':'600 %spx Inter,sans-serif',avail=g.x+g.w-tx2-g.h*.15;
+      const sn=e.id[0]!=='u'&&ALL[e.id]&&ALL[e.id].sn,ft=fitText(x,sn&&sn!==e.n?[e.n,sn]:[e.n],fam,base,avail);
+      x.font=fam.replace('%s',ft.f);x.fillStyle=C.ink;x.textAlign='left';x.textBaseline='middle';
+      x.fillText(ft.t,tx2,g.y+g.h/2+1);x.textBaseline='alphabetic';
+    }
+    x.globalAlpha=1;
+    if(champ){x.font=`800 ${two?18:22}px Archivo,sans-serif`;x.fillStyle=C.acc;x.textAlign='center';x.fillText('CHAMPION',g.x+g.w/2,g.y-12)}
+  }
+  x.font=`500 ${two?18:22}px Inter,sans-serif`;x.fillStyle=C.mute;x.textAlign='center';x.fillText('Made with Bracket Builder · zachzc3.github.io/bracket',W/2,H-(two?24:34));
+  return cv;
+}
+function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
+function fitText(x,names,fam,base,w){
+  for(const n of names)for(let f=base;f>=Math.max(10,base*.6);f--){x.font=fam.replace('%s',f);if(x.measureText(n).width<=w)return{t:n,f}}
+  const f=Math.max(10,Math.round(base*.6)),n=names[names.length-1];x.font=fam.replace('%s',f);return{t:fit(x,n,w),f};
+}
+function fit(x,s,w){if(x.measureText(s).width<=w)return s;while(s.length>1&&x.measureText(s+'…').width>w)s=s.slice(0,-1);return s+'…'}
+async function doExport(W,H,two,tag){
+  let cv=await exportImg(W,H,two,false),blob;
+  try{blob=await new Promise((res,rej)=>{try{cv.toBlob(b=>b?res(b):rej(),'image/png')}catch(e){rej(e)}})}
+  catch(e){cv=await exportImg(W,H,two,true);blob=await new Promise(res=>cv.toBlob(res,'image/png'));toast('Some pictures from other sites could not go in the image')}
+  const u=URL.createObjectURL(blob);$('#prevImg').src=u;const a=$('#dlA');a.href=u;
+  a.download=((S.t||'bracket').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'bracket')+'-'+tag+'.png';
+  $('#prev').classList.add('show');
+}
+$('#expV').onclick=()=>doExport(1080,1920,false,'vertical');
+$('#expW').onclick=()=>doExport(1920,1080,true,'wide');
+$('#prevClose').onclick=()=>$('#prev').classList.remove('show');
+$('#prev').addEventListener('click',e=>{if(e.target.id==='prev')$('#prev').classList.remove('show')});
+/* ---------- start ---------- */
+(async()=>{
+  S=null;
+  if(location.hash.startsWith('#b=')){try{S=await decode(location.hash.slice(3))}catch(e){toast('That bracket link could not be read')}}
+  if(!S){try{const j=JSON.parse(localStorage.getItem('bracketBuilder'));if(j&&SIZES.includes(j.z)&&Array.isArray(j.ents)&&Array.isArray(j.r)&&j.r.length===Math.log2(j.z)+1)S=j}catch(e){}}
+  if(!S)S=fresh();
+  $('#title').value=S.t;$('#sub').value=S.s;commit();
+})();
+</script>
+</body></html>
