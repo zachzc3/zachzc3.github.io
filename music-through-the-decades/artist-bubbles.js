@@ -163,7 +163,12 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     if (status.textContent !== message) status.textContent = message;
     body.replaceChildren(...rows.map(({ title, top10, chartWeeks, peak }) => {
       const row = element("tr", "");
-      row.append(element("td", title));
+      const cell = element("td", "");
+      const journey = element("a", title);
+      const query = new URLSearchParams({ song: title, artist: selected });
+      journey.href = `explore.html?${query}#journeys`;
+      cell.append(journey);
+      row.append(cell);
       for (const value of [top10, chartWeeks, `No. ${peak}`]) {
         const cell = element("td", value);
         cell.className = "numeric";
