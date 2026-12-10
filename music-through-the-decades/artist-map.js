@@ -1,33 +1,82 @@
 "use strict";
 
-const mapTab = byId("show-map");
-const raceTab = byId("show-race");
-let mapLoaded = false;
+let artistHistoryPromise;
+let artistMapLoaded = false;
+let artistBubblesLoaded = false;
 
-function selectArtistView(showMap) {
-  byId("artist-bars-view").hidden = showMap;
-  byId("artist-map-view").hidden = !showMap;
-  raceTab.setAttribute("aria-pressed", !showMap);
-  mapTab.setAttribute("aria-pressed", showMap);
-  if (!showMap && byId("map-play").textContent === "Pause") byId("map-play").click();
-  if (showMap && byId("race-play").textContent === "Pause") byId("race-play").click();
-  if (!showMap || mapLoaded) return;
-  mapLoaded = true;
-  byId("map-status").textContent = "Loading artist history…";
-  Promise.all([json("artist-map"), json("artist-portraits").catch(() => ({}))])
-    .then(([data, portraits]) => initArtistMap(data, portraits))
-    .catch((error) => {
-      mapLoaded = false;
-      byId("map-status").textContent = "Artist history could not load. Select Artist scatter plot to retry.";
-      console.error(error);
+function loadArtistHistory() {
+  artistHistoryPromise ||= Promise.all([json("artist-map"), json("artist-portraits").catch(() => ({}))])
+    .then(([data, portraits]) => {
+      addPortraitCredits(portraits);
+      return [data, portraits];
+    }).catch((error) => {
+      artistHistoryPromise = undefined;
+      throw error;
     });
+  return artistHistoryPromise;
 }
 
-mapTab.addEventListener("click", () => selectArtistView(true));
-raceTab.addEventListener("click", () => selectArtistView(false));
-if (location.hash === "#artist-map-view") {
-  selectArtistView(true);
-  requestAnimationFrame(() => byId("artist-map-view").scrollIntoView());
+function selectArtistView(view) {
+  const panels = {
+    race: ["artist-bars-view", "race-play"],
+    map: ["artist-map-view", "map-play"],
+    bubbles: ["artist-bubbles-view", "bubble-play"],
+  };
+  for (const [name, [panel, play]] of Object.entries(panels)) {
+    const active = name === view;
+    byId(panel).hidden = !active;
+    byId("show-" + name).setAttribute("aria-pressed", active);
+    if (!active && byId(play).textContent === "Pause") byId(play).click();
+  }
+  if (view === "map" && !artistMapLoaded) {
+    artistMapLoaded = true;
+    const status = byId("map-status");
+    status.textContent = "Loading artist history…";
+    loadArtistHistory().then(([data, portraits]) => initArtistMap(data, portraits)).catch((error) => {
+      artistMapLoaded = false;
+      status.textContent = "Artist history could not load. Select Artist scatter plot to retry.";
+      console.error(error);
+    });
+  }
+  if (view === "bubbles" && !artistBubblesLoaded) {
+    artistBubblesLoaded = true;
+    const status = byId("bubble-status");
+    status.textContent = "Loading artist history…";
+    loadArtistHistory().then(([data, portraits]) => initArtistBubbles(data, portraits)).catch((error) => {
+      artistBubblesLoaded = false;
+      status.textContent = "Artist history could not load. Select Portrait bubbles to retry.";
+      console.error(error);
+    });
+  }
+}
+
+for (const view of ["race", "map", "bubbles"]) {
+  byId("show-" + view).addEventListener("click", () => selectArtistView(view));
+}
+
+function openArtistViewFromHash() {
+  const panel = location.hash.slice(1);
+  const view = { "artist-map-view": "map", "artist-bubbles-view": "bubbles" }[panel];
+  if (!view) return;
+  selectArtistView(view);
+  requestAnimationFrame(() => byId(panel).scrollIntoView());
+}
+
+function chartWeekTotals(history, first, end) {
+  function snapshot(month) {
+    let lo = 0;
+    let hi = history.length / 4;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (history[mid * 4] <= month) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo * 4 - 4;
+  }
+  const before = snapshot(first - 1);
+  const through = snapshot(end);
+  if (before === through) return null;
+  return [1, 2, 3].map((offset) => history[through + offset] - (before < 0 ? 0 : history[before + offset]));
 }
 
 function initArtistMap({ artists, start, activity }, portraits) {
@@ -68,24 +117,11 @@ function initArtistMap({ artists, start, activity }, portraits) {
     return { ctx, width, height };
   }
 
-  function snapshot(history, month) {
-    let lo = 0;
-    let hi = history.length / 4;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (history[mid * 4] <= month) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo * 4 - 4;
-  }
-
   function rowsForPeriod() {
     const rows = [];
     for (const [name, history] of artists) {
-      const a = snapshot(history, first - 1);
-      const b = snapshot(history, end);
-      if (a === b) continue;
-      const weeks = [1, 2, 3].map((offset) => history[b + offset] - (a < 0 ? 0 : history[a + offset]));
+      const weeks = chartWeekTotals(history, first, end);
+      if (!weeks) continue;
       rows.push({ name, weeks, x: weeks[Number(xAxis.value)], y: weeks[2] });
     }
     return rows.sort((a, b) => b.x - a.x || b.y - a.y || a.name.localeCompare(b.name));
@@ -356,6 +392,17 @@ function initArtistMap({ artists, start, activity }, portraits) {
     render();
   });
 
+  byId("map-status").hidden = true;
+  byId("map-content").hidden = false;
+  play.disabled = false;
+  new ResizeObserver(() => {
+    drawPlot();
+    drawOverview();
+  }).observe(plot);
+  render();
+}
+
+function addPortraitCredits(portraits) {
   const credits = byId("portrait-credit-list");
   for (const [name, [, author, license, source, licenseUrl]] of Object.entries(portraits)) {
     const item = element("li", "");
@@ -369,12 +416,10 @@ function initArtistMap({ artists, start, activity }, portraits) {
     } else item.append(license);
     credits.append(item);
   }
-  byId("map-status").hidden = true;
-  byId("map-content").hidden = false;
-  play.disabled = false;
-  new ResizeObserver(() => {
-    drawPlot();
-    drawOverview();
-  }).observe(plot);
-  render();
 }
+
+byId("portrait-credits").addEventListener("toggle", () => {
+  if (byId("portrait-credits").open) loadArtistHistory().catch(console.error);
+});
+window.addEventListener("hashchange", openArtistViewFromHash);
+document.addEventListener("DOMContentLoaded", openArtistViewFromHash);
