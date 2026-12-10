@@ -24,6 +24,14 @@ function element(tag, text) {
   return node;
 }
 
+function songJourneyLink(title, artist) {
+  const link = element("a", title);
+  const query = new URLSearchParams({ song: title, artist });
+  link.href = `explore.html?${query}#journeys`;
+  link.className = "song-journey-link";
+  return link;
+}
+
 function options(select, values, label = (value) => value) {
   select.replaceChildren(...values.map((value) => new Option(label(value), value)));
 }
@@ -46,10 +54,14 @@ function chartExplorer(data) {
   const table = byId("chart-head").parentElement;
 
   function drawTable(headers, rows, numeric = false) {
+    const songColumn = headers.indexOf("Song");
     function rowWith(tag, cells) {
       const row = document.createElement("tr");
       cells.forEach((value, index) => {
         const cell = element(tag, value);
+        if (tag === "td" && index === songColumn) {
+          cell.replaceChildren(songJourneyLink(value, cells[index + 1]));
+        }
         if (tag === "th") cell.scope = "col";
         if (numeric && index === cells.length - 1) cell.className = "numeric";
         row.append(cell);
