@@ -1,0 +1,67 @@
+"""Build monthly artist race frames from the site's weekly chart snapshots."""
+import json
+from collections import Counter, defaultdict, deque
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent / "data"
+WINDOW = 60
+LIMIT = 10
+
+
+def build():
+    overview = json.loads((DATA / "overview.json").read_text(encoding="utf-8"))
+    monthly = defaultdict(lambda: (set(), set()))
+    names = {}
+    for year in overview["years"]:
+        charts = json.loads((DATA / f"{year}.json").read_text(encoding="utf-8"))
+        for day, entries in charts["weeks"].items():
+            number_one, top_ten = monthly[day[:7]]
+            for rank, track_id in entries:
+                if rank > 10:
+                    break
+                title, artist = charts["tracks"][track_id]
+                credit = artist.casefold()
+                names.setdefault(credit, artist)
+                track = (credit, title.casefold())
+                top_ten.add(track)
+                if rank == 1:
+                    number_one.add(track)
+
+    queue = deque()
+    track_counts = (Counter(), Counter())
+    artist_counts = (Counter(), Counter())
+    artist_ids = {}
+    frames = []
+    start_year, start_month = map(int, overview["start"][:7].split("-"))
+    end_year, end_month = map(int, overview["end"][:7].split("-"))
+    for index in range(start_year * 12 + start_month - 1, end_year * 12 + end_month):
+        year, month = divmod(index, 12)
+        date = f"{year:04d}-{month + 1:02d}"
+        incoming = monthly[date]
+        queue.append(incoming)
+        outgoing = queue.popleft() if len(queue) > WINDOW else ((), ())
+        leaders = []
+        for new, old, tracks, artists in zip(incoming, outgoing, track_counts, artist_counts):
+            for track in new:
+                if not tracks[track]:
+                    artists[track[0]] += 1
+                tracks[track] += 1
+            for track in old:
+                tracks[track] -= 1
+                if not tracks[track]:
+                    del tracks[track]
+                    artists[track[0]] -= 1
+                    if not artists[track[0]]:
+                        del artists[track[0]]
+            ranked = sorted(artists.items(), key=lambda item: (-item[1], item[0]))[:LIMIT]
+            leaders.append([[artist_ids.setdefault(artist, len(artist_ids)), count] for artist, count in ranked])
+        frames.append([date, *leaders])
+
+    snapshot = {"artists": [names[key] for key in artist_ids], "frames": frames, "end": overview["end"]}
+    (DATA / "artist-race.json").write_text(
+        json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    build()
