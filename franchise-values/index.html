@@ -93,6 +93,11 @@ a.lgcard:hover{text-decoration:none;border-color:var(--line)}
 .lgcard .v{font-family:var(--display);font-weight:700;font-size:20px;margin-top:6px}
 
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.obar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--card2);margin:8px 0 6px}
+.obar span{display:block;height:100%;min-width:2px}
+.olegend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);margin-bottom:10px}
+.olegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.also a{white-space:nowrap}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--card2);color:var(--mute);white-space:nowrap}
 .badge{display:inline-flex;align-items:center;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:6px;white-space:nowrap}
 .badge.est{background:var(--est-bg);color:var(--est)}
@@ -267,6 +272,7 @@ tr.soldrow td.team a,tr.soldrow td.team{text-decoration:line-through;color:var(-
 
 <script src="data.js"></script>
 <script src="ownership.js"></script>
+<script src="teamown.js"></script>
 <script>
 (function(){
 "use strict";
@@ -559,6 +565,34 @@ function viewLeague(id){
   return l.name+" · Franchise Values";
 }
 
+
+var TOD=(window.TEAMOWN_DATA&&window.TEAMOWN_DATA.teams)||{};
+var ROLE_LABEL={"control":"Control","minority":"Minority","limited partner":"Limited partner"};
+function ownersSection(t){
+  var L=TOD[t.id];if(!L||!L.length)return "";
+  var cur=L.filter(function(p){return p.s!=="pending";}),pend=L.filter(function(p){return p.s==="pending";});
+  var known=cur.filter(function(p){return p.p!=null&&isFinite(p.p)&&p.p>0;}),sum=0;known.forEach(function(p){sum+=Number(p.p);});
+  var h='<section><div class="head"><h2>Who owns it</h2><span class="muted small">'+L.length+' owner'+(L.length===1?'':'s')+' and partners on record. Percentages are as each source reported them; many minority stakes are never disclosed.</span></div>';
+  if(known.length&&sum<=100.5){
+    var pal=[t.color||"#1f5eff"].concat(LG_PAL),bar='',leg='';
+    known.forEach(function(p,i){var c=col(pal[i%pal.length]);bar+='<span style="width:'+Number(p.p)+'%;background:'+c+'" title="'+esc(p.n)+': '+(p.q==="approx"?"about ":"")+trimZ(Number(p.p).toFixed(2))+'%"></span>';leg+='<span><i style="background:'+c+'"></i>'+esc(p.n)+' '+(p.q==="approx"?"~":"")+trimZ(Number(p.p).toFixed(2))+'%</span>';});
+    if(sum<99.5)leg+='<span><i style="background:var(--card2)"></i>Not disclosed '+trimZ((100-sum).toFixed(1))+'%</span>';
+    h+='<div class="obar" role="img" aria-label="Reported ownership shares">'+bar+'</div><div class="olegend">'+leg+'</div>';
+  }
+  h+='<div class="tscroll"><table><thead><tr><th>Owner</th><th>Role</th><th class="num">Stake</th><th class="num">Since</th><th>Also owns</th><th>Source</th></tr></thead><tbody>';
+  cur.concat(pend).forEach(function(p){
+    var o=p.o&&OWN[p.o],name=o?'<a href="#/owner/'+encodeURIComponent(o.id)+'">'+esc(p.n)+'</a>':esc(p.n);
+    var st=p.p!=null&&isFinite(p.p)?(p.q==="approx"?'~':'')+trimZ(Number(p.p).toFixed(2))+'%'+(p.q==="approx"?'<span class="yr">approx.</span>':''):'<span class="muted">Not disclosed</span>';
+    var flag=p.s==="pending"?' <span class="pill">Pending</span>':p.s==="unconfirmed"?' <span class="pill">Unconfirmed</span>':'';
+    var also='<span class="muted">—</span>';
+    if(o){var others=curStakes(o).filter(function(s){return s.teamId!==t.id&&!(s.club&&String(s.club).toLowerCase()===String(t.name).toLowerCase());});
+      if(others.length)also='<span class="also">'+others.slice(0,4).map(function(s){return clubLink(s);}).join(", ")+(others.length>4?' <a href="#/owner/'+encodeURIComponent(o.id)+'">+'+(others.length-4)+' more</a>':'')+'</span>';}
+    h+='<tr><td class="team">'+name+flag+(p.note?'<div class="muted small">'+esc(p.note)+'</div>':'')+'</td><td>'+esc(ROLE_LABEL[p.r]||p.r||"—")+'</td><td class="num">'+st+'</td><td class="num">'+(p.y?esc(p.y):'<span class="muted">—</span>')+'</td><td>'+also+'</td><td>'+stakeSrc({src:p.src,srcDate:p.d})+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  if(sum>100.5)h+='<p class="muted small">Reported shares add up to more than 100% because sources count them differently (for example, a person and the fund they run), so no share bar is shown.</p>';
+  return h+'</section>';
+}
 function viewTeam(id){
   var t=TM[id];if(!t||!t.last)return notFound("Team not found.");
   var l=LG[t.league]||{name:t.league,color:"#888"},ts=leagueTeams(t.league),rk=rankInLeague(t),L=t.last;
@@ -573,6 +607,7 @@ function viewTeam(id){
   h+='<div class="kv"><span>Figures on record</span><span>'+t.values.length+'</span></div></div>';
   if(t.sportico&&t.sportico.value!=null){var sp=t.sportico;h+='<div class="card"><div class="stat"><div class="lbl">Sportico valuation'+(sp.year?' · '+sp.year:'')+'</div><div class="big">'+money(sp.value)+'</div><div class="sub">A second outlet\'s figure, shown for comparison. '+urlLink(sp.url,sp.url?"Source: Sportico":"Sportico (link not provided)")+'</div></div></div>';}
   h+='</div></section>';
+  h+=ownersSection(t);
   h+='<section><div class="head"><h2>Every year on record</h2><span class="muted small">Change is vs. the previous figure on record.</span></div><div class="tscroll"><table><thead><tr><th>Year</th><th class="num">Value</th><th class="num">Change</th><th class="num">%</th><th>Source</th></tr></thead><tbody>';
   t.values.slice().reverse().forEach(function(p,i,arr){
     var pr=arr[i+1],d=pr?p[1]-pr[1]:null,pc=pr&&pr[1]>0?p[1]/pr[1]-1:null;
