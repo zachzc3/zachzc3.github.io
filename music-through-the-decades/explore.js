@@ -264,6 +264,12 @@ function songJourneys({ songs, dates }) {
       plot({ series, xMin, xMax, yMin: 1, yMax: 100, invert: true, yLabel: (rank) => "#" + rank,
         xLabel: relative ? (week) => `Wk ${week + 1}` : (week) => dates[week] ? dateText(dates[week]) : "" });
       summaries(el("song-summary"), descriptions);
+      ids.forEach((id, index) => {
+        const [song, artist] = songs[id];
+        const link = node("a", "Find on Spotify charts", "explorer-cross-link");
+        link.href = `explore.html?${new URLSearchParams({ spotifySong: song, spotifyArtist: artist })}#spotify`;
+        el("song-summary").children[index].append(link);
+      });
       el("song-tables").replaceChildren(...tables);
       status.textContent = "Markers show debut, first peak, and reentries. Gaps are weeks outside the chart.";
     } catch (error) {
@@ -487,6 +493,7 @@ function guessTheYear({ dates }) {
 const features = {
   journeys: songJourneys,
   "head-to-head": artistMatchup,
+  spotify: spotifyEras,
   "chart-changes": chartChanges,
   christmas: holidayTakeover,
   guess: guessTheYear,
@@ -508,7 +515,7 @@ async function openFeature() {
   status.textContent = "Loading chart history…";
   try {
     if (!initialized.has(active)) {
-      const data = active === "head-to-head" ? null : await load("explore/overview");
+      const data = ["head-to-head", "spotify"].includes(active) ? null : await load("explore/overview");
       if (!initialized.has(active)) {
         initialized.set(active, Promise.resolve().then(() => features[active](data)).catch((error) => {
           initialized.delete(active);

@@ -141,7 +141,11 @@ function chartExplorer(data) {
     }
     byId("era-label").textContent = `THE ${value}S`;
     byId("era-title").textContent = title;
-    byId("era-note").textContent = detail;
+    const note = byId("era-note");
+    note.textContent = detail + " ";
+    const spotifyLink = element("a", `Spotify releases from the ${decade}s`);
+    spotifyLink.href = `explore.html?${new URLSearchParams({ period: decade + "s", mode: "release" })}#spotify`;
+    note.append(spotifyLink);
     byId("chart-count").textContent = counts.format(era.weeks);
     byId("song-count").textContent = counts.format(era.unique);
     byId("turnover").textContent = counts.format(52 * era.unique / era.weeks);

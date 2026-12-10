@@ -17,3 +17,9 @@ Run `python build_artist_songs.py` after rebuilding the artist map. Song histori
 `spotify.html` compares saved weekly Kworb snapshots for Global and 15 countries. Run `python refresh_spotify.py` to refresh them. The script validates each chart, archives it under its reported week ending, and keeps previous snapshots when a market fails. Blank or zero placeholder stream values are stored as unavailable. If a track ID occurs more than once in a source chart, the comparison uses its highest-ranked entry.
 
 The deployed page reads the public data on the repository's main branch. This keeps the chart current after scheduled commits even when GitHub Pages does not rebuild. It falls back to the snapshot shipped with the site if the live data index cannot load. The track panel shows up to 12 recent saved weeks and links to Kworb for its longer history.
+
+### Spotify eras
+
+The Spotify tab in `explore.html` combines per-track weekly histories from Kworb with the same saved weekly snapshots used by the country comparison page. Its three rankings use the listening period, release period, or artist credit. Artist totals include the full count for each named credit on a collaboration. A published track and week appears once per market, with the saved weekly snapshot preferred where it has a usable count.
+
+Run `python build_spotify_history.py` to rebuild the curated historical snapshot. It reads Kworb's Global chart totals to select tracks, then reads their individual weekly histories and public Spotify release metadata. The script carries sourced original-release overrides where the Spotify edition date differs. Historical rows can be missing, and releases without a year are excluded from release-period rankings. The routine GitHub Actions refresh adds new country chart snapshots without downloading the historical catalogue again.

@@ -138,6 +138,8 @@ async function start() {
     detail.hidden = false;
     byId("track-title").textContent = track.title;
     byId("track-credit").textContent = track.credit;
+    const matchedMarket = currentRows.findIndex((rows) => findTrack(rows, track.id));
+    byId("track-era").href = `explore.html?${new URLSearchParams({ spotifyTrack: track.id, market: pair[Math.max(0, matchedMarket)] })}#spotify`;
     byId("track-kworb").href = `https://kworb.net/spotify/track/${track.id}.html`;
     byId("track-summary").replaceChildren(...pair.map((code, i) => {
       const entry = document.createElement("article");

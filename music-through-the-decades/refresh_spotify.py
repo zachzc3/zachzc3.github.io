@@ -93,12 +93,13 @@ def snapshot(html):
         if len(track) != 1 or not track[0][0]:
             raise ValueError(f"Missing track ID at rank {rank}")
         track_id, title = track[0][0][1], track[0][1]
-        credit = ", ".join("".join(text).strip() for href, text in title_cell["links"] if href.startswith("../artist/"))
+        artists = ["".join(text).strip() for href, text in title_cell["links"] if href.startswith("../artist/")]
+        credit = ", ".join(artists)
         count = "".join(cells[count_col]["text"]).strip().replace(",", "")
         streams = int(count) if count else None
         if not title or not credit or (streams is not None and streams < 0):
             raise ValueError(f"Invalid chart entry at rank {rank}")
-        rows.append([rank, track_id, title, credit, streams or None])
+        rows.append([rank, track_id, title, credit, streams or None, artists])
 
     if not 50 <= len(rows) <= 200 or [row[0] for row in rows] != list(range(1, len(rows) + 1)):
         raise ValueError("Missing or incomplete chart ranks")
