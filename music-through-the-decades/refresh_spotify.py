@@ -19,8 +19,9 @@ MARKETS = {
 
 
 class WeeklyChart(HTMLParser):
-    def __init__(self):
+    def __init__(self, totals=False):
         super().__init__()
+        self.totals = totals
         self.title = []
         self.reading_title = False
         self.in_table = False
@@ -34,8 +35,9 @@ class WeeklyChart(HTMLParser):
         attr = dict(attrs)
         if tag == "span" and "pagetitle" in attr.get("class", "").split():
             self.reading_title = True
-        if tag == "table" and attr.get("id") == "spotifyweekly":
-            self.in_table = True
+        if tag == "table":
+            self.in_table = ("addpos" in attr.get("class", "").split()
+                             if self.totals else attr.get("id") == "spotifyweekly")
         if not self.in_table:
             return
         if tag == "tr":
@@ -106,6 +108,42 @@ def snapshot(html):
     return week, rows
 
 
+
+def published_totals(html):
+    coverage = re.search(r"Covers charts from (\d{4}/\d{2}/\d{2}) to (\d{4}/\d{2}/\d{2})", html)
+    if not coverage:
+        raise ValueError("Missing totals coverage dates")
+    start, end = [date.fromisoformat(value.replace("/", "-")).isoformat() for value in coverage.groups()]
+    page = WeeklyChart(totals=True)
+    page.feed(html)
+    headers = ["".join(cell["text"]).strip() for cell in page.headers]
+    title_column = headers.index("Artist and Title")
+    total_column = headers.index("Total")
+    songs = []
+    for rank, cells in enumerate(page.rows, 1):
+        track = next(((href, "".join(label).strip()) for href, label in cells[title_column]["links"]
+                      if href.startswith("../track/")), None)
+        track_id = re.fullmatch(r"\.\./track/([A-Za-z0-9]{22})\.html", track[0]) if track else None
+        count = "".join(cells[total_column]["text"]).strip().replace(",", "")
+        if not track_id or not count.isdigit():
+            raise ValueError(f"Invalid totals entry at rank {rank}")
+        artists = ["".join(label).strip() for href, label in cells[title_column]["links"] if href.startswith("../artist/")]
+        if not artists:
+            raise ValueError(f"Missing artist credits at rank {rank}")
+        songs.append([rank, track_id[1], track[1] or "Title unavailable", artists, int(count)])
+    if len(songs) < 50 or start > end or not songs[0][-1]:
+        raise ValueError("Incomplete totals chart")
+    if any(a[-1] < b[-1] for a, b in zip(songs, songs[1:])):
+        raise ValueError("Totals chart is out of order")
+    return {"start": start, "end": end, "songs": songs}
+
+
+def fetch(url):
+    req = Request(url, headers={"User-Agent": "OnTheRecord/1.0 (+https://zachzc3.github.io/music-through-the-decades/)"})
+    with urlopen(req, timeout=25) as response:
+        return response.read().decode("utf-8")
+
+
 def write(path, payload):
     path.parent.mkdir(parents=True, exist_ok=True)
     content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
@@ -120,11 +158,15 @@ def refresh():
     for market in MARKETS:
         source = f"{BASE}{market}_weekly.html"
         try:
-            req = Request(source, headers={"User-Agent": "OnTheRecord/1.0 (+https://zachzc3.github.io/music-through-the-decades/)"})
-            with urlopen(req, timeout=20) as response:
-                week, rows = snapshot(response.read().decode("utf-8"))
+            week, rows = snapshot(fetch(source))
             write(ROOT / market / f"{week}.json", rows)
             print(f"{market}: {week}, {len(rows)} tracks", flush=True)
+            totals_path = ROOT / "totals" / f"{market}.json"
+            existing = json.loads(totals_path.read_text(encoding="utf-8")) if totals_path.exists() else None
+            if not existing or existing["end"] < week:
+                totals = published_totals(fetch(f"{BASE}{market}_weekly_totals.html"))
+                if not existing or totals["end"] >= existing["end"]:
+                    write(totals_path, totals)
         except (OSError, ValueError, IndexError) as error:
             failures.append(market)
             print(f"{market}: {error}", file=sys.stderr, flush=True)
@@ -134,7 +176,8 @@ def refresh():
     for code, name in MARKETS.items():
         available = sorted((ROOT / code).glob("????-??-??.json"), reverse=True)
         if available:
-            markets[code] = {"name": name, "weeks": [path.stem for path in available]}
+            markets[code] = {"name": name, "weeks": [path.stem for path in available],
+                             "hasTotals": (ROOT / "totals" / f"{code}.json").exists()}
     if markets:
         write(ROOT / "index.json", markets)
     if failures:

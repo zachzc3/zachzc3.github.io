@@ -15,10 +15,12 @@ async function spotifyEras() {
   const branch = "https://raw.githubusercontent.com/zachzc3/zachzc3.github.io/main/music-through-the-decades/data/spotify/";
   const query = new URLSearchParams(location.search);
   const charts = new Map();
+  const totals = new Map();
   const remote = location.hostname === "zachzc3.github.io";
   let tracks;
   let markets;
   let current = new Map();
+  let published;
   let ignoredWeeks = 0;
   let selected;
   let update = 0;
@@ -50,6 +52,8 @@ async function spotifyEras() {
   }
 
   function periods(preferred = period.value) {
+    period.disabled = mode.value === "published";
+    if (period.disabled) preferred = "all";
     const available = new Set();
     if (mode.value === "release") {
       for (const { releaseYear } of current.values()) {
@@ -140,6 +144,17 @@ async function spotifyEras() {
     return [...grouped.values()];
   }
 
+  function publishedRankings() {
+    return (published?.songs || []).map(([rank, id, title, artists, streams]) => ({
+      ...current.get(id),
+      rank, id, title, artists, streams,
+      releaseYear: tracks[id]?.[2],
+      releaseSource: tracks[id]?.[3],
+      weeks: current.get(id)?.weeks || [],
+      publishedTotal: streams,
+    }));
+  }
+
   function songRankings() {
     const [start, end] = claimPeriod(period.value);
     const release = mode.value === "release";
@@ -196,9 +211,11 @@ async function spotifyEras() {
       history.replaceChildren(table(["Track", "Chart streams"], item.tracks
         .slice().sort((a, b) => b.streams - a.streams).map((track) => [track.title, integer.format(track.streams)])));
     } else {
-      el("era-detail-summary").textContent = `${summary} across all available weeks · Monthly chart streams plotted`;
+      const chartSummary = weeks.length ? `${summary} in the available weekly history` : "No weekly history is saved for this recording.";
+      el("era-detail-summary").textContent = item.publishedTotal === undefined ? chartSummary
+        : `${integer.format(item.publishedTotal)} chart streams in Kworb’s all-time totals · ${chartSummary}`;
       el("era-history-label").textContent = "Weekly ranks and streams";
-      history.replaceChildren(displayWeekHistory(item.weeks));
+      history.replaceChildren(...(weeks.length ? [displayWeekHistory(weeks)] : [node("p", "See Kworb for this recording’s chart history.")]));
       const source = node("a", "Track history on Kworb");
       source.href = `https://kworb.net/spotify/track/${item.id}.html`;
       links.append(source);
@@ -212,17 +229,22 @@ async function spotifyEras() {
 
   function render() {
     const isArtist = mode.value === "artists";
-    const list = (isArtist ? artistRankings() : songRankings())
-      .sort((a, b) => b.streams - a.streams || a.title.localeCompare(b.title));
+    const isPublished = mode.value === "published";
+    const list = isPublished ? publishedRankings()
+      : (isArtist ? artistRankings() : songRankings()).sort((a, b) => b.streams - a.streams || a.title.localeCompare(b.title));
+    el("era-source").hidden = !isPublished;
+    el("era-source-link").href = `https://kworb.net/spotify/country/${market.value}_weekly_totals.html`;
     const searchTerm = normalize(search.value);
     const visible = list
-      .map((item, index) => ({ ...item, rank: index + 1 }))
+      .map((item, index) => ({ ...item, rank: item.rank ?? index + 1 }))
       .filter((item) => normalize(`${item.title} ${item.artists?.join(" ") || ""}`).includes(searchTerm))
       .slice(0, 100);
     const type = isArtist ? "artists" : "songs";
-    status.textContent = visible.length
-      ? `${markets[market.value].name} · Showing ${visible.length} of ${integer.format(list.length)} ranked ${type}${ignoredWeeks ? ` · ${ignoredWeeks} saved weeks could not load` : ""}`
-      : `No matches among ${integer.format(list.length)} ranked ${type} in this market and period.`;
+    const coverage = isPublished && published ? ` · ${dateText(published.start)} – ${dateText(published.end)}`
+      : ignoredWeeks ? ` · ${ignoredWeeks} saved weeks could not load` : "";
+    status.textContent = isPublished && !published ? "Kworb’s published totals are unavailable for this market."
+      : visible.length ? `${markets[market.value].name} · Showing ${visible.length} of ${integer.format(list.length)} ranked ${type}${coverage}`
+        : `No matches among ${integer.format(list.length)} ranked ${type} in this market and period.`;
     const results = table(isArtist ? ["Rank", "Artist", "Chart streams"] : ["Rank", "Song", "Release year", "Chart streams"], []);
     const tbody = results.tBodies[0];
     visible.forEach((item) => {
@@ -244,7 +266,7 @@ async function spotifyEras() {
       row.insertCell().textContent = integer.format(item.streams);
     });
     ranking.replaceChildren(...(visible.length ? [results] : []));
-    const currentSelection = isArtist ? list.find((item) => item.id === selected)
+    const currentSelection = isArtist || isPublished ? list.find((item) => item.id === selected)
       : current.has(selected) ? { ...current.get(selected), id: selected } : undefined;
     detail.hidden = !currentSelection;
     if (currentSelection) drawDetail(currentSelection, isArtist);
@@ -256,10 +278,18 @@ async function spotifyEras() {
     detail.hidden = true;
     status.textContent = "Loading market history…";
     try {
-      const { records, failures } = await marketHistory(market.value);
+      const code = market.value;
+      if (markets[code].hasTotals && !totals.has(code)) {
+        totals.set(code, raw(`totals/${code}`).catch(() => {
+          totals.delete(code);
+          return null;
+        }));
+      }
+      const [{ records, failures }, source] = await Promise.all([marketHistory(code), totals.get(code)]);
       if (token !== update) return;
       ignoredWeeks = failures;
       current = records;
+      published = source;
       if (!selected && query.has("spotifySong")) {
         const title = normalize(query.get("spotifySong"));
         const artist = normalize(query.get("spotifyArtist") || "");
@@ -270,7 +300,7 @@ async function spotifyEras() {
       }
       periods();
       render();
-      for (const control of [market, mode, period, search]) control.disabled = false;
+      for (const control of [market, mode, search]) control.disabled = false;
     } catch (error) {
       if (token !== update) return;
       status.textContent = "This market could not load. Choose another market to retry.";
@@ -282,7 +312,9 @@ async function spotifyEras() {
   [tracks, markets] = await Promise.all([load("spotify/history/tracks"), raw("index")]);
   selectOptions(market, Object.entries(markets).sort(([, a], [, b]) => a.name.localeCompare(b.name)).map(([code, value]) => [code, value.name]));
   market.value = markets[query.get("market")] ? query.get("market") : "global";
-  mode.value = ["release", "artists"].includes(query.get("mode")) ? query.get("mode") : "listening";
+  const requestMode = query.get("mode");
+  mode.value = ["release", "artists", "listening", "published"].includes(requestMode) ? requestMode
+    : query.has("spotifyTrack") || query.has("spotifySong") ? "listening" : "published";
   const initial = query.get("period");
   if (initial && /^\d{4}s?$/.test(initial)) {
     period.append(new Option(initial, initial));
