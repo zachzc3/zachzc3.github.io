@@ -11,11 +11,13 @@ LIMIT = 10
 def build():
     overview = json.loads((DATA / "overview.json").read_text(encoding="utf-8"))
     monthly = defaultdict(lambda: (set(), set()))
+    monthly_weeks = defaultdict(lambda: (Counter(), Counter()))
     names = {}
     for year in overview["years"]:
         charts = json.loads((DATA / f"{year}.json").read_text(encoding="utf-8"))
         for day, entries in charts["weeks"].items():
             number_one, top_ten = monthly[day[:7]]
+            weekly_credits = (set(), set())
             for rank, track_id in entries:
                 if rank > 10:
                     break
@@ -24,13 +26,23 @@ def build():
                 names.setdefault(credit, artist)
                 track = (credit, title.casefold())
                 top_ten.add(track)
+                weekly_credits[1].add(credit)
                 if rank == 1:
                     number_one.add(track)
+                    weekly_credits[0].add(credit)
+            for totals, credits in zip(monthly_weeks[day[:7]], weekly_credits):
+                totals.update(credits)
 
     queue = deque()
     track_counts = (Counter(), Counter())
     artist_counts = (Counter(), Counter())
+    cumulative_weeks = (Counter(), Counter())
     artist_ids = {}
+
+    def rank_leaders(artists):
+        ranked = sorted(artists.items(), key=lambda item: (-item[1], item[0]))[:LIMIT]
+        return [[artist_ids.setdefault(artist, len(artist_ids)), count] for artist, count in ranked]
+
     frames = []
     start_year, start_month = map(int, overview["start"][:7].split("-"))
     end_year, end_month = map(int, overview["end"][:7].split("-"))
@@ -53,8 +65,10 @@ def build():
                     artists[track[0]] -= 1
                     if not artists[track[0]]:
                         del artists[track[0]]
-            ranked = sorted(artists.items(), key=lambda item: (-item[1], item[0]))[:LIMIT]
-            leaders.append([[artist_ids.setdefault(artist, len(artist_ids)), count] for artist, count in ranked])
+            leaders.append(rank_leaders(artists))
+        for totals, additions in zip(cumulative_weeks, monthly_weeks[date]):
+            totals.update(additions)
+            leaders.append(rank_leaders(totals))
         frames.append([date, *leaders])
 
     snapshot = {"artists": [names[key] for key in artist_ids], "frames": frames, "end": overview["end"]}

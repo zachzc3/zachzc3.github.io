@@ -8,15 +8,18 @@ function artistRace({ artists, frames, end }) {
   const play = byId("race-play");
   const restart = byId("race-reset");
   const speed = byId("race-speed");
+  const modeButtons = [byId("race-hits"), byId("race-weeks")];
+  const method = byId("race-method");
   const metricButtons = [byId("race-no1"), byId("race-top10")];
   const palette = ["#b63725", "#885292", "#235c99", "#25674e", "#866013", "#80503b"];
   const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   const monthLabel = (month) => monthFormat.format(new Date(`${month}-01T00:00:00Z`));
   const last = frames.length - 1;
-  const ceilings = [1, 2].map((index) => Math.max(1, ...frames.map((entry) => entry[index][0]?.[1] || 0)));
+  const ceilings = [1, 2, 3, 4].map((index) => Math.max(1, ...frames.map((entry) => entry[index][0]?.[1] || 0)));
   const rows = new Map();
   let frame = 0;
-  let metric = 2;
+  let threshold = 1;
+  let cumulative = false;
   let timer = null;
 
   function makeRow(id) {
@@ -41,16 +44,21 @@ function artistRace({ artists, frames, end }) {
 
   function render() {
     const current = frames[frame];
+    const metric = 1 + threshold + (cumulative ? 2 : 0);
     const leaders = current[metric];
     const month = current[0];
     const time = monthLabel(month);
-    const start = monthLabel(frames[Math.max(0, frame - 59)][0]);
+    const start = monthLabel(frames[cumulative ? 0 : Math.max(0, frame - 59)][0]);
     const endLabel = frame === last ? dateLabel(end) : time;
     slider.value = frame;
     slider.setAttribute("aria-valuetext", time);
     date.dateTime = month;
     date.textContent = time;
-    windowLabel.textContent = `${start} – ${endLabel} · ${metric === 1 ? "Distinct No. 1 songs" : "Distinct Top 10 songs"}`;
+    const rankLabel = threshold === 0 ? "No. 1" : "Top 10";
+    windowLabel.textContent = `${start} – ${endLabel} · ${cumulative ? `Cumulative ${rankLabel} weeks` : `Distinct ${rankLabel} songs`}`;
+    method.textContent = cumulative
+      ? "Each credited artist or collaboration earns one week when any of their songs qualifies, even if several qualify in the same week."
+      : "Each distinct song counts once per credited artist or collaboration within the rolling five-year window.";
     const ceiling = ceilings[metric - 1];
     const next = new Map();
     leaders.forEach(([id, count], index) => {
@@ -70,7 +78,8 @@ function artistRace({ artists, frames, end }) {
     });
     rows.clear();
     for (const [id, row] of next) rows.set(id, row);
-    metricButtons.forEach((button, index) => button.setAttribute("aria-pressed", index + 1 === metric));
+    metricButtons.forEach((button, index) => button.setAttribute("aria-pressed", index === threshold));
+    modeButtons.forEach((button, index) => button.setAttribute("aria-pressed", Boolean(index) === cumulative));
   }
 
   function stop() {
@@ -119,17 +128,26 @@ function artistRace({ artists, frames, end }) {
   });
   metricButtons.forEach((button, index) => {
     button.addEventListener("click", () => {
-      metric = index + 1;
+      threshold = index;
       render();
     });
   });
-  for (const control of [...metricButtons, play, restart, speed]) control.disabled = false;
+  modeButtons.forEach((button, index) => {
+    button.addEventListener("click", () => {
+      cumulative = Boolean(index);
+      render();
+    });
+  });
+  for (const control of [...metricButtons, ...modeButtons, play, restart, speed]) control.disabled = false;
   byId("race-status").hidden = true;
   byId("race-content").hidden = false;
   render();
 }
 
-json("artist-race").then(artistRace).catch((error) => {
+fetch("data/artist-race.json?v=3").then((response) => {
+  if (!response.ok) throw new Error("Could not load artist rankings");
+  return response.json();
+}).then(artistRace).catch((error) => {
   byId("race-status").textContent = "Artist rankings could not load. Reload the page to try again.";
   console.error(error);
 });
