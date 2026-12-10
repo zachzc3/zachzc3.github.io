@@ -9,3 +9,5 @@ Weekly Hot 100 ranks are sourced from [UT Data](https://utdata.github.io/rwd-bil
 Run `python build_artist_race.py` after rebuilding the weekly snapshots to refresh the animated artist rankings. The race counts distinct songs per chart credit within the most recent 60 chart months.
 
 Run `python build_artist_map.py` after rebuilding the weekly snapshots to refresh the scatter plot. The map stores cumulative chart weeks by month for each artist credit and subtracts the month before the selected range. Portrait credits and licenses are recorded in `data/artist-portraits.json`.
+
+Run `python build_artist_songs.py` after rebuilding the artist map. Song histories load by artist shard when a bubble is selected, and the table calculates totals from the months visible in the chart.

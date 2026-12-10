@@ -45,6 +45,8 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   const plot = byId("bubble-plot");
   const slider = byId("bubble-month");
   const date = byId("bubble-date");
+  const from = byId("bubble-from");
+  const to = byId("bubble-to");
   const play = byId("bubble-play");
   const windowSize = byId("bubble-window");
   const detail = byId("bubble-detail");
@@ -54,12 +56,21 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   const last = activity.length - 1;
   const nodes = new Map();
   const colors = ["#914231", "#355c62", "#625077", "#80581e", "#42654e", "#8d465e"];
+  const loadedSongs = new Map();
+  const songRequests = new Map();
+  let rangeStart = 0;
+  let rangeEnd = last;
   let frame = last;
   let metric = 1;
   let selected;
   let selectedWeeks;
+  let selectedIndex;
+  let songError;
   let timer;
   let leaders = [];
+  const updateRange = bindArtistDateRange({
+    timeline: byId("bubble-range"), band: byId("bubble-band"), last, monthLabel, stop, change: setRange,
+  });
 
   function monthValue(index) {
     const total = origin + index;
@@ -93,6 +104,75 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     }
   }
 
+  function setRange(first, end) {
+    rangeStart = first;
+    rangeEnd = end;
+    frame = Math.max(first, Math.min(frame, end));
+    render();
+  }
+
+  function fetchSongs(index) {
+    const shard = Math.floor(index / 400);
+    if (songRequests.has(shard) || loadedSongs.has(shard)) return;
+    songRequests.set(shard, fetch(`data/artist-songs/${shard}.json?v=1`)
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not load song history");
+        return response.json();
+      })
+      .then((data) => {
+        loadedSongs.set(shard, data);
+        if (Math.floor(selectedIndex / 400) === shard) render();
+      })
+      .catch((error) => {
+        if (Math.floor(selectedIndex / 400) === shard) {
+          songError = selectedIndex;
+          render();
+        }
+        console.error(error);
+      })
+      .finally(() => songRequests.delete(shard)));
+  }
+
+  function drawSongs(first, period) {
+    if (selectedIndex === undefined) return;
+    byId("bubble-songs").hidden = false;
+    byId("bubble-songs-title").textContent = `${selected}’s Top 10 songs`;
+    const status = byId("bubble-songs-status");
+    const table = byId("bubble-songs-table");
+    const body = byId("bubble-songs-body");
+    const shard = loadedSongs.get(Math.floor(selectedIndex / 400));
+    const entries = shard?.[selectedIndex] || [];
+    const rows = [];
+    for (const [title, history] of entries) {
+      let top10 = 0;
+      let chartWeeks = 0;
+      let peak = 101;
+      for (let i = 0; i < history.length && history[i] <= frame; i += 4) {
+        if (history[i] < first) continue;
+        chartWeeks += history[i + 1];
+        top10 += history[i + 2];
+        peak = Math.min(peak, history[i + 3]);
+      }
+      if (top10) rows.push({ title, top10, chartWeeks, peak });
+    }
+    rows.sort((a, b) => a.peak - b.peak || b.top10 - a.top10 || a.title.localeCompare(b.title));
+    table.hidden = rows.length === 0;
+    const message = shard
+      ? `${rows.length} ${rows.length === 1 ? "song" : "songs"} · ${period}`
+      : songError === selectedIndex ? "Song history could not load. Select the artist again to retry." : "Loading song history…";
+    if (status.textContent !== message) status.textContent = message;
+    body.replaceChildren(...rows.map(({ title, top10, chartWeeks, peak }) => {
+      const row = element("tr", "");
+      row.append(element("td", title));
+      for (const value of [top10, chartWeeks, `No. ${peak}`]) {
+        const cell = element("td", value);
+        cell.className = "numeric";
+        row.append(cell);
+      }
+      return row;
+    }));
+  }
+
   function makeBubble(artist, index) {
     const button = element("button", "");
     button.type = "button";
@@ -119,8 +199,13 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     count.className = "artist-bubble-count";
     button.append(face, label, count);
     button.addEventListener("click", () => {
+      stop();
       selected = artist;
+      selectedIndex = index;
+      songError = undefined;
+      fetchSongs(index);
       render();
+      byId("bubble-songs-title").scrollIntoView({ block: "nearest" });
     });
     return { button, count };
   }
@@ -129,7 +214,8 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     const width = plot.clientWidth;
     const height = plot.clientHeight;
     if (!width || !height) return;
-    const referenceWeeks = Number(windowSize.value) * 4.35;
+    const months = Number(windowSize.value) || rangeEnd - rangeStart + 1;
+    const referenceWeeks = months * 4.35;
     const scale = Math.min(width, height) * (metric === 2 ? 0.42 : 0.34) / Math.sqrt(referenceWeeks);
     const positions = packArtistBubbles(leaders, scale, width, height);
     const present = new Set();
@@ -158,7 +244,8 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   }
 
   function render() {
-    const first = Math.max(0, frame - Number(windowSize.value) + 1);
+    const months = Number(windowSize.value);
+    const first = months ? Math.max(rangeStart, frame - months + 1) : rangeStart;
     const candidates = [];
     selectedWeeks = null;
     artists.forEach(([name, history], index) => {
@@ -168,18 +255,36 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     });
     leaders = candidates.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 18);
     const label = monthLabel(frame);
+    from.value = monthValue(rangeStart);
+    to.value = monthValue(rangeEnd);
+    updateRange(rangeStart, rangeEnd);
+    slider.min = rangeStart;
+    slider.max = rangeEnd;
+    play.disabled = rangeStart === rangeEnd;
     slider.value = frame;
     slider.setAttribute("aria-valuetext", label);
     date.dateTime = monthValue(frame);
     date.textContent = label;
-    byId("bubble-period").textContent = first === frame ? label : `${monthLabel(first)} – ${label}`;
+    const period = first === frame ? label : `${monthLabel(first)} – ${label}`;
+    byId("bubble-period").textContent = period;
     byId("bubble-count").textContent = `${leaders.length} of ${candidates.length.toLocaleString()} qualifying artists`;
     metricButtons.forEach((button, index) => button.setAttribute("aria-pressed", index + 1 === metric));
     drawDetails();
+    drawSongs(first, period);
     drawBubbles();
   }
 
-  slider.max = last;
+  for (const input of [from, to]) {
+    input.min = monthValue(0);
+    input.max = monthValue(last);
+    input.addEventListener("change", () => {
+      stop();
+      if (!input.value) return render();
+      const index = Number(input.value.slice(0, 4)) * 12 + Number(input.value.slice(5, 7)) - 1 - origin;
+      if (input === from) setRange(Math.min(rangeEnd, Math.max(0, index)), rangeEnd);
+      else setRange(rangeStart, Math.max(rangeStart, Math.min(last, index)));
+    });
+  }
   slider.addEventListener("input", () => {
     stop();
     frame = Number(slider.value);
@@ -192,15 +297,16 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   }));
   play.addEventListener("click", () => {
     if (timer !== undefined) return stop();
-    if (frame === last) {
-      frame = 0;
+    if (rangeStart === rangeEnd) return;
+    if (frame === rangeEnd) {
+      frame = rangeStart;
       render();
     }
     play.textContent = "Pause";
     timer = setInterval(() => {
-      frame = Math.min(last, frame + 3);
+      frame = Math.min(rangeEnd, frame + 3);
       render();
-      if (frame === last) stop();
+      if (frame === rangeEnd) stop();
     }, 230);
   });
   for (const control of [...metricButtons, play, windowSize]) control.disabled = false;

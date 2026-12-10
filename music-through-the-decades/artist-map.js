@@ -79,12 +79,67 @@ function chartWeekTotals(history, first, end) {
   return [1, 2, 3].map((offset) => history[through + offset] - (before < 0 ? 0 : history[before + offset]));
 }
 
+function bindArtistDateRange({ timeline, band, last, monthLabel, change, stop }) {
+  const handles = [...band.querySelectorAll("button")];
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  let first = 0;
+  let end = last;
+  let drag;
+
+  band.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    stop();
+    drag = { id: event.pointerId, x: event.clientX, first, end, edge: event.target.closest("[data-edge]")?.dataset.edge };
+    band.setPointerCapture(event.pointerId);
+  });
+  band.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const delta = Math.round((event.clientX - drag.x) / timeline.clientWidth * last);
+    if (drag.edge === "start") change(clamp(drag.first + delta, 0, drag.end), drag.end);
+    else if (drag.edge === "end") change(drag.first, clamp(drag.end + delta, drag.first, last));
+    else {
+      const length = drag.end - drag.first;
+      const moved = clamp(drag.first + delta, 0, last - length);
+      change(moved, moved + length);
+    }
+  });
+  band.addEventListener("lostpointercapture", () => { drag = undefined; });
+  handles.forEach((handle) => handle.addEventListener("keydown", (event) => {
+    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1, PageDown: -12, PageUp: 12 };
+    const startHandle = handle.dataset.edge === "start";
+    const current = startHandle ? first : end;
+    const min = startHandle ? 0 : first;
+    const max = startHandle ? end : last;
+    let next;
+    if (event.key === "Home") next = min;
+    else if (event.key === "End") next = max;
+    else if (event.key in steps) next = clamp(current + steps[event.key], min, max);
+    else return;
+    event.preventDefault();
+    stop();
+    if (startHandle) change(next, end);
+    else change(first, next);
+  }));
+
+  return (a, b) => {
+    first = a;
+    end = b;
+    band.style.left = `${first / last * 100}%`;
+    band.style.right = `${(last - end) / last * 100}%`;
+    handles.forEach((handle, index) => {
+      handle.setAttribute("aria-valuemin", index ? first : 0);
+      handle.setAttribute("aria-valuemax", index ? last : end);
+      handle.setAttribute("aria-valuenow", index ? end : first);
+      handle.setAttribute("aria-valuetext", monthLabel(index ? end : first));
+    });
+  };
+}
+
 function initArtistMap({ artists, start, activity }, portraits) {
   const plot = byId("map-plot");
   const overview = byId("map-overview");
   const timeline = byId("map-timeline");
   const band = byId("map-window");
-  const handles = [...band.querySelectorAll("button")];
   const [from, to, limit, xAxis, search, play] = ["from", "to", "limit", "x", "search", "play"].map((id) => byId("map-" + id));
   const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   const monthIndex = (value) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1;
@@ -105,7 +160,7 @@ function initArtistMap({ artists, start, activity }, portraits) {
   let points = [];
   let chartRows = [];
   let positions = [];
-  let drag;
+  const updateRange = bindArtistDateRange({ timeline, band, last, monthLabel, stop, change: setPeriod });
 
   function size(canvas) {
     const { width, height } = canvas.getBoundingClientRect();
@@ -265,14 +320,7 @@ function initArtistMap({ artists, start, activity }, portraits) {
     byId("map-count").textContent = `${points.length.toLocaleString()} of ${chartRows.length.toLocaleString()} charted artists shown`;
     from.value = monthValue(first);
     to.value = monthValue(end);
-    band.style.left = `${first / last * 100}%`;
-    band.style.right = `${(last - end) / last * 100}%`;
-    for (const [index, handle] of handles.entries()) {
-      handle.setAttribute("aria-valuemin", index ? first : 0);
-      handle.setAttribute("aria-valuemax", index ? last : end);
-      handle.setAttribute("aria-valuenow", index ? end : first);
-      handle.setAttribute("aria-valuetext", index ? endLabel : startLabel);
-    }
+    updateRange(first, end);
     showDetails(focus);
     drawPlot();
   }
@@ -311,40 +359,6 @@ function initArtistMap({ artists, start, activity }, portraits) {
       setPeriod(monthIndex(a + "-01") - origin, monthIndex(b + "-12") - origin);
     }
   });
-
-  band.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    stop();
-    drag = { id: event.pointerId, x: event.clientX, a: first, b: end, edge: event.target.closest("[data-edge]")?.dataset.edge };
-    band.setPointerCapture(event.pointerId);
-  });
-  band.addEventListener("pointermove", (event) => {
-    if (drag?.id !== event.pointerId) return;
-    const delta = Math.round((event.clientX - drag.x) / timeline.clientWidth * last);
-    if (drag.edge === "start") setPeriod(clamp(drag.a + delta, 0, drag.b), drag.b);
-    else if (drag.edge === "end") setPeriod(drag.a, drag.b + delta);
-    else {
-      const moved = clamp(drag.a + delta, 0, last - (drag.b - drag.a));
-      setPeriod(moved, moved + drag.b - drag.a);
-    }
-  });
-  band.addEventListener("lostpointercapture", () => { drag = undefined; });
-  handles.forEach((handle) => handle.addEventListener("keydown", (event) => {
-    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1, PageDown: -12, PageUp: 12 };
-    const startHandle = handle.dataset.edge === "start";
-    const current = startHandle ? first : end;
-    const min = startHandle ? 0 : first;
-    const max = startHandle ? end : last;
-    let next;
-    if (event.key === "Home") next = min;
-    else if (event.key === "End") next = max;
-    else if (event.key in steps) next = clamp(current + steps[event.key], min, max);
-    else return;
-    event.preventDefault();
-    stop();
-    if (startHandle) setPeriod(next, end);
-    else setPeriod(first, next);
-  }));
 
   play.addEventListener("click", () => {
     if (timer !== undefined) return stop();
