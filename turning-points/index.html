@@ -274,19 +274,20 @@ function itemHTML(e,cls){return '<li class="it'+(cls?' '+cls:'')+'" style="--sw:
 function dealHTML(e,kicker,showYear){return '<div class="deal" style="--sw:'+col(e)+'">'+thumb(e)+'<div><div class="dk">'+esc(kicker)+'</div><div class="dt">'+esc(e.l)+'</div>'+(showYear?'<div class="dy">'+esc(fy(e))+'</div>':'')+'</div></div>'}
 const fits=(t,f,j)=>(j===0||t[j-1].y<=f.y)&&(j===t.length||f.y<=t[j].y);
 function lineHTML(L){ // L: {tl, cur, sel, done, put, miss, fresh}
-  const t=L.tl;let h='';
+  // drawn latest at the top: chunks are built earliest first, then reversed
+  const t=L.tl,c=[];
   for(let i=0;i<=t.length;i++){
     if(L.done){
-      if(i===L.put&&L.put!==L.miss)h+='<li class="ghost">You put it here</li>';
-      if(i===L.miss)h+=itemHTML(L.cur,L.put===L.miss?'new':'no');
+      if(i===L.put&&L.put!==L.miss)c.push('<li class="ghost">You put it here</li>');
+      if(i===L.miss)c.push(itemHTML(L.cur,L.put===L.miss?'new':'no'));
     }else{
       const on=L.sel===i;
       const where=t.length===0?'here':i===0?'before '+t[0].l:i===t.length?'after '+t[i-1].l:'between '+t[i-1].l+' and '+t[i].l;
-      h+='<li><button class="sb" data-gap="'+i+'" aria-pressed="'+on+'" aria-label="'+esc((on?'Place it ':'Choose ')+where)+'">'+(on?'Place it here':'Here?')+'</button></li>';
+      c.push('<li><button class="sb" data-gap="'+i+'" aria-pressed="'+on+'" aria-label="'+esc((on?'Place it ':'Choose ')+where)+'">'+(on?'Place it here':'Here?')+'</button></li>');
     }
-    if(i<t.length)h+=itemHTML(t[i],!L.done&&i===L.fresh?'new':'');
+    if(i<t.length)c.push(itemHTML(t[i],!L.done&&i===L.fresh?'new':''));
   }
-  return '<div class="capt">Earliest</div><ol class="tl">'+h+'</ol><div class="capt">Latest</div>';
+  return '<div class="capt">Latest</div><ol class="tl">'+c.reverse().join('')+'</ol><div class="capt">Earliest</div>';
 }
 function bindGaps(root,onSel,onPlace,L){
   root.querySelectorAll('.sb').forEach(b=>b.onclick=()=>{const i=+b.dataset.gap;if(L.sel===i)onPlace(i);else onSel(i)});
@@ -324,7 +325,7 @@ function home(){
     (live?'<button class="modecard resume" id="resume"><span class="micon">▶️</span><span><b>Resume game</b><span class="d">'+g.players.map(p=>esc(p.name)+' '+score(p)).join(' · ')+'</span></span></button>':'')+
     '<button class="modecard" id="m-party"><span class="micon">🎉</span><span><b>Party</b><span class="d">Pass the phone. Each player builds their own timeline, one event a turn. First to the target wins.</span></span></button>'+
     '<button class="modecard" id="m-chain"><span class="micon">🔗</span><span><b>Chain</b><span class="d">One event at a time. Place it on your timeline and see how many you get before a miss.</span></span></button>'+
-    '<button class="modecard" id="m-order"><span class="micon">↕️</span><span><b>Order five</b><span class="d">Drag five events into order, earliest first. Rounds get closer together as your streak grows.</span></span></button>'+
+    '<button class="modecard" id="m-order"><span class="micon">↕️</span><span><b>Order five</b><span class="d">Drag five events into order, latest first. Rounds get closer together as your streak grows.</span></span></button>'+
     '<button class="modecard" id="m-map"><span class="micon">📍</span><span><b>Map</b><span class="d">Read an event and drop a pin where it happened. The closer you are, the more points. World, Europe, Americas or U.S.</span></span></button>'+
     '<button class="modecard" id="m-year"><span class="micon">📅</span><span><b>Year guess</b><span class="d">Slide to the year you think it happened. Five events, up to 1,000 points each.</span></span></button>'+
     '<div class="lbl center" style="margin-top:6px">History from</div>'+regChips()+
@@ -510,17 +511,17 @@ function nextOrder(){
     for(let n=0;n<2000&&picks.length<5;n++){const f=rnd(w);if(!picks.includes(f)&&picks.every(p=>Math.abs(p.y-f.y)>=minGap))picks.push(f)}
   }
   if(picks.length<5){picks=[];while(picks.length<5){const f=rnd(P);if(!picks.some(p=>p.y===f.y))picks.push(f)}}
-  const sorted=a=>a.every((f,i)=>!i||a[i-1].y<=f.y);
+  const sorted=a=>a.every((f,i)=>!i||a[i-1].y>=f.y);
   do shuffle(picks);while(sorted(picks));
   O={items:picks,done:false,ok:[]};drawOrder();
 }
 function drawOrder(focus){
   state.view='order';const r=O;
   app.innerHTML='<div class="strip"><div class="stat"><b>'+state.ostreak+'</b><span>Perfect in a row</span></div><div class="stat"><b>'+state.obest+'</b><span>Best</span></div></div>'+
-   '<div class="center disp" style="font-size:30px;font-weight:800;line-height:1.05">'+(r.done?'Your order':'Put these in order, earliest first')+'</div>'+
-   '<div class="capt">Earliest</div><ol class="rank" id="rank">'+r.items.map((f,i)=>'<li style="--sw:'+col(f)+'" class="'+(r.done?(r.ok[i]?'ok':'no'):'')+'">'+
+   '<div class="center disp" style="font-size:30px;font-weight:800;line-height:1.05">'+(r.done?'Your order':'Put these in order, latest first')+'</div>'+
+   '<div class="capt">Latest</div><ol class="rank" id="rank">'+r.items.map((f,i)=>'<li style="--sw:'+col(f)+'" class="'+(r.done?(r.ok[i]?'ok':'no'):'')+'">'+
     '<span class="grip" aria-hidden="true">⠿</span><span class="rn">'+(i+1)+'</span>'+thumb(f)+'<span class="rt">'+esc(f.l)+(r.done?'<small>'+esc(fy(f))+'</small>':'')+'</span>'+
-    '<span class="mv">'+(r.done?'<span class="mark">'+(r.ok[i]?'✓':'✗')+'</span>':'<button class="up" data-i="'+i+'" data-d="-1" aria-label="Move '+esc(f.l)+' earlier"'+(i===0?' disabled':'')+'>↑</button><button class="dn" data-i="'+i+'" data-d="1" aria-label="Move '+esc(f.l)+' later"'+(i===r.items.length-1?' disabled':'')+'>↓</button>')+'</span></li>').join('')+'</ol><div class="capt">Latest</div>'+
+    '<span class="mv">'+(r.done?'<span class="mark">'+(r.ok[i]?'✓':'✗')+'</span>':'<button class="up" data-i="'+i+'" data-d="-1" aria-label="Move '+esc(f.l)+' later"'+(i===0?' disabled':'')+'>↑</button><button class="dn" data-i="'+i+'" data-d="1" aria-label="Move '+esc(f.l)+' earlier"'+(i===r.items.length-1?' disabled':'')+'>↓</button>')+'</span></li>').join('')+'</ol><div class="capt">Earliest</div>'+
    '<div class="msg" id="msg"></div><div id="over">'+(r.done?'':'<button class="primary" id="lock">Lock in</button><div class="note" style="margin-top:8px">Drag an event by its name, or use the arrows.</div>')+'</div>';
   paintImgs(app);
   if(!r.done){
@@ -548,7 +549,7 @@ function dragOrder(e,li){
 }
 function lockOrder(){
   const r=O;if(r.done)return;r.done=true;
-  const right=r.items.slice().sort((x,y)=>x.y-y.y);
+  const right=r.items.slice().sort((x,y)=>y.y-x.y);
   r.ok=r.items.map((f,i)=>f.y===right[i].y);
   const sc=r.ok.filter(Boolean).length,perfect=sc===5;
   if(perfect){state.ostreak++;if(state.ostreak>state.obest){state.obest=state.ostreak;store.set('order-best',state.obest)}}else state.ostreak=0;
