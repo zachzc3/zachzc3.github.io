@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Turning Points</title>
+<meta name="description" content="A history timeline game. Place events like Napoleon taking power or Taipei 101 opening on a timeline, alone or passing the phone with friends.">
+<meta name="theme-color" content="#101318">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+/* Turning Points: a history timeline game.
+   Built in the family of Track Record (the Song Deck beta: pass the phone,
+   players with colors and icons, points and chips) and the Box Office Ledger
+   Higher or Lower Timeline and Release order modes (tap a gap twice to place,
+   drag five into order). Pictures come live from each event's Wikipedia article. */
+:root{--bg:#101318;--panel:#1a1e26;--line:#2b313c;--ink:#f1efe9;--muted:#9ba2ae;--accent:#d9a03f;--accent-text:#e5b257;
+  --field:#13161c;--card:#161a21;--chip:#262b35;--good:#36c77f;--bad:#ff6b6b;--ring:transparent;color-scheme:dark}
+:root[data-theme=light]{--bg:#f7f3ea;--panel:#ffffff;--line:#e0d8c8;--ink:#1a1714;--muted:#5f5a52;--accent-text:#8a5a12;
+  --field:#f3eee3;--card:#fcfaf5;--chip:#ece5d6;--good:#16804a;--bad:#c8102e;--ring:rgba(0,0,0,.2);color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;min-height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.disp{font-family:"Big Shoulders Display",Impact,sans-serif;letter-spacing:-.01em}
+button{font:inherit;font-weight:650;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:14px;
+  padding:14px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:center}
+button:active{transform:translateY(1px)}
+button[disabled]{opacity:.4;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1b1206;font-weight:750}
+button.ghost{background:transparent}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.off{display:none!important}
+#topbar{position:sticky;top:0;z-index:20;background:var(--bg);padding:6px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid transparent}
+#topbar .tbleft{display:flex;align-items:center;gap:10px}
+#homebtn{width:38px;height:36px;padding:0;border-radius:999px;font-size:18px;display:flex;align-items:center;justify-content:center}
+#themebtn{display:inline-flex;gap:2px;padding:3px;border-radius:999px}
+#themebtn span{width:32px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:16px;opacity:.45}
+:root[data-theme=light] #themebtn span[data-t=light],:root[data-theme=dark] #themebtn span[data-t=dark]{background:var(--chip);opacity:1}
+main{flex:1;width:100%;max-width:560px;margin:0 auto;padding:12px 18px 28px;display:flex;flex-direction:column;gap:14px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:10px 18px 16px;max-width:560px;margin:0 auto}
+footer a{color:inherit}
+.lbl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.center{text-align:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.row>button{flex:1 1 140px}
+.note{color:var(--muted);font-size:.88rem;text-align:center}
+
+/* logo: the O in POINTS is a clock, and a timeline of eras runs underneath */
+.logo{display:flex;flex-direction:column;align-items:center;line-height:.9;user-select:none;font-family:"Big Shoulders Display",Impact,sans-serif;font-weight:900}
+.logo .lw{letter-spacing:.01em;white-space:nowrap;color:var(--ink)}
+.logo .lw.pt{color:var(--accent-text)}
+.clock{display:inline-block;width:.7em;height:.7em;border-radius:50%;vertical-align:-.03em;margin:0 .04em;position:relative;
+  border:.09em solid currentColor;background:radial-gradient(circle,currentColor 0 7%,transparent 8%)}
+.clock:before,.clock:after{content:"";position:absolute;left:50%;bottom:50%;width:.07em;margin-left:-.035em;border-radius:.05em;background:currentColor;transform-origin:50% 100%}
+.clock:before{height:.2em;transform:rotate(40deg)}
+.clock:after{height:.27em;animation:sweep 6s linear infinite}
+@keyframes sweep{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.clock:after{animation:none;transform:rotate(-60deg)}}
+.logo .tl{position:relative;width:100%;max-width:15em;height:14px;margin-top:.55em}
+.logo .tl:before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;border-radius:2px;background:var(--line)}
+.logo .tl i{position:absolute;top:2px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--panel);border:2px solid var(--muted)}
+.logo .tl i.on{background:var(--accent);border-color:var(--accent);transform:scale(1.25)}
+.logo .tl span{position:absolute;top:16px;transform:translateX(-50%);font:700 10px system-ui,sans-serif;letter-spacing:.06em;color:var(--muted);white-space:nowrap}
+.logo .tag{margin-top:1.9em;font:700 12px system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.logo.big{font-size:clamp(3rem,17vw,4.6rem);padding:10px 0 6px}
+.logo.big .tl{font-size:16px}
+.logo.mid{font-size:clamp(2rem,10vw,2.6rem)}
+.logo.mini{display:inline-flex;font-size:19px}
+
+/* home */
+.modecard{display:flex;gap:14px;align-items:center;text-align:left;padding:14px 16px}
+.modecard .micon{font-size:30px;flex:none}
+.modecard b{display:block;font-size:1.1rem}
+.modecard span.d{display:block;color:var(--muted);font-size:.9rem;font-weight:500}
+.modecard.resume{border-color:var(--accent)}
+
+/* chips and segmented buttons */
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{padding:8px 12px;font-size:13px;border-radius:999px;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#1b1206}
+.seg.center{justify-content:center}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+.fld{display:flex;flex-direction:column;gap:6px}
+
+/* players */
+.pcard{border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--card)}
+.pcard .top{display:flex;gap:8px;align-items:center}
+.pcard input{flex:1;font:inherit;background:var(--field);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:10px}
+.pcard .rm{padding:8px 12px;font-size:13px;color:var(--muted)}
+.avatar{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none;box-shadow:inset 0 0 0 1px var(--ring)}
+.swatches,.icons{display:flex;flex-wrap:wrap;gap:6px}
+.swatches button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px var(--ring)}
+.swatches button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg) inset}
+.icons button{width:38px;height:38px;padding:0;font-size:20px;border-radius:10px}
+.icons button[aria-pressed=true]{border-color:var(--ink);background:var(--chip)}
+
+/* turn */
+.turnbanner{border-radius:20px;padding:16px;text-align:center;color:#111;display:flex;gap:12px;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px var(--ring)}
+.turnbanner .ticon{font-size:40px;line-height:1}
+.turnbanner .tname{font:800 1.9rem/1 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase}
+.turnbanner .tsub{font-size:.9rem;font-weight:650;opacity:.75}
+.board{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
+.board button{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;font-size:13px;text-align:left}
+.board button.now{border-color:var(--ink)}
+.board .dot{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:15px;box-shadow:inset 0 0 0 1px var(--ring)}
+.board .sc{color:var(--muted);font-weight:600}
+
+/* the dealt card */
+.deal{display:grid;grid-template-columns:88px minmax(0,1fr);gap:14px;align-items:center;padding:12px;border-radius:16px;background:#14100a;color:#fff;
+  box-shadow:0 14px 30px #0005,0 0 0 1px #ffffff14 inset;position:sticky;top:50px;z-index:5;border-left:8px solid var(--sw,var(--accent))}
+.deal .th{width:88px;height:88px;border-radius:10px;--s:88px}
+.deal .dk{font:700 11px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.12em;color:#ffffffaa}
+.deal .dt{font:800 clamp(22px,6vw,30px)/1.02 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;text-wrap:balance;margin-top:4px}
+.deal .dy{font:900 34px/1 "Big Shoulders Display",Impact,sans-serif;color:var(--accent);margin-top:6px}
+.th{display:block;flex:none;background:var(--sw,#333) center/cover no-repeat;position:relative;overflow:hidden}
+.th .em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--s,30px)*.55)}
+.th.img .em{display:none}
+
+/* the timeline */
+.capt{text-align:center;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.12em}
+.tl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tl .it{display:grid;grid-template-columns:4.6em 40px minmax(0,1fr);align-items:center;gap:10px;padding:6px 10px;border:1.5px solid var(--line);border-left:8px solid var(--sw,var(--line));border-radius:12px;background:var(--card)}
+.tl .yr{font:800 21px/1 "Big Shoulders Display",Impact,sans-serif;color:var(--accent-text)}
+.tl .yr small{display:block;font:700 10px system-ui,sans-serif;color:var(--muted);letter-spacing:.04em}
+.tl .th{width:40px;height:40px;border-radius:8px;--s:40px}
+.tl .rt{font-weight:600;line-height:1.25}
+.tl .it.new{border-color:var(--good);border-left-color:var(--good)}
+.tl .it.no{border-color:var(--bad);border-left-color:var(--bad)}
+.tl .sb{width:100%;min-height:40px;padding:6px;border:1.5px dashed var(--line);border-radius:10px;background:transparent;color:var(--muted);font-size:13px}
+.tl .sb[aria-pressed=true]{border:2px solid var(--accent);background:var(--accent);color:#1b1206;min-height:46px;font-size:15px}
+.tl .ghost{min-height:40px;border:2px dashed var(--bad);border-radius:10px;color:var(--bad);font-size:13px;font-weight:650;display:flex;align-items:center;justify-content:center}
+
+/* order five */
+.rank{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rank li{display:grid;grid-template-columns:26px 1.4em 44px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid var(--line);border-left:8px solid var(--sw,var(--line));border-radius:12px;background:var(--card)}
+.rank .grip{color:var(--muted);font-size:20px;text-align:center;cursor:grab;touch-action:none;user-select:none;min-height:44px;display:flex;align-items:center;justify-content:center}
+.rank .rn{font:800 22px "Big Shoulders Display",Impact,sans-serif;color:var(--muted);text-align:right}
+.rank .th{width:44px;height:44px;border-radius:8px;--s:44px}
+.rank .rt{font-weight:600;line-height:1.25;cursor:grab;touch-action:none;user-select:none}
+.rank .rt small{display:block;font:800 17px "Big Shoulders Display",Impact,sans-serif;color:var(--accent-text)}
+.rank .mv{display:flex;gap:4px}
+.rank .mv button{width:40px;height:40px;padding:0;border-radius:50%;font-size:16px}
+.rank li.drag{border-color:var(--accent);box-shadow:0 10px 24px #0004;position:relative;z-index:2}
+.rank li.ok{border-color:var(--good)}.rank li.no{border-color:var(--bad)}
+.rank .mark{font-weight:800;font-size:18px;padding:0 6px}.rank li.ok .mark{color:var(--good)}.rank li.no .mark{color:var(--bad)}
+
+.msg{text-align:center;font-weight:650;min-height:1.5em}
+.msg.good{color:var(--good)}.msg.bad{color:var(--bad)}
+.strip{display:flex;justify-content:center;gap:28px}
+.stat{text-align:center}.stat b{display:block;font:800 34px/1 "Big Shoulders Display",sans-serif;color:var(--accent-text)}.stat span{font-size:13px;color:var(--muted)}
+.result{text-align:center}
+.result h2{font:800 40px/1 "Big Shoulders Display",Impact,sans-serif;margin:0 0 4px;text-transform:uppercase}
+pre.share{white-space:pre-wrap;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:14px/1.5 system-ui,sans-serif;margin:0;user-select:all}
+.recap{list-style:none;padding:0;margin:0;text-align:left;font-size:14px}
+.recap li{padding:8px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:5em minmax(0,1fr);gap:8px}
+.recap li b{color:var(--accent-text)}
+.judge{display:grid;gap:8px}
+.judge button[aria-pressed=true]{background:#2f6f3a;border-color:#4fae5e;color:#fff}
+.winner{font:800 2.4rem/1 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase}
+.standing{display:flex;align-items:center;gap:10px;justify-content:center;font-weight:700}
+.standing .dot{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.sheet .inner{background:var(--panel);border:1px solid var(--line);border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:88dvh;overflow:auto;
+  padding:20px 18px calc(env(safe-area-inset-bottom) + 20px);display:flex;flex-direction:column;gap:12px}
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.stepper .v{font-size:1.6rem;font-weight:800;min-width:2ch;text-align:center}
+.stepper button{padding:10px 18px}
+.linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;padding:6px;font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+<div id="topbar">
+  <span class="tbleft"><button id="homebtn" aria-label="Home">&#127968;</button><span class="logo mini" aria-label="Turning Points"><span class="lw">TURNING&nbsp;P<span class="clock"></span>INTS</span></span></span>
+  <button id="themebtn" aria-label="Switch light or dark"><span data-t="light">&#9728;&#65039;</span><span data-t="dark">&#127769;</span></button>
+</div>
+<main id="app"></main>
+<div id="sheet"></div>
+<footer><span id="count"></span> history events. Pictures load from each event's Wikipedia article. Dates marked c. are approximate.</footer>
+<script>
+const E=[{"y":-3100,"t":"power","l":"Narmer unites Upper and Lower Egypt","w":"Narmer","c":1},{"y":-2560,"t":"build","l":"Great Pyramid of Giza is finished","w":"Great Pyramid of Giza","c":1},{"y":-1754,"t":"power","l":"Code of Hammurabi is written","w":"Code of Hammurabi","c":1},{"y":-1323,"t":"power","l":"Tutankhamun dies","w":"Tutankhamun","c":1},{"y":-776,"t":"sports","l":"First recorded ancient Olympic Games","w":"Ancient Olympic Games","c":1},{"y":-753,"t":"power","l":"Rome is founded, by tradition","w":"Founding of Rome","c":1},{"y":-551,"t":"culture","l":"Confucius is born","w":"Confucius","c":1},{"y":-509,"t":"power","l":"Roman Republic is founded","w":"Roman Republic","c":1},{"y":-490,"t":"war","l":"Battle of Marathon","w":"Battle of Marathon"},{"y":-480,"t":"war","l":"Battle of Thermopylae","w":"Battle of Thermopylae"},{"y":-432,"t":"build","l":"Parthenon is completed in Athens","w":"Parthenon"},{"y":-399,"t":"culture","l":"Socrates is sentenced to death","w":"Trial of Socrates"},{"y":-387,"t":"culture","l":"Plato founds his Academy","w":"Platonic Academy","c":1},{"y":-331,"t":"war","l":"Alexander defeats Persia at Gaugamela","w":"Battle of Gaugamela"},{"y":-323,"t":"power","l":"Alexander the Great dies","w":"Alexander the Great"},{"y":-264,"t":"war","l":"First Punic War begins","w":"First Punic War"},{"y":-221,"t":"power","l":"Qin Shi Huang unifies China","w":"Qin Shi Huang"},{"y":-218,"t":"war","l":"Hannibal crosses the Alps","w":"Hannibal's crossing of the Alps"},{"y":-146,"t":"war","l":"Rome destroys Carthage","w":"Third Punic War"},{"y":-49,"t":"power","l":"Caesar crosses the Rubicon","w":"Crossing the Rubicon"},{"y":-44,"t":"power","l":"Julius Caesar is assassinated","w":"Assassination of Julius Caesar"},{"y":-31,"t":"war","l":"Battle of Actium","w":"Battle of Actium"},{"y":-27,"t":"power","l":"Augustus becomes the first Roman emperor","w":"Augustus"},{"y":64,"t":"power","l":"Great Fire of Rome","w":"Great Fire of Rome"},{"y":79,"t":"science","l":"Vesuvius buries Pompeii","w":"Eruption of Mount Vesuvius in 79 AD"},{"y":80,"t":"build","l":"The Colosseum opens","w":"Colosseum"},{"y":105,"t":"science","l":"Cai Lun presents papermaking to the Han court","w":"Cai Lun","c":1},{"y":122,"t":"build","l":"Work starts on Hadrian's Wall","w":"Hadrian's Wall"},{"y":313,"t":"power","l":"Edict of Milan tolerates Christianity","w":"Edict of Milan"},{"y":330,"t":"build","l":"Constantinople becomes Rome's new capital","w":"Constantinople"},{"y":410,"t":"war","l":"Visigoths sack Rome","w":"Sack of Rome (410)"},{"y":476,"t":"power","l":"Last Western Roman emperor is deposed","w":"Fall of the Western Roman Empire"},{"y":537,"t":"build","l":"Hagia Sophia is completed","w":"Hagia Sophia"},{"y":622,"t":"culture","l":"Muhammad's Hijra to Medina","w":"Hijrah"},{"y":732,"t":"war","l":"Battle of Tours","w":"Battle of Tours"},{"y":793,"t":"war","l":"Vikings raid Lindisfarne","w":"Lindisfarne"},{"y":800,"t":"power","l":"Charlemagne is crowned emperor","w":"Charlemagne"},{"y":1000,"t":"explore","l":"Leif Erikson reaches North America","w":"Leif Erikson","c":1},{"y":1066,"t":"war","l":"Battle of Hastings","w":"Battle of Hastings"},{"y":1088,"t":"culture","l":"University of Bologna is founded","w":"University of Bologna"},{"y":1096,"t":"war","l":"First Crusade begins","w":"First Crusade"},{"y":1163,"t":"build","l":"Work begins on Notre-Dame de Paris","w":"Notre-Dame de Paris"},{"y":1170,"t":"power","l":"Thomas Becket is murdered in Canterbury","w":"Thomas Becket"},{"y":1206,"t":"power","l":"Genghis Khan unites the Mongols","w":"Genghis Khan"},{"y":1215,"t":"power","l":"Magna Carta is sealed","w":"Magna Carta"},{"y":1271,"t":"explore","l":"Marco Polo sets out for China","w":"Marco Polo"},{"y":1299,"t":"power","l":"Ottoman Empire is founded","w":"Ottoman Empire","c":1},{"y":1325,"t":"build","l":"Aztecs found Tenochtitlan","w":"Tenochtitlan","c":1},{"y":1337,"t":"war","l":"Hundred Years' War begins","w":"Hundred Years' War"},{"y":1347,"t":"science","l":"Black Death reaches Europe","w":"Black Death"},{"y":1368,"t":"power","l":"Ming dynasty is founded","w":"Ming dynasty"},{"y":1420,"t":"build","l":"Forbidden City is completed","w":"Forbidden City"},{"y":1431,"t":"power","l":"Joan of Arc is burned at the stake","w":"Joan of Arc"},{"y":1450,"t":"build","l":"Incas build Machu Picchu","w":"Machu Picchu","c":1},{"y":1453,"t":"war","l":"Ottomans capture Constantinople","w":"Fall of Constantinople"},{"y":1455,"t":"science","l":"Gutenberg Bible is printed","w":"Gutenberg Bible","c":1},{"y":1492,"t":"explore","l":"Columbus reaches the Americas","w":"Voyages of Christopher Columbus"},{"y":1498,"t":"explore","l":"Vasco da Gama reaches India by sea","w":"Vasco da Gama"},{"y":1506,"t":"build","l":"Work starts on St. Peter's Basilica","w":"St. Peter's Basilica"},{"y":1512,"t":"culture","l":"Michelangelo finishes the Sistine Chapel ceiling","w":"Sistine Chapel ceiling"},{"y":1517,"t":"culture","l":"Luther posts the Ninety-five Theses","w":"Ninety-five Theses"},{"y":1519,"t":"culture","l":"Leonardo da Vinci dies","w":"Leonardo da Vinci"},{"y":1521,"t":"war","l":"Cortés captures Tenochtitlan","w":"Fall of Tenochtitlan"},{"y":1522,"t":"explore","l":"Magellan's expedition completes the first trip around the world","w":"Magellan expedition"},{"y":1543,"t":"science","l":"Copernicus says Earth circles the Sun","w":"De revolutionibus orbium coelestium"},{"y":1558,"t":"power","l":"Elizabeth I becomes queen","w":"Elizabeth I"},{"y":1564,"t":"culture","l":"William Shakespeare is born","w":"William Shakespeare"},{"y":1582,"t":"science","l":"Gregorian calendar is introduced","w":"Gregorian calendar"},{"y":1588,"t":"war","l":"Spanish Armada is defeated","w":"Spanish Armada"},{"y":1600,"t":"power","l":"East India Company is founded","w":"East India Company"},{"y":1603,"t":"power","l":"Tokugawa shogunate begins in Japan","w":"Tokugawa shogunate"},{"y":1607,"t":"explore","l":"Jamestown is founded","w":"Jamestown, Virginia"},{"y":1610,"t":"science","l":"Galileo spots Jupiter's moons","w":"Sidereus Nuncius"},{"y":1620,"t":"explore","l":"Mayflower reaches Plymouth","w":"Mayflower"},{"y":1623,"t":"culture","l":"Shakespeare's First Folio is published","w":"First Folio"},{"y":1626,"t":"explore","l":"Dutch buy Manhattan","w":"New Amsterdam"},{"y":1632,"t":"build","l":"Work begins on the Taj Mahal","w":"Taj Mahal"},{"y":1648,"t":"power","l":"Peace of Westphalia ends the Thirty Years' War","w":"Peace of Westphalia"},{"y":1666,"t":"science","l":"Great Fire of London","w":"Great Fire of London"},{"y":1682,"t":"power","l":"Peter the Great becomes tsar","w":"Peter the Great"},{"y":1687,"t":"science","l":"Newton publishes the Principia","w":"Philosophiæ Naturalis Principia Mathematica"},{"y":1692,"t":"power","l":"Salem witch trials","w":"Salem witch trials"},{"y":1703,"t":"build","l":"Saint Petersburg is founded","w":"Saint Petersburg"},{"y":1707,"t":"power","l":"Acts of Union create Great Britain","w":"Acts of Union 1707"},{"y":1752,"t":"science","l":"Franklin's kite experiment","w":"Kite experiment"},{"y":1755,"t":"science","l":"Lisbon earthquake","w":"1755 Lisbon earthquake"},{"y":1756,"t":"culture","l":"Mozart is born","w":"Wolfgang Amadeus Mozart"},{"y":1769,"t":"science","l":"James Watt patents his steam engine","w":"Watt steam engine"},{"y":1770,"t":"explore","l":"Captain Cook reaches Australia","w":"James Cook"},{"y":1773,"t":"power","l":"Boston Tea Party","w":"Boston Tea Party"},{"y":1776,"t":"power","l":"Declaration of Independence is signed","w":"United States Declaration of Independence"},{"y":1783,"t":"science","l":"First crewed hot-air balloon flight","w":"Montgolfier brothers"},{"y":1787,"t":"power","l":"U.S. Constitution is signed","w":"Constitution of the United States"},{"y":1788,"t":"explore","l":"First Fleet arrives in Australia","w":"First Fleet"},{"y":1789,"t":"power","l":"Storming of the Bastille","w":"Storming of the Bastille"},{"y":1791,"t":"power","l":"U.S. Bill of Rights is ratified","w":"United States Bill of Rights"},{"y":1793,"t":"power","l":"Louis XVI is executed","w":"Execution of Louis XVI"},{"y":1793,"t":"culture","l":"The Louvre opens as a public museum","w":"Louvre"},{"y":1796,"t":"science","l":"Jenner tests the first smallpox vaccine","w":"Edward Jenner"},{"y":1799,"t":"power","l":"Napoleon takes power in France","w":"Coup of 18 Brumaire"},{"y":1799,"t":"explore","l":"Rosetta Stone is found","w":"Rosetta Stone"},{"y":1803,"t":"power","l":"Louisiana Purchase","w":"Louisiana Purchase"},{"y":1804,"t":"power","l":"Napoleon is crowned emperor","w":"Coronation of Napoleon"},{"y":1804,"t":"power","l":"Haiti declares independence","w":"Haitian Revolution"},{"y":1804,"t":"explore","l":"Lewis and Clark set out","w":"Lewis and Clark Expedition"},{"y":1805,"t":"war","l":"Battle of Trafalgar","w":"Battle of Trafalgar"},{"y":1812,"t":"war","l":"Napoleon invades Russia","w":"French invasion of Russia"},{"y":1814,"t":"culture","l":"The Star-Spangled Banner is written","w":"The Star-Spangled Banner"},{"y":1815,"t":"war","l":"Battle of Waterloo","w":"Battle of Waterloo"},{"y":1821,"t":"power","l":"Mexico wins independence","w":"Mexican War of Independence"},{"y":1822,"t":"power","l":"Brazil declares independence","w":"Independence of Brazil"},{"y":1825,"t":"science","l":"First public steam railway opens","w":"Stockton and Darlington Railway"},{"y":1826,"t":"science","l":"First surviving photograph is taken","w":"View from the Window at Le Gras","c":1},{"y":1833,"t":"power","l":"Britain passes the Slavery Abolition Act","w":"Slavery Abolition Act 1833"},{"y":1836,"t":"war","l":"Battle of the Alamo","w":"Battle of the Alamo"},{"y":1837,"t":"power","l":"Victoria becomes queen","w":"Queen Victoria"},{"y":1842,"t":"culture","l":"University of Notre Dame is founded","w":"University of Notre Dame"},{"y":1844,"t":"science","l":"Morse sends \"What hath God wrought\"","w":"Samuel Morse"},{"y":1845,"t":"science","l":"Irish potato famine begins","w":"Great Famine (Ireland)"},{"y":1848,"t":"explore","l":"California Gold Rush begins","w":"California gold rush"},{"y":1848,"t":"culture","l":"The Communist Manifesto is published","w":"The Communist Manifesto"},{"y":1851,"t":"build","l":"Great Exhibition opens in the Crystal Palace","w":"Great Exhibition"},{"y":1853,"t":"explore","l":"Commodore Perry arrives in Japan","w":"Perry Expedition"},{"y":1854,"t":"war","l":"Charge of the Light Brigade","w":"Charge of the Light Brigade"},{"y":1857,"t":"war","l":"Indian Rebellion of 1857","w":"Indian Rebellion of 1857"},{"y":1859,"t":"science","l":"Darwin publishes On the Origin of Species","w":"On the Origin of Species"},{"y":1861,"t":"war","l":"American Civil War begins","w":"American Civil War"},{"y":1863,"t":"build","l":"London Underground opens","w":"London Underground"},{"y":1863,"t":"power","l":"Lincoln gives the Gettysburg Address","w":"Gettysburg Address"},{"y":1865,"t":"power","l":"Abraham Lincoln is assassinated","w":"Assassination of Abraham Lincoln"},{"y":1867,"t":"power","l":"U.S. buys Alaska","w":"Alaska Purchase"},{"y":1867,"t":"power","l":"Canada becomes a country","w":"Canadian Confederation"},{"y":1868,"t":"power","l":"Meiji Restoration in Japan","w":"Meiji Restoration"},{"y":1869,"t":"build","l":"Transcontinental railroad is completed","w":"First transcontinental railroad"},{"y":1869,"t":"build","l":"Suez Canal opens","w":"Suez Canal"},{"y":1871,"t":"power","l":"Germany is unified","w":"Unification of Germany"},{"y":1876,"t":"science","l":"Bell patents the telephone","w":"Alexander Graham Bell"},{"y":1876,"t":"war","l":"Battle of the Little Bighorn","w":"Battle of the Little Bighorn"},{"y":1879,"t":"science","l":"Edison shows off his light bulb","w":"Incandescent light bulb"},{"y":1883,"t":"science","l":"Krakatoa erupts","w":"1883 eruption of Krakatoa"},{"y":1883,"t":"build","l":"Brooklyn Bridge opens","w":"Brooklyn Bridge"},{"y":1886,"t":"build","l":"Statue of Liberty is dedicated","w":"Statue of Liberty"},{"y":1886,"t":"science","l":"Benz patents the first car","w":"Benz Patent-Motorwagen"},{"y":1886,"t":"culture","l":"Coca-Cola is invented","w":"Coca-Cola"},{"y":1889,"t":"build","l":"Eiffel Tower opens","w":"Eiffel Tower"},{"y":1891,"t":"sports","l":"Basketball is invented","w":"Basketball"},{"y":1892,"t":"explore","l":"Ellis Island opens","w":"Ellis Island"},{"y":1893,"t":"power","l":"New Zealand women win the vote","w":"Women's suffrage in New Zealand"},{"y":1895,"t":"science","l":"Röntgen discovers X-rays","w":"X-ray"},{"y":1896,"t":"sports","l":"First modern Olympics in Athens","w":"1896 Summer Olympics"},{"y":1898,"t":"war","l":"Spanish–American War","w":"Spanish–American War"},{"y":1901,"t":"science","l":"First Nobel Prizes are awarded","w":"Nobel Prize"},{"y":1903,"t":"science","l":"Wright brothers make the first powered flight","w":"Wright Flyer"},{"y":1903,"t":"sports","l":"First World Series","w":"1903 World Series"},{"y":1904,"t":"build","l":"New York City subway opens","w":"New York City Subway"},{"y":1905,"t":"science","l":"Einstein publishes special relativity","w":"Annus mirabilis papers"},{"y":1906,"t":"science","l":"San Francisco earthquake","w":"1906 San Francisco earthquake"},{"y":1908,"t":"science","l":"Ford Model T goes on sale","w":"Ford Model T"},{"y":1911,"t":"explore","l":"Amundsen reaches the South Pole","w":"Amundsen's South Pole expedition"},{"y":1912,"t":"explore","l":"Titanic sinks","w":"Titanic"},{"y":1914,"t":"war","l":"Archduke Franz Ferdinand is assassinated","w":"Assassination of Archduke Franz Ferdinand"},{"y":1914,"t":"build","l":"Panama Canal opens","w":"Panama Canal"},{"y":1915,"t":"war","l":"Lusitania is sunk","w":"Sinking of the RMS Lusitania"},{"y":1916,"t":"war","l":"Battle of the Somme","w":"Battle of the Somme"},{"y":1917,"t":"power","l":"Russian Revolution","w":"October Revolution"},{"y":1918,"t":"war","l":"World War I ends","w":"Armistice of 11 November 1918"},{"y":1918,"t":"science","l":"Spanish flu pandemic begins","w":"Spanish flu"},{"y":1919,"t":"power","l":"Treaty of Versailles is signed","w":"Treaty of Versailles"},{"y":1920,"t":"power","l":"U.S. women win the vote","w":"Nineteenth Amendment to the United States Constitution"},{"y":1920,"t":"power","l":"Prohibition begins in the U.S.","w":"Prohibition in the United States"},{"y":1922,"t":"explore","l":"Tutankhamun's tomb is discovered","w":"KV62"},{"y":1926,"t":"science","l":"Goddard launches the first liquid-fuel rocket","w":"Robert H. Goddard"},{"y":1927,"t":"explore","l":"Lindbergh flies solo across the Atlantic","w":"Spirit of St. Louis"},{"y":1928,"t":"science","l":"Fleming discovers penicillin","w":"Penicillin"},{"y":1929,"t":"power","l":"Wall Street Crash","w":"Wall Street crash of 1929"},{"y":1930,"t":"science","l":"Pluto is discovered","w":"Pluto"},{"y":1931,"t":"build","l":"Empire State Building opens","w":"Empire State Building"},{"y":1932,"t":"build","l":"Sydney Harbour Bridge opens","w":"Sydney Harbour Bridge"},{"y":1933,"t":"power","l":"Hitler becomes chancellor of Germany","w":"Adolf Hitler's rise to power"},{"y":1933,"t":"power","l":"U.S. Prohibition ends","w":"Twenty-first Amendment to the United States Constitution"},{"y":1936,"t":"sports","l":"Jesse Owens wins four golds in Berlin","w":"Jesse Owens"},{"y":1937,"t":"build","l":"Golden Gate Bridge opens","w":"Golden Gate Bridge"},{"y":1937,"t":"explore","l":"Hindenburg disaster","w":"Hindenburg disaster"},{"y":1939,"t":"war","l":"Germany invades Poland","w":"Invasion of Poland"},{"y":1940,"t":"war","l":"Dunkirk evacuation","w":"Dunkirk evacuation"},{"y":1940,"t":"war","l":"Battle of Britain","w":"Battle of Britain"},{"y":1941,"t":"war","l":"Attack on Pearl Harbor","w":"Attack on Pearl Harbor"},{"y":1942,"t":"war","l":"Battle of Midway","w":"Battle of Midway"},{"y":1944,"t":"war","l":"D-Day landings in Normandy","w":"Normandy landings"},{"y":1945,"t":"war","l":"Atomic bombing of Hiroshima","w":"Atomic bombings of Hiroshima and Nagasaki"},{"y":1945,"t":"power","l":"United Nations is founded","w":"United Nations"},{"y":1947,"t":"power","l":"India wins independence","w":"Indian Independence Act 1947"},{"y":1947,"t":"sports","l":"Jackie Robinson breaks baseball's color line","w":"Jackie Robinson"},{"y":1947,"t":"science","l":"Chuck Yeager breaks the sound barrier","w":"Bell X-1"},{"y":1948,"t":"power","l":"Gandhi is assassinated","w":"Assassination of Mahatma Gandhi"},{"y":1948,"t":"power","l":"State of Israel is founded","w":"Israeli Declaration of Independence"},{"y":1949,"t":"power","l":"NATO is founded","w":"NATO"},{"y":1949,"t":"power","l":"People's Republic of China is proclaimed","w":"Proclamation of the People's Republic of China"},{"y":1950,"t":"war","l":"Korean War begins","w":"Korean War"},{"y":1950,"t":"culture","l":"First credit card, Diners Club, appears","w":"Diners Club International"},{"y":1953,"t":"explore","l":"Hillary and Tenzing climb Everest","w":"1953 British Mount Everest expedition"},{"y":1953,"t":"science","l":"Watson and Crick describe DNA's double helix","w":"Nucleic acid double helix"},{"y":1953,"t":"power","l":"Elizabeth II is crowned","w":"Coronation of Elizabeth II"},{"y":1954,"t":"power","l":"Brown v. Board of Education","w":"Brown v. Board of Education"},{"y":1954,"t":"sports","l":"Roger Bannister runs the first four-minute mile","w":"Roger Bannister"},{"y":1955,"t":"culture","l":"Disneyland opens","w":"Disneyland"},{"y":1955,"t":"power","l":"Montgomery bus boycott begins","w":"Montgomery bus boycott"},{"y":1955,"t":"science","l":"Salk polio vaccine is declared safe","w":"Polio vaccine"},{"y":1957,"t":"science","l":"Sputnik 1 launches","w":"Sputnik 1"},{"y":1958,"t":"science","l":"NASA is founded","w":"NASA"},{"y":1959,"t":"power","l":"Castro takes power in Cuba","w":"Cuban Revolution"},{"y":1959,"t":"culture","l":"Barbie doll goes on sale","w":"Barbie"},{"y":1960,"t":"science","l":"First working laser","w":"Laser"},{"y":1961,"t":"power","l":"Berlin Wall goes up","w":"Berlin Wall"},{"y":1961,"t":"science","l":"Yuri Gagarin becomes the first person in space","w":"Vostok 1"},{"y":1962,"t":"war","l":"Cuban Missile Crisis","w":"Cuban Missile Crisis"},{"y":1963,"t":"power","l":"I Have a Dream speech","w":"March on Washington for Jobs and Freedom"},{"y":1963,"t":"power","l":"John F. Kennedy is assassinated","w":"Assassination of John F. Kennedy"},{"y":1964,"t":"power","l":"Civil Rights Act is signed","w":"Civil Rights Act of 1964"},{"y":1964,"t":"build","l":"First bullet train runs in Japan","w":"Shinkansen"},{"y":1965,"t":"science","l":"First spacewalk","w":"Alexei Leonov"},{"y":1966,"t":"sports","l":"England wins the World Cup","w":"1966 FIFA World Cup"},{"y":1967,"t":"sports","l":"First Super Bowl","w":"Super Bowl I"},{"y":1967,"t":"science","l":"First human heart transplant","w":"Christiaan Barnard"},{"y":1968,"t":"power","l":"Martin Luther King Jr. is assassinated","w":"Assassination of Martin Luther King Jr."},{"y":1969,"t":"explore","l":"Apollo 11 lands on the Moon","w":"Apollo 11"},{"y":1969,"t":"culture","l":"Woodstock festival","w":"Woodstock"},{"y":1969,"t":"science","l":"First message sent over ARPANET","w":"ARPANET"},{"y":1970,"t":"culture","l":"First Earth Day","w":"Earth Day"},{"y":1970,"t":"culture","l":"The Beatles break up","w":"The Beatles"},{"y":1971,"t":"culture","l":"Walt Disney World opens","w":"Walt Disney World"},{"y":1972,"t":"power","l":"Watergate break-in","w":"Watergate scandal"},{"y":1972,"t":"culture","l":"Pong arcade game is released","w":"Pong"},{"y":1973,"t":"build","l":"Sydney Opera House opens","w":"Sydney Opera House"},{"y":1973,"t":"science","l":"First handheld cellphone call","w":"Martin Cooper (inventor)"},{"y":1974,"t":"power","l":"Nixon resigns","w":"Resignation of Richard Nixon"},{"y":1974,"t":"sports","l":"Rumble in the Jungle","w":"The Rumble in the Jungle"},{"y":1975,"t":"war","l":"Fall of Saigon","w":"Fall of Saigon"},{"y":1975,"t":"science","l":"Microsoft is founded","w":"Microsoft"},{"y":1976,"t":"science","l":"Apple is founded","w":"Apple Inc."},{"y":1977,"t":"explore","l":"Voyager 1 launches","w":"Voyager 1"},{"y":1977,"t":"culture","l":"Elvis Presley dies","w":"Elvis Presley"},{"y":1978,"t":"science","l":"First IVF baby is born","w":"Louise Brown"},{"y":1979,"t":"power","l":"Iranian Revolution","w":"Iranian Revolution"},{"y":1979,"t":"science","l":"Sony Walkman goes on sale","w":"Walkman"},{"y":1980,"t":"science","l":"Mount St. Helens erupts","w":"1980 eruption of Mount St. Helens"},{"y":1980,"t":"sports","l":"Miracle on Ice","w":"Miracle on Ice"},{"y":1980,"t":"culture","l":"John Lennon is killed","w":"Murder of John Lennon"},{"y":1981,"t":"culture","l":"MTV launches","w":"MTV"},{"y":1981,"t":"explore","l":"First Space Shuttle launch","w":"STS-1"},{"y":1982,"t":"war","l":"Falklands War","w":"Falklands War"},{"y":1984,"t":"science","l":"Apple Macintosh goes on sale","w":"Mac (computer)"},{"y":1985,"t":"culture","l":"Live Aid concerts","w":"Live Aid"},{"y":1986,"t":"science","l":"Chernobyl disaster","w":"Chernobyl disaster"},{"y":1986,"t":"explore","l":"Space Shuttle Challenger disaster","w":"Space Shuttle Challenger disaster"},{"y":1989,"t":"power","l":"Berlin Wall falls","w":"Fall of the Berlin Wall"},{"y":1989,"t":"power","l":"Tiananmen Square protests","w":"1989 Tiananmen Square protests and massacre"},{"y":1990,"t":"power","l":"Nelson Mandela is released from prison","w":"Nelson Mandela"},{"y":1990,"t":"science","l":"Hubble Space Telescope launches","w":"Hubble Space Telescope"},{"y":1990,"t":"power","l":"Germany reunifies","w":"German reunification"},{"y":1991,"t":"science","l":"World Wide Web goes public","w":"World Wide Web"},{"y":1991,"t":"power","l":"Soviet Union dissolves","w":"Dissolution of the Soviet Union"},{"y":1993,"t":"power","l":"European Union is created","w":"Maastricht Treaty"},{"y":1994,"t":"build","l":"Channel Tunnel opens","w":"Channel Tunnel"},{"y":1994,"t":"power","l":"Mandela is elected president of South Africa","w":"1994 South African general election"},{"y":1995,"t":"science","l":"Amazon starts selling online","w":"Amazon (company)"},{"y":1996,"t":"science","l":"Dolly the sheep is cloned","w":"Dolly (sheep)"},{"y":1997,"t":"power","l":"Hong Kong is handed back to China","w":"Handover of Hong Kong"},{"y":1997,"t":"culture","l":"Princess Diana dies","w":"Death of Diana, Princess of Wales"},{"y":1997,"t":"science","l":"Deep Blue beats Kasparov at chess","w":"Deep Blue versus Garry Kasparov"},{"y":1998,"t":"science","l":"Google is founded","w":"Google"},{"y":1998,"t":"explore","l":"First piece of the International Space Station launches","w":"International Space Station"},{"y":2001,"t":"power","l":"September 11 attacks","w":"September 11 attacks"},{"y":2001,"t":"science","l":"Wikipedia launches","w":"Wikipedia"},{"y":2001,"t":"science","l":"Apple releases the iPod","w":"IPod"},{"y":2002,"t":"power","l":"Euro coins and notes enter circulation","w":"Euro"},{"y":2003,"t":"science","l":"Human Genome Project is completed","w":"Human Genome Project"},{"y":2003,"t":"war","l":"Iraq War begins","w":"Iraq War"},{"y":2003,"t":"explore","l":"Concorde makes its last flight","w":"Concorde"},{"y":2004,"t":"science","l":"Facebook launches","w":"Facebook"},{"y":2004,"t":"build","l":"Taipei 101 opens","w":"Taipei 101"},{"y":2004,"t":"science","l":"Indian Ocean tsunami","w":"2004 Indian Ocean earthquake and tsunami"},{"y":2005,"t":"science","l":"YouTube launches","w":"YouTube"},{"y":2005,"t":"science","l":"Hurricane Katrina","w":"Hurricane Katrina"},{"y":2006,"t":"science","l":"Pluto is demoted to dwarf planet","w":"IAU definition of planet"},{"y":2006,"t":"science","l":"Twitter launches","w":"Twitter"},{"y":2007,"t":"science","l":"First iPhone goes on sale","w":"IPhone (1st generation)"},{"y":2008,"t":"power","l":"Barack Obama is elected president","w":"2008 United States presidential election"},{"y":2008,"t":"power","l":"Lehman Brothers collapses","w":"Bankruptcy of Lehman Brothers"},{"y":2008,"t":"sports","l":"Beijing Summer Olympics","w":"2008 Summer Olympics"},{"y":2010,"t":"build","l":"Burj Khalifa opens","w":"Burj Khalifa"},{"y":2010,"t":"science","l":"Instagram launches","w":"Instagram"},{"y":2010,"t":"explore","l":"Chilean miners are rescued","w":"2010 Copiapó mining accident"},{"y":2011,"t":"war","l":"Osama bin Laden is killed","w":"Killing of Osama bin Laden"},{"y":2011,"t":"science","l":"Fukushima nuclear disaster","w":"Fukushima nuclear accident"},{"y":2012,"t":"explore","l":"Curiosity rover lands on Mars","w":"Curiosity (rover)"},{"y":2012,"t":"sports","l":"Felix Baumgartner's jump from the edge of space","w":"Red Bull Stratos"},{"y":2015,"t":"power","l":"Paris climate agreement","w":"Paris Agreement"},{"y":2015,"t":"explore","l":"New Horizons flies past Pluto","w":"New Horizons"},{"y":2016,"t":"power","l":"U.K. votes for Brexit","w":"2016 United Kingdom European Union membership referendum"},{"y":2019,"t":"science","l":"First image of a black hole","w":"Messier 87"},{"y":2019,"t":"build","l":"Notre-Dame de Paris catches fire","w":"Notre-Dame de Paris fire"},{"y":2020,"t":"science","l":"COVID-19 is declared a pandemic","w":"COVID-19 pandemic"},{"y":2020,"t":"explore","l":"SpaceX flies its first astronauts","w":"Crew Dragon Demo-2"},{"y":2021,"t":"sports","l":"Tokyo Summer Olympics are held","w":"2020 Summer Olympics"},{"y":2021,"t":"explore","l":"James Webb Space Telescope launches","w":"James Webb Space Telescope"},{"y":2022,"t":"war","l":"Russia invades Ukraine","w":"Russian invasion of Ukraine"},{"y":2022,"t":"science","l":"ChatGPT is released","w":"ChatGPT"},{"y":2022,"t":"power","l":"Queen Elizabeth II dies","w":"Death and state funeral of Elizabeth II"},{"y":2022,"t":"sports","l":"Messi's Argentina wins the World Cup","w":"2022 FIFA World Cup"},{"y":2023,"t":"power","l":"Charles III is crowned","w":"Coronation of Charles III and Camilla"},{"y":2023,"t":"explore","l":"India lands near the Moon's south pole","w":"Chandrayaan-3"},{"y":2024,"t":"sports","l":"Paris Summer Olympics","w":"2024 Summer Olympics"},{"y":2024,"t":"science","l":"Total solar eclipse crosses North America","w":"Solar eclipse of April 8, 2024"},{"y":2025,"t":"power","l":"Leo XIV becomes the first American pope","w":"Pope Leo XIV"}];
+(function(){
+"use strict";
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const store={get(k,d){try{const v=localStorage.getItem('tp-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('tp-'+k,JSON.stringify(v))}catch(e){}}};
+E.forEach((e,i)=>e.i=i);
+$('#count').textContent=E.length;
+
+/* ---------- theme ---------- */
+function applyTheme(){const t=store.get('theme',null)||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t;
+  document.querySelector('meta[name=theme-color]').content=t==='light'?'#f7f3ea':'#101318'}
+applyTheme();
+$('#themebtn').onclick=()=>{store.set('theme',document.documentElement.dataset.theme==='light'?'dark':'light');applyTheme()};
+$('#homebtn').onclick=()=>{closeSheet();home()};
+
+/* ---------- events ---------- */
+const TAG={war:['#c8553d','⚔️'],power:['#5b7fd6','👑'],science:['#2fa58c','🔭'],build:['#d9a03f','🏛️'],explore:['#3fa7e0','🧭'],culture:['#c86bd9','🎭'],sports:['#6cc24a','🏅']};
+const ERAS=[{k:'anc',n:'Ancient',lo:-1e9,hi:499},{k:'med',n:'Medieval',lo:500,hi:1499},{k:'early',n:'1500s–1700s',lo:1500,hi:1799},{k:'c19',n:'1800s',lo:1800,hi:1899},{k:'c20',n:'1900s',lo:1900,hi:1999},{k:'now',n:'2000s',lo:2000,hi:1e9}];
+let eras=store.get('eras',ERAS.map(e=>e.k));
+if(!Array.isArray(eras)||!eras.length)eras=ERAS.map(e=>e.k);
+const inEra=e=>ERAS.some(r=>eras.includes(r.k)&&e.y>=r.lo&&e.y<=r.hi);
+const pool=()=>{const p=E.filter(inEra);return p.length>=12?p:E};
+const yr=e=>e.y<0?(-e.y)+' BC':e.y<1000?'AD '+e.y:String(e.y);
+const fy=e=>(e.c?'c. ':'')+yr(e);
+const col=e=>TAG[e.t][0];
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+/* ---------- pictures: each event's Wikipedia article image, looked up live and kept on the phone ---------- */
+const IMG=store.get('img-v1',{}), pend={}; let saveT=0;
+function fetchImgs(list){
+  const need=[...new Set(list.map(e=>e.w))].filter(w=>!(w in IMG)&&!pend[w]);
+  if(!need.length||!window.fetch)return Promise.resolve();
+  const jobs=[];
+  for(let k=0;k<need.length;k+=40){
+    const part=need.slice(k,k+40);
+    const u='https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=400&pilicense=any&titles='+encodeURIComponent(part.join('|'));
+    const p=fetch(u).then(r=>r.json()).then(j=>{
+      const q=j.query||{},map={},pages={};
+      (q.normalized||[]).concat(q.redirects||[]).forEach(n=>map[n.from]=n.to);
+      (q.pages||[]).forEach(pg=>pages[pg.title]=pg);
+      part.forEach(w=>{let t=w;for(let i=0;i<4&&map[t];i++)t=map[t];const pg=pages[t];let url=pg&&pg.thumbnail?pg.thumbnail.source:'';
+        if(!/^https:\/\/upload\.wikimedia\.org\//.test(url))url='';IMG[w]=url});
+      clearTimeout(saveT);saveT=setTimeout(()=>store.set('img-v1',IMG),400);
+    }).catch(()=>{}).finally(()=>part.forEach(w=>delete pend[w]));
+    part.forEach(w=>pend[w]=p);jobs.push(p);
+  }
+  return Promise.all(jobs);
+}
+function thumb(e,cls){return '<span class="th '+(cls||'')+'" data-w="'+esc(e.w)+'" style="--sw:'+col(e)+'"><span class="em">'+TAG[e.t][1]+'</span></span>'}
+function paintImgs(root){
+  const els=[...(root||document).querySelectorAll('.th[data-w]')];
+  const set=el=>{const u=IMG[el.dataset.w];if(u&&!el.classList.contains('img')){el.style.backgroundImage='url("'+u.replace(/["\\()]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())+'")';el.classList.add('img')}};
+  els.forEach(set);
+  const miss=els.filter(el=>!(el.dataset.w in IMG)).map(el=>({w:el.dataset.w}));
+  if(miss.length)fetchImgs(miss).then(()=>els.forEach(set));
+}
+
+/* ---------- shared timeline drawing (Chain mode and party turns) ---------- */
+function itemHTML(e,cls){return '<li class="it'+(cls?' '+cls:'')+'" style="--sw:'+col(e)+'"><span class="yr">'+esc(yr(e))+(e.c?'<small>approx.</small>':'')+'</span>'+thumb(e)+'<span class="rt">'+esc(e.l)+'</span></li>'}
+function dealHTML(e,kicker,showYear){return '<div class="deal" style="--sw:'+col(e)+'">'+thumb(e)+'<div><div class="dk">'+esc(kicker)+'</div><div class="dt">'+esc(e.l)+'</div>'+(showYear?'<div class="dy">'+esc(fy(e))+'</div>':'')+'</div></div>'}
+const fits=(t,f,j)=>(j===0||t[j-1].y<=f.y)&&(j===t.length||f.y<=t[j].y);
+function lineHTML(L){ // L: {tl, cur, sel, done, put, miss, fresh}
+  const t=L.tl;let h='';
+  for(let i=0;i<=t.length;i++){
+    if(L.done){
+      if(i===L.put&&L.put!==L.miss)h+='<li class="ghost">You put it here</li>';
+      if(i===L.miss)h+=itemHTML(L.cur,L.put===L.miss?'new':'no');
+    }else{
+      const on=L.sel===i;
+      const where=t.length===0?'here':i===0?'before '+t[0].l:i===t.length?'after '+t[i-1].l:'between '+t[i-1].l+' and '+t[i].l;
+      h+='<li><button class="sb" data-gap="'+i+'" aria-pressed="'+on+'" aria-label="'+esc((on?'Place it ':'Choose ')+where)+'">'+(on?'Place it here':'Here?')+'</button></li>';
+    }
+    if(i<t.length)h+=itemHTML(t[i],!L.done&&i===L.fresh?'new':'');
+  }
+  return '<div class="capt">Earliest</div><ol class="tl">'+h+'</ol><div class="capt">Latest</div>';
+}
+function bindGaps(root,onSel,onPlace,L){
+  root.querySelectorAll('.sb').forEach(b=>b.onclick=()=>{const i=+b.dataset.gap;if(L.sel===i)onPlace(i);else onSel(i)});
+}
+function scrollSel(){const b=app.querySelector('.sb[aria-pressed=true]');if(b){b.focus({preventScroll:true});b.scrollIntoView({block:'center',behavior:'smooth'})}}
+
+function eraChips(onChange){
+  const h='<div class="seg center" id="eraseg" role="group" aria-label="Eras">'+ERAS.map(r=>'<button data-era="'+r.k+'" aria-pressed="'+eras.includes(r.k)+'">'+r.n+'</button>').join('')+'</div>';
+  setTimeout(()=>{const s=$('#eraseg');if(!s)return;s.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.era;let n=eras.includes(k)?eras.filter(x=>x!==k):eras.concat(k);if(!n.length)return;
+    if(E.filter(e=>ERAS.some(r=>n.includes(r.k)&&e.y>=r.lo&&e.y<=r.hi)).length<12)return;
+    eras=n;store.set('eras',eras);s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',eras.includes(x.dataset.era)));onChange&&onChange()})},0);
+  return h;
+}
+function copyBlock(txt){return '<pre class="share">'+esc(txt)+'</pre>'}
+function bindCopy(txt){const b=$('#cp');if(b)b.onclick=()=>{(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{b.textContent='Copied'},()=>{b.textContent='Select the text above'})}}
+
+/* ---------- home ---------- */
+function logo(size,tag){
+  const dots=[['3000 BC',2],['AD 1',30],['1500',62],['2025',97]];
+  return '<div class="logo '+size+'"><span class="lw">TURNING</span><span class="lw pt">P<span class="clock"></span>INTS</span>'+
+    '<span class="tl" aria-hidden="true">'+dots.map(([n,x],i)=>'<i'+(i===2?' class="on"':'')+' style="left:'+x+'%"></i><span style="left:'+x+'%">'+n+'</span>').join('')+'</span>'+(tag?'<span class="tag">'+tag+'</span>':'')+'</div>';
+}
+function home(){
+  state.view='home';
+  const g=store.get('game',null),live=g&&!g.over;
+  app.innerHTML=logo('big','Put history in order')+
+    (live?'<button class="modecard resume" id="resume"><span class="micon">▶️</span><span><b>Resume game</b><span class="d">'+g.players.map(p=>esc(p.name)+' '+score(p)).join(' · ')+'</span></span></button>':'')+
+    '<button class="modecard" id="m-party"><span class="micon">🎉</span><span><b>Party</b><span class="d">Pass the phone. Each player builds their own timeline, one event a turn. First to the target wins.</span></span></button>'+
+    '<button class="modecard" id="m-chain"><span class="micon">🔗</span><span><b>Chain</b><span class="d">One event at a time. Place it on your timeline and see how many you get before a miss.</span></span></button>'+
+    '<button class="modecard" id="m-order"><span class="micon">↕️</span><span><b>Order five</b><span class="d">Drag five events into order, earliest first. Rounds get closer together as your streak grows.</span></span></button>'+
+    '<div class="lbl center" style="margin-top:6px">Eras in the deck</div>'+eraChips();
+  if(live)$('#resume').onclick=()=>{game=g;turn()};
+  $('#m-party').onclick=setup;$('#m-chain').onclick=startChain;$('#m-order').onclick=()=>{state.ostreak=0;nextOrder()};
+  scrollTo(0,0);
+}
+
+/* ---------- party: Track Record style ---------- */
+const COLORS=["#e0623f","#3fa7e0","#6cc24a","#c86bd9","#f2c230","#e04f7a","#2fc4b2","#f0f1f4"];
+const ICONS=["👑","⚔️","🏛️","🧭","🔭","📜","🏺","⛵","🚀","🗽","🏰","🦖"];
+const TARGETS=[5,8,10,15];
+const CHIPS_PER_POINT=4, CALL_RANGE=10;
+const state={view:'home',ostreak:0,obest:store.get('order-best',0),cbest:store.get('chain-best',0)};
+let game=null, draft=null;
+const score=p=>p.points+' pt';
+function newPlayer(i,taken){return {id:'p'+Date.now().toString(36)+i,name:'',color:COLORS.filter(c=>!taken.includes(c))[0]||COLORS[i%8],icon:ICONS[i%ICONS.length]}}
+function setup(){
+  state.view='setup';
+  if(!draft){const last=store.get('players',null);draft={players:last&&last.length?last:[newPlayer(0,[]),newPlayer(1,[COLORS[0]])],target:store.get('target',8),calls:store.get('calls',true)}}
+  const P=draft.players;
+  app.innerHTML=logo('mid','Party setup')+
+  '<div class="panel">'+
+   '<div class="fld"><span class="lbl">Points to win</span><div class="seg" id="tg">'+TARGETS.map(t=>'<button data-t="'+t+'" aria-pressed="'+(draft.target===t)+'">'+t+'</button>').join('')+'</div></div>'+
+   '<div class="fld"><span class="lbl">Year calls</span><div class="seg" id="calls"><button data-c="1" aria-pressed="'+draft.calls+'">On</button><button data-c="0" aria-pressed="'+!draft.calls+'">Off</button></div>'+
+   '<span class="note" style="text-align:left">Say a year out loud before you place. Within '+CALL_RANGE+' years earns a chip, and '+CHIPS_PER_POINT+' chips turn into a point.</span></div>'+
+   '<div class="fld"><span class="lbl">Eras</span>'+eraChips()+'</div>'+
+  '</div>'+
+  P.map((p,i)=>'<div class="pcard" data-i="'+i+'"><div class="top"><span class="avatar" style="background:'+p.color+'">'+p.icon+'</span><input maxlength="16" placeholder="Player '+(i+1)+'" value="'+esc(p.name)+'" aria-label="Player '+(i+1)+' name">'+(P.length>1?'<button class="rm" aria-label="Remove player">✕</button>':'')+'</div>'+
+    '<div class="swatches">'+COLORS.map(c=>'<button data-c="'+c+'" style="background:'+c+'" aria-label="Color" aria-pressed="'+(p.color===c)+'"></button>').join('')+'</div>'+
+    '<div class="icons">'+ICONS.map(ic=>'<button data-ic="'+ic+'" aria-pressed="'+(p.icon===ic)+'">'+ic+'</button>').join('')+'</div></div>').join('')+
+  (P.length<8?'<button id="addp">+ Add player</button>':'')+
+  '<button class="primary" id="go">Go</button>';
+  $('#tg').querySelectorAll('button').forEach(b=>b.onclick=()=>{draft.target=+b.dataset.t;setup()});
+  $('#calls').querySelectorAll('button').forEach(b=>b.onclick=()=>{draft.calls=b.dataset.c==='1';setup()});
+  app.querySelectorAll('.pcard').forEach(card=>{const i=+card.dataset.i,p=P[i];
+    card.querySelector('input').oninput=e=>{p.name=e.target.value};
+    const rm=card.querySelector('.rm');if(rm)rm.onclick=()=>{P.splice(i,1);setup()};
+    card.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{p.color=b.dataset.c;setup()});
+    card.querySelectorAll('[data-ic]').forEach(b=>b.onclick=()=>{p.icon=b.dataset.ic;setup()});
+  });
+  const add=$('#addp');if(add)add.onclick=()=>{P.push(newPlayer(P.length,P.map(p=>p.color)));setup()};
+  $('#go').onclick=startGame;
+}
+function startGame(){
+  const P=draft.players;P.forEach((p,i)=>{p.name=(p.name||'').trim()||'Player '+(i+1)});
+  store.set('players',P.map(p=>({id:p.id,name:p.name,color:p.color,icon:p.icon})));store.set('target',draft.target);store.set('calls',draft.calls);
+  const deck=shuffle(pool().map(e=>e.i));
+  game={players:P.map(p=>({id:p.id,name:p.name,color:p.color,icon:p.icon,points:0,chips:0,tl:[deck.pop()]})),
+    target:draft.target,calls:draft.calls,deck,turn:0,cur:null,phase:'place',sel:-1,over:false,res:null};
+  save();turn();
+}
+function save(){store.set('game',game)}
+function bonus(p){while(p.chips>=CHIPS_PER_POINT){p.chips-=CHIPS_PER_POINT;p.points++}}
+function draw(){if(!game.deck.length)game.deck=shuffle(pool().map(e=>e.i).filter(i=>!game.players.some(p=>p.tl.includes(i))));return game.deck.pop()}
+function boardHTML(){return '<div class="board" id="board">'+game.players.map((p,i)=>'<button data-i="'+i+'" class="'+(i===game.turn?'now':'')+'"><span class="dot" style="background:'+p.color+'">'+p.icon+'</span><span><b>'+esc(p.name)+'</b><br><span class="sc">'+p.points+' pt'+(game.calls?' · '+p.chips+' chips':'')+'</span></span></button>').join('')+'</div>'}
+function turn(){
+  state.view='turn';
+  if(game.over)return winner();
+  const p=game.players[game.turn];
+  if(game.cur==null){game.cur=draw();game.phase='place';game.sel=-1;game.res=null;save()}
+  const cur=E[game.cur],tl=p.tl.map(i=>E[i]);
+  const L={tl,cur,sel:game.sel,done:game.phase!=='place',put:game.res?game.res.put:-1,miss:game.res?game.res.at:-1,fresh:-1};
+  let h=boardHTML()+
+   '<div class="turnbanner" style="background:'+p.color+'"><span class="ticon">'+p.icon+'</span><span><span class="tname">'+esc(p.name)+'’s turn</span><br><span class="tsub">'+p.points+' of '+game.target+' points'+(game.calls?' · '+p.chips+' chips':'')+'</span></span></div>';
+  if(game.phase==='place'){
+    h+=dealHTML(cur,game.calls?'Call a year out loud, then place it':'Place this event',false)+lineHTML(L)+
+       '<button class="primary" id="place"'+(game.sel<0?' disabled':'')+'>Place it</button>';
+  }else{
+    const ok=game.res.ok;
+    h+=dealHTML(cur,ok?'Right!':'Not quite',true)+
+      '<div class="msg '+(ok?'good':'bad')+'">'+(ok?'It stays on '+esc(p.name)+'’s timeline. +1 point.':'It goes where the red card is, so it’s discarded.')+'</div>'+
+      lineHTML(L)+
+      (game.calls?'<div class="judge"><span class="lbl center">Did '+esc(p.name)+' call the year within '+CALL_RANGE+'?</span><button id="call" aria-pressed="'+!!game.res.call+'">'+(game.res.call?'✓ Called it, +1 chip':'Called it (+1 chip)')+'</button></div>':'')+
+      '<button class="primary" id="next">Next player</button>';
+  }
+  h+='<div class="row"><button class="linkbtn" id="menu">Menu</button></div>';
+  app.innerHTML=h;paintImgs(app);
+  app.querySelectorAll('#board button').forEach(b=>b.onclick=()=>playerSheet(+b.dataset.i));
+  $('#menu').onclick=menuSheet;
+  if(game.phase==='place'){
+    bindGaps(app,i=>{game.sel=i;save();turn();scrollSel()},placeTurn,L);
+    $('#place').onclick=()=>placeTurn(game.sel);
+  }else{
+    const c=$('#call');if(c)c.onclick=()=>{game.res.call=!game.res.call;save();turn()};
+    $('#next').onclick=endTurn;
+  }
+}
+function placeTurn(i){
+  if(i<0||game.phase!=='place')return;
+  const p=game.players[game.turn],tl=p.tl.map(x=>E[x]),f=E[game.cur];
+  let at=0;while(!fits(tl,f,at))at++;
+  const ok=fits(tl,f,i);
+  game.res={ok,put:i,at:ok?i:at,call:false};game.phase='reveal';
+  save();turn();scrollTo({top:0,behavior:'smooth'});
+}
+function endTurn(){
+  const p=game.players[game.turn];
+  if(game.res.ok){p.tl.splice(game.res.put,0,game.cur);p.points++}
+  if(game.calls&&game.res.call){p.chips++;bonus(p)}
+  game.cur=null;game.res=null;game.phase='place';game.sel=-1;
+  if(p.points>=game.target){game.over=true;save();return winner()}
+  game.turn=(game.turn+1)%game.players.length;save();turn();scrollTo(0,0);
+}
+function winner(){
+  state.view='win';
+  const s=game.players.slice().sort((a,b)=>b.points-a.points||b.chips-a.chips),w=s[0];
+  app.innerHTML=logo('mid')+'<div class="panel center"><div style="font-size:56px;line-height:1">'+w.icon+'</div><div class="winner" style="color:'+w.color+'">'+esc(w.name)+' wins</div>'+
+   s.map((p,i)=>'<div class="standing">'+(i+1)+'. <span class="dot" style="background:'+p.color+'">'+p.icon+'</span>'+esc(p.name)+' · '+p.points+' pt'+(game.calls?' · '+p.chips+' chips':'')+'</div>').join('')+
+   '<div class="lbl" style="margin-top:6px">'+esc(w.name)+'’s timeline</div><ol class="recap">'+w.tl.map(i=>'<li><b>'+esc(fy(E[i]))+'</b><span>'+esc(E[i].l)+'</span></li>').join('')+'</ol></div>'+
+   '<div class="row"><button class="primary" id="rematch">Rematch</button><button id="hm">Home</button></div>';
+  $('#rematch').onclick=()=>{draft={players:game.players.map(p=>({id:p.id,name:p.name,color:p.color,icon:p.icon})),target:game.target,calls:game.calls};startGame()};
+  $('#hm').onclick=home;
+}
+function closeSheet(){$('#sheet').innerHTML=''}
+function sheet(h){$('#sheet').innerHTML='<div class="sheet" id="sh"><div class="inner">'+h+'<button id="shclose">Done</button></div></div>';
+  $('#sh').onclick=e=>{if(e.target.id==='sh')closeSheet()};$('#shclose').onclick=closeSheet;paintImgs($('#sheet'))}
+function playerSheet(i){
+  const p=game.players[i];
+  const draw=()=>{sheet('<div class="standing"><span class="dot" style="background:'+p.color+'">'+p.icon+'</span>'+esc(p.name)+'</div>'+
+    '<div class="stepper"><span class="lbl">Points</span><button data-k="points" data-d="-1">−</button><span class="v">'+p.points+'</span><button data-k="points" data-d="1">+</button></div>'+
+    (game.calls?'<div class="stepper"><span class="lbl">Chips</span><button data-k="chips" data-d="-1">−</button><span class="v">'+p.chips+'</span><button data-k="chips" data-d="1">+</button></div>':'')+
+    '<div class="lbl">Timeline</div><ol class="tl">'+p.tl.map(x=>itemHTML(E[x])).join('')+'</ol>');
+    $('#sheet').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{p[b.dataset.k]=Math.max(0,p[b.dataset.k]+ +b.dataset.d);if(b.dataset.k==='chips')bonus(p);save();draw();turn()})};
+  draw();
+}
+function menuSheet(){
+  sheet('<div class="lbl center">Menu</div><button id="rs">Restart with the same players</button><button id="cp2">Change players</button><button id="eg">End game</button>');
+  $('#rs').onclick=()=>ask('Restart with the same players? Points and chips go back to zero.','Restart',()=>{draft={players:game.players.map(p=>({id:p.id,name:p.name,color:p.color,icon:p.icon})),target:game.target,calls:game.calls};startGame()});
+  $('#cp2').onclick=()=>{closeSheet();draft={players:game.players.map(p=>({id:p.id,name:p.name,color:p.color,icon:p.icon})),target:game.target,calls:game.calls};setup()};
+  $('#eg').onclick=()=>ask('End this game and show the standings?','End game',()=>{game.over=true;save();winner()});
+}
+function ask(q,yes,fn){
+  $('#sheet').innerHTML='<div class="sheet" id="sh"><div class="inner"><div class="center" style="font-weight:650">'+esc(q)+'</div><button class="primary" id="askyes">'+esc(yes)+'</button><button id="askno">Cancel</button></div></div>';
+  $('#askyes').onclick=()=>{closeSheet();fn()};$('#askno').onclick=closeSheet;$('#sh').onclick=e=>{if(e.target.id==='sh')closeSheet()};
+}
+
+/* ---------- Chain: one event at a time until a miss ---------- */
+let C=null;
+function startChain(){
+  const P=pool(),first=rnd(P);
+  C={tl:[first],used:new Set([first.i]),cur:null,sel:-1,score:0,done:false,put:-1,miss:-1,fresh:-1};
+  dealChain();
+}
+function dealChain(){
+  const P=pool().filter(e=>!C.used.has(e.i));
+  if(!P.length){C.done=true;C.cur=null;drawChain();return chainOver(true)}
+  C.cur=rnd(P);C.used.add(C.cur.i);C.sel=-1;
+  const nx=P.filter(e=>e!==C.cur).slice(0,3);fetchImgs([C.cur].concat(nx));
+  drawChain();
+}
+function chainHead(){return '<div class="strip"><div class="stat"><b>'+C.score+'</b><span>In a row</span></div><div class="stat"><b>'+state.cbest+'</b><span>Best</span></div></div>'}
+function drawChain(msg){
+  state.view='chain';
+  app.innerHTML=chainHead()+(C.done?'':dealHTML(C.cur,'Place this event',false))+'<div class="msg '+(msg?msg[0]:'')+'" id="msg">'+(msg?esc(msg[1]):'')+'</div>'+lineHTML(C)+
+    (C.done?'':'<button class="primary" id="place"'+(C.sel<0?' disabled':'')+'>Place it</button><div class="note">Tap a gap to choose, then tap it again to place. Events from the same year can go either side.</div>')+'<div id="over"></div>';
+  paintImgs(app);
+  if(!C.done){bindGaps(app,i=>{C.sel=i;drawChain(msg);scrollSel()},placeChain,C);$('#place').onclick=()=>placeChain(C.sel)}
+}
+function placeChain(i){
+  if(C.done||i<0)return;const f=C.cur,t=C.tl;
+  if(fits(t,f,i)){t.splice(i,0,f);C.score++;C.fresh=i;if(C.score>state.cbest){state.cbest=C.score;store.set('chain-best',C.score)}
+    dealChain();drawChain(['good','Right. '+f.l+': '+fy(f)+'.'])}
+  else{let j=0;while(!fits(t,f,j))j++;C.done=true;C.put=i;C.miss=j;drawChain(['bad','Not quite. '+f.l+': '+fy(f)+'.']);chainOver(false)}
+}
+function chainOver(all){
+  const n=C.score,txt='Turning Points · Chain\n'+(all?'Placed every event, ':'')+(n===1?'1 event':n+' events')+' placed in a row'+(n===state.cbest&&n>0?' (my best)':'');
+  $('#over').innerHTML='<div class="panel result"><h2>'+(n===1?'1 placed':n+' placed')+'</h2><div>Best: '+state.cbest+'</div>'+copyBlock(txt)+'<div class="row"><button class="primary" id="again">Play again</button><button id="cp">Copy score</button></div></div>';
+  $('#again').onclick=startChain;bindCopy(txt);
+  $('#msg').scrollIntoView({block:'center',behavior:'smooth'});
+}
+
+/* ---------- Order five: drag into order ---------- */
+let O=null;
+function nextOrder(){
+  const P=pool(),s=state.ostreak;
+  const win=s<2?Infinity:s<4?400:150, minGap=s<2?15:s<4?5:1;
+  let picks=[];
+  for(let tries=0;tries<60&&picks.length<5;tries++){
+    const a=rnd(P),w=P.filter(e=>e.y>=a.y-win/2&&e.y<=a.y+win/2);
+    if(w.length<5)continue;picks=[];
+    for(let n=0;n<2000&&picks.length<5;n++){const f=rnd(w);if(!picks.includes(f)&&picks.every(p=>Math.abs(p.y-f.y)>=minGap))picks.push(f)}
+  }
+  if(picks.length<5){picks=[];while(picks.length<5){const f=rnd(P);if(!picks.some(p=>p.y===f.y))picks.push(f)}}
+  const sorted=a=>a.every((f,i)=>!i||a[i-1].y<=f.y);
+  do shuffle(picks);while(sorted(picks));
+  O={items:picks,done:false,ok:[]};drawOrder();
+}
+function drawOrder(focus){
+  state.view='order';const r=O;
+  app.innerHTML='<div class="strip"><div class="stat"><b>'+state.ostreak+'</b><span>Perfect in a row</span></div><div class="stat"><b>'+state.obest+'</b><span>Best</span></div></div>'+
+   '<div class="center disp" style="font-size:30px;font-weight:800;line-height:1.05">'+(r.done?'Your order':'Put these in order, earliest first')+'</div>'+
+   '<div class="capt">Earliest</div><ol class="rank" id="rank">'+r.items.map((f,i)=>'<li style="--sw:'+col(f)+'" class="'+(r.done?(r.ok[i]?'ok':'no'):'')+'">'+
+    '<span class="grip" aria-hidden="true">⠿</span><span class="rn">'+(i+1)+'</span>'+thumb(f)+'<span class="rt">'+esc(f.l)+(r.done?'<small>'+esc(fy(f))+'</small>':'')+'</span>'+
+    '<span class="mv">'+(r.done?'<span class="mark">'+(r.ok[i]?'✓':'✗')+'</span>':'<button class="up" data-i="'+i+'" data-d="-1" aria-label="Move '+esc(f.l)+' earlier"'+(i===0?' disabled':'')+'>↑</button><button class="dn" data-i="'+i+'" data-d="1" aria-label="Move '+esc(f.l)+' later"'+(i===r.items.length-1?' disabled':'')+'>↓</button>')+'</span></li>').join('')+'</ol><div class="capt">Latest</div>'+
+   '<div class="msg" id="msg"></div><div id="over">'+(r.done?'':'<button class="primary" id="lock">Lock in</button><div class="note" style="margin-top:8px">Drag an event by its name, or use the arrows.</div>')+'</div>';
+  paintImgs(app);
+  if(!r.done){
+    $('#lock').onclick=lockOrder;
+    app.querySelectorAll('.mv button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,j=i+ +b.dataset.d,a=O.items;[a[i],a[j]]=[a[j],a[i]];drawOrder({i:j,d:+b.dataset.d})});
+    [...app.querySelectorAll('#rank li')].forEach(li=>li.querySelectorAll('.grip,.rt').forEach(el=>el.addEventListener('pointerdown',e=>dragOrder(e,li))));
+  }
+  if(focus){const li=$('#rank').children[focus.i];const b=li&&li.querySelector(focus.d<0?'.up':'.dn'),alt=li&&li.querySelector(focus.d<0?'.dn':'.up');const t=b&&!b.disabled?b:alt;t&&t.focus()}
+}
+function dragOrder(e,li){
+  if(O.done||(e.button!=null&&e.button!==0))return;e.preventDefault();
+  const ol=$('#rank'),a=O.items,el=e.currentTarget;let idx=[...ol.children].indexOf(li),y0=e.clientY;
+  try{el.setPointerCapture(e.pointerId)}catch(x){}
+  li.classList.add('drag');
+  const mv=ev=>{
+    for(let n=0;n<10;n++){
+      const dy=ev.clientY-y0,nx=li.nextElementSibling,pv=li.previousElementSibling;
+      if(nx&&dy>nx.offsetHeight/2+4){ol.insertBefore(nx,li);y0+=nx.offsetHeight+8;[a[idx],a[idx+1]]=[a[idx+1],a[idx]];idx++}
+      else if(pv&&dy<-(pv.offsetHeight/2+4)){ol.insertBefore(pv,li.nextSibling);y0-=pv.offsetHeight+8;[a[idx],a[idx-1]]=[a[idx-1],a[idx]];idx--}
+      else break}
+    li.style.transform='translateY('+(ev.clientY-y0)+'px)';
+  };
+  const up=()=>{el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);drawOrder()};
+  el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+}
+function lockOrder(){
+  const r=O;if(r.done)return;r.done=true;
+  const right=r.items.slice().sort((x,y)=>x.y-y.y);
+  r.ok=r.items.map((f,i)=>f.y===right[i].y);
+  const sc=r.ok.filter(Boolean).length,perfect=sc===5;
+  if(perfect){state.ostreak++;if(state.ostreak>state.obest){state.obest=state.ostreak;store.set('order-best',state.obest)}}else state.ostreak=0;
+  drawOrder();
+  const m=$('#msg');m.className='msg '+(perfect?'good':'bad');m.textContent=perfect?'All five in order.':sc+' of 5 in the right place.';
+  const txt='Turning Points · Order five\n'+r.ok.map(x=>x?'🟩':'🟥').join('')+' '+sc+'/5'+(perfect&&state.ostreak>1?' · '+state.ostreak+' perfect in a row':'');
+  $('#over').innerHTML='<div class="panel result"><h2>'+(perfect?'Perfect':sc+' of 5')+'</h2>'+(perfect?'<div>'+(state.ostreak===1?'1 perfect round':state.ostreak+' perfect rounds in a row')+'. The next five get closer together.</div>':'<div>The right order:</div><ol class="recap">'+right.map(f=>'<li><b>'+esc(fy(f))+'</b><span>'+esc(f.l)+'</span></li>').join('')+'</ol>')+copyBlock(txt)+
+    '<div class="row"><button class="primary" id="nx">Next five</button><button id="cp">Copy score</button></div></div>';
+  $('#nx').onclick=()=>{nextOrder();scrollTo(0,0)};bindCopy(txt);
+}
+
+/* ---------- start ---------- */
+const g0=store.get('game',null);
+if(g0&&!g0.over){game=g0;turn()}else home();
+})();
+</script>
+</body>
+</html>
