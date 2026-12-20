@@ -140,6 +140,11 @@ async function start() {
     byId("track-credit").textContent = track.credit;
     const matchedMarket = currentRows.findIndex((rows) => findTrack(rows, track.id));
     byId("track-era").href = `explore.html?${new URLSearchParams({ spotifyTrack: track.id, market: pair[Math.max(0, matchedMarket)] })}#spotify`;
+    const billboard = byId("track-billboard");
+    if (billboard) {
+      const primaryArtist = track.credit.split(",")[0].trim();
+      billboard.href = `explore.html?${new URLSearchParams({ song: track.title, artist: primaryArtist })}#journeys`;
+    }
     byId("track-kworb").href = `https://kworb.net/spotify/track/${track.id}.html`;
     byId("track-summary").replaceChildren(...pair.map((code, i) => {
       const entry = document.createElement("article");

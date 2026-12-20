@@ -27,9 +27,15 @@ function artistRace({ artists, frames, end }) {
     row.className = "race-row";
     row.dataset.artist = id;
     row.style.setProperty("--artist-color", palette[id % palette.length]);
-    const name = element("span", artists[id]);
+    const name = element("button", artists[id]);
+    name.type = "button";
     name.className = "race-name";
-    name.title = artists[id];
+    name.title = `Inspect ${artists[id]}`;
+    name.addEventListener("click", () => {
+      stop();
+      if (typeof window.openArtistProfile === "function") window.openArtistProfile(artists[id]);
+      else location.href = artistHeadToHeadHref(artists[id]);
+    });
     const track = element("span", "");
     track.className = "race-track";
     track.setAttribute("aria-hidden", "true");

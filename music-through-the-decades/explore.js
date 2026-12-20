@@ -28,7 +28,19 @@ function node(tag, text, className) {
   return item;
 }
 
-function table(headers, rows, highlighted) {
+function songLink(title, artist) {
+  const link = node("a", title, "song-journey-link");
+  link.href = `explore.html?${new URLSearchParams({ song: title, artist })}#journeys`;
+  return link;
+}
+
+function artistLink(artist) {
+  const link = node("a", artist, "song-journey-link");
+  link.href = `explore.html?${new URLSearchParams({ artist })}#head-to-head`;
+  return link;
+}
+
+function table(headers, rows, highlighted, linkCols = {}) {
   const result = node("table");
   const head = result.createTHead().insertRow();
   headers.forEach((heading) => {
@@ -40,7 +52,17 @@ function table(headers, rows, highlighted) {
   rows.forEach((row, index) => {
     const line = body.insertRow();
     if (highlighted?.[index]) line.className = "lab-holiday-row";
-    for (const value of row) line.append(node("td", value));
+    row.forEach((value, col) => {
+      const td = node("td");
+      if (linkCols.song === col && linkCols.artist != null) {
+        td.append(songLink(value, row[linkCols.artist]));
+      } else if (linkCols.artist === col) {
+        td.append(artistLink(value));
+      } else {
+        td.textContent = value;
+      }
+      line.append(td);
+    });
   });
   return result;
 }
@@ -55,7 +77,12 @@ function summaries(target, rows) {
 }
 
 function selectOptions(select, rows) {
-  select.replaceChildren(...rows.map(([value, label]) => new Option(label, value)));
+  select.replaceChildren(...rows.map(([value, label]) => {
+    const opt = document.createElement("option");
+    opt.value = String(value);
+    opt.textContent = String(label);
+    return opt;
+  }));
 }
 
 function nearestTickStep(span, count = 6) {
@@ -73,6 +100,7 @@ function chart(id) {
     const {
       series, xMin, xMax, yMin, yMax, xLabel, yLabel,
       invert = false, markers = [], selected, bars = false, xStep,
+      dashedGaps = false, seriesColors = palette,
     } = settings;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = width * dpr;
@@ -80,7 +108,7 @@ function chart(id) {
     const ctx = canvas.getContext("2d");
     ctx.scale(dpr, dpr);
     const left = 47;
-    const right = width - 14;
+    const right = width - 28;
     const top = markers.length ? 47 : 20;
     const bottom = height - 32;
     const x = (v) => left + (right - left) * (v - xMin) / Math.max(1, xMax - xMin);
@@ -120,7 +148,7 @@ function chart(id) {
       ctx.fillText(label, tagX, 12 + index * 12);
     });
     series.forEach((points, index) => {
-      ctx.strokeStyle = palette[index % palette.length];
+      ctx.strokeStyle = seriesColors[index % seriesColors.length];
       ctx.fillStyle = ctx.strokeStyle;
       ctx.lineWidth = 2.3;
       if (bars) {
@@ -132,6 +160,29 @@ function chart(id) {
         }
         ctx.globalAlpha = 1;
         return;
+      }
+      if (dashedGaps) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.4;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        let lastKnown;
+        let sawGap = false;
+        for (const point of points) {
+          if (point.y == null) {
+            sawGap = true;
+            continue;
+          }
+          if (lastKnown && sawGap) {
+            ctx.moveTo(x(lastKnown.x), y(lastKnown.y));
+            ctx.lineTo(x(point.x), y(point.y));
+          }
+          lastKnown = point;
+          sawGap = false;
+        }
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.beginPath();
       let previous;
@@ -266,9 +317,13 @@ function songJourneys({ songs, dates }) {
       summaries(el("song-summary"), descriptions);
       ids.forEach((id, index) => {
         const [song, artist] = songs[id];
-        const link = node("a", "Find on Spotify charts", "explorer-cross-link");
+        const row = node("div", null, "cross-links-row");
+        const artistCompare = node("a", `Compare ${artist} head-to-head ↗`, "explorer-cross-link");
+        artistCompare.href = `explore.html?${new URLSearchParams({ artist })}#head-to-head`;
+        const link = node("a", "Find on Spotify charts ↗", "explorer-cross-link");
         link.href = `explore.html?${new URLSearchParams({ spotifySong: song, spotifyArtist: artist })}#spotify`;
-        el("song-summary").children[index].append(link);
+        row.append(artistCompare, link);
+        el("song-summary").children[index].append(row);
       });
       el("song-tables").replaceChildren(...tables);
       status.textContent = "Markers show debut, first peak, and reentries. Gaps are weeks outside the chart.";
@@ -339,12 +394,28 @@ async function artistMatchup() {
     plot({ series, xMin, xMax, yMin: 0, yMax: Math.max(5, ...series.map((points) => points.at(-1).y)),
       xStep: step, xLabel: (month) => calendar ? monthYear(month) : `Year ${1 + Math.floor(month / 12)}` });
     summaries(el("artist-summary"), captions);
+    ids.forEach((id, index) => {
+      const [name] = data.artists[id];
+      const link = node("a", `Search ${name} on Spotify ↗`, "explorer-cross-link");
+      link.href = `explore.html?${new URLSearchParams({ spotifySearch: name, mode: "artists" })}#spotify`;
+      el("artist-summary").children[index].append(link);
+    });
     el("artist-tables").replaceChildren(...tables);
     el("artist-status").textContent = "The lines count each chart week once per credited artist, even with multiple qualifying songs. Collaborations use the original chart credit.";
   }
   for (const id of ["artist-axis", "artist-span", "artist-metric"]) el(id).addEventListener("change", render);
-  choose[0](names.indexOf("The Beatles"));
-  choose[1](names.indexOf("Taylor Swift"));
+  const query = new URLSearchParams(location.search);
+  const findArtist = (q) => q ? names.findIndex((n) => n.toLowerCase() === q.toLowerCase()) : -1;
+  const reqA = findArtist(query.get("artist"));
+  const reqB = findArtist(query.get("artistB"));
+  if (reqA >= 0) {
+    choose[0](reqA);
+    const defaultB = reqB >= 0 ? reqB : (names[reqA] === "Taylor Swift" ? names.indexOf("The Beatles") : names.indexOf("Taylor Swift"));
+    choose[1](defaultB);
+  } else {
+    choose[0](names.indexOf("The Beatles"));
+    choose[1](names.indexOf("Taylor Swift"));
+  }
 }
 
 function chartChanges({ annual }) {
@@ -404,7 +475,7 @@ function holidayTakeover({ holiday }) {
       [firstZero ? "First January chart with zero" : "Holiday entries stayed through January",
         firstZero ? dateText(firstZero[0]) : "Based on the archived January Top 10s"],
     ]);
-    el("holiday-top").replaceChildren(table(["Rank", "Song", "Artist"], top.map((row) => row.slice(0, 3)), top.map((row) => row[3])));
+    el("holiday-top").replaceChildren(table(["Rank", "Song", "Artist"], top.map((row) => row.slice(0, 3)), top.map((row) => row[3]), { song: 1, artist: 2 }));
     el("holiday-january").replaceChildren(table(["Chart date", "Holiday songs in Top 10"], january.map(([day, rows]) => [dateText(day), holidayCount(rows)])));
   }
   choose.addEventListener("change", draw);
@@ -436,7 +507,7 @@ function guessTheYear({ dates }) {
     reveal.hidden = true;
     clue.textContent = `${prefix} The chart date was ${dateText(round.date)}.`;
     el("guess-score").textContent = `${wins} correct out of ${played} rounds`;
-    el("guess-full-chart").replaceChildren(table(["Rank", "Song", "Artist"], round.rows));
+    el("guess-full-chart").replaceChildren(table(["Rank", "Song", "Artist"], round.rows, null, { song: 1, artist: 2 }));
     el("guess-full").hidden = false;
     el("guess-full").open = true;
   }
@@ -506,6 +577,37 @@ async function openFeature() {
   const hash = location.hash.slice(1);
   const active = Object.hasOwn(features, hash) ? hash : "journeys";
   const status = el("lab-status");
+  const isSpotify = active === "spotify";
+  const eyebrow = el("lab-eyebrow");
+  const title = el("lab-title");
+  const subtitle = el("lab-subtitle");
+  if (isSpotify) {
+    eyebrow.className = "eyebrow spotify-eyebrow";
+    eyebrow.innerHTML = '<span class="source-pill source-spotify">Spotify Weekly Charts</span> GLOBAL &amp; COUNTRY TOP 200';
+    title.textContent = "Spotify eras & totals.";
+    subtitle.hidden = false;
+    subtitle.textContent = "Separate Kworb’s published all-time chart totals from archived weekly snapshots, and compare when songs were released vs. when listeners streamed them.";
+    document.title = "Spotify Eras & Totals — On the Record";
+  } else {
+    eyebrow.className = "eyebrow red";
+    eyebrow.innerHTML = '<span class="source-pill source-billboard">Billboard Hot 100</span> U.S. WEEKLY SINGLES · 1958–PRESENT';
+    title.textContent = "Explore the Hot 100.";
+    subtitle.hidden = true;
+    document.title = "Explore the Hot 100 — On the Record";
+  }
+  el("lab-footer-billboard").hidden = isSpotify;
+  el("lab-footer-spotify").hidden = !isSpotify;
+  const navExplorers = el("nav-explorers");
+  const navSpotify = el("nav-spotify");
+  if (navExplorers && navSpotify) {
+    if (isSpotify) {
+      navSpotify.setAttribute("aria-current", "page");
+      navExplorers.removeAttribute("aria-current");
+    } else {
+      navExplorers.setAttribute("aria-current", "page");
+      navSpotify.removeAttribute("aria-current");
+    }
+  }
   for (const [id] of Object.entries(features)) el(id).hidden = id !== active;
   for (const link of document.querySelectorAll(".lab-nav a")) {
     if (link.hash === "#" + active) link.setAttribute("aria-current", "page");

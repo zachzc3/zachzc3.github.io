@@ -32,6 +32,25 @@ function songJourneyLink(title, artist) {
   return link;
 }
 
+function artistHeadToHeadHref(artist) {
+  return `explore.html?${new URLSearchParams({ artist })}#head-to-head`;
+}
+
+function spotifyArtistSearchHref(artist) {
+  return `explore.html?${new URLSearchParams({ spotifySearch: artist, mode: "artists" })}#spotify`;
+}
+
+function artistProfileButton(name) {
+  const button = element("button", name);
+  button.type = "button";
+  button.className = "artist-link";
+  button.addEventListener("click", () => {
+    if (typeof window.openArtistProfile === "function") window.openArtistProfile(name);
+    else location.href = artistHeadToHeadHref(name);
+  });
+  return button;
+}
+
 function options(select, values, label = (value) => value) {
   select.replaceChildren(...values.map((value) => new Option(label(value), value)));
 }
@@ -55,12 +74,15 @@ function chartExplorer(data) {
 
   function drawTable(headers, rows, numeric = false) {
     const songColumn = headers.indexOf("Song");
+    const artistColumn = headers.indexOf("Credited artist");
     function rowWith(tag, cells) {
       const row = document.createElement("tr");
       cells.forEach((value, index) => {
         const cell = element(tag, value);
         if (tag === "td" && index === songColumn) {
           cell.replaceChildren(songJourneyLink(value, cells[index + 1]));
+        } else if (tag === "td" && index === artistColumn) {
+          cell.replaceChildren(artistProfileButton(value));
         }
         if (tag === "th") cell.scope = "col";
         if (numeric && index === cells.length - 1) cell.className = "numeric";

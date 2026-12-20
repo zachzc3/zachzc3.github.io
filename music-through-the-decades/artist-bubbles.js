@@ -102,6 +102,16 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
       source.href = credit[3];
       detail.append(" · ", source);
     }
+    const actions = element("span", "");
+    actions.className = "detail-actions";
+    const compare = element("a", "Compare head-to-head ↗");
+    compare.href = artistHeadToHeadHref(selected);
+    compare.className = "song-journey-link";
+    const spotify = element("a", "Search on Spotify ↗");
+    spotify.href = spotifyArtistSearchHref(selected);
+    spotify.className = "song-journey-link";
+    actions.append(compare, spotify);
+    detail.append(actions);
   }
 
   function setRange(first, end) {

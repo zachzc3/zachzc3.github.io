@@ -304,9 +304,24 @@ function initArtistMap({ artists, start, activity }, portraits) {
   }
 
   function showDetails(point) {
-    byId("map-detail").textContent = point
-      ? `${point.name} · ${point.weeks[0]} Hot 100 weeks · ${point.weeks[1]} Top 10 weeks · ${point.weeks[2]} No. 1 weeks`
-      : selected ? `${selected} did not chart in this date range.` : "Select a point or find an artist to see their chart totals.";
+    const detail = byId("map-detail");
+    detail.replaceChildren();
+    if (!point) {
+      detail.textContent = selected ? `${selected} did not chart in this date range.` : "Select a point or find an artist to see their chart totals.";
+      return;
+    }
+    detail.append(`${point.name} · ${point.weeks[0]} Hot 100 weeks · ${point.weeks[1]} Top 10 weeks · ${point.weeks[2]} No. 1 weeks`);
+    const actions = element("span", "");
+    actions.className = "detail-actions";
+    const profile = element("button", "Inspect Top 10 songs");
+    profile.type = "button";
+    profile.className = "artist-link";
+    profile.addEventListener("click", () => window.openArtistProfile?.(point.name));
+    const compare = element("a", "Compare head-to-head ↗");
+    compare.href = artistHeadToHeadHref(point.name);
+    compare.className = "song-journey-link";
+    actions.append(profile, compare);
+    detail.append(actions);
   }
 
   function render() {
@@ -435,5 +450,132 @@ function addPortraitCredits(portraits) {
 byId("portrait-credits").addEventListener("toggle", () => {
   if (byId("portrait-credits").open) loadArtistHistory().catch(console.error);
 });
+
+const drawerSongShards = new Map();
+let drawerToken = 0;
+
+async function openArtistProfile(artistName) {
+  const drawer = byId("artist-drawer");
+  if (!drawer) return;
+  const token = ++drawerToken;
+  const title = byId("drawer-artist-name");
+  const meta = byId("drawer-artist-meta");
+  const avatar = byId("drawer-avatar");
+  const stats = byId("drawer-stats");
+  const actions = byId("drawer-actions");
+  const status = byId("drawer-songs-status");
+  const table = byId("drawer-songs-table");
+  const tbody = byId("drawer-songs-body");
+
+  title.textContent = artistName;
+  meta.textContent = "Loading Billboard Hot 100 profile…";
+  avatar.replaceChildren(artistName.split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase());
+  stats.replaceChildren();
+  actions.replaceChildren();
+  table.hidden = true;
+  tbody.replaceChildren();
+  status.textContent = "Loading Top 10 songs…";
+  if (!drawer.open) drawer.showModal();
+
+  const compareLink = element("a", "Compare in Head-to-Head ↗");
+  compareLink.href = artistHeadToHeadHref(artistName);
+  compareLink.className = "primary";
+  const spotifyLink = element("a", "Search on Spotify ↗");
+  spotifyLink.href = spotifyArtistSearchHref(artistName);
+  spotifyLink.className = "secondary";
+  actions.replaceChildren(compareLink, spotifyLink);
+
+  try {
+    const [data, portraits] = await loadArtistHistory();
+    if (token !== drawerToken) return;
+    const index = data.artists.findIndex(([name]) => name.toLowerCase() === artistName.toLowerCase());
+    const credit = portraits[artistName.toLowerCase()];
+    if (credit) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = `portraits/${credit[0]}.webp`;
+      img.addEventListener("error", () => img.remove(), { once: true });
+      avatar.replaceChildren(img);
+    }
+    if (index < 0) {
+      meta.textContent = "Credited artist on the Billboard Hot 100";
+      status.textContent = "No individual song breakdown available for this credit string.";
+      return;
+    }
+    const [canonical, history] = data.artists[index];
+    title.textContent = canonical;
+    const origin = Number(data.start.slice(0, 4)) * 12 + Number(data.start.slice(5, 7)) - 1;
+    const firstYear = Math.floor((origin + history[0]) / 12);
+    const lastYear = Math.floor((origin + history[history.length - 4]) / 12);
+    meta.replaceChildren(`Charted ${firstYear === lastYear ? firstYear : `${firstYear}–${lastYear}`}`);
+    if (credit) {
+      const photoCredit = element("a", "Photo credit");
+      photoCredit.href = credit[3];
+      meta.append(" · ", photoCredit);
+    }
+    const totals = [history[history.length - 3], history[history.length - 2], history[history.length - 1]];
+    stats.replaceChildren(...[
+      [totals[0], "Hot 100 weeks"],
+      [totals[1], "Top 10 weeks"],
+      [totals[2], "No. 1 weeks"],
+    ].map(([value, label]) => {
+      const box = document.createElement("div");
+      box.append(element("strong", value.toLocaleString("en-US")), element("span", label));
+      return box;
+    }));
+
+    const shardId = Math.floor(index / 400);
+    if (!drawerSongShards.has(shardId)) {
+      const resp = await fetch(`data/artist-songs/${shardId}.json?v=1`);
+      if (!resp.ok) throw new Error("Could not load artist songs");
+      drawerSongShards.set(shardId, await resp.json());
+    }
+    if (token !== drawerToken) return;
+    const entries = drawerSongShards.get(shardId)?.[index] || [];
+    const rows = entries.map(([songTitle, songHist]) => {
+      let top10 = 0;
+      let chartWeeks = 0;
+      let peak = 101;
+      for (let i = 0; i < songHist.length; i += 4) {
+        chartWeeks += songHist[i + 1];
+        top10 += songHist[i + 2];
+        peak = Math.min(peak, songHist[i + 3]);
+      }
+      return { title: songTitle, top10, chartWeeks, peak };
+    }).filter((r) => r.top10 > 0)
+      .sort((a, b) => a.peak - b.peak || b.top10 - a.top10 || a.title.localeCompare(b.title));
+
+    if (!rows.length) {
+      status.textContent = "No Top 10 Hot 100 songs recorded for this exact credit.";
+      table.hidden = true;
+      return;
+    }
+    status.textContent = `${rows.length} ${rows.length === 1 ? "song" : "songs"} reached the Billboard Top 10. Click any title to view its weekly journey.`;
+    table.hidden = false;
+    tbody.replaceChildren(...rows.map(({ title: songTitle, top10, chartWeeks, peak }) => {
+      const tr = element("tr", "");
+      const tdSong = element("td", "");
+      tdSong.append(songJourneyLink(songTitle, canonical));
+      tr.append(tdSong);
+      for (const val of [top10, chartWeeks, `No. ${peak}`]) {
+        const td = element("td", val);
+        td.className = "numeric";
+        tr.append(td);
+      }
+      return tr;
+    }));
+  } catch (err) {
+    if (token === drawerToken) status.textContent = "Could not load artist song history.";
+    console.error(err);
+  }
+}
+
+window.openArtistProfile = openArtistProfile;
+
+byId("drawer-close")?.addEventListener("click", () => byId("artist-drawer").close());
+byId("artist-drawer")?.addEventListener("click", (event) => {
+  if (event.target === event.currentTarget) event.currentTarget.close();
+});
+
 window.addEventListener("hashchange", openArtistViewFromHash);
 document.addEventListener("DOMContentLoaded", openArtistViewFromHash);
