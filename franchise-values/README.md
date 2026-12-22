@@ -7,3 +7,5 @@ Pro sports team valuations over the years (NFL, NBA, MLB, NHL, MLS) and college 
 - `ownership.js`: owners and their stakes in teams, each with its source and the source date.
 
 Pro figures are published valuations (mostly Forbes, via Forbes lists, reprints and Wikipedia's historical tables), with Sportico shown separately where available. College department values come from CNBC (2025); other programs carry a labelled estimate built from FY2024 athletic revenue, as the page's method box explains.
+
+The Connections view (`#/connections/t:nba-gsw`) joins `ownership.js` and `teamown.js` in the page to show one team or owner, what else its owners hold, and the shortest chain between two teams. NFL, NBA, MLB and NHL logos load from [ESPN](https://www.espn.com/)'s image server; other teams show a coloured dot.
