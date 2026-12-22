@@ -133,9 +133,14 @@ function chart(id) {
     }
     ctx.textAlign = "center";
     const step = xStep || nearestTickStep(xMax - xMin, width < 520 ? 4 : 7);
-    for (let tick = Math.ceil(xMin / step) * step; tick <= xMax; tick += step) {
-      ctx.fillText(xLabel ? xLabel(tick) : tick, x(tick), bottom + 21);
-    }
+    const xTicks = [];
+    for (let tick = Math.ceil(xMin / step) * step; tick <= xMax; tick += step) xTicks.push([tick, String(xLabel ? xLabel(tick) : tick)]);
+    // Skip labels that would run into each other on narrow screens.
+    const widest = Math.max(0, ...xTicks.map(([, label]) => ctx.measureText(label).width));
+    const every = Math.max(1, Math.ceil((widest + 10) / (x(xMin + step) - x(xMin))));
+    xTicks.forEach(([tick, label], index) => {
+      if (index % every === 0) ctx.fillText(label, x(tick), bottom + 21);
+    });
     const heads = markers.filter(([value]) => value >= xMin && value <= xMax);
     heads.forEach(([value, label], index) => {
       ctx.strokeStyle = "#987c67";

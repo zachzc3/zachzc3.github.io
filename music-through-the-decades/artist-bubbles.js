@@ -1,6 +1,6 @@
 "use strict";
 
-function packArtistBubbles(leaders, scale, width, height) {
+function packArtistBubbles(leaders, scale, width, height, maxFit = 1) {
   const placed = [];
   const gap = 5;
   for (const entry of leaders) {
@@ -32,7 +32,7 @@ function packArtistBubbles(leaders, scale, width, height) {
   const right = Math.max(...placed.map((circle) => circle.x + circle.radius));
   const top = Math.min(...placed.map((circle) => circle.y - circle.radius));
   const bottom = Math.max(...placed.map((circle) => circle.y + circle.radius));
-  const fit = Math.min(1, (width - 14) / (right - left), (height - 14) / (bottom - top));
+  const fit = Math.min(maxFit, (width - 14) / (right - left), (height - 14) / (bottom - top));
   return placed.map((circle) => ({
     ...circle,
     x: width / 2 + (circle.x - (left + right) / 2) * fit,
@@ -69,6 +69,7 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   let songError;
   let timer;
   let leaders = [];
+  let qualifying = 0;
   const updateRange = bindArtistDateRange({
     timeline: byId("bubble-range"), band: byId("bubble-band"), last, monthLabel, stop, change: setRange,
   });
@@ -232,7 +233,11 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     const months = Number(windowSize.value) || rangeEnd - rangeStart + 1;
     const referenceWeeks = months * 4.35;
     const scale = Math.min(width, height) * (metric === 2 ? 0.42 : 0.34) / Math.sqrt(referenceWeeks);
-    const positions = packArtistBubbles(leaders, scale, width, height);
+    // Narrow screens show fewer, larger bubbles so names stay readable.
+    const narrow = width < 520;
+    const shown = narrow ? leaders.slice(0, 10) : leaders;
+    byId("bubble-count").textContent = `${shown.length} of ${qualifying.toLocaleString()} qualifying artists`;
+    const positions = packArtistBubbles(shown, scale, width, height, narrow ? 2 : 1);
     const present = new Set();
     for (const { name, index, count, radius, x, y } of positions) {
       present.add(name);
@@ -282,7 +287,7 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     date.textContent = label;
     const period = first === frame ? label : `${monthLabel(first)} – ${label}`;
     byId("bubble-period").textContent = period;
-    byId("bubble-count").textContent = `${leaders.length} of ${candidates.length.toLocaleString()} qualifying artists`;
+    qualifying = candidates.length;
     metricButtons.forEach((button, index) => button.setAttribute("aria-pressed", index + 1 === metric));
     drawDetails();
     drawSongs(first, period);
