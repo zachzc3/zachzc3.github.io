@@ -3,12 +3,15 @@ import json
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 
+from artist_credits import Counting
+
 DATA = Path(__file__).resolve().parent / "data"
 WINDOW = 60
 LIMIT = 10
 
 
-def build():
+def build(exact=False):
+    counting = Counting(exact)
     overview = json.loads((DATA / "overview.json").read_text(encoding="utf-8"))
     monthly = defaultdict(lambda: (set(), set()))
     monthly_weeks = defaultdict(lambda: (Counter(), Counter()))
@@ -22,14 +25,14 @@ def build():
                 if rank > 10:
                     break
                 title, artist = charts["tracks"][track_id]
-                credit = artist.casefold()
-                names.setdefault(credit, artist)
-                track = (credit, title.casefold())
-                top_ten.add(track)
-                weekly_credits[1].add(credit)
-                if rank == 1:
-                    number_one.add(track)
-                    weekly_credits[0].add(credit)
+                for credit, name in counting.artists(artist):
+                    names.setdefault(credit, name)
+                    track = (credit, title.casefold())
+                    top_ten.add(track)
+                    weekly_credits[1].add(credit)
+                    if rank == 1:
+                        number_one.add(track)
+                        weekly_credits[0].add(credit)
             for totals, credits in zip(monthly_weeks[day[:7]], weekly_credits):
                 totals.update(credits)
 
@@ -72,10 +75,11 @@ def build():
         frames.append([date, *leaders])
 
     snapshot = {"artists": [names[key] for key in artist_ids], "frames": frames, "end": overview["end"]}
-    (DATA / "artist-race.json").write_text(
+    (DATA / f"artist-race{counting.suffix}.json").write_text(
         json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
     )
 
 
 if __name__ == "__main__":
     build()
+    build(exact=True)

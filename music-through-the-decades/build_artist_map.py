@@ -3,6 +3,8 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from artist_credits import Counting
+
 DATA = Path(__file__).resolve().parent / "data"
 
 
@@ -10,7 +12,8 @@ def month_number(date):
     return int(date[:4]) * 12 + int(date[5:7]) - 1
 
 
-def build():
+def build(exact=False):
+    counting = Counting(exact)
     overview = json.loads((DATA / "overview.json").read_text(encoding="utf-8"))
     first = month_number(overview["start"])
     last = month_number(overview["end"])
@@ -24,14 +27,13 @@ def build():
             month = month_number(day) - first
             credits = [set(), set(), set()]
             for rank, track_id in chart:
-                artist = charts["tracks"][track_id][1]
-                key = artist.casefold()
-                names.setdefault(key, artist)
-                credits[0].add(key)
-                if rank <= 10:
-                    credits[1].add(key)
-                if rank == 1:
-                    credits[2].add(key)
+                for key, artist in counting.artists(charts["tracks"][track_id][1]):
+                    names.setdefault(key, artist)
+                    credits[0].add(key)
+                    if rank <= 10:
+                        credits[1].add(key)
+                    if rank == 1:
+                        credits[2].add(key)
             for totals, weekly in zip(monthly[month], credits):
                 totals.update(weekly)
             activity[month] += len(credits[1])
@@ -46,10 +48,11 @@ def build():
             history[key].extend((month, *count))
     artists = [[names[key], history[key]] for key in sorted(history)]
     data = {"start": overview["start"], "end": overview["end"], "activity": activity, "artists": artists}
-    (DATA / "artist-map.json").write_text(
+    (DATA / f"artist-map{counting.suffix}.json").write_text(
         json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
     )
 
 
 if __name__ == "__main__":
     build()
+    build(exact=True)

@@ -58,6 +58,7 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   const colors = ["#914231", "#355c62", "#625077", "#80581e", "#42654e", "#8d465e"];
   const loadedSongs = new Map();
   const songRequests = new Map();
+  let suffix = creditSuffix();
   let rangeStart = 0;
   let rangeEnd = last;
   let frame = last;
@@ -121,20 +122,22 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
     render();
   }
 
+  const songShard = (index) => `artist-songs${suffix}/${Math.floor(index / 400)}`;
+
   function fetchSongs(index) {
-    const shard = Math.floor(index / 400);
+    const shard = songShard(index);
     if (songRequests.has(shard) || loadedSongs.has(shard)) return;
-    songRequests.set(shard, fetch(`data/artist-songs/${shard}.json?v=1`)
+    songRequests.set(shard, fetch(`data/${shard}.json?v=2`)
       .then((response) => {
         if (!response.ok) throw new Error("Could not load song history");
         return response.json();
       })
       .then((data) => {
         loadedSongs.set(shard, data);
-        if (Math.floor(selectedIndex / 400) === shard) render();
+        if (songShard(selectedIndex) === shard) render();
       })
       .catch((error) => {
-        if (Math.floor(selectedIndex / 400) === shard) {
+        if (songShard(selectedIndex) === shard) {
           songError = selectedIndex;
           render();
         }
@@ -144,16 +147,16 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   }
 
   function drawSongs(first, period) {
+    byId("bubble-songs").hidden = selectedIndex === undefined;
     if (selectedIndex === undefined) return;
-    byId("bubble-songs").hidden = false;
     byId("bubble-songs-title").textContent = `${selected}’s Top 10 songs`;
     const status = byId("bubble-songs-status");
     const table = byId("bubble-songs-table");
     const body = byId("bubble-songs-body");
-    const shard = loadedSongs.get(Math.floor(selectedIndex / 400));
+    const shard = loadedSongs.get(songShard(selectedIndex));
     const entries = shard?.[selectedIndex] || [];
     const rows = [];
-    for (const [title, history] of entries) {
+    for (const [title, history, credit = selected] of entries) {
       let top10 = 0;
       let chartWeeks = 0;
       let peak = 101;
@@ -163,7 +166,7 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
         top10 += history[i + 2];
         peak = Math.min(peak, history[i + 3]);
       }
-      if (top10) rows.push({ title, top10, chartWeeks, peak });
+      if (top10) rows.push({ title, credit, top10, chartWeeks, peak });
     }
     rows.sort((a, b) => a.peak - b.peak || b.top10 - a.top10 || a.title.localeCompare(b.title));
     table.hidden = rows.length === 0;
@@ -171,10 +174,10 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
       ? `${rows.length} ${rows.length === 1 ? "song" : "songs"} · ${period}`
       : songError === selectedIndex ? "Song history could not load. Select the artist again to retry." : "Loading song history…";
     if (status.textContent !== message) status.textContent = message;
-    body.replaceChildren(...rows.map(({ title, top10, chartWeeks, peak }) => {
+    body.replaceChildren(...rows.map(({ title, credit, top10, chartWeeks, peak }) => {
       const row = element("tr", "");
       const cell = element("td", "");
-      cell.append(songJourneyLink(title, selected));
+      cell.append(songJourneyLink(title, credit));
       row.append(cell);
       for (const value of [top10, chartWeeks, `No. ${peak}`]) {
         const cell = element("td", value);
@@ -326,4 +329,16 @@ function initArtistBubbles({ artists, start, activity }, portraits) {
   byId("bubble-content").hidden = false;
   new ResizeObserver(drawBubbles).observe(plot);
   render();
+  return (data) => {
+    ({ artists } = data);
+    suffix = creditSuffix();
+    for (const { button } of nodes.values()) button.remove();
+    nodes.clear();
+    const index = selected ? artists.findIndex(([name]) => name.toLowerCase() === selected.toLowerCase()) : -1;
+    selectedIndex = index < 0 ? undefined : index;
+    selected = artists[index]?.[0];
+    songError = undefined;
+    if (selected) fetchSongs(index);
+    render();
+  };
 }

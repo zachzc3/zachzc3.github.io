@@ -212,7 +212,7 @@ function chart(id) {
 }
 
 function picker(input, list, labels, description, selected) {
-  const normalized = labels.map((label) => label.toLowerCase());
+  let normalized = labels.map((label) => label.toLowerCase());
   let current;
   function set(index) {
     current = index;
@@ -255,6 +255,11 @@ function picker(input, list, labels, description, selected) {
       input.placeholder = description;
     }
   });
+  set.relabel = (names) => {
+    labels = names;
+    normalized = labels.map((label) => label.toLowerCase());
+    list.replaceChildren();
+  };
   return set;
 }
 
@@ -341,11 +346,15 @@ function songJourneys({ songs, dates }) {
 }
 
 async function artistMatchup() {
-  const data = await load("artist-map");
+  const query = new URLSearchParams(location.search);
+  const credits = el("artist-credits");
+  credits.value = query.get("credits") === "exact" ? "exact" : "all";
+  const source = () => credits.value === "exact" ? "artist-map-exact" : "artist-map";
+  let data = await load(source());
   const origin = monthIndex(data.start);
   const archiveEnd = data.activity.length - 1;
   const plot = chart("artist-chart");
-  const names = data.artists.map(([name]) => name);
+  let names = data.artists.map(([name]) => name);
   const picks = [];
   const choose = ["a", "b"].map((slot, index) => picker(
     el("artist-" + slot), el("artists-" + slot), names, "Choose a matching artist", (id) => {
@@ -401,13 +410,44 @@ async function artistMatchup() {
       el("artist-summary").children[index].append(link);
     });
     el("artist-tables").replaceChildren(...tables);
-    el("artist-status").textContent = "The lines count each chart week once per credited artist, even with multiple qualifying songs. Collaborations use the original chart credit.";
+    el("artist-status").textContent = credits.value === "exact"
+      ? "The lines count each chart week once per exact credit, so collaborations are separate from solo songs."
+      : "The lines count each chart week once per artist, including songs where they share the credit or appear as a guest.";
   }
   for (const id of ["artist-axis", "artist-span", "artist-metric"]) el(id).addEventListener("change", render);
-  const query = new URLSearchParams(location.search);
+  credits.addEventListener("change", async () => {
+    const wanted = source();
+    try {
+      const next = await load(wanted);
+      if (wanted !== source() || next === data) return;
+      const chosen = picks.map((id) => names[id]);
+      data = next;
+      names = data.artists.map(([name]) => name);
+      picks.length = 0;
+      choose.forEach((set) => set.relabel(names));
+      chosen.forEach((name, index) => {
+        const id = findArtist(name);
+        choose[index](id < 0 ? undefined : id);
+      });
+    } catch (error) {
+      el("artist-status").textContent = "The other count could not load. Try again.";
+      console.error(error);
+    }
+  });
   const findArtist = (q) => q ? names.findIndex((n) => n.toLowerCase() === q.toLowerCase()) : -1;
-  const reqA = findArtist(query.get("artist"));
-  const reqB = findArtist(query.get("artistB"));
+  let reqA = findArtist(query.get("artist"));
+  let reqB = findArtist(query.get("artistB"));
+  if (credits.value === "all" && [[reqA, "artist"], [reqB, "artistB"]].some(([id, field]) => id < 0 && query.get(field))) {
+    // Links can name a printed credit; open the artists on it.
+    const lookup = await load("artist-credits").then((file) => file.credits).catch(() => ({}));
+    const named = (field) => (lookup[(query.get(field) || "").toLowerCase()] || []).map(([, name]) => findArtist(name));
+    if (reqA < 0) {
+      const found = named("artist");
+      reqA = found[0] ?? -1;
+      if (reqB < 0 && !query.get("artistB")) reqB = found[1] ?? -1;
+    }
+    if (reqB < 0) reqB = named("artistB")[0] ?? -1;
+  }
   if (reqA >= 0) {
     choose[0](reqA);
     const defaultB = reqB >= 0 ? reqB : (names[reqA] === "Taylor Swift" ? names.indexOf("The Beatles") : names.indexOf("Taylor Swift"));

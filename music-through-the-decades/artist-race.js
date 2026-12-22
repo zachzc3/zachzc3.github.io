@@ -1,6 +1,7 @@
 "use strict";
 
 function artistRace({ artists, frames, end }) {
+  let ceilings;
   const bars = byId("race-bars");
   const date = byId("race-date");
   const windowLabel = byId("race-window");
@@ -15,12 +16,14 @@ function artistRace({ artists, frames, end }) {
   const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   const monthLabel = (month) => monthFormat.format(new Date(`${month}-01T00:00:00Z`));
   const last = frames.length - 1;
-  const ceilings = [1, 2, 3, 4].map((index) => Math.max(1, ...frames.map((entry) => entry[index][0]?.[1] || 0)));
+  const findCeilings = () => [1, 2, 3, 4].map((index) => Math.max(1, ...frames.map((entry) => entry[index][0]?.[1] || 0)));
   const rows = new Map();
   let frame = 0;
   let threshold = 1;
   let cumulative = false;
   let timer = null;
+
+  ceilings = findCeilings();
 
   function makeRow(id) {
     const row = element("li", "");
@@ -60,11 +63,12 @@ function artistRace({ artists, frames, end }) {
     slider.setAttribute("aria-valuetext", time);
     date.dateTime = month;
     date.textContent = time;
+    const everyone = creditMode === "all";
     const rankLabel = threshold === 0 ? "No. 1" : "Top 10";
     windowLabel.textContent = `${start} – ${endLabel} · ${cumulative ? `Cumulative ${rankLabel} weeks` : `Distinct ${rankLabel} songs`}`;
     method.textContent = cumulative
-      ? "Each credited artist or collaboration earns one week when any of their songs qualifies, even if several qualify in the same week."
-      : "Each distinct song counts once per credited artist or collaboration within the rolling five-year window.";
+      ? `Each ${everyone ? "artist named on a credit" : "exact credit"} earns one week when any of their songs qualifies, even if several qualify in the same week.`
+      : `Each distinct song counts once per ${everyone ? "artist named on its credit" : "exact credit"} within the rolling five-year window.`;
     const ceiling = ceilings[metric - 1];
     const next = new Map();
     leaders.forEach(([id, count], index) => {
@@ -148,12 +152,36 @@ function artistRace({ artists, frames, end }) {
   byId("race-status").hidden = true;
   byId("race-content").hidden = false;
   render();
+  return (data) => {
+    ({ artists, frames, end } = data);
+    ceilings = findCeilings();
+    for (const row of rows.values()) row.remove();
+    rows.clear();
+    render();
+  };
 }
 
-fetch("data/artist-race.json?v=3").then((response) => {
-  if (!response.ok) throw new Error("Could not load artist rankings");
-  return response.json();
-}).then(artistRace).catch((error) => {
+const raceRequests = {};
+async function loadRace() {
+  // Reload if the counting method changed while the file was in flight.
+  for (;;) {
+    const suffix = creditSuffix();
+    raceRequests[suffix] ||= fetch(`data/artist-race${suffix}.json?v=4`).then((response) => {
+      if (!response.ok) throw new Error("Could not load artist rankings");
+      return response.json();
+    }).catch((error) => {
+      delete raceRequests[suffix];
+      throw error;
+    });
+    const data = await raceRequests[suffix];
+    if (suffix === creditSuffix()) return data;
+  }
+}
+
+loadRace().then((data) => {
+  const update = artistRace(data);
+  creditListeners.push(() => loadRace().then(update).catch(creditLoadFailed));
+}).catch((error) => {
   byId("race-status").textContent = "Artist rankings could not load. Reload the page to try again.";
   console.error(error);
 });

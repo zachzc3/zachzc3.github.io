@@ -1,19 +1,36 @@
 "use strict";
 
-let artistHistoryPromise;
+const artistHistoryRequests = {};
+let portraitCreditsAdded = false;
 let artistMapLoaded = false;
 let artistBubblesLoaded = false;
 
-function loadArtistHistory() {
-  artistHistoryPromise ||= Promise.all([json("artist-map"), json("artist-portraits").catch(() => ({}))])
-    .then(([data, portraits]) => {
-      addPortraitCredits(portraits);
-      return [data, portraits];
-    }).catch((error) => {
-      artistHistoryPromise = undefined;
-      throw error;
-    });
-  return artistHistoryPromise;
+async function loadArtistHistory() {
+  // Reload if the counting method changed while the file was in flight.
+  for (;;) {
+    const suffix = creditSuffix();
+    artistHistoryRequests[suffix] ||= Promise.all([json(`artist-map${suffix}`), json("artist-portraits").catch(() => ({}))])
+      .then(([data, portraits]) => {
+        if (!portraitCreditsAdded) addPortraitCredits(portraits);
+        portraitCreditsAdded = true;
+        return [data, portraits];
+      }).catch((error) => {
+        delete artistHistoryRequests[suffix];
+        throw error;
+      });
+    const loaded = await artistHistoryRequests[suffix];
+    if (suffix === creditSuffix()) return loaded;
+  }
+}
+
+function creditLoadFailed(error) {
+  byId("credit-status").textContent = "The other count could not load. Reload the page to try again.";
+  console.error(error);
+}
+
+// Swap a chart's data whenever the counting method changes.
+function followCreditMode(update) {
+  creditListeners.push(() => loadArtistHistory().then(([data]) => update(data)).catch(creditLoadFailed));
 }
 
 function selectArtistView(view) {
@@ -32,7 +49,7 @@ function selectArtistView(view) {
     artistMapLoaded = true;
     const status = byId("map-status");
     status.textContent = "Loading artist history…";
-    loadArtistHistory().then(([data, portraits]) => initArtistMap(data, portraits)).catch((error) => {
+    loadArtistHistory().then(([data, portraits]) => followCreditMode(initArtistMap(data, portraits))).catch((error) => {
       artistMapLoaded = false;
       status.textContent = "Artist history could not load. Select Artist scatter plot to retry.";
       console.error(error);
@@ -42,7 +59,7 @@ function selectArtistView(view) {
     artistBubblesLoaded = true;
     const status = byId("bubble-status");
     status.textContent = "Loading artist history…";
-    loadArtistHistory().then(([data, portraits]) => initArtistBubbles(data, portraits)).catch((error) => {
+    loadArtistHistory().then(([data, portraits]) => followCreditMode(initArtistBubbles(data, portraits))).catch((error) => {
       artistBubblesLoaded = false;
       status.textContent = "Artist history could not load. Select Portrait bubbles to retry.";
       console.error(error);
@@ -429,6 +446,14 @@ function initArtistMap({ artists, start, activity }, portraits) {
     drawOverview();
   }).observe(plot);
   render();
+  return (data) => {
+    ({ artists, activity } = data);
+    selected = artists.find(([name]) => selected && key(name) === key(selected))?.[0];
+    search.value = selected || "";
+    byId("map-suggestions").replaceChildren();
+    render();
+    drawOverview();
+  };
 }
 
 function addPortraitCredits(portraits) {
@@ -487,6 +512,7 @@ async function openArtistProfile(artistName) {
 
   try {
     const [data, portraits] = await loadArtistHistory();
+    const suffix = creditSuffix();
     if (token !== drawerToken) return;
     const index = data.artists.findIndex(([name]) => name.toLowerCase() === artistName.toLowerCase());
     const credit = portraits[artistName.toLowerCase()];
@@ -524,15 +550,15 @@ async function openArtistProfile(artistName) {
       return box;
     }));
 
-    const shardId = Math.floor(index / 400);
+    const shardId = `artist-songs${suffix}/${Math.floor(index / 400)}`;
     if (!drawerSongShards.has(shardId)) {
-      const resp = await fetch(`data/artist-songs/${shardId}.json?v=1`);
+      const resp = await fetch(`data/${shardId}.json?v=2`);
       if (!resp.ok) throw new Error("Could not load artist songs");
       drawerSongShards.set(shardId, await resp.json());
     }
     if (token !== drawerToken) return;
     const entries = drawerSongShards.get(shardId)?.[index] || [];
-    const rows = entries.map(([songTitle, songHist]) => {
+    const rows = entries.map(([songTitle, songHist, credit = canonical]) => {
       let top10 = 0;
       let chartWeeks = 0;
       let peak = 101;
@@ -541,21 +567,21 @@ async function openArtistProfile(artistName) {
         top10 += songHist[i + 2];
         peak = Math.min(peak, songHist[i + 3]);
       }
-      return { title: songTitle, top10, chartWeeks, peak };
+      return { title: songTitle, credit, top10, chartWeeks, peak };
     }).filter((r) => r.top10 > 0)
       .sort((a, b) => a.peak - b.peak || b.top10 - a.top10 || a.title.localeCompare(b.title));
 
     if (!rows.length) {
-      status.textContent = "No Top 10 Hot 100 songs recorded for this exact credit.";
+      status.textContent = "No Top 10 Hot 100 songs recorded for this artist.";
       table.hidden = true;
       return;
     }
     status.textContent = `${rows.length} ${rows.length === 1 ? "song" : "songs"} reached the Billboard Top 10. Click any title to view its weekly journey.`;
     table.hidden = false;
-    tbody.replaceChildren(...rows.map(({ title: songTitle, top10, chartWeeks, peak }) => {
+    tbody.replaceChildren(...rows.map(({ title: songTitle, credit, top10, chartWeeks, peak }) => {
       const tr = element("tr", "");
       const tdSong = element("td", "");
-      tdSong.append(songJourneyLink(songTitle, canonical));
+      tdSong.append(songJourneyLink(songTitle, credit));
       tr.append(tdSong);
       for (const val of [top10, chartWeeks, `No. ${peak}`]) {
         const td = element("td", val);

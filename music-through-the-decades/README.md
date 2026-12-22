@@ -6,9 +6,11 @@ Serve the directory with `python -m http.server 8000` and open the root URL. The
 
 Weekly Hot 100 ranks are sourced from [UT Data](https://utdata.github.io/rwd-billboard-data/). U.S. album-format units come from the [RIAA sales database](https://www.riaa.com/u-s-sales-database/) via a [Tableau export](https://github.com/Wissam-Idrissi-Azzouzi/RIAA/blob/main/the_data.csv). The site explains coverage, grouping, and missing values in its Sources section.
 
-Run `python build_artist_race.py` after rebuilding the weekly snapshots to refresh the animated artist rankings. The race counts distinct songs per chart credit within the most recent 60 chart months.
+Run `python artist_credits.py` after rebuilding the weekly snapshots. It works out which artists each printed credit names and writes `data/artist-credits.json`. The rules, duo and band list, renames and exceptions are at the top of that file; `python artist_credits.py --review` prints every split. The three builds below use it, and each writes two versions: all credits (the default) and `-exact`, which keeps every printed credit separate. Add `?credits=exact` to a link to open that view.
 
-Run `python build_artist_map.py` after rebuilding the weekly snapshots to refresh the scatter plot. The map stores cumulative chart weeks by month for each artist credit and subtracts the month before the selected range. Portrait credits and licenses are recorded in `data/artist-portraits.json`.
+Run `python build_artist_race.py` after rebuilding the weekly snapshots to refresh the animated artist rankings. The race counts distinct songs per artist within the most recent 60 chart months.
+
+Run `python build_artist_map.py` after rebuilding the weekly snapshots to refresh the scatter plot. The map stores cumulative chart weeks by month for each artist and subtracts the month before the selected range. Portrait credits and licenses are recorded in `data/artist-portraits.json`.
 
 Run `python build_artist_songs.py` after rebuilding the artist map. Song histories load by artist shard when a bubble is selected, and the table calculates totals from the months visible in the chart.
 

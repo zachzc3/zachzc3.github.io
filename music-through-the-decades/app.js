@@ -32,16 +32,71 @@ function songJourneyLink(title, artist) {
   return link;
 }
 
+// "all" counts every artist named on a credit; "exact" keeps each printed credit separate.
+let creditMode = new URLSearchParams(location.search).get("credits") === "exact" ? "exact" : "all";
+let creditLookup = {};
+const creditListeners = [];
+const creditSuffix = () => creditMode === "exact" ? "-exact" : "";
+
+function showCreditMode() {
+  for (const button of document.querySelectorAll("[data-credits]")) {
+    button.setAttribute("aria-pressed", button.dataset.credits === creditMode);
+  }
+  for (const note of document.querySelectorAll("[data-credit-note]")) {
+    note.hidden = note.dataset.creditNote !== creditMode;
+  }
+}
+
+function setCreditMode(mode) {
+  if (mode === creditMode) return;
+  creditMode = mode;
+  const url = new URL(location.href);
+  if (mode === "exact") url.searchParams.set("credits", "exact");
+  else url.searchParams.delete("credits");
+  history.replaceState(null, "", url);
+  showCreditMode();
+  for (const listener of creditListeners) listener();
+}
+
+for (const button of document.querySelectorAll("[data-credits]")) {
+  button.addEventListener("click", () => setCreditMode(button.dataset.credits));
+}
+showCreditMode();
+
 function artistHeadToHeadHref(artist) {
-  return `explore.html?${new URLSearchParams({ artist })}#head-to-head`;
+  const query = new URLSearchParams({ artist });
+  if (creditMode === "exact") query.set("credits", "exact");
+  return `explore.html?${query}#head-to-head`;
 }
 
 function spotifyArtistSearchHref(artist) {
   return `explore.html?${new URLSearchParams({ spotifySearch: artist, mode: "artists" })}#spotify`;
 }
 
-function artistProfileButton(name) {
-  const button = element("button", name);
+// Link each artist where they are named on the printed credit.
+function creditedArtists(credit) {
+  const pairs = creditMode === "all" && creditLookup[credit.toLowerCase()];
+  if (!pairs) return [artistProfileButton(credit)];
+  if (pairs.length === 1) return [artistProfileButton(pairs[0][1], credit)];
+  const marks = [];
+  for (const [label, name] of pairs) {
+    const at = label ? credit.toLowerCase().indexOf(label.toLowerCase()) : -1;
+    if (at < 0 || marks.some((mark) => at < mark.end && at + label.length > mark.at)) continue;
+    marks.push({ at, end: at + label.length, name });
+  }
+  if (!marks.length) return [artistProfileButton(pairs[0][1], credit)];
+  marks.sort((a, b) => a.at - b.at);
+  const parts = [];
+  let from = 0;
+  for (const { at, end, name } of marks) {
+    parts.push(credit.slice(from, at), artistProfileButton(name, credit.slice(at, end)));
+    from = end;
+  }
+  return [...parts, credit.slice(from)];
+}
+
+function artistProfileButton(name, label = name) {
+  const button = element("button", label);
   button.type = "button";
   button.className = "artist-link";
   button.addEventListener("click", () => {
@@ -62,6 +117,7 @@ async function json(name) {
 }
 
 function chartExplorer(data) {
+  let allDecades;
   let decade = 1980;
   let view = "songs";
   let request = 0;
@@ -82,7 +138,7 @@ function chartExplorer(data) {
         if (tag === "td" && index === songColumn) {
           cell.replaceChildren(songJourneyLink(value, cells[index + 1]));
         } else if (tag === "td" && index === artistColumn) {
-          cell.replaceChildren(artistProfileButton(value));
+          cell.replaceChildren(...creditedArtists(value));
         }
         if (tag === "th") cell.scope = "col";
         if (numeric && index === cells.length - 1) cell.className = "numeric";
@@ -140,11 +196,14 @@ function chartExplorer(data) {
     const summary = data.decades[decade];
     const artistView = view === "artists";
     note.textContent = artistView
-      ? "Credited artists by total chart weeks at No. 1 within this decade."
+      ? allDecades && creditMode === "all"
+        ? "Artists by total chart weeks at No. 1 within this decade, counting every artist named on a credit."
+        : "Exact chart credits by total chart weeks at No. 1 within this decade."
       : "Songs ranked by total chart weeks at No. 1 within this decade. Ties share a rank.";
     let lastCount;
     let rank;
-    const rows = summary[view].map((item, index) => {
+    const entries = artistView && creditMode === "all" && allDecades ? allDecades[decade] : summary[view];
+    const rows = entries.map((item, index) => {
       const count = item.at(-1);
       if (count !== lastCount) rank = index + 1;
       lastCount = count;
@@ -189,6 +248,12 @@ function chartExplorer(data) {
   }
   year.addEventListener("change", loadYear);
   week.addEventListener("change", drawWeek);
+  creditListeners.push(drawView);
+  json("artist-credits").then(({ credits, decades }) => {
+    creditLookup = credits;
+    allDecades = decades;
+    if (creditMode === "all") drawView();
+  }).catch(console.error);
   byId("explorer").hidden = false;
   byId("load-status").hidden = true;
   selectDecade(decade);
