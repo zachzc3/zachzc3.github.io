@@ -122,12 +122,23 @@ for f in('wm.json','mon.json'):
         if 'United States national cemetery' in ty.get(r['i'],'') and r['i'] not in seen and r['w'] not in titles:
             seen.add(r['i']);lo,la=map(float,re.findall(r'-?[\d.]+(?:E-?\d+)?',r['co']));add(re.sub(r' \((?!Illinois|Kentucky|Virginia|Louisiana).*\)$','',r['w']),'war','National cemetery',la,lo,r['w'])
 cemn=len(P)-npsn-pickn
+# ---- Pure Americana (fun.txt), locations from funco.json
+CO=L('funco.json');near=[]
+for l in open(HERE/'fun.txt',encoding='utf8'):
+    if not l.strip() or l[0]=='#':continue
+    t,n,pl,q,w,b=l.rstrip('\n').split('|');ap=q[0]=='~';q=q.lstrip('~')
+    if q[0]=='*':la,lo=map(float,q[1:].split(','));ap=True
+    elif q in CO:_,la,lo=CO[q]
+    else:print('NO LOCATION',n,q);continue
+    while any(abs(la-a)<.01 and abs(lo-o)<.01 for a,o in near) and ap:lo+=.03  # keep town pins apart
+    near.append((la,lo));add(n,'fun',t,la,lo,w,b=b,pl=pl,t=t,nt='The pin marks the town, not the exact spot.' if ap else None)
+funn=len(P)-npsn-pickn-cemn
 gone={r['i'] for r in L('spend.json')};n0=len(P)
 for r in L('sp.json'):
     if r['i'] in gone or r['w'] in titles or re.search(r'\b(former|proposed|defunct)\b',r.get('de',''),re.I):continue
     lo,la=map(float,re.findall(r'-?[\d.]+(?:E-?\d+)?',r['co']));e=r.get('es','');e=int(e[:4]) if re.match(r'\d{4}',e) and 1800<int(e[:4])<=2026 else None
     add(re.sub(r' \([^)]*\)$','',r['w']),'sp','State park',la,lo,r['w'],e=e)
-print(dict(nps=npsn,picks=pickn,cemeteries=cemn,state_parks=len(P)-n0,total=len(P),missing=bad,visits=sum(p.get('v',0) for p in P)))
+print(dict(fun=funn,nps=npsn,picks=pickn,cemeteries=cemn,state_parks=len(P)-n0,total=len(P),missing=bad,visits=sum(p.get('v',0) for p in P)))
 import collections;print(collections.Counter(p['c'] for p in P));print(collections.Counter(p.get('g') for p in P));sc_=collections.Counter(p['s'] for p in P if p['c']=='sp');print(sc_)
 json.dump({'built':str(datetime.date.today()),'places':P},open(OUT/'places.json','w',encoding='utf8'),ensure_ascii=False,separators=(',',':'))
 json.dump({'nation':D['nation'],'borders':D['borders']},open(OUT/'map.json','w'),separators=(',',':'))
