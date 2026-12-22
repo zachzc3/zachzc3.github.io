@@ -124,13 +124,15 @@ for f in('wm.json','mon.json'):
 cemn=len(P)-npsn-pickn
 # ---- Pure Americana (fun.txt), locations from funco.json
 CO=L('funco.json');near=[]
-for l in open(HERE/'fun.txt',encoding='utf8'):
+FL=[l for l in open(HERE/'fun.txt',encoding='utf8') if l.strip() and l[0]!='#'];TH=list(dict.fromkeys(l.split('|')[0] for l in FL))
+for l in sorted(FL,key=lambda l:TH.index(l.split('|')[0])):
     if not l.strip() or l[0]=='#':continue
     t,n,pl,q,w,b=l.rstrip('\n').split('|');ap=q[0]=='~';q=q.lstrip('~')
     if q[0]=='*':la,lo=map(float,q[1:].split(','));ap=True
+    elif q[0]=='@':la,lo=map(float,q[1:].split(','))
     elif q in CO:_,la,lo=CO[q]
     else:print('NO LOCATION',n,q);continue
-    while any(abs(la-a)<.01 and abs(lo-o)<.01 for a,o in near) and ap:lo+=.03  # keep town pins apart
+    while any(abs(la-a)<.01 and abs(lo-o)<.01 for a,o in near) and ap:lo-=.03  # keep town pins apart
     near.append((la,lo));add(n,'fun',t,la,lo,w,b=b,pl=pl,t=t,nt='The pin marks the town, not the exact spot.' if ap else None)
 funn=len(P)-npsn-pickn-cemn
 gone={r['i'] for r in L('spend.json')};n0=len(P)
