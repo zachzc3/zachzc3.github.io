@@ -15,6 +15,8 @@ let ortP = null, sessP = null;
 export let backend = null; // 'webgpu' | 'wasm'
 
 export const hasWebGPU = () => typeof navigator !== 'undefined' && !!navigator.gpu;
+let gpuP = null;
+export const gpuReady = () => gpuP || (gpuP = (async () => { try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { return false; } })());
 
 async function getOrt() {
   if (!ortP) ortP = import(ORT_URL).then(m => {
@@ -56,7 +58,7 @@ async function getSession(onDownload, onStatus) {
     onStatus && onStatus('Getting the AI model\u2026');
     const bytes = await getModelBytes(onDownload);
     onStatus && onStatus('Starting the AI model\u2026');
-    if (hasWebGPU()) {
+    if (await gpuReady()) {
       try {
         const s = await ort.InferenceSession.create(bytes, { executionProviders: ['webgpu'], graphOptimizationLevel: 'basic' });
         backend = 'webgpu'; return s;

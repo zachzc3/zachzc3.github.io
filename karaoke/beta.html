@@ -991,7 +991,7 @@ function guessQuery(name) {
 async function paintLocal() {
   const sep = await loadSep().catch(() => null);
   const cached = sep ? await sep.modelCached() : false;
-  const gpu = sep ? sep.hasWebGPU() : !!navigator.gpu;
+  const gpu = sep ? await sep.gpuReady() : false;
   $('#aiNote').textContent = (cached ? 'The AI model is already in this browser. ' : `Downloads a ${sep ? sep.MODEL_MB : 172} MB AI model the first time, then keeps it. `) +
     (gpu ? 'This browser can use your graphics chip, so a 4-minute song should take a few minutes at most.' : 'This browser can\u2019t use a graphics chip here, so it runs on the processor and can take 15 minutes or more for a 4-minute song. Chrome or Edge on a PC is fastest.');
   $('#guideVoc').value = S.guideVoc || 0;
@@ -1198,6 +1198,12 @@ if (/[?&]selftest\b/.test(location.search)) {
       out.voiceNotes = E.trackToNotes(ml.finish()).length;
       const ml2 = new E.MelodyLearner(44100); ml2.push(L, R, 0, 1);
       out.mixNotes = E.trackToNotes(ml2.finish()).length;
+      out.gpuReady = await sep.gpuReady();
+      const ml3 = new E.MelodyLearner(44100); ml3.push(res.voice, res.voice, 0, 1);
+      await DB.put({ id: 'loc-selftest', created: Date.now(), method: 'ai', fileName: 'MeekerBallGame.ogg', duration: n / 44100, title: 'Self-test clip (1908 recording)', artist: '', lrc: null,
+        inst: interleave16(res.instL, res.instR, Math.min(0.98 / peak(res.instL, res.instR), 1.5)).buffer, voc: toI16(decim2(res.voice), Math.min(0.98 / peak(res.voice), 4)).buffer,
+        notes: E.trackToNotes(ml3.finish()).map(n => [+n.t0.toFixed(3), +n.t1.toFixed(3), n.p]) });
+      out.saved = true;
     } catch (err) { out.error = String(err && err.stack || err); }
     out.done = true;
     document.title = 'SELFTEST done';
