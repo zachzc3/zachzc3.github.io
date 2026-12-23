@@ -269,6 +269,14 @@ function drawAdapt() {
 // ---------- map ----------
 const ERAS = [['all', 'All time', -1300, 2030], ['anc', 'Ancient', -1300, 499], ['mid', 'Middle Ages', 500, 1499], ['early', '1500–1799', 1500, 1799], ['c19', '1800s', 1800, 1899], ['war', '1900–1945', 1900, 1945], ['late', '1946–1999', 1946, 1999], ['now', '2000 on', 2000, 2030]];
 const MP = {era: 'c19', year: 1850, whole: true, k: 0, k0: 0, ox: 0, oy: 0, fit: true, pts: [], geo: null, loading: null, timer: null, shown: []};
+// Outlines that cross the date line (Russia, Fiji) jump from 180 to -180; unwrap them so they stay one shape,
+// then draw a copy shifted by 360 degrees wherever a shape runs past the edge of the map.
+function unwrap(r) {
+  const o = [r[0], r[1]]; let lo = r[0], hi = r[0];
+  for (let j = 2; j < r.length; j += 2) { let x = r[j]; const px = o[o.length - 2]; while (x - px > 180) x -= 360; while (x - px < -180) x += 360; o.push(x, r[j + 1]); lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  return {p: o, offs: [0].concat(hi > 180 ? [-360] : [], lo < -180 ? [360] : [])};
+}
+const SEA = /\b(Ocean|Sea)\b/;
 function mapPoints() { MP.pts = []; B.forEach((b, i) => (b.p || []).forEach(p => { if (p.la == null) return; const y0 = p.y0 ?? b.y, y1 = p.y1 ?? p.y0 ?? b.y; MP.pts.push({i, n: p.n, la: p.la, lo: p.lo, y0: Math.min(y0, y1), y1: Math.max(y0, y1), est: p.y0 == null}); })); }
 function renderMap() {
   $('mpEra').innerHTML = ERAS.map(e => `<button type="button" data-e="${e[0]}" aria-pressed="${e[0] === MP.era}">${esc(e[1])}</button>`).join('');
@@ -277,7 +285,7 @@ function renderMap() {
   $('mpWhole').setAttribute('aria-pressed', MP.whole);
   const worlds = new Map(); B.forEach((b, i) => (b.p || []).forEach(p => { if (p.w) { if (!worlds.has(p.w)) worlds.set(p.w, []); worlds.get(p.w).push(i); } }));
   $('mpWorlds').innerHTML = [...worlds].sort((p, q) => q[1].length - p[1].length || p[0].localeCompare(q[0])).map(([w, l]) => `<p style="margin:0 0 8px"><b>${esc(w)}</b><br>${l.map(i => `<button type="button" class="alink" data-b="${i}">${esc(B[i].t)}</button>`).join(', ')}</p>`).join('');
-  if (!MP.geo && !MP.loading) MP.loading = fetch('geo.json').then(r => r.json()).then(d => { MP.geo = d; paintMap(); }).catch(() => { $('mpCount').textContent = 'The map outline could not load.'; });
+  if (!MP.geo && !MP.loading) MP.loading = fetch('geo.json').then(r => r.json()).then(d => { MP.geo = {land: d.land.map(unwrap), states: d.states.map(unwrap)}; paintMap(); }).catch(() => { $('mpCount').textContent = 'The map outline could not load.'; });
   updateMap();
 }
 function updateMap() {
@@ -300,14 +308,19 @@ function paintMap() {
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
   const P = (lo, la) => [MP.ox + lo * MP.k, MP.oy - la * MP.k];
   if (MP.geo) {
-    c.fillStyle = cssColor('--bg'); c.strokeStyle = cssColor('--line'); c.lineWidth = .8;
-    const ring = r => { c.beginPath(); for (let j = 0; j < r.length; j += 2) { const [x, y] = P(r[j], r[j + 1]); j ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); };
-    for (const r of MP.geo.land) { ring(r); c.fill(); c.stroke(); }
-    if (MP.k / MP.k0 > 2.2) { c.lineWidth = .5; for (const r of MP.geo.states) { ring(r); c.stroke(); } }
+    c.fillStyle = cssColor('--land'); c.strokeStyle = cssColor('--coast'); c.lineWidth = .7;
+    const ring = (r, off) => { c.beginPath(); for (let j = 0; j < r.p.length; j += 2) { const [x, y] = P(r.p[j] + off, r.p[j + 1]); j ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); };
+    for (const r of MP.geo.land) for (const off of r.offs) { ring(r, off); c.fill(); c.stroke(); }
+    if (MP.k / MP.k0 > 2.2) { c.lineWidth = .5; for (const r of MP.geo.states) for (const off of r.offs) { ring(r, off); c.stroke(); } }
   }
   const rad = Math.min(9, 4 + Math.log2(MP.k / MP.k0 + 1) * 1.6);
   c.strokeStyle = cssColor('--bg'); c.lineWidth = 1.2;
-  for (const p of MP.shown) { const [x, y] = P(p.lo, p.la); if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue; c.fillStyle = GC[B[p.i].g]; c.beginPath(); c.arc(x, y, rad, 0, 7); c.fill(); c.stroke(); }
+  for (const p of MP.shown) {
+    const [x, y] = P(p.lo, p.la); if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
+    c.beginPath(); c.arc(x, y, rad, 0, 7);
+    if (SEA.test(p.n)) { c.save(); c.lineWidth = 2.5; c.strokeStyle = GC[B[p.i].g]; c.stroke(); c.restore(); } // set at sea: an open ring
+    else { c.fillStyle = GC[B[p.i].g]; c.fill(); c.stroke(); }
+  }
 }
 function mapHit(e) {
   const cv = $('mpCv'), r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
