@@ -87,12 +87,28 @@ header .sub{font-size:13px;color:#c9d3e0;white-space:nowrap;overflow:hidden;text
 @media(max-width:760px){#grow{top:auto;bottom:206px}#grow button{padding:10px 16px;font-size:15px}}
 #gwrap{position:fixed;inset:56px 0 28px 0;z-index:1;visibility:hidden}#gwrap gmp-map-3d{display:block;width:100%;height:100%}
 body.goog #gwrap{visibility:visible}body.goog #stage,body.goog #labels,body.goog #tl{visibility:hidden}body.goog #tl{display:none}body.goog #views{bottom:70px!important}body.goog #help{display:none}
+#dirbtn{width:100%;border:1px solid var(--navy);background:#fff;color:var(--navy);border-radius:8px;padding:9px 12px;font:600 14px Inter,sans-serif;cursor:pointer;min-height:42px}
+#dirbtn:hover{background:var(--chip)}
+#route{position:fixed;left:324px;top:68px;z-index:11;width:300px;max-width:calc(100vw - 24px);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:14px}
+#route[hidden]{display:none}
+#route .rh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+#route .rh button{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:var(--mute);min-width:36px;min-height:36px}
+#route .rr{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+#route .dot{width:22px;height:22px;border-radius:50%;color:#fff;font:700 12px Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center;flex:none}
+#route .dot.a{background:#1f9d55}#route .dot.b{background:#d0453f}
+#route .empty{color:var(--mute)}
+#rsum{margin-top:6px;font-weight:600;color:#0c2340}
+#rsum small{display:block;font-weight:400;color:var(--mute);margin-top:2px}
+#route .racts{display:flex;gap:8px;margin-top:8px}
+#route .racts button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:8px;padding:7px 11px;font:500 13.5px Inter,sans-serif;cursor:pointer;min-height:38px}
+#rhint{margin-top:6px;font-size:12.5px;color:var(--mute)}
+@media(max-width:760px){#route{left:12px;right:12px;width:auto;top:auto;bottom:150px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <meta name="robots" content="noindex">
 </head>
 <body>
-<header><h1>Notre Dame <b>in 3D</b></h1><div class="sub">Every building on campus, labeled. Slide through the years to watch campus grow. Test page: press See real 3D (Google), top right.</div></header>
+<header><h1>Notre Dame <b>in 3D</b></h1><div class="sub">Every building on campus, labeled. Slide through the years to watch campus grow. Test page: real 3D from Google, and walking directions.</div></header>
 <div id="stage"></div>
 <div id="labels"></div>
 <div id="gwrap"></div>
@@ -102,12 +118,19 @@ body.goog #gwrap{visibility:visible}body.goog #stage,body.goog #labels,body.goog
   <div id="qwrap"><input id="q" type="search" placeholder="Find a building, dorm or spot" autocomplete="off" aria-label="Search campus"></div>
   <ul id="res"></ul>
   <div class="chips" id="cats" role="group" aria-label="Highlight a group"></div>
+  <div class="row"><button id="dirbtn">Walking directions</button></div>
   <div class="row"><span>Sun</span><input id="sun" type="range" min="5" max="21" step="0.25" value="15" aria-label="Time of day"><span id="sunv">3 PM</span></div>
   <div class="row"><label><input type="checkbox" id="showlab" checked> Labels</label><label><input type="checkbox" id="showtrees" checked> Trees</label><label><input type="checkbox" id="shad"> Shadows</label></div>
 </aside>
 <div id="grow" hidden><button id="gbtn" aria-pressed="false">See real 3D (Google)</button><div id="gst">Photo-real buildings from Google Maps</div></div>
 <section id="info" aria-live="polite"><button id="close" aria-label="Close">×</button><div class="top"><h2 id="iname"></h2><div class="cat" id="icat"></div></div><div class="body" id="ibody"></div></section>
 <nav id="views" aria-label="Fly to"></nav>
+<section id="route" hidden aria-label="Walking directions"><div class="rh"><b>Walking directions</b><button id="rclose" aria-label="Close directions">×</button></div>
+<div class="rr"><span class="dot a">A</span><span id="rfrom" class="empty">Pick a start</span></div>
+<div class="rr"><span class="dot b">B</span><span id="rto" class="empty">Pick where you're going</span></div>
+<div id="rsum" aria-live="polite"></div>
+<div class="racts"><button id="rswap">Swap</button><button id="rclear">Clear</button></div>
+<div id="rhint">Search for a place or click a building, then press Start here or Go here.</div></section>
 <section id="tl" aria-label="Campus over time">
   <div class="r1"><button id="play" aria-label="Play the years">▶</button><input id="year" type="range" min="1830" max="2050" step="1" value="2026" aria-label="Year"><div id="yr">2026</div><button id="now">Today</button></div>
   <div class="r2"><span id="cnt"></span><span><i style="background:#e5d2a2"></i>Built date checked</span><span><i style="background:#e9c98a;outline:1px dashed #8a6a2a"></i>Date is my guess</span><span><i style="background:#c9c9c9"></i>Date unknown</span><span><i style="background:#cfe3f7;outline:1px dashed #2b5d93"></i>Imagined</span></div>
@@ -622,8 +645,9 @@ function select(l, fly = true) {
   if (p && p.on) h += `<dt>Map name</dt><dd>${esc(p.on)}</dd>`;
   if (p && p.yr) h += `<dt>Built</dt><dd>${p.ys === 'w' ? p.yr + ' (from Wikipedia)' : 'About ' + p.yr + ' (my guess)'}</dd>`;
   h += `<dt>Location</dt><dd>${lat}, ${lon}</dd></dl>`;
-  h += `<div class="acts"><button id="flyb">Fly here</button><a href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
+  h += `<div class="acts"><button id="rA">Start here</button><button id="rB">Go here</button><button id="flyb">Fly here</button><a href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
   $('ibody').innerHTML = h;
+  $('rA').onclick = () => setEnd(0, l); $('rB').onclick = () => setEnd(1, l);
   $('flyb').onclick = () => flyTo(l.x, l.y, b ? Math.max(140, b.h * 5 + Math.sqrt(b.A) * 2.2) : 220);
   $('info').classList.add('open');
   if (fly) flyTo(l.x, l.y, b ? Math.max(140, b.h * 5 + Math.sqrt(b.A) * 2.2) : 220);
@@ -859,6 +883,7 @@ async function gStart() {
     else { m = new Marker3DInteractiveElement({ ...opts, title: l.t }); m.addEventListener('gmp-click', () => { gClickT = performance.now(); select(l, false); }); }
     gMarkers.push({ m, l });
   }
+  if (rRes) gRoute();
 }
 function gSet(on) {
   if (on === gOn) return;
@@ -891,6 +916,167 @@ function gSet(on) {
   dirty = true;
 }
 $('gbtn').onclick = () => gSet(!gOn);
+
+// ---- walking routes over the OpenStreetMap path network (routes.json)
+function makeRouter(R) {
+  const N = R.n, E = R.e, adj = N.map(() => []);
+  E.forEach((e, i) => { adj[e[0]].push(i); adj[e[1]].push(i); });
+  // edge polylines and a 40 m grid of segments for snapping
+  const poly = E.map(e => { const p = [N[e[0]]]; for (let k = 0; k < e[4].length; k += 2) p.push([e[4][k], e[4][k + 1]]); p.push(N[e[1]]); return p; });
+  const G = 40, grid = new Map(), key = (i, j) => i * 65536 + j;
+  poly.forEach((p, ei) => { for (let k = 0; k < p.length - 1; k++) { const [x1, y1] = p[k], [x2, y2] = p[k + 1];
+    for (let i = Math.floor(Math.min(x1, x2) / G); i <= Math.floor(Math.max(x1, x2) / G); i++) for (let j = Math.floor(Math.min(y1, y2) / G); j <= Math.floor(Math.max(y1, y2) / G); j++) { const kk = key(i, j); if (!grid.has(kk)) grid.set(kk, []); grid.get(kk).push(ei * 4096 + k); } } });
+  const segLen = (p, k) => Math.hypot(p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1]);
+  const polyLen = poly.map(p => { let s = 0; for (let k = 0; k < p.length - 1; k++) s += segLen(p, k); return s; });
+  // nearest point on the network to (x, y): edge, distance along edge (0..1), the point, and how far away it is
+  function snap(x, y, maxD = 250) {
+    let best = null;
+    for (let r = 0; r <= Math.ceil(maxD / G); r++) {
+      const ci = Math.floor(x / G), cj = Math.floor(y / G);
+      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) {
+        if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r) continue;
+        const list = grid.get(key(i, j)); if (!list) continue;
+        for (const code of list) { const ei = Math.floor(code / 4096), k = code % 4096, p = poly[ei];
+          const [x1, y1] = p[k], [x2, y2] = p[k + 1], dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy;
+          const t = L2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L2)) : 0;
+          const px = x1 + t * dx, py = y1 + t * dy, d = Math.hypot(x - px, y - py);
+          if (!best || d < best.d) { let along = 0; for (let q = 0; q < k; q++) along += segLen(p, q); along += t * Math.sqrt(L2); best = { ei, f: polyLen[ei] ? along / polyLen[ei] : 0, x: px, y: py, d }; } }
+      }
+      if (best && best.d <= r * G) break;
+    }
+    return best && best.d <= maxD ? best : null;
+  }
+  // part of an edge's shape between fractions a and b (a > b gives it reversed)
+  function slice(ei, a, b) {
+    const p = poly[ei], L = polyLen[ei], rev = a > b; if (rev) [a, b] = [b, a];
+    const out = []; let s = 0;
+    const at = d => { let acc = 0; for (let k = 0; k < p.length - 1; k++) { const l = segLen(p, k); if (acc + l >= d || k === p.length - 2) { const t = l ? Math.min(1, Math.max(0, (d - acc) / l)) : 0; return [p[k][0] + t * (p[k + 1][0] - p[k][0]), p[k][1] + t * (p[k + 1][1] - p[k][1])]; } acc += l; } return p[p.length - 1]; };
+    out.push(at(a * L));
+    for (let k = 1; k < p.length - 1; k++) { s += segLen(p, k - 1); if (s > a * L && s < b * L) out.push(p[k]); }
+    out.push(at(b * L));
+    return rev ? out.reverse() : out;
+  }
+  // starts and ends are lists of {x, y} (building doors or outline points); the route may leave from any start and arrive at any end
+  function route(starts, ends) {
+    const S = starts.map(p => ({ p, s: snap(p.x, p.y) })).filter(o => o.s), T = ends.map(p => ({ p, s: snap(p.x, p.y) })).filter(o => o.s);
+    if (!S.length || !T.length) return null;
+    const n = N.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), via = new Int32Array(n).fill(-1), src = new Int32Array(n).fill(-1);
+    const heap = []; const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i) { const pa = (i - 1) >> 1; if (heap[pa][0] <= heap[i][0]) break; [heap[pa], heap[i]] = [heap[i], heap[pa]]; i = pa; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const W = ei => E[ei][3];
+    S.forEach((o, si) => { const e = E[o.s.ei], L = polyLen[o.s.ei];
+      for (const [v, frac] of [[e[0], o.s.f], [e[1], 1 - o.s.f]]) { const d = o.s.d * 1.2 + frac * L * W(o.s.ei); if (d < dist[v]) { dist[v] = d; src[v] = si; prev[v] = -1; via[v] = -1; push(d, v); } } });
+    const tgt = new Map(); T.forEach((o, ti) => { const e = E[o.s.ei], L = polyLen[o.s.ei]; for (const [v, frac] of [[e[0], o.s.f], [e[1], 1 - o.s.f]]) { const c = frac * L * W(o.s.ei) + o.s.d * 1.2; if (!tgt.has(v)) tgt.set(v, []); tgt.get(v).push([ti, c]); } });
+    let best = Infinity, bestEnd = null;
+    // starts and ends on the same edge: walk straight along it
+    S.forEach((a, si) => T.forEach((b, ti) => { if (a.s.ei === b.s.ei) { const c = a.s.d * 1.2 + b.s.d * 1.2 + Math.abs(a.s.f - b.s.f) * polyLen[a.s.ei] * W(a.s.ei); if (c < best) { best = c; bestEnd = { direct: true, si, ti }; } } }));
+    while (heap.length) {
+      const [d, v] = pop(); if (d > dist[v]) continue; if (d >= best) break;
+      const tl = tgt.get(v); if (tl) for (const [ti, c] of tl) if (d + c < best) { best = d + c; bestEnd = { v, ti }; }
+      for (const ei of adj[v]) { const e = E[ei], u = e[0] === v ? e[1] : e[0], nd = d + polyLen[ei] * W(ei);
+        if (nd < dist[u]) { dist[u] = nd; prev[u] = v; via[u] = ei; src[u] = src[v]; push(nd, u); } }
+    }
+    if (!bestEnd) return null;
+    let pts;
+    if (bestEnd.direct) { const a = S[bestEnd.si], b = T[bestEnd.ti]; pts = [[a.p.x, a.p.y], ...slice(a.s.ei, a.s.f, b.s.f), [b.p.x, b.p.y]]; }
+    else {
+      const chain = []; let v = bestEnd.v; while (via[v] >= 0) { chain.push([via[v], v]); v = prev[v]; }
+      chain.reverse();
+      const a = S[src[v]], first = v, b = T[bestEnd.ti];
+      pts = [[a.p.x, a.p.y], ...slice(a.s.ei, a.s.f, E[a.s.ei][0] === first ? 0 : 1)];
+      for (const [ei, to] of chain) { const fromStart = E[ei][1] === to; pts.push(...slice(ei, fromStart ? 0 : 1, fromStart ? 1 : 0).slice(1)); }
+      const last = bestEnd.v; pts.push(...slice(b.s.ei, E[b.s.ei][0] === last ? 0 : 1, b.s.f).slice(1), [b.p.x, b.p.y]);
+    }
+    const clean = [pts[0]]; for (const q of pts) { const l = clean[clean.length - 1]; if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 0.3) clean.push(q); }
+    let len = 0; for (let i = 1; i < clean.length; i++) len += Math.hypot(clean[i][0] - clean[i - 1][0], clean[i][1] - clean[i - 1][1]);
+    return { pts: clean, len };
+  }
+  return { route, snap, ent: R.ent || [] };
+}
+
+let RT = null, rtLoading = null, rRes = null, rGroup = null, gRouteEls = [];
+const rEnds = [null, null];
+const getRouter = () => RT ? Promise.resolve(RT) : (rtLoading ||= fetch('routes.json').then(r => r.json()).then(j => (RT = makeRouter(j))));
+function nearOutline(x, y, o) { let md = 1e9; for (let i = 0; i < o.length; i++) { const [x1, y1] = o[i], [x2, y2] = o[(i + 1) % o.length], dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / L2)) : 0; md = Math.min(md, Math.hypot(x - x1 - t * dx, y - y1 - t * dy)); } return md; }
+// where a walk can begin or end: mapped doors if the building has them, otherwise points around its outline
+function endPts(l) {
+  const b = l.b;
+  if (b && b.o && b.o.length > 2) {
+    const doors = RT.ent.filter(([x, y]) => Math.abs(x - b.x) < 300 && Math.abs(y - b.y) < 300 && nearOutline(x, y, b.o) < 3).map(([x, y]) => ({ x, y }));
+    if (doors.length) return doors;
+    const step = Math.max(1, Math.floor(b.o.length / 16)), pts = [];
+    for (let i = 0; i < b.o.length; i += step) pts.push({ x: b.o[i][0], y: b.o[i][1] });
+    return pts;
+  }
+  return [{ x: l.x, y: l.y }];
+}
+function showEnds() {
+  for (const [i, id, empty] of [[0, 'rfrom', 'Pick a start'], [1, 'rto', "Pick where you're going"]]) { $(id).textContent = rEnds[i] ? rEnds[i].t : empty; $(id).classList.toggle('empty', !rEnds[i]); }
+  $('rhint').style.display = rEnds[0] && rEnds[1] ? 'none' : 'block';
+}
+function clearDraw() {
+  if (rGroup) { scene.remove(rGroup); rGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); rGroup = null; }
+  for (const el of gRouteEls) el.remove(); gRouteEls = [];
+  dirty = true;
+}
+const rLine = new THREE.MeshBasicMaterial({ color: 0x1d6fe0, polygonOffset: true, polygonOffsetFactor: -4 });
+const rEdge = new THREE.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -3 });
+function pin(x, y, color) {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, emissive: color, emissiveIntensity: 0.25 });
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 14, 8), m); stick.position.y = 7; g.add(stick);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 10), m); ball.position.y = 16; g.add(ball);
+  g.position.set(x, 0, -y); return g;
+}
+function drawRoute(r) {
+  clearDraw();
+  rGroup = new THREE.Group();
+  const e = ribbon(r.pts, 6, 0.42), c = ribbon(r.pts, 3.6, 0.5);
+  if (e) rGroup.add(new THREE.Mesh(e, rEdge)); if (c) rGroup.add(new THREE.Mesh(c, rLine));
+  const a = r.pts[0], b = r.pts[r.pts.length - 1];
+  rGroup.add(pin(a[0], a[1], 0x1f9d55), pin(b[0], b[1], 0xd0453f));
+  scene.add(rGroup);
+  if (gMap) gRoute();
+  dirty = true;
+}
+async function gRoute() {
+  for (const el of gRouteEls) el.remove(); gRouteEls = [];
+  if (!rRes || !gMap) return;
+  try {
+    const lib = await google.maps.importLibrary('maps3d');
+    const CL = lib.AltitudeMode ? lib.AltitudeMode.CLAMP_TO_GROUND : 'CLAMP_TO_GROUND', REL = lib.AltitudeMode ? lib.AltitudeMode.RELATIVE_TO_GROUND : 'RELATIVE_TO_GROUND';
+    const line = new lib.Polyline3DElement({ coordinates: rRes.pts.map(p => ({ ...toLL(p[0], p[1]), altitude: 0 })), altitudeMode: CL, strokeColor: '#1d6fe0', strokeWidth: 9, outerColor: '#ffffff', outerWidth: 0.35, drawsOccludedSegments: true });
+    const a = rRes.pts[0], b = rRes.pts[rRes.pts.length - 1];
+    const ma = new lib.Marker3DElement({ position: { ...toLL(a[0], a[1]), altitude: 12 }, altitudeMode: REL, extruded: true, drawsWhenOccluded: true, label: 'Start: ' + rEnds[0].t, collisionPriority: 1000 });
+    const mb = new lib.Marker3DElement({ position: { ...toLL(b[0], b[1]), altitude: 12 }, altitudeMode: REL, extruded: true, drawsWhenOccluded: true, label: 'End: ' + rEnds[1].t, collisionPriority: 1000 });
+    for (const el of [line, ma, mb]) { gMap.append(el); gRouteEls.push(el); }
+  } catch (e) { console.warn('route on Google map', e); }
+}
+async function runRoute() {
+  const [A, Bn] = rEnds;
+  if (!A || !Bn) { clearDraw(); rRes = null; $('rsum').textContent = ''; return; }
+  if (A === Bn || A.t === Bn.t) { clearDraw(); rRes = null; $('rsum').textContent = 'Start and end are the same place.'; return; }
+  $('rsum').textContent = 'Finding the shortest walk…';
+  let r = null;
+  try { await getRouter(); r = RT.route(endPts(A), endPts(Bn)); } catch (e) { console.warn(e); }
+  if (rEnds[0] !== A || rEnds[1] !== Bn) return;
+  rRes = r;
+  if (!r) { clearDraw(); $('rsum').textContent = "I couldn't find a walking route between these on the mapped paths."; return; }
+  const mi = r.len / 1609.34, min = Math.max(1, Math.round(r.len / 80));
+  $('rsum').innerHTML = `About ${min} min walk · ${mi >= 0.1 ? mi.toFixed(mi < 1 ? 2 : 1) + ' mi' : Math.round(r.len * 3.281) + ' ft'} (${Math.round(r.len)} m)<small>On mapped sidewalks and paths, at an easy pace. Doors are from the map where it has them.</small>`;
+  drawRoute(r);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of r.pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  select(null);
+  flyTo((x0 + x1) / 2, (y0 + y1) / 2, Math.max(260, Math.hypot(x1 - x0, y1 - y0) * 1.35), 1.05);
+}
+function setEnd(i, l) {
+  if (!l) return;
+  rEnds[i] = { t: l.t, x: l.x, y: l.y, b: l.b || null };
+  $('route').hidden = false; showEnds(); runRoute();
+}
+$('dirbtn').onclick = () => { $('route').hidden = false; showEnds(); getRouter(); $('q').focus(); };
+$('rclose').onclick = () => { $('route').hidden = true; };
+$('rclear').onclick = () => { rEnds[0] = rEnds[1] = null; rRes = null; clearDraw(); showEnds(); $('rsum').textContent = ''; };
+$('rswap').onclick = () => { [rEnds[0], rEnds[1]] = [rEnds[1], rEnds[0]]; showEnds(); runRoute(); };
 
 // ---------- loop
 let dirty = true;

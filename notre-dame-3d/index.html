@@ -76,6 +76,17 @@ header .sub{font-size:13px;color:#c9d3e0;white-space:nowrap;overflow:hidden;text
 .lb.fut{background:rgba(214,234,255,.95);border:1px dashed #2b5d93;color:#123a66}
 #help{position:fixed;right:12px;bottom:200px;z-index:8;font-size:12.5px;color:#14202f;background:rgba(255,255,255,.88);border-radius:8px;padding:7px 10px;max-width:260px}
 @media(max-width:760px){#views{bottom:150px!important}#tl{bottom:28px}#yr{font-size:21px;min-width:52px}header .sub{display:none}#side{width:auto;right:12px}#side:not(.min) .chips button{padding:6px 9px}#info{top:auto;bottom:200px;right:8px;left:8px;width:auto;max-height:55vh;overflow:auto}#views{justify-content:flex-start}#help{display:none}}
+#grow{position:fixed;top:68px;right:12px;z-index:12;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(320px,calc(100vw - 24px))}
+#grow[hidden]{display:none}
+#grow button{border:2px solid #fff;background:var(--gold);color:#0c2340;border-radius:999px;padding:12px 20px;font:700 16px Inter,sans-serif;cursor:pointer;min-height:48px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+#grow button:hover{filter:brightness(1.07)}
+#grow button[aria-pressed=true]{background:var(--navy);color:#fff}
+#grow button:disabled{opacity:.6;cursor:default}
+#gst{background:rgba(255,255,255,.94);color:#14202f;border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.35;box-shadow:0 2px 8px rgba(0,0,0,.15);text-align:right}
+#gst.err{background:#fff3cd;color:#5a3d00;border:1px solid #e0b84a}
+@media(max-width:760px){#grow{top:auto;bottom:206px}#grow button{padding:10px 16px;font-size:15px}}
+#gwrap{position:fixed;inset:56px 0 28px 0;z-index:1;visibility:hidden}#gwrap gmp-map-3d{display:block;width:100%;height:100%}
+body.goog #gwrap{visibility:visible}body.goog #stage,body.goog #labels,body.goog #tl{visibility:hidden}body.goog #tl{display:none}body.goog #views{bottom:70px!important}body.goog #help{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -83,6 +94,7 @@ header .sub{font-size:13px;color:#c9d3e0;white-space:nowrap;overflow:hidden;text
 <header><h1>Notre Dame <b>in 3D</b></h1><div class="sub">Every building on campus, labeled. Slide through the years to watch campus grow.</div></header>
 <div id="stage"></div>
 <div id="labels"></div>
+<div id="gwrap"></div>
 <div id="load"><div>Loading campus map…</div><div id="bar"><i></i></div><div id="lt" style="font-size:13px;font-weight:500"></div></div>
 <aside id="side">
   <button id="hide" aria-expanded="true">Hide</button>
@@ -92,6 +104,7 @@ header .sub{font-size:13px;color:#c9d3e0;white-space:nowrap;overflow:hidden;text
   <div class="row"><span>Sun</span><input id="sun" type="range" min="5" max="21" step="0.25" value="15" aria-label="Time of day"><span id="sunv">3 PM</span></div>
   <div class="row"><label><input type="checkbox" id="showlab" checked> Labels</label><label><input type="checkbox" id="showtrees" checked> Trees</label><label><input type="checkbox" id="shad"> Shadows</label></div>
 </aside>
+<div id="grow" hidden><button id="gbtn" aria-pressed="false">See real 3D (Google)</button><div id="gst">Photo-real buildings from Google Maps</div></div>
 <section id="info" aria-live="polite"><button id="close" aria-label="Close">×</button><div class="top"><h2 id="iname"></h2><div class="cat" id="icat"></div></div><div class="body" id="ibody"></div></section>
 <nav id="views" aria-label="Fly to"></nav>
 <section id="tl" aria-label="Campus over time">
@@ -106,6 +119,7 @@ header .sub{font-size:13px;color:#c9d3e0;white-space:nowrap;overflow:hidden;text
 addEventListener('error', e => { const t = document.getElementById('lt'); if (t && document.getElementById('load')) t.textContent = 'This browser could not draw the 3D map (' + (e.message || 'unknown error') + '). Try Chrome, Edge or Safari with hardware acceleration on.'; });
 addEventListener('unhandledrejection', e => { const t = document.getElementById('lt'); if (t && document.getElementById('load')) t.textContent = 'This browser could not draw the 3D map (' + ((e.reason && e.reason.message) || e.reason || 'unknown error') + '). Try Chrome, Edge or Safari with hardware acceleration on.'; });
 </script>
+<script src="google-key.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -572,6 +586,7 @@ function setCat(k) {
     }
   }
   bGeo.attributes.color.needsUpdate = true; dirty = true; save();
+  if (gMap) gMarks();
 }
 
 // ---------- selection & info
@@ -642,6 +657,7 @@ renderer.domElement.addEventListener('pointerup', e => {
 // ---------- camera moves
 let anim = null;
 function flyTo(x, y, dist, pitch = 0.95, yaw = null) {
+  if (gOn && gMap) { gFly(x, y, dist, pitch, yaw); return; }
   const t0 = controls.target.clone(), p0 = camera.position.clone();
   const t1 = W(x, y, 0);
   const cur = p0.clone().sub(t0); const az = yaw ?? Math.atan2(cur.x, cur.z);
@@ -715,7 +731,7 @@ function setSun(hr) {
   dirty = true;
 }
 $('sun').addEventListener('input', e => { setSun(+e.target.value); save(); });
-$('showlab').addEventListener('change', e => { showLabels = e.target.checked; dirty = true; save(); });
+$('showlab').addEventListener('change', e => { showLabels = e.target.checked; dirty = true; save(); if (gMap) gMarks(); });
 $('showtrees').addEventListener('change', e => { trunks.visible = crowns.visible = cones.visible = e.target.checked; dirty = true; save(); });
 $('shad').addEventListener('change', e => { setShadows(e.target.checked); save(); });
 function setShadows(on) { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); dirty = true; }
@@ -754,6 +770,127 @@ function start(st) {
   if (!st.c) setTimeout(() => flyTo(40, -170, 1150, 0.72, 0.3), 350);
 }
 
+// ---------- Real 3D from Google (Maps JavaScript API, 3D map). Nothing is requested from Google until a visitor presses the button.
+// The Google map is made once per page; switching back and forth reuses it. Failures are never retried.
+const GKEY = typeof window.GOOGLE_MAPS_KEY === 'string' && window.GOOGLE_MAPS_KEY.length > 20 ? window.GOOGLE_MAPS_KEY : null;
+const creditHTML = $('credit').innerHTML;
+let gOn = false, gMap = null, gStarting = false, gFail = false, gClickT = 0;
+const gMarkers = [];
+if (GKEY) $('grow').hidden = false;
+const gSay = (t, err) => { $('gst').textContent = t; $('gst').classList.toggle('err', !!err); };
+let gSteady = false, gSlowT = 0;
+const D2R = Math.PI / 180, toLL = (x, y) => ({ lat: LAT0 + y / KY, lng: LON0 + x / KX });
+const num = v => typeof v === 'function' ? v() : +v;
+function gCap() { // no more than 10 Google map loads a day from one browser
+  try { const d = new Date().toISOString().slice(0, 10); const s = JSON.parse(localStorage.getItem('nd3d-google') || '{}'); if (s.d !== d) { s.d = d; s.n = 0; } if (s.n >= 10) return false; s.n++; localStorage.setItem('nd3d-google', JSON.stringify(s)); } catch (e) {}
+  return true;
+}
+function gError() {
+  if (gFail) return;
+  gFail = true; gStarting = false; if (gOn) gSet(false);
+  $('gbtn').disabled = true;
+  clearTimeout(gSlowT);
+  gSay("Google's 3D map didn't load. Your free daily limit may be used up, or the key isn't allowed on this page. Showing my model.", true);
+}
+window.gm_authFailure = gError; // Google calls this when the key is refused
+function loadMaps() {
+  return new Promise((res, rej) => {
+    window.__ndMapsReady = () => res();
+    const s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(GKEY) + '&v=beta&loading=async&callback=__ndMapsReady';
+    s.async = true; s.onerror = () => rej(new Error('maps script'));
+    document.head.appendChild(s);
+  });
+}
+function gCamFromThree() {
+  const t = controls.target, off = camera.position.clone().sub(t), dist = Math.max(60, off.length());
+  const pitch = Math.asin(Math.min(1, Math.max(0, off.y / dist))), az = Math.atan2(off.x, off.z);
+  return { center: { ...toLL(t.x, -t.z), altitude: 0 }, range: dist, tilt: Math.min(80, 90 - pitch / D2R), heading: ((-az / D2R) % 360 + 360) % 360 };
+}
+function gThreeFromMap() {
+  const c = gMap.center; if (!c) return;
+  const x = (num(c.lng) - LON0) * KX, y = (num(c.lat) - LAT0) * KY;
+  const r = +gMap.range || 800, p = (90 - (+gMap.tilt || 0)) * D2R, az = -(+gMap.heading || 0) * D2R;
+  controls.target.copy(W(x, y, 0));
+  camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(az) * Math.cos(p), Math.sin(p), Math.cos(az) * Math.cos(p)).multiplyScalar(r));
+  dirty = true;
+}
+function gFly(x, y, dist, pitch, yaw) {
+  const heading = yaw == null ? (+gMap.heading || 0) : ((-yaw / D2R) % 360 + 360) % 360;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  gMap.flyCameraTo({ endCamera: { center: { ...toLL(x, y), altitude: 0 }, range: dist, tilt: Math.max(0, Math.min(80, 90 - pitch / D2R)), heading }, durationMillis: reduce ? 0 : 1600 });
+}
+function gMarks() {
+  for (const { m, l } of gMarkers) {
+    let on = showLabels;
+    if (on && catFilter !== 'all' && !l.area) on = catFilter === 'lm' ? l.pri >= 90 : l.cat === catFilter || l.pri >= 90;
+    if (on && !m.isConnected) gMap.append(m); else if (!on && m.isConnected) m.remove();
+  }
+}
+function gPickAt(lat, lng) {
+  const x = (lng - LON0) * KX, y = (lat - LAT0) * KY;
+  const inside = (p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  let best = null;
+  for (const b of B) if (b.k === 'bld' && b.c !== 'fut' && Math.abs(b.x - x) < 400 && Math.abs(b.y - y) < 400 && inside(b.o) && (!best || (b.n && !best.n) || (!!b.n === !!best.n && b.A < best.A))) best = b;
+  if (!best) { select(null); return; }
+  select(L.find(l => l.b === best) || { t: best.n || (CATNAME[best.c] || 'Building') + ' (no name in the map data)', x: best.x, y: best.y, z: best.h, b: best, cat: best.c }, false);
+}
+async function gStart() {
+  await loadMaps();
+  const lib = await google.maps.importLibrary('maps3d');
+  const { Map3DElement, Marker3DElement, Marker3DInteractiveElement } = lib;
+  const map = new Map3DElement({ ...gCamFromThree(), mode: lib.MapMode ? lib.MapMode.SATELLITE : 'SATELLITE' });
+  map.addEventListener('gmp-error', gError);
+  map.addEventListener('gmp-steadychange', e => { if (e.isSteady && !gSteady) { gSteady = true; clearTimeout(gSlowT); if (gOn) gSay('Photo-real campus from Google Maps. Click a label for details.'); } });
+  gSlowT = setTimeout(() => { if (!gSteady && !gFail) gSay("Google's 3D map is taking a long time. If it stays blank, your free daily limit may be used up. Press the button again to go back.", true); }, 25000);
+  map.addEventListener('gmp-click', e => {
+    if (performance.now() - gClickT < 400 || !e.position) return;
+    gPickAt(num(e.position.lat), num(e.position.lng));
+  });
+  $('gwrap').appendChild(map);
+  gMap = map;
+  const REL = lib.AltitudeMode ? lib.AltitudeMode.RELATIVE_TO_GROUND : 'RELATIVE_TO_GROUND';
+  const pick = L.filter(l => !(l.yr && l.yr > 2026) && (l.area ? l.pri >= 60 : l.pri >= 28)).slice(0, 160);
+  for (const l of pick) {
+    const opts = { position: { ...toLL(l.x, l.y), altitude: l.area ? 3 : l.z }, altitudeMode: REL, label: l.t, extruded: !l.area, drawsWhenOccluded: l.pri >= 90, collisionBehavior: 'OPTIONAL_AND_HIDES_LOWER_PRIORITY', collisionPriority: Math.round(l.pri) };
+    let m;
+    if (l.area) m = new Marker3DElement(opts);
+    else { m = new Marker3DInteractiveElement({ ...opts, title: l.t }); m.addEventListener('gmp-click', () => { gClickT = performance.now(); select(l, false); }); }
+    gMarkers.push({ m, l });
+  }
+}
+function gSet(on) {
+  if (on === gOn) return;
+  if (on) {
+    if (!GKEY || gFail || gStarting) return;
+    if (!gMap) {
+      if (!gCap()) { gSay("Google's 3D map is done for today on this browser. Try again tomorrow.", true); return; }
+      gStarting = true; gSay('Loading Google 3D…'); $('gbtn').disabled = true;
+      gStart().then(() => { gStarting = false; $('gbtn').disabled = gFail; if (!gFail) gSet(true); }).catch(() => gError());
+      return;
+    }
+    gOn = true; anim = null;
+    if (playing) { playing = false; $('play').textContent = '▶'; }
+    setYear(2026);
+    gMap.flyCameraTo({ endCamera: gCamFromThree(), durationMillis: 0 });
+    document.body.classList.add('goog');
+    $('gbtn').setAttribute('aria-pressed', 'true'); $('gbtn').textContent = 'Back to my model';
+    gSay(gSteady ? 'Photo-real campus from Google Maps. Click a label for details.' : 'Loading Google 3D…');
+    $('credit').innerHTML = 'The 3D buildings, trees and ground in this view are from Google Maps. Labels and building facts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and my notes.';
+    gMarks();
+  } else {
+    gOn = false;
+    if (gMap && !gFail) gThreeFromMap();
+    document.body.classList.remove('goog');
+    $('gbtn').setAttribute('aria-pressed', 'false'); $('gbtn').textContent = 'See real 3D (Google)';
+    if (!gFail) gSay('Photo-real buildings from Google Maps');
+    $('credit').innerHTML = creditHTML;
+    for (const l of L) l.w = 0;
+  }
+  dirty = true;
+}
+$('gbtn').onclick = () => gSet(!gOn);
+
 // ---------- loop
 let dirty = true;
 controls.addEventListener('change', () => { dirty = true; save(); });
@@ -771,7 +908,7 @@ function frame(now) {
   }
   if (playing) { playT += dt * 7; if (playT >= +$('year').max) { playT = +$('year').max; playing = false; $('play').textContent = '▶'; } if (Math.floor(playT) !== curYear) setYear(Math.floor(playT)); U.uYear.value = playT; dirty = true; }
   const moved = controls.update();
-  if (dirty || moved || anim) {
+  if ((dirty || moved || anim) && !gOn) {
     const off = sun.userData.off || new THREE.Vector3(1000, 1500, 800);
     sun.target.position.copy(controls.target); sun.position.copy(controls.target).add(off);
     renderer.render(scene, camera); placeLabels(); dirty = false;
