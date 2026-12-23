@@ -62,15 +62,20 @@ const dlg = $('dlg');
 $('dClose').onclick = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 const PCT = {b: [], f: []};
+let adSrc = store.get('adSrc', 'imdb');
+const SRC = {imdb: ['IMDb', 10, 1], lb: ['Letterboxd', 5, 2]};
+const mr = f => adSrc === 'lb' ? f.lb : f.r;
+const hasAd = b => !!(b.f && b.r && mr(b.f[0]) != null);
+function setPCT() { PCT.b = []; PCT.f = []; for (const b of B) if (hasAd(b)) { PCT.b.push(b.r); PCT.f.push(mr(b.f[0])); } }
 const pct = (arr, v) => { let lo = 0, eq = 0; for (const x of arr) { if (x < v) lo++; else if (x === v) eq++; } return Math.round((lo + eq / 2) / arr.length * 100); };
-const bp = b => pct(PCT.b, b.r), fp = f => pct(PCT.f, f.r);
-function verdict(b, f) { const d = bp(b) - fp(f); return d > 10 ? 'b' : d < -10 ? 'm' : 't'; }
+const bp = b => pct(PCT.b, b.r), fp = f => pct(PCT.f, mr(f));
+function verdict(b, f) { if (mr(f) == null) return null; const d = bp(b) - fp(f); return d > 10 ? 'b' : d < -10 ? 'm' : 't'; }
 const WIN = {b: 'Book wins', m: 'Movie wins', t: 'Tie'};
 function openBook(i) {
   const b = B[i]; if (!b) return;
   const pl = (b.p || []).filter(p => p.n).map(p => `<li>${esc(p.n)}${p.y0 != null ? ', ' + esc(yrs(p.y0, p.y1)) : ''}</li>`).join('');
   const wl = (b.p || []).filter(p => p.w).map(p => esc(p.w)).join(', ');
-  const films = (b.f || []).map(f => `<li>${esc(f.t)} (${f.y}), IMDb ${f.r.toFixed(1)}${b.r ? `<span class="win ${verdict(b, f)}">${WIN[verdict(b, f)]}</span>` : ''}</li>`).join('');
+  const films = (b.f || []).map(f => { const w = b.r && hasAd(b) ? verdict(b, f) : null; return `<li>${esc(f.t)} (${f.y}), IMDb ${f.r.toFixed(1)}${f.lb != null ? ` · Letterboxd ${f.lb.toFixed(2)}` : ''}${w ? `<span class="win ${w}">${WIN[w]}</span>` : ''}</li>`; }).join('');
   const best = BEST.filter(r => r[4] === i).map(r => `${r[0]} (#${r[1]})`).join(', ');
   $('dBody').innerHTML = `<div class="dtop"><div>${cover(b)}</div><div><h3 id="dTitle">${esc(b.t)}</h3>
    <p style="margin:0 0 6px">by <button type="button" class="alink" data-au="${esc(b.a)}">${esc(b.a)}</button></p>
@@ -79,7 +84,7 @@ function openBook(i) {
    <div class="kv">${b.r ? `<div><span>Goodreads</span><b>${b.r.toFixed(2)}</b>${b.n ? ` <span>${kN(b.n)} ratings</span>` : ''}</div>` : ''}${b.s ? `<div><span>Copies sold</span><b>${milS(b.s)}</b><span>${b.sw ? 'Wikipedia estimate' : 'reported estimate'}</span></div>` : ''}${b.c ? `<div><span>Critics' score</span><b>${b.c}</b><span>${b.l.length} list${b.l.length > 1 ? 's' : ''} or prizes</span></div>` : ''}${best ? `<div><span>US top 10 of the year</span><b>${esc(best)}</b></div>` : ''}</div>
    ${b.l ? `<p class="sm" style="margin:0 0 10px">On: ${b.l.split('').map(c => esc(LISTS[c])).join(', ')}</p>` : ''}
    ${pl ? `<h3 style="font-size:16px;margin-top:14px">Where it's set</h3><ul style="margin:0;padding-left:20px">${pl}</ul>` : ''}${wl ? `<p class="sm">Set in a made-up world: ${wl}</p>` : ''}
-   ${films ? `<h3 style="font-size:16px;margin-top:14px">On screen</h3><ul style="margin:0;padding-left:20px">${films}</ul><p class="sm" style="margin-top:4px">${b.r ? `The book rates higher on Goodreads than ${bp(b)}% of the adapted books here; the winner is whichever version ranks higher on its own site.` : ''}</p>` : ''}
+   ${films ? `<h3 style="font-size:16px;margin-top:14px">On screen</h3><ul style="margin:0;padding-left:20px">${films}</ul><p class="sm" style="margin-top:4px">${b.r && hasAd(b) ? `The book rates higher on Goodreads than ${bp(b)}% of the adapted books here; the winner is whichever version ranks higher on its own site (movies judged on ${SRC[adSrc][0]}).` : ''}</p>` : ''}
    ${b.w ? `<p style="margin-top:14px"><a rel="noopener" target="_blank" href="https://en.wikipedia.org/wiki/${encodeURIComponent(b.w.replace(/ /g, '_'))}">Read more on Wikipedia</a></p>` : ''}`;
   if (!dlg.open) dlg.showModal(); dlg.querySelector('.sheet').scrollTop = 0;
   if (b.w) loadWiki([b.w]); afterRender();
@@ -248,23 +253,28 @@ $('scSort').addEventListener('input', renderSchool);
 // ---------- book vs movie ----------
 let adMore = 60;
 function renderAdapt() {
-  const all = B.map((b, i) => i).filter(i => B[i].f && B[i].r);
+  setPCT();
+  for (const b of $('adSrc').children) b.setAttribute('aria-pressed', b.dataset.k === adSrc);
+  const all = B.map((b, i) => i).filter(i => hasAd(B[i]));
+  const miss = B.filter(b => b.f && b.r && !hasAd(b)).length;
+  $('adSrcNote').textContent = adSrc === 'lb' ? `Letterboxd averages are out of 5, read from each film's Letterboxd page in December 2026. ${miss} adaptations, mostly TV series, have no Letterboxd average and are left out here.` : 'IMDb ratings are out of 10 and approximate, as of late 2025.';
   const v = all.map(i => verdict(B[i], B[i].f[0]));
   const nb = v.filter(x => x === 'b').length, nm = v.filter(x => x === 'm').length, nt = v.length - nb - nm;
   const mw = all.slice().sort((p, q) => (fp(B[q].f[0]) - bp(B[q])) - (fp(B[p].f[0]) - bp(B[p])))[0];
-  $('adFacts').innerHTML = `<div class="fact"><b>${nb}</b><span>times the book won</span></div><div class="fact"><b>${nm}</b><span>times the movie won</span></div><div class="fact"><b>${nt}</b><span>near ties</span></div><div class="fact"><b>${esc(B[mw].f[0].t)}</b><span>the movie that beat its book by the most (IMDb ${B[mw].f[0].r.toFixed(1)}, book ${B[mw].r.toFixed(2)} on Goodreads)</span></div>`;
+  $('adFacts').innerHTML = `<div class="fact"><b>${nb}</b><span>times the book won</span></div><div class="fact"><b>${nm}</b><span>times the movie won</span></div><div class="fact"><b>${nt}</b><span>near ties</span></div><div class="fact"><b>${esc(B[mw].f[0].t)}</b><span>the movie that beat its book by the most (${SRC[adSrc][0]} ${mr(B[mw].f[0]).toFixed(SRC[adSrc][2])}, book ${B[mw].r.toFixed(2)} on Goodreads)</span></div>`;
   drawAdapt();
 }
 function drawAdapt() {
   const s = $('adSort').value, g = +$('adGenre').value, t = $('adFind').value.trim().toLowerCase();
   const d = i => bp(B[i]) - fp(B[i].f[0]);
-  const list = B.map((b, i) => i).filter(i => B[i].f && B[i].r && (g < 0 || B[i].g === g) && (!t || B[i].t.toLowerCase().includes(t) || B[i].f.some(f => f.t.toLowerCase().includes(t)) || B[i].a.toLowerCase().includes(t)))
-    .sort((p, q) => s === 'b' ? d(q) - d(p) : s === 'm' ? d(p) - d(q) : s === 'f' ? B[q].f[0].r - B[p].f[0].r : B[q].f[0].y - B[p].f[0].y);
-  $('adList').innerHTML = (list.length ? '' : '<p class="empty">No books match.</p>') + list.slice(0, adMore).map(i => { const b = B[i], f = b.f[0], w = verdict(b, f); return `<div class="vs" data-b="${i}"><div>${cover(b)}</div><div><b>${esc(b.t)}</b><span class="win ${w}">${WIN[w]}</span><div class="sm">${esc(b.a)}, ${esc(yr(b.y))} · ${esc(f.t)} (${f.y})${b.f.length > 1 ? ` and ${esc(b.f[1].t)} (${b.f[1].y})` : ''}</div></div><div class="two"><div><span>Book</span><div class="tr"><i style="width:${b.r / 5 * 100}%;background:var(--or)"></i></div><b>${b.r.toFixed(2)}</b></div><div><span>Movie</span><div class="tr"><i style="width:${f.r * 10}%;background:var(--ink)"></i></div><b>${f.r.toFixed(1)}</b></div></div></div>`; }).join('') + (list.length > adMore ? `<p><button type="button" class="btn" id="adMoreBtn">Show ${Math.min(60, list.length - adMore)} more of ${list.length - adMore}</button></p>` : '');
+  const list = B.map((b, i) => i).filter(i => hasAd(B[i]) && (g < 0 || B[i].g === g) && (!t || B[i].t.toLowerCase().includes(t) || B[i].f.some(f => f.t.toLowerCase().includes(t)) || B[i].a.toLowerCase().includes(t)))
+    .sort((p, q) => s === 'b' ? d(q) - d(p) : s === 'm' ? d(p) - d(q) : s === 'f' ? mr(B[q].f[0]) - mr(B[p].f[0]) : B[q].f[0].y - B[p].f[0].y);
+  $('adList').innerHTML = (list.length ? '' : '<p class="empty">No books match.</p>') + list.slice(0, adMore).map(i => { const b = B[i], f = b.f[0], w = verdict(b, f); return `<div class="vs" data-b="${i}"><div>${cover(b)}</div><div><b>${esc(b.t)}</b><span class="win ${w}">${WIN[w]}</span><div class="sm">${esc(b.a)}, ${esc(yr(b.y))} · ${esc(f.t)} (${f.y})${b.f.length > 1 ? ` and ${esc(b.f[1].t)} (${b.f[1].y})` : ''}</div></div><div class="two"><div><span>Book</span><div class="tr"><i style="width:${b.r / 5 * 100}%;background:var(--or)"></i></div><b>${b.r.toFixed(2)}</b></div><div><span>Movie</span><div class="tr"><i style="width:${mr(f) / SRC[adSrc][1] * 100}%;background:var(--ink)"></i></div><b>${mr(f).toFixed(SRC[adSrc][2])}</b></div></div></div>`; }).join('') + (list.length > adMore ? `<p><button type="button" class="btn" id="adMoreBtn">Show ${Math.min(60, list.length - adMore)} more of ${list.length - adMore}</button></p>` : '');
   if ($('adMoreBtn')) $('adMoreBtn').onclick = () => { adMore += 60; drawAdapt(); };
   afterRender();
 }
 ['adSort', 'adGenre', 'adFind'].forEach(id => $(id).addEventListener('input', () => { adMore = 60; drawAdapt(); }));
+$('adSrc').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; adSrc = b.dataset.k; store.set('adSrc', adSrc); adMore = 60; renderAdapt(); });
 
 // ---------- map ----------
 const ERAS = [['all', 'All time', -1300, 2030], ['anc', 'Ancient', -1300, 499], ['mid', 'Middle Ages', 500, 1499], ['early', '1500–1799', 1500, 1799], ['c19', '1800s', 1800, 1899], ['war', '1900–1945', 1900, 1945], ['late', '1946–1999', 1946, 1999], ['now', '2000 on', 2000, 2030]];
@@ -453,7 +463,7 @@ new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (current
 
 // ---------- load ----------
 function boot(state) {
-  fetch('data.json?v=2').then(r => r.json()).then(d => {
+  fetch('data.json?v=3').then(r => r.json()).then(d => {
     G = d.genres; B = d.books; A = d.authors; BEST = d.best;
     for (const a of A) AM.set(a.n, a);
     for (const a of A) AU.set(a.n, {books: [], best: [], gc: []});
@@ -464,7 +474,7 @@ function boot(state) {
     $('auGenre').innerHTML += G.map((g, k) => `<option value="${k}">${esc(g)}</option>`).join('');
     $('adGenre').innerHTML += G.map((g, k) => `<option value="${k}">${esc(g)}</option>`).join('');
     mapPoints();
-    for (const b of B) if (b.f && b.r) { PCT.b.push(b.r); PCT.f.push(b.f[0].r); }
+    setPCT();
     if (state && state.gm) Object.assign(GM, state.gm);
     $('loading').hidden = true;
     show();

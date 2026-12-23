@@ -70,6 +70,27 @@ for line in open(os.path.join(D, 'sales-wiki.txt'), encoding='utf-8'):
 for b in books:
     v = SW.get(key(b['t']) + '|' + akey(b['a']))
     if v is not None: b['s'] = v; b['sw'] = 1
+# Letterboxd averages (out of 5) read from each film's Letterboxd page: build/lb/films-N.txt + lb-N.txt, same line order
+LB = {}
+LBD = os.path.join(os.path.dirname(D), 'lb')
+if os.path.isdir(LBD):
+    for fn in sorted(os.listdir(LBD)):
+        m = re.match(r'films-(\d+)\.txt$', fn)
+        if not m or not os.path.exists(os.path.join(LBD, 'lb-%s.txt' % m.group(1))): continue
+        fl = [l.rstrip('\n').split(' | ') for l in open(os.path.join(LBD, fn), encoding='utf-8') if l.strip()]
+        ll = [l.rstrip('\n').split(' | ') for l in open(os.path.join(LBD, 'lb-%s.txt' % m.group(1)), encoding='utf-8') if l.strip()]
+        for f, l in zip(fl, ll):
+            if len(l) >= 3 and num(l[2]) is not None and l[0].strip() == f[0].strip():
+                LB[(f[0].strip(), int(f[2]), f[3].strip())] = round(num(l[2]), 2)
+    rt, ro = os.path.join(LBD, 'retry.txt'), os.path.join(LBD, 'retry-out.txt')
+    if os.path.exists(rt) and os.path.exists(ro):
+        for f, l in zip([l.split(' | ') for l in open(rt, encoding='utf-8') if l.strip()], [l.rstrip('\n').split(' | ') for l in open(ro, encoding='utf-8') if l.strip()]):
+            if len(l) >= 3 and num(l[2]) is not None and l[0].strip() == f[0].strip():
+                LB[(f[0].strip(), int(f[1]), f[2].strip())] = round(num(l[2]), 2)
+for b in books:
+    for k, f in enumerate(b.get('f', [])):
+        v = LB.get((b['t'], k, f['t']))
+        if v is not None: f['lb'] = v
 # authors
 authors = {}
 for line in open(os.path.join(D, 'authors.txt'), encoding='utf-8'):
