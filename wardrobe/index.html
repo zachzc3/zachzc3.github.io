@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wardrobe tracker</title>
+<meta name="claude:search" content="A phone-friendly wardrobe tracker. Log each piece of clothing with its category, color, brand, an optional photo and price, tap Wore it today to track how often and how recently it gets worn, and filter to find what has sat unworn. A closet inventory and outfit-rotation log in denim blue and mustard.">
+<meta name="theme-color" content="#26377f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#ffffff;
+  --ink:#141a2e;
+  --mute:#5f6680;
+  --line:#e2e5ef;
+  --card:#f3f5fb;
+  --denim:#26377f;--denim2:#26377f;
+  --must:#f2b631;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#0e1220;
+  --ink:#eef0f8;
+  --mute:#a3aac4;
+  --line:#252c45;
+  --card:#161c31;
+  --denim:#26377f;--denim2:#8ea2ff;
+  --must:#f2b631;
+}}
+:root[data-theme=dark]{
+  --bg:#0e1220;
+  --ink:#eef0f8;
+  --mute:#a3aac4;
+  --line:#252c45;
+  --card:#161c31;
+  --denim:#26377f;--denim2:#8ea2ff;
+  --must:#f2b631;
+}
+@supports (color:light-dark(#000,#fff)){:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e1220);
+  --ink:light-dark(#141a2e,#eef0f8);
+  --mute:light-dark(#5f6680,#a3aac4);
+  --line:light-dark(#e2e5ef,#252c45);
+  --card:light-dark(#f3f5fb,#161c31);
+  --denim:#26377f;--denim2:light-dark(#26377f,#8ea2ff);
+  --must:#f2b631;
+}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--must);outline-offset:2px}
+[hidden]{display:none!important}
+
+header{background:var(--denim);color:#fff;padding:22px 16px 16px}
+.in{max-width:900px;margin:0 auto}
+h1{font:800 34px/1.05 Archivo,system-ui,sans-serif;margin:0}
+.stats{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.stat{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:12px;padding:8px 12px;text-align:left;min-height:52px}
+.stat b{display:block;font:800 22px/1.1 Archivo,sans-serif}
+.stat span{font-size:13px;opacity:.85}
+.stat[aria-pressed=true]{background:var(--must);color:#1b1b1b}
+
+main{max-width:900px;margin:0 auto;padding:12px 16px 110px}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.tools input,.tools select{font-size:16px;padding:11px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg);min-height:46px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:2px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:40px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--denim2);border-color:var(--denim2);color:var(--bg)}
+.dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(127,127,127,.5);flex:none}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:10px}
+.item{background:var(--card);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.pic{aspect-ratio:4/5;position:relative;border:0;padding:0;display:block;width:100%;background:var(--line)}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic .sw{position:absolute;inset:0;display:grid;place-items:center}
+.pic .sw svg{width:58%;height:58%;opacity:.9}
+.pic .tag{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:2px 8px;border-radius:999px}
+.body{padding:10px 10px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
+.nm{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.sub{font-size:13px;color:var(--mute)}
+.old{color:#c0392b}
+.wear{margin-top:auto;border:0;border-radius:10px;min-height:44px;background:var(--denim2);color:var(--bg);font-weight:600;font-size:14px}
+.wear.today{background:var(--must);color:#1b1b1b}
+.empty{padding:36px 18px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:16px;margin-top:14px}
+.count{font-size:14px;color:var(--mute);margin-top:8px}
+
+.fab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));border:0;border-radius:16px;background:var(--must);color:#1b1b1b;font:800 18px Archivo,sans-serif;padding:0 22px;min-height:56px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.more{margin-top:28px;border:2px solid var(--line);border-radius:16px;padding:0 14px}
+.more summary{font-weight:600;padding:14px 0;cursor:pointer}
+.more textarea{width:100%;min-height:110px;font-size:14px;padding:10px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.btn{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 16px;min-height:44px;font-weight:600}
+.btn.pri{background:var(--denim2);border-color:var(--denim2);color:var(--bg)}
+.btn.warn{color:#c0392b}
+
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:end center;z-index:5}
+.panel{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.panel h2{font:800 22px Archivo,sans-serif;margin:0 0 12px}
+.f{display:grid;gap:4px;margin-bottom:12px}
+.f>span{font-size:14px;font-weight:600;color:var(--mute)}
+.f input,.f select,.f textarea{font-size:16px;padding:11px 12px;border:2px solid var(--line);border-radius:12px;background:var(--bg);width:100%}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.colors{display:flex;flex-wrap:wrap;gap:8px}
+.colors button{width:40px;height:40px;border-radius:50%;border:2px solid rgba(127,127,127,.45);padding:0}
+.colors button[aria-pressed=true]{outline:3px solid var(--must);outline-offset:2px}
+.photo{display:flex;gap:12px;align-items:center}
+.photo .prev{width:76px;height:95px;border-radius:10px;background:var(--card);overflow:hidden;flex:none}
+.photo .prev img{width:100%;height:100%;object-fit:cover}
+.photo label{display:inline-flex;align-items:center}
+.photo input{position:absolute;opacity:0;width:1px;height:1px}
+.wearbox{background:var(--card);border-radius:14px;padding:12px;margin-bottom:12px}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper button{width:44px;height:44px;border-radius:10px;border:2px solid var(--line);background:var(--bg);font-size:20px}
+.stepper b{min-width:3ch;text-align:center;font:800 22px Archivo,sans-serif}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 12px 10px 16px;border-radius:12px;display:flex;gap:12px;align-items:center;font-size:15px;max-width:calc(100% - 32px);z-index:6}
+.toast button{background:none;border:0;color:var(--must);font-weight:700;min-height:36px}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>Wardrobe</h1>
+  <div class="stats">
+    <div class="stat"><b id="sTotal">0</b><span>pieces</span></div>
+    <div class="stat"><b id="sMonth">0</b><span>worn in 30 days</span></div>
+    <button class="stat" type="button" id="sStale" aria-pressed="false"><b id="sStaleN">0</b><span>not worn in 90+ days</span></button>
+  </div>
+</div></header>
+
+<main>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Search name, brand, notes" aria-label="Search">
+    <select id="sort" aria-label="Sort">
+      <option value="stale">Not worn lately</option>
+      <option value="recent">Recently worn</option>
+      <option value="most">Most worn</option>
+      <option value="least">Least worn</option>
+      <option value="cpw">Cost per wear</option>
+      <option value="new">Newest added</option>
+      <option value="az">A to Z</option>
+    </select>
+  </div>
+  <div class="chips" id="catChips" aria-label="Category"></div>
+  <div class="chips" id="colorChips" aria-label="Color" style="padding-top:0"></div>
+  <div class="count" id="countLine"></div>
+  <div class="grid" id="grid"></div>
+
+  <details class="more">
+    <summary>Backup and restore</summary>
+    <p class="sub">Your wardrobe is saved on this phone in this browser. Copy a backup now and then and keep it in your notes. Photos aren't included in the backup.</p>
+    <div class="row"><button class="btn" type="button" id="copyBackup">Copy backup</button></div>
+    <textarea id="restoreText" placeholder="Paste a backup here to restore it" aria-label="Backup to restore"></textarea>
+    <div class="row"><button class="btn" type="button" id="restoreBtn">Restore from backup</button><button class="btn" type="button" id="sampleBtn">Load sample items</button></div>
+  </details>
+</main>
+
+<button class="fab" type="button" id="addBtn">Add item</button>
+
+<div class="sheet" id="sheet" hidden>
+  <form class="panel" id="form" role="dialog" aria-modal="true" aria-labelledby="formTitle" autocomplete="off">
+    <h2 id="formTitle">Add item</h2>
+    <label class="f"><span>Name</span><input id="fName" required placeholder="Navy quarter-zip" maxlength="80"></label>
+    <div class="two">
+      <label class="f"><span>Category</span><select id="fCat"></select></label>
+      <label class="f"><span>Size</span><input id="fSize" placeholder="M, 32x30, 10.5" maxlength="20"></label>
+    </div>
+    <div class="f"><span>Color</span><div class="colors" id="fColors"></div></div>
+    <div class="two">
+      <label class="f"><span>Brand</span><input id="fBrand" placeholder="Brand" maxlength="40"></label>
+      <label class="f"><span>Price paid ($)</span><input id="fPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Optional"></label>
+    </div>
+    <div class="f"><span>Photo</span>
+      <div class="photo"><div class="prev" id="fPrev"></div>
+        <div><label class="btn" for="fPhoto">Choose photo</label><input id="fPhoto" type="file" accept="image/*">
+        <button class="btn warn" type="button" id="fPhotoRm" hidden style="margin-left:6px">Remove</button></div></div>
+    </div>
+    <div class="wearbox" id="wearBox">
+      <div class="two">
+        <div class="f"><span>Times worn</span><div class="stepper"><button type="button" id="wDown" aria-label="One fewer wear">–</button><b id="wCount">0</b><button type="button" id="wUp" aria-label="One more wear">+</button></div></div>
+        <label class="f"><span>Last worn</span><input id="fLast" type="date"></label>
+      </div>
+    </div>
+    <label class="f"><span>Notes</span><textarea id="fNotes" rows="2" placeholder="Fit, where it's from, needs tailoring…" maxlength="400"></textarea></label>
+    <div class="row">
+      <button class="btn pri" type="submit">Save</button>
+      <button class="btn" type="button" id="fCancel">Cancel</button>
+      <button class="btn warn" type="button" id="fDelete" hidden style="margin-left:auto">Delete</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" hidden role="status"><span id="toastMsg"></span><button type="button" id="toastUndo">Undo</button></div>
+
+<script>
+{
+const KEY = 'zc-wardrobe-v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const daysSince = s => { if (!s) return Infinity; const [y, m, d] = s.split('-').map(Number); const t = new Date(); return Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(y, m - 1, d)) / 864e5); };
+const ago = s => { const n = daysSince(s); if (n === Infinity) return 'Not worn yet'; if (n <= 0) return 'Worn today'; if (n === 1) return 'Worn yesterday'; if (n < 30) return `Worn ${n} days ago`; if (n < 365) return `Worn ${Math.round(n / 30)} mo ago`; return 'Worn over a year ago'; };
+
+const CATS = ['Tops', 'Shirts', 'Sweaters', 'Bottoms', 'Outerwear', 'Suits and formal', 'Activewear', 'Shoes', 'Accessories', 'Other'];
+const COLORS = [['Black', '#111111'], ['White', '#f7f7f5'], ['Gray', '#8d9096'], ['Navy', '#1f2d5c'], ['Blue', '#3b6fd8'], ['Light blue', '#a9c8ef'], ['Green', '#2f7d4f'], ['Olive', '#6b6b33'], ['Brown', '#6e4a2f'], ['Tan', '#c9a97f'], ['Cream', '#efe6cf'], ['Red', '#c83a32'], ['Burgundy', '#6d1f2f'], ['Pink', '#eba6bd'], ['Purple', '#6c4ba0'], ['Yellow', '#f0c93a'], ['Orange', '#e57c2c'], ['Pattern', 'conic-gradient(#3b6fd8 0 25%,#f7f7f5 0 50%,#c83a32 0 75%,#111 0)']];
+const colorCss = name => (COLORS.find(c => c[0] === name) || ['', '#c8c8c8'])[1];
+const ICON = {
+  Tops: 'M18 10l10-5h8l10 5 8 10-8 5v29H18V25l-8-5z', Shirts: 'M18 10l10-5 4 6 4-6 10 5 8 10-8 5v29H18V25l-8-5z',
+  Sweaters: 'M18 10l10-4h8l10 4 10 14-8 4-4-6v32H20V22l-4 6-8-4z', Bottoms: 'M20 6h24l4 52h-12l-4-30-4 30H16z',
+  Outerwear: 'M18 8l8-3 6 10 6-10 8 3 10 16-7 4v30H15V28l-7-4z', 'Suits and formal': 'M18 8l8-3 6 14 6-14 8 3 8 14-6 4v32H16V26l-6-4z',
+  Activewear: 'M22 8h20l6 14-8 4v32H24V26l-8-4z', Shoes: 'M8 38c8 0 14-8 18-14l10 8c6 4 14 6 20 8v8H8z',
+  Accessories: 'M32 12a14 14 0 1 0 0.1 0zM32 20v12l8 4', Other: 'M14 14h36v36H14z'
+};
+const iconSvg = (cat, col) => { const dark = ['White', 'Cream', 'Light blue', 'Yellow', 'Pink', 'Tan'].includes(col); return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="${ICON[cat] || ICON.Other}" fill="none" stroke="${dark ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.8)'}" stroke-width="3" stroke-linejoin="round"/></svg>`; };
+
+// ---------- Data ----------
+let items = [];
+let view = {cat: 'All', color: 'All', q: '', sort: 'stale', stale: false};
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.items)) { items = s.items; Object.assign(view, s.view || {}); view.q = ''; } } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({items, view})); } catch (e) { note('Could not save on this device'); } };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// Photos live in IndexedDB so they don't crowd the list data
+const photos = new Map();
+let dbp = null;
+function db() {
+  if (dbp) return dbp;
+  dbp = new Promise(res => {
+    try { const r = indexedDB.open('zc-wardrobe', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); }
+  });
+  return dbp;
+}
+async function idb(mode, fn) { const d = await db(); if (!d) return null; return new Promise(res => { try { const tx = d.transaction('p', mode); const r = fn(tx.objectStore('p')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => res(null); } catch (e) { res(null); } }); }
+const putPhoto = (id, url) => { photos.set(id, url); return idb('readwrite', s => s.put(url, id)); };
+const delPhoto = id => { photos.delete(id); return idb('readwrite', s => s.delete(id)); };
+async function loadPhotos() {
+  const d = await db(); if (!d) return;
+  await new Promise(res => { try { const tx = d.transaction('p'); const c = tx.objectStore('p').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { photos.set(cur.key, cur.value); cur.continue(); } }; tx.oncomplete = res; tx.onerror = res; } catch (e) { res(); } });
+  render();
+}
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { const s = Math.min(1, 480 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.78)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(); };
+    img.src = url;
+  });
+}
+
+// ---------- Render ----------
+const ds = s => Math.min(daysSince(s), 1e9);
+function cpw(i) { return i.price > 0 ? i.price / Math.max(1, i.wears || 0) : Infinity; }
+function filtered() {
+  const q = view.q.trim().toLowerCase();
+  let list = items.filter(i => (view.cat === 'All' || i.cat === view.cat) && (view.color === 'All' || i.color === view.color)
+    && (!view.stale || daysSince(i.last) >= 90)
+    && (!q || [i.name, i.brand, i.notes, i.cat, i.color, i.size].join(' ').toLowerCase().includes(q)));
+  const by = {
+    stale: (a, b) => ds(b.last) - ds(a.last) || (a.wears || 0) - (b.wears || 0),
+    recent: (a, b) => ds(a.last) - ds(b.last),
+    most: (a, b) => (b.wears || 0) - (a.wears || 0),
+    least: (a, b) => (a.wears || 0) - (b.wears || 0),
+    cpw: (a, b) => Math.min(cpw(a), 1e9) - Math.min(cpw(b), 1e9),
+    new: (a, b) => (b.added || '').localeCompare(a.added || ''),
+    az: (a, b) => a.name.localeCompare(b.name)
+  }[view.sort];
+  return list.sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
+}
+function render() {
+  $('sTotal').textContent = items.length;
+  $('sMonth').textContent = items.filter(i => daysSince(i.last) <= 30).length;
+  $('sStaleN').textContent = items.filter(i => daysSince(i.last) >= 90).length;
+  $('sStale').setAttribute('aria-pressed', view.stale);
+  $('sort').value = view.sort;
+  const cats = ['All', ...CATS.filter(c => items.some(i => i.cat === c))];
+  if (!cats.includes(view.cat)) view.cat = 'All';
+  $('catChips').innerHTML = cats.map(c => `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${view.cat === c}">${esc(c)} <small>${c === 'All' ? items.length : items.filter(i => i.cat === c).length}</small></button>`).join('');
+  const cols = COLORS.map(c => c[0]).filter(c => items.some(i => i.color === c));
+  if (view.color !== 'All' && !cols.includes(view.color)) view.color = 'All';
+  $('colorChips').innerHTML = cols.length > 1 ? [`<button class="chip" type="button" data-col="All" aria-pressed="${view.color === 'All'}">Any color</button>`, ...cols.map(c => `<button class="chip" type="button" data-col="${esc(c)}" aria-pressed="${view.color === c}"><span class="dot" style="background:${colorCss(c)}"></span>${esc(c)}</button>`)].join('') : '';
+  const list = filtered();
+  $('countLine').textContent = items.length ? `${list.length} of ${items.length} shown` : '';
+  $('grid').innerHTML = !items.length
+    ? '<div class="empty" style="grid-column:1/-1">Nothing here yet. Tap Add item to log your first piece, or load the sample items under Backup to see how it works.</div>'
+    : !list.length ? '<div class="empty" style="grid-column:1/-1">No pieces match these filters.</div>'
+    : list.map(i => {
+      const ph = photos.get(i.id), n = daysSince(i.last), isToday = n <= 0;
+      const c = cpw(i);
+      return `<article class="item">
+        <button class="pic" type="button" data-edit="${i.id}" aria-label="Edit ${esc(i.name)}">${ph ? `<img src="${esc(ph)}" alt="">` : `<span class="sw" style="background:${colorCss(i.color)}">${iconSvg(i.cat, i.color)}</span>`}<span class="tag">${esc(i.cat)}</span></button>
+        <div class="body"><div class="nm">${esc(i.name)}</div>
+          <div class="sub${n >= 90 && n !== Infinity ? ' old' : ''}">${ago(i.last)}</div>
+          <div class="sub">${i.wears || 0} wear${(i.wears || 0) === 1 ? '' : 's'}${c !== Infinity ? ` · $${c.toFixed(2)} a wear` : ''}${i.brand ? ' · ' + esc(i.brand) : ''}</div>
+          <button class="wear${isToday ? ' today' : ''}" type="button" data-wear="${i.id}">${isToday ? 'Worn today ✓' : 'Wore it today'}</button></div></article>`;
+    }).join('');
+  save();
+}
+
+// ---------- Toast / undo ----------
+let snap = null, tt;
+function toast(msg, undoable) { $('toastMsg').textContent = msg; $('toastUndo').hidden = !undoable; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('toast').hidden = true; snap = null; }, 6000); }
+const note = m => toast(m, false);
+function snapshot(msg, extra) { snap = {items: JSON.stringify(items), extra}; toast(msg, true); }
+$('toastUndo').addEventListener('click', () => { if (snap) { items = JSON.parse(snap.items); if (snap.extra) snap.extra(); snap = null; render(); } $('toast').hidden = true; });
+
+// ---------- Events ----------
+$('q').addEventListener('input', e => { view.q = e.target.value; render(); });
+$('sort').addEventListener('change', e => { view.sort = e.target.value; render(); });
+$('sStale').addEventListener('click', () => { view.stale = !view.stale; render(); });
+$('catChips').addEventListener('click', e => { const c = e.target.closest('[data-cat]')?.dataset.cat; if (c) { view.cat = c; render(); } });
+$('colorChips').addEventListener('click', e => { const c = e.target.closest('[data-col]')?.dataset.col; if (c) { view.color = c; render(); } });
+$('grid').addEventListener('click', e => {
+  const w = e.target.closest('[data-wear]')?.dataset.wear;
+  const ed = e.target.closest('[data-edit]')?.dataset.edit;
+  if (w) {
+    const it = items.find(i => i.id === w); if (!it) return;
+    if (daysSince(it.last) <= 0) { snapshot(`Took back today's wear`); it.wears = Math.max(0, (it.wears || 0) - 1); it.last = it.prevLast || ''; delete it.prevLast; }
+    else { snapshot(`Logged ${it.name}`); it.prevLast = it.last || ''; it.wears = (it.wears || 0) + 1; it.last = today(); }
+    render();
+  } else if (ed) openForm(items.find(i => i.id === ed));
+});
+
+// ---------- Form ----------
+let editing = null, fColor = 'Black', fWears = 0, fPhoto = undefined; // undefined = unchanged, null = removed
+$('fCat').innerHTML = CATS.map(c => `<option>${esc(c)}</option>`).join('');
+$('fColors').innerHTML = COLORS.map(([n, c]) => `<button type="button" data-c="${esc(n)}" style="background:${c}" aria-label="${esc(n)}" title="${esc(n)}"></button>`).join('');
+const paintColors = () => $('fColors').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === fColor));
+$('fColors').addEventListener('click', e => { const c = e.target.closest('[data-c]')?.dataset.c; if (c) { fColor = c; paintColors(); } });
+const paintPrev = url => { $('fPrev').innerHTML = url ? `<img src="${esc(url)}" alt="">` : ''; $('fPhotoRm').hidden = !url; };
+function openForm(it) {
+  editing = it || null; fPhoto = undefined;
+  $('formTitle').textContent = it ? 'Edit item' : 'Add item';
+  $('fName').value = it?.name || ''; $('fCat').value = it?.cat || (view.cat !== 'All' ? view.cat : 'Tops');
+  $('fSize').value = it?.size || ''; $('fBrand').value = it?.brand || ''; $('fPrice').value = it?.price ?? '';
+  $('fNotes').value = it?.notes || ''; $('fLast').value = it?.last || ''; $('fLast').max = today();
+  fColor = it?.color || 'Black'; fWears = it?.wears || 0; $('wCount').textContent = fWears;
+  paintColors(); paintPrev(it ? photos.get(it.id) : null);
+  $('fDelete').hidden = !it; $('fPhoto').value = '';
+  $('sheet').hidden = false; setTimeout(() => $('fName').focus(), 40);
+}
+const closeForm = () => { $('sheet').hidden = true; editing = null; };
+$('addBtn').addEventListener('click', () => openForm(null));
+$('fCancel').addEventListener('click', closeForm);
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeForm(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeForm(); });
+$('wDown').addEventListener('click', () => { fWears = Math.max(0, fWears - 1); $('wCount').textContent = fWears; });
+$('wUp').addEventListener('click', () => { fWears++; $('wCount').textContent = fWears; if (!$('fLast').value) $('fLast').value = today(); });
+$('fPhoto').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { fPhoto = await shrink(f); paintPrev(fPhoto); } catch (_) { note("That photo couldn't be read"); }
+});
+$('fPhotoRm').addEventListener('click', () => { fPhoto = null; paintPrev(null); });
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('fName').value.trim(); if (!name) return;
+  const price = parseFloat($('fPrice').value);
+  const data = {name, cat: $('fCat').value, size: $('fSize').value.trim(), brand: $('fBrand').value.trim(), color: fColor,
+    price: price >= 0 ? Math.round(price * 100) / 100 : null, notes: $('fNotes').value.trim(), wears: fWears, last: $('fLast').value || ''};
+  let it = editing;
+  if (it) Object.assign(it, data); else { it = Object.assign({id: uid(), added: today()}, data); items.push(it); }
+  if (fPhoto) await putPhoto(it.id, fPhoto); else if (fPhoto === null) await delPhoto(it.id);
+  closeForm(); render(); note(editing ? 'Saved' : `Added ${name}`);
+});
+$('fDelete').addEventListener('click', () => {
+  if (!editing) return;
+  const it = editing, ph = photos.get(it.id);
+  if ($('fDelete').dataset.sure !== '1') { $('fDelete').dataset.sure = '1'; $('fDelete').textContent = 'Tap again to delete'; setTimeout(() => { $('fDelete').dataset.sure = ''; $('fDelete').textContent = 'Delete'; }, 3000); return; }
+  $('fDelete').dataset.sure = ''; $('fDelete').textContent = 'Delete';
+  snapshot(`Deleted ${it.name}`, () => { if (ph) putPhoto(it.id, ph); });
+  items = items.filter(i => i !== it); delPhoto(it.id); closeForm(); render();
+});
+
+// ---------- Backup ----------
+$('copyBackup').addEventListener('click', () => {
+  const text = JSON.stringify({wardrobe: 1, items: items.map(({prevLast, ...i}) => i)});
+  const fb = () => { $('restoreText').value = text; $('restoreText').select(); note('Select the text and copy it'); };
+  try { navigator.clipboard.writeText(text).then(() => note('Backup copied'), fb); } catch (e) { fb(); }
+});
+$('restoreBtn').addEventListener('click', () => {
+  try {
+    const d = JSON.parse($('restoreText').value);
+    if (!d || !Array.isArray(d.items)) throw 0;
+    snapshot(`Restored ${d.items.length} items`);
+    items = d.items.filter(i => i && i.name).map(i => ({id: String(i.id || uid()), name: String(i.name), cat: CATS.includes(i.cat) ? i.cat : 'Other', color: String(i.color || 'Black'), size: String(i.size || ''), brand: String(i.brand || ''), price: typeof i.price === 'number' ? i.price : null, notes: String(i.notes || ''), wears: +i.wears || 0, last: /^\d{4}-\d\d-\d\d$/.test(i.last) ? i.last : '', added: /^\d{4}-\d\d-\d\d$/.test(i.added) ? i.added : today()}));
+    $('restoreText').value = ''; render();
+  } catch (e) { note("That doesn't look like a wardrobe backup"); }
+});
+$('sampleBtn').addEventListener('click', () => {
+  const back = n => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const S = [['Navy quarter-zip', 'Sweaters', 'Navy', 'Vuori', 98, 14, 3], ['White oxford shirt', 'Shirts', 'White', 'J.Crew', 70, 9, 12], ['Gray chinos', 'Bottoms', 'Gray', 'Bonobos', 89, 21, 6], ['Dark wash jeans', 'Bottoms', 'Blue', "Levi's", 70, 30, 2],
+    ['Black puffer', 'Outerwear', 'Black', '', 160, 2, 120], ['Green polo', 'Tops', 'Green', '', 45, 6, 40], ['White sneakers', 'Shoes', 'White', 'Common Projects', 410, 60, 1], ['Brown belt', 'Accessories', 'Brown', '', 40, 25, 6],
+    ['Charcoal suit', 'Suits and formal', 'Gray', '', 450, 2, 200], ['Training shorts', 'Activewear', 'Black', 'Nike', 35, 40, 4], ['Gray hoodie', 'Sweaters', 'Gray', '', 65, 18, 9], ['Linen shirt', 'Shirts', 'Light blue', '', 55, 0, null]];
+  S.forEach(([name, cat, color, brand, price, wears, d]) => items.push({id: uid(), name, cat, color, brand, size: '', price, notes: 'Sample item', wears, last: d == null ? '' : back(d), added: today()}));
+  render(); note('Added 12 sample items. Delete them any time.');
+});
+
+render();
+loadPhotos();
+}
+</script>
+</body>
+</html>
