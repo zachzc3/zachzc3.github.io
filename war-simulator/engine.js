@@ -4,14 +4,17 @@
 'use strict';
 
 const ERA = {
-  acw: { infRange: 320, infRate: 0.00045, artRange: 1700, can: 380, artLong: 0.0011, artCan: 0.10, ammoSec: 9000, sight: 1700, lineK: 0.33, ranks: 3.0, sq: false },
-  nap: { infRange: 170, infRate: 0.0006, artRange: 1150, can: 320, artLong: 0.0018, artCan: 0.11, ammoSec: 28000, sight: 1500, lineK: 0.22, ranks: 4.5, sq: true },
+  acw: { infRange: 320, infRate: 0.00045, artRange: 1700, can: 380, artLong: 0.0011, artCan: 0.10, ammoSec: 9000, sight: 1700, lineK: 0.33, lineMax: [300, 0.08], ranks: 3.0, sq: false, smoke: true, arcRange: 150, arcRate: 0.0002, cavVsInf: 2.2 },
+  nap: { infRange: 170, infRate: 0.0006, artRange: 1150, can: 320, artLong: 0.0018, artCan: 0.11, ammoSec: 28000, sight: 1500, lineK: 0.22, lineMax: [300, 0.08], ranks: 4.5, sq: true, smoke: true, arcRange: 150, arcRate: 0.0002, cavVsInf: 2.2 },
+  // no gunpowder: infantry fights hand to hand, missiles come from archers, slingers and javelin men
+  anc: { infRange: 0, infRate: 0, artRange: 0, can: 0, artLong: 0, artCan: 0, ammoSec: 1e9, sight: 2200, lineK: 0.06, lineMax: [220, 0.02], ranks: 8, meleeRanks: 4, sq: false, smoke: false, arcRange: 140, arcRate: 0.00025, cavVsInf: 1.4, cavVsHeld: 0.85 },
+  med: { infRange: 0, infRate: 0, artRange: 0, can: 0, artLong: 0, artCan: 0, ammoSec: 1e9, sight: 2000, lineK: 0.2, lineMax: [150, 0.06], ranks: 4, meleeRanks: 3, sq: false, smoke: false, arcRange: 210, arcRate: 0.0003, cavVsInf: 1.25, cavVsHeld: 0.6 },
 };
-const SPEED = { inf: { line: 0.85, column: 1.25, square: 0.2 }, cav: { line: 2.4, column: 2.8, square: 2.4 }, art: { line: 1.5, column: 1.6, square: 1.5 }, hq: { line: 4, column: 4, square: 4 } };
+const SPEED = { arc: { line: 1.0, column: 1.3, square: 1.0 }, inf: { line: 0.85, column: 1.25, square: 0.2 }, cav: { line: 2.4, column: 2.8, square: 2.4 }, art: { line: 1.5, column: 1.6, square: 1.5 }, hq: { line: 4, column: 4, square: 4 } };
 const CREW = 15;           // men per gun
 const VCELL = 50;          // fog-of-war grid in meters
 const DEG = Math.PI / 180;
-const COVER = { open: 0, woods: 1, town: 2, orchard: 3, ice: 4, farm: 5 };
+const COVER = { open: 0, woods: 1, town: 2, orchard: 3, ice: 4, farm: 5, water: 6 };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const parseT = s => { const [h, m] = s.split(':').map(Number); return h * 3600 + m * 60; };
@@ -78,6 +81,7 @@ function buildTerrain(battle, dem) {
   T.farms = (m.farms || []).map(conv); T.ice = (m.ice || []).map(conv);
   T.roads = (m.roads || []).map(r => ({ ...r, pts: r.pts.map(P) }));
   T.streams = (m.streams || []).map(r => ({ ...r, pts: r.pts.map(P) }));
+  T.rivers = (m.rivers || []).map(r => ({ ...r, pts: r.pts.map(P) }));
   T.walls = (m.walls || []).map(w => w.map(P));
   T.labels = (m.labels || []).map(l => ({ ...l, c: P(l.at) }));
   // linear obstacles as segments
@@ -98,6 +102,7 @@ function buildTerrain(battle, dem) {
     for (const f of T.woods) if (inF(f, x, y)) c = COVER.woods;
     for (const f of T.towns) if (inF(f, x, y, -T.cell * 0.3)) c = COVER.town;
     for (const f of T.farms) if (inF(f, x, y)) c = COVER.farm;
+    for (const r of T.rivers) for (let k = 1; k < r.pts.length; k++) if (distToSeg(x, y, r.pts[k - 1][0], r.pts[k - 1][1], r.pts[k][0], r.pts[k][1]) < r.w / 2 + T.cell * 0.3) { if (!T.roadSegs.some(sg => distToSeg(x, y, sg[0], sg[1], sg[2], sg[3]) < 30)) c = COVER.water; }
     T.cover[j * T.nx + i] = c;
   }
   // fog-of-war grid
@@ -130,10 +135,10 @@ function makeUnit(d, battle, T, era) {
     id: UID++, side: d.s, name: d.n, type: t, nat: d.nat, q: d.q || 1, men, men0: men, x, y, face: (d.f || 0) * DEG,
     form: d.form || 'line', morale: 100, maxMorale: 100, state: d.arrive ? 'pending' : 'ok', arrive: d.arrive ? parseT(d.arrive) : 0,
     plan: (d.plan || []).map(p => ({ ...p, t: p.t ? parseT(p.t) : null, to: p.to ? T.P(p.to) : null, done: false })),
-    role: d.role || '', ammo: t === 'art' ? (d.ammo || 1) : (d.ammo || 0), ammoTracked: t === 'art' || !!d.ammo,
+    role: d.role || '', ammo: t === 'art' || t === 'arc' ? (d.ammo || 1) : (d.ammo || 0), ammoTracked: t === 'art' || t === 'arc' || !!d.ammo,
     mode: 'hold', dest: null, target: 0, halt: 0, limbered: false, melee: 0, meleeT: 0, contactT: 0,
     lastFire: -1e9, underFire: -1e9, kills: 0, home: d.home || battle.sides[d.s].home, div: d.div || '',
-    seen: { A: false, B: false }, ghost: null, autoSq: false, prevForm: 'line', fx: 0, aiT: Math.random() * 10,
+    fp: d.fp || 1, seen: { A: false, B: false }, ghost: null, autoSq: false, prevForm: 'line', fx: 0, aiT: Math.random() * 10,
     data: d,
   };
   if (t === 'art' || t === 'hq') u.form = 'line';
@@ -145,7 +150,8 @@ function dims(G, u) {
   if (u.type === 'hq') return [22, 22];
   if (u.type === 'art') return u.limbered ? [40, 30 + guns(u) * 3] : [12 + guns(u) * 14, 30];
   if (u.type === 'cav') return u.form === 'column' ? [60, 30 + m * 0.04] : [clamp(Math.min(m * 0.9, 150 + m * 0.08), 40, 600), 32];
-  const lw = clamp(Math.min(m * E.lineK, 300 + m * 0.08), 40, 950);
+  if (u.type === 'arc') return u.form === 'column' ? [60, 25 + m * 0.03] : [clamp(Math.min(m * 0.5, 150 + m * 0.12), 40, 800), 16];
+  const lw = clamp(Math.min(m * E.lineK, E.lineMax[0] + m * E.lineMax[1]), 40, 950);
   if (u.form === 'column') return [Math.min(lw, 50 + m * 0.012), 25 + m * 0.035];
   if (u.form === 'square') { const s = clamp(Math.sqrt(m) * 1.6, 35, 160); return [s, s]; }
   return [lw, 18 + m / 250];
@@ -171,7 +177,9 @@ function createGame(battle, dem, opts = {}) {
     snaps: [], over: false, result: null, fogUntil: battle.fog ? parseT(battle.fog.until) : 0, fogBelow: battle.fog ? battle.fog.below : 0,
     hqDead: { A: false, B: false }, broken: { A: false, B: false }, fireAcc: 0, objAcc: 0, visAcc: 0, snapAcc: 0, aiAcc: 0,
     stats: { A: { lost: 0, fled: 0 }, B: { lost: 0, fled: 0 } }, mud: !!battle.mud, deploy: !!opts.freeDeploy,
+    sq: era.sq && !battle.noSquares, names: { A: battle.sides.A.short, B: battle.sides.B.short },
   };
+  if (opts.mystery) { const p = G.opts.player || 'A'; G.names[p] = 'Blue'; G.names[p === 'A' ? 'B' : 'A'] = 'Red'; }
   const W = new Set(opts.whatifs || []);
   const chosen = (battle.whatifs || []).filter(w => W.has(w.id));
   // starting time shift (whatif)
@@ -190,7 +198,16 @@ function createGame(battle, dem, opts = {}) {
       if (w.delayNat) for (const d of list) if (d.nat === w.delayNat.nat && d.arrive) d.arrive = addMin(d.arrive, w.delayNat.minutes);
       if (w.delayNames) for (const d of list) if (w.delayNames.names.includes(d.n) && d.arrive) d.arrive = addMin(d.arrive, w.delayNames.minutes);
       if (w.plans) for (const d of list) if (w.plans[d.n]) d.plan = w.plans[d.n];
-      if (w.set) for (const d of list) if (d.s === w.set.side && d.t === w.set.type) d.ammo = w.set.ammo;
+      if (w.set) for (const d of list) {
+        const st = w.set;
+        if (st.side && d.s !== st.side || st.type && d.t !== st.type || st.name && d.n !== st.name) continue;
+        if (st.ammo != null) d.ammo = st.ammo;
+        if (st.q != null) d.q = st.q;
+        if (st.m != null) d.m = st.m <= 5 ? Math.round(d.m * st.m) : st.m;
+      }
+      if (w.remove) list = list.filter(d => !w.remove.includes(d.n));
+      if (w.dry) G.mud = false;
+      if (w.together) for (const d of list) if (d.s === w.side && d.plan && d.plan[0] && d.plan[0].t) d.plan = [{ ...d.plan[0], t: w.together }, ...d.plan.slice(1)];
     }
     if (shift) for (const d of list) if (d.plan) d.plan = d.plan.map(p => p.t ? { ...p, t: addMin(p.t, shift / 60) } : p);
   }
@@ -204,8 +221,28 @@ function createGame(battle, dem, opts = {}) {
   for (const u of G.units) if (u.state === 'ok') G.men0[u.side] += u.men0;
   for (const u of G.units) u.start = [u.x, u.y];
   updateAllVision(G, true); updateSeen(G); snapshot(G);
-  log(G, `${battle.title}, ${fmtT(G.t)}. The battle begins.`, '', 'start');
+  if (opts.mystery) anonymize(G);
+  log(G, opts.mystery ? 'The battle begins.' : `${battle.title}, ${fmtT(G.t)}. The battle begins.`, '', 'start');
   return G;
+}
+const ORD = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// mystery battles: plain names for units and objectives so nothing gives the battle away
+function anonymize(G) {
+  const word = { inf: 'Infantry', cav: 'Cavalry', art: 'Battery', arc: G.era.infRange ? 'Skirmishers' : 'Archers' };
+  const cnt = {};
+  for (const u of G.units) {
+    if (u.type === 'hq') { u.name = 'Headquarters'; continue; }
+    const k = u.side + u.type; cnt[k] = (cnt[k] || 0) + 1;
+    u.name = `${ORD(cnt[k])} ${word[u.type]}`;
+  }
+  const T = G.T, sorted = [...T.elev].sort((a, b) => a - b), high = sorted[Math.floor(sorted.length * 0.7)];
+  const used = {};
+  G.objectives.forEach(o => {
+    const c = coverAt(T, o.x, o.y);
+    const w = c === COVER.town ? 'Village' : c === COVER.farm ? 'Farm' : c === COVER.woods ? 'Woods' : elevAt(T, o.x, o.y) > high ? 'Hill' : 'Field';
+    used[w] = (used[w] || 0) + 1;
+    o.n = `${w} ${String.fromCharCode(64 + used[w])}`;
+  });
 }
 function addMin(s, m) { const t = parseT(s) + m * 60; return `${Math.floor(t / 3600)}:${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}`; }
 function homeEdgePoint(T, home, along = 0.5) {
@@ -265,7 +302,7 @@ function order(G, u, o, instant) {
 function applyOrder(G, u, o) {
   if (u.state !== 'ok') { if (u.state === 'rout') u.pendingRally = o; return; }
   if (o.k === 'form') {
-    if (u.type === 'inf' && (o.form !== 'square' || G.era.sq) || u.type === 'cav' && o.form !== 'square') {
+    if (u.type === 'inf' && (o.form !== 'square' || G.sq) || (u.type === 'cav' || u.type === 'arc') && o.form !== 'square') {
       if (u.form !== o.form) { u.form = o.form; u.halt = Math.max(u.halt, o.form === 'square' ? 25 : 50); }
       u.autoSq = false;
     }
@@ -454,6 +491,11 @@ function moveUnit(G, u, dt, caps) {
     if (u.state === 'rout') { u.state = 'gone'; u.fled = true; G.stats[u.side].fled += u.men; log(G, `${u.name} has fled the field.`, u.side, 'fled', u); return; }
     nx = clamp(nx, 5, T.W - 5); ny = clamp(ny, 5, T.H - 5);
   }
+  // rivers can be crossed only at bridges
+  if (coverAt(T, nx, ny) === COVER.water) {
+    if (u.state === 'rout') { const l = u.men * 0.002 * dt; u.men -= l; G.stats[u.side].lost += l; }
+    return;
+  }
   // stop at enemy contact
   if (u.state === 'ok') {
     const cu = caps.get(u.id), ox = nx - u.x, oy = ny - u.y;
@@ -492,7 +534,7 @@ function faceEnemy(G, u, dt) {
   if (u.form === 'square' || u.type === 'hq' || u.melee) return;
   const e = nearestEnemy(G, u, true);
   if (!e) return;
-  const range = u.type === 'art' ? G.era.artRange : G.era.infRange * 2.5;
+  const range = u.type === 'art' ? G.era.artRange : Math.max(G.era.infRange * 2.5, u.type === 'arc' ? G.era.arcRange * 2 : 400);
   if (e.d > range) return;
   const want = dirAng(e.u.x - u.x, e.u.y - u.y), da = angDiff(u.face, want);
   if (Math.abs(da) < 20 * DEG) return;
@@ -521,7 +563,8 @@ function separate(G, caps) {
       let dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
       if (l < 1) { dx = 1; dy = 0; l = 1; }
       const push = Math.min(-d, 30) * 0.08;
-      const wa = a.mode === 'hold' ? 0.3 : 1, wb = b.mode === 'hold' ? 0.3 : 1;
+      const anchor = u => u.mode === 'hold' && !u.dest && (coverAt(G.T, u.x, u.y) === COVER.farm || coverAt(G.T, u.x, u.y) === COVER.town || G.T.wallSegs.some(sg => distToSeg(u.x, u.y, sg[0], sg[1], sg[2], sg[3]) < 45));
+      const wa = anchor(a) ? 0 : a.mode === 'hold' ? 0.3 : 1, wb = anchor(b) ? 0 : b.mode === 'hold' ? 0.3 : 1;
       if (!a.melee) { a.x -= dx / l * push * wa; a.y -= dy / l * push * wa; }
       if (!b.melee) { b.x += dx / l * push * wb; b.y += dy / l * push * wb; }
     }
@@ -552,13 +595,15 @@ function fireStep(G, dt) {
   const E = G.era;
   for (const u of G.units) {
     if (u.state !== 'ok' || u.melee || u.halt > 0 && u.type === 'art') continue;
-    if (u.type !== 'inf' && u.type !== 'art') continue;
+    if (u.type !== 'inf' && u.type !== 'art' && u.type !== 'arc') continue;
+    if (u.type === 'inf' && !E.infRange) continue;
+    if (u.type === 'arc' && u.mode !== 'hold' && u.dest) continue;
     if (u.type === 'art' && (u.limbered || u.ammo <= 0)) continue;
     // batteries keep a quarter of their rounds as canister for close defense
     const reserveOnly = u.type === 'art' && u.ammo < 0.25;
     if (u.ammoTracked && u.ammo <= 0) continue;
     if (u.mode === 'charge' && u.dest) { const n = nearestEnemy(G, u, true); if (!n || n.d > 60) continue; }
-    const R = u.type === 'art' ? E.artRange : E.infRange;
+    const R = u.type === 'art' ? E.artRange : u.type === 'arc' ? E.arcRange : E.infRange;
     const arc = u.type === 'art' ? 60 * DEG : u.form === 'square' ? Math.PI : u.form === 'column' ? 45 * DEG : 75 * DEG;
     const cu = capsule(G, u);
     let best = null, bd = 1e9;
@@ -577,12 +622,26 @@ function fireStep(G, dt) {
     let cas;
     const mf = 0.5 + 0.5 * u.morale / 100;
     const elev = elevAt(G.T, u.x, u.y) - elevAt(G.T, e.x, e.y), em = elev > 4 ? 1.1 : elev < -8 ? 0.9 : 1;
-    if (u.type === 'inf') {
+    if (u.type === 'arc') {
+      // arrows, bolts, sling stones and javelins
+      const shooters = u.men * (u.form === 'column' ? 0.4 : 1);
+      const eff = Math.pow(clamp(1 - d / R, 0, 1), 0.8) * 1.6 + 0.15;
+      // a shield wall standing still takes arrows on its shields
+      const tm = e.type === 'cav' ? 1.5 : e.type === 'arc' ? 1.2 : e.type === 'hq' ? 0.15 : e.type === 'inf' && !E.infRange && e.mode === 'hold' && !e.dest ? 0.55 : e.form === 'column' ? 1.1 : 1;
+      cas = shooters * E.arcRate * (u.fp || 1) * eff * u.q * mf * tm * coverMod(G, u, e) * em * dt;
+      e.morale -= dt * (e.type === 'cav' ? 0.012 : 0.003) * clamp(u.men / 2500, 0.3, 1.5) * coverMod(G, u, e);
+      u.ammo -= dt / 2700;
+      if (u.ammo <= 0 && u.ammo > -dt / 2700) log(G, `${u.name} has run out of missiles.`, u.side, 'ammo', u);
+    } else if (u.type === 'inf') {
       const [w] = dims(G, u);
       const shooters = Math.min(u.men, w * E.ranks) * (u.form === 'column' ? 0.3 : u.form === 'square' ? 0.5 : 1) * (u.mode === 'move' && u.dest ? 0.35 : 1);
       const eff = Math.pow(clamp(1 - d / R, 0, 1), 1.4) * 2;
       const tm = e.type === 'cav' ? 1.2 : e.type === 'art' ? 0.6 : e.type === 'hq' ? 0.15 : e.form === 'column' ? 1.25 : e.form === 'square' ? 1.4 : 1;
-      cas = shooters * E.infRate * eff * u.q * mf * tm * coverMod(G, u, e) * em * dt;
+      // steady troops firing from cover, and enemies coming on in a dense charge, make for deadly volleys
+      const cu2 = coverAt(G.T, u.x, u.y), steady = u.mode === 'hold' && !u.dest && (cu2 === COVER.town || cu2 === COVER.farm || cu2 === COVER.woods || G.T.wallSegs.some(sg => distToSeg(u.x, u.y, sg[0], sg[1], sg[2], sg[3]) < 45)) ? 1.6 : 1;
+      const rush = e.mode === 'charge' && e.dest ? 1.25 : 1;
+      cas = shooters * E.infRate * eff * u.q * mf * tm * coverMod(G, u, e) * em * steady * rush * dt;
+      if (d < 150) e.morale -= dt * 0.012 * clamp(shooters / 1500, 0.3, 1.5) * steady;
       if (u.ammoTracked) u.ammo -= 0.00045 * dt;
     } else {
       const g = guns(u);
@@ -601,7 +660,8 @@ function fireStep(G, dt) {
     hurt(G, e, cas, u);
     u.lastFire = G.t; e.underFire = G.t;
     // smoke and flashes for the renderer
-    if (G.fx.length < 700 && Math.random() < (u.type === 'art' ? 0.9 : 0.6)) {
+    if (!E.smoke) { if (G.fx.length < 700 && Math.random() < 0.5) G.fx.push({ k: 'shot', x: u.x, y: u.y, tx: e.x + (Math.random() - 0.5) * 60, ty: e.y + (Math.random() - 0.5) * 40, age: 0, life: 6, art: false, arrow: true, side: u.side }); }
+    else if (G.fx.length < 700 && Math.random() < (u.type === 'art' ? 0.9 : 0.6)) {
       const [w] = dims(G, u), off = (Math.random() - 0.5) * w;
       G.fx.push({ k: 'smoke', x: u.x + Math.cos(u.face) * off + Math.sin(u.face) * 15, y: u.y + Math.sin(u.face) * off - Math.cos(u.face) * 15, age: 0, life: u.type === 'art' ? 240 : 150, s: u.type === 'art' ? 1.6 : 1 });
       G.fx.push({ k: 'shot', x: u.x, y: u.y, tx: e.x + (Math.random() - 0.5) * 60, ty: e.y + (Math.random() - 0.5) * 40, age: 0, life: 6, art: u.type === 'art', side: u.side });
@@ -611,7 +671,7 @@ function fireStep(G, dt) {
 function hurt(G, e, cas, by) {
   if (cas <= 0) return;
   e.men -= cas; G.stats[e.side].lost += cas; if (by) by.kills += cas;
-  e.morale -= cas / e.men0 * 140 / e.q;
+  e.morale -= cas / e.men0 * 160 / e.q;
 }
 
 // ---------------------------------------------------------------- melee
@@ -631,13 +691,16 @@ function meleeStep(G, dt, caps) {
 function power(G, u, v, attacking) {
   if (u.state === 'rout') return 0;
   const [w] = dims(G, u);
-  let m = Math.min(u.men, u.type === 'inf' ? w * G.era.ranks * 1.5 + 300 : u.type === 'cav' ? w * 2 + 200 : u.men);
+  let m = Math.min(u.men, u.type === 'inf' ? w * (G.era.meleeRanks || G.era.ranks * 1.5) + 300 : u.type === 'cav' ? w * 2 + 200 : u.men);
   let p = m * u.q * (0.35 + 0.65 * u.morale / 100);
   if (u.type === 'art') p *= 0.35;
+  if (u.type === 'arc') p *= 0.55;
   if (u.type === 'hq') p *= 0.2;
   const fresh = G.t - (u.contactT || G.t) < 90;
   if (attacking && fresh) p *= u.type === 'cav' ? 1.8 : 1.35;
-  if (u.type === 'cav' && v.type === 'inf') p *= v.form === 'square' ? 0.2 : v.form === 'column' ? 1.6 : 2.2;
+  // horses balk at a formed hedge of spears, pikes or stakes that stands its ground
+  if (u.type === 'cav' && v.type === 'inf') p *= v.form === 'square' ? 0.2 : G.era.cavVsHeld && v.mode === 'hold' && !v.dest && !v.melee ? G.era.cavVsHeld : v.form === 'column' ? G.era.cavVsInf * 0.75 : G.era.cavVsInf;
+  if (G.mud && attacking && u.type !== 'art') p *= 0.8;
   if (u.type === 'inf' && v.type === 'cav' && u.form === 'square') p *= 1.6;
   if (u.type === 'cav' && v.type === 'art') p *= 1.5;
   // flank and rear attacks
@@ -648,7 +711,7 @@ function power(G, u, v, attacking) {
   if (!attacking || u.mode === 'hold') {
     const c = coverAt(G.T, u.x, u.y);
     if (c === COVER.farm) p *= 2.6; else if (c === COVER.town) p *= 2.0; else if (c === COVER.woods) p *= 1.3;
-    for (const s of G.T.wallSegs) if (distToSeg(u.x, u.y, s[0], s[1], s[2], s[3]) < 40 && segsCross(u.x, u.y, v.x, v.y, s[0], s[1], s[2], s[3])) { p *= 1.5; break; }
+    for (const s of G.T.wallSegs) if (distToSeg(u.x, u.y, s[0], s[1], s[2], s[3]) < 40 && segsCross(u.x, u.y, v.x, v.y, s[0], s[1], s[2], s[3])) { p *= 2.2; break; }
   }
   const dh = elevAt(G.T, u.x, u.y) - elevAt(G.T, v.x, v.y);
   if (dh > 6) p *= 1.15; else if (dh < -6) p *= 0.87;
@@ -671,6 +734,8 @@ function fight(G, a, b, dt) {
   const la = Math.min(a.men, 0.0032 * pb * (pb / tot) * dt), lb = Math.min(b.men, 0.0032 * pa * (pa / tot) * dt);
   hurt(G, a, la, b); hurt(G, b, lb, a);
   a.morale -= dt * 0.35 * (pb / tot) / a.q; b.morale -= dt * 0.35 * (pa / tot) / b.q;
+  // being hit in the flank or rear shakes a unit far more than the losses alone
+  for (const [d, x] of [[a, b], [b, a]]) if (d.form !== 'square' && Math.abs(angDiff(d.face, dirAng(x.x - d.x, x.y - d.y))) > 75 * DEG) d.morale -= dt * 0.2 / d.q;
   a.underFire = b.underFire = G.t;
 }
 
@@ -683,6 +748,11 @@ function moraleStep(G, u, dt) {
   }
   const h = hq(G, u.side), hqNear = h && Math.hypot(h.x - u.x, h.y - u.y) < 700;
   if (u.state === 'ok') {
+    // an attack under heavy fire stalls short of the enemy: the men go to ground and trade fire
+    if (u.mode === 'charge' && u.dest && !u.melee && u.morale < 55 && G.t - u.underFire < 8 && u.type !== 'cav' && u.type !== 'hq') {
+      const n = nearestEnemy(G, u, true);
+      if (n && n.d < 260 && n.d > 40) { u.mode = 'hold'; u.dest = null; u.target = 0; log(G, `${u.name}'s attack stalls under fire.`, u.side, 'stall', u); }
+    }
     if (G.t - u.underFire > 45 && !u.melee) u.morale = Math.min(u.maxMorale, u.morale + dt * 0.035 * (hqNear ? 1.6 : 1));
     const lim = u.men < 0.4 * u.men0 ? 32 : 22;
     if (u.morale < lim && u.type !== 'hq') rout(G, u);
@@ -722,7 +792,7 @@ function objectiveStep(G, dt) {
     o.contested = a > 50 && b > 50;
     if (want && want !== o.owner) {
       o.hold += dt;
-      if (o.hold >= 30) { o.owner = want; o.hold = 0; log(G, `${G.battle.sides[want].short} troops take ${o.n}.`, want, 'objective'); }
+      if (o.hold >= 30) { o.owner = want; o.hold = 0; log(G, `${G.names[want]} troops take ${o.n}.`, want, 'objective'); }
     } else o.hold = 0;
   }
 }
@@ -731,7 +801,10 @@ function checkEnd(G) {
   for (const s of ['A', 'B']) {
     const pend = G.units.some(u => u.side === s && u.state === 'pending');
     const ratio = sideStrength(G, s) / Math.max(1, G.men0[s]);
-    if (ratio < 0.3 && !pend && !G.broken[s]) { G.broken[s] = true; log(G, `The ${G.battle.sides[s].short} army is broken and leaving the field.`, s, 'broken'); }
+    // an army is broken when too few of its men are still fighting for ten minutes in a row
+    G.lowT = G.lowT || { A: 0, B: 0 };
+    G.lowT[s] = ratio < 0.3 && !pend ? G.lowT[s] + 2 : 0;
+    if (G.lowT[s] > 600 && !G.broken[s]) { G.broken[s] = true; log(G, `The ${G.names[s]} army is broken and leaving the field.`, s, 'broken'); }
   }
   if (G.t >= G.tEnd || G.broken.A || G.broken.B) finish(G, G.broken.A || G.broken.B ? 'broken' : 'time');
 }
@@ -778,7 +851,7 @@ function aiStep(G) {
     if (u.state !== 'ok') continue;
     const isAI = sides.includes(u.side);
     // automatic squares (both sides, if allowed)
-    if (G.era.sq && u.type === 'inf' && (isAI || G.opts.autoSquare)) autoSquare(G, u);
+    if (G.sq && u.type === 'inf' && (isAI || G.opts.autoSquare)) autoSquare(G, u);
     if (!isAI || u.type === 'hq') continue;
     const near = nearestEnemy(G, u, true);
     // historical plan
@@ -795,6 +868,8 @@ function aiStep(G) {
         else if (p.m === 'charge') p.done = false;
         continue;
       }
+      // a unit waiting for its scripted moment keeps its place
+      if (u.role !== 'reserve' && u.role !== 'aggressive') continue;
     }
     if (G.couriers.some(c => c.uid === u.id)) continue;
     const planOver = u.plan.length && u.plan.every(s => s.done);
@@ -816,10 +891,12 @@ function aiStep(G) {
         assigned.set(threat.id, (assigned.get(threat.id) || 0) + 1);
         // plug the gap: march to the threatened point and fire; charge only if the enemy is inside it or wavering
         const o = G.objectives.filter(o => o.owner === u.side).sort((a, b) => Math.hypot(threat.x - a.x, threat.y - a.y) - Math.hypot(threat.x - b.x, threat.y - b.y))[0];
-        const inside = Math.hypot(threat.x - o.x, threat.y - o.y) < o.r * 0.8;
+        const inside = Math.hypot(threat.x - o.x, threat.y - o.y) < o.r * 0.6;
         if (inside || threat.morale < 45 || u.type === 'cav' && threat.form !== 'square' && (threat.mode !== 'hold' || threat.type === 'art') && (threat.men < u.men * 2.5 || threat.morale < 65)) order(G, u, { k: 'attack', target: threat.id });
-        else if (!u.dest || Math.hypot(u.dest[0] - o.x, u.dest[1] - o.y) > 60) {
-          if (Math.hypot(u.x - o.x, u.y - o.y) > 80) order(G, u, { k: 'move', x: o.x, y: o.y });
+        else {
+          // form a supporting line just behind the threatened point instead of crowding into it
+          const [hx, hy] = homeVec(u.home), tx = o.x + hx * 130, ty = o.y + hy * 130;
+          if ((!u.dest || Math.hypot(u.dest[0] - tx, u.dest[1] - ty) > 60) && Math.hypot(u.x - tx, u.y - ty) > 80) order(G, u, { k: 'move', x: tx, y: ty });
         }
         continue;
       }

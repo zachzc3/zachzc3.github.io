@@ -20,8 +20,8 @@ function renderTerrain(battle, T, maxPx = 2400) {
   const ctx = c.getContext('2d'), img = ctx.createImageData(w, h), px = img.data;
   const E = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) E[y * w + x] = FC.elevAt(T, x / s, y / s);
-  const winter = battle.id === 'austerlitz';
-  const pal = winter ? [[206, 207, 192], [192, 196, 176], [214, 210, 196], [186, 188, 170]] : [[182, 194, 128], [200, 198, 140], [166, 184, 116], [196, 182, 126], [176, 190, 120]];
+  const land = battle.land || (battle.winter || battle.id === 'austerlitz' ? 'winter' : 'green'), winter = land === 'winter';
+  const pal = winter ? [[206, 207, 192], [192, 196, 176], [214, 210, 196], [186, 188, 170]] : land === 'dry' ? [[214, 196, 150], [202, 186, 140], [222, 206, 162], [196, 178, 134], [208, 194, 146]] : [[182, 194, 128], [200, 198, 140], [166, 184, 116], [196, 182, 126], [176, 190, 120]];
   const ci = niceStep(T.hi - T.lo), ang = 0.35;
   const ca = Math.cos(ang), sa = Math.sin(ang), L = [-0.55, -0.6, 0.58];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -57,6 +57,8 @@ function renderTerrain(battle, T, maxPx = 2400) {
     for (let i = 0; i < n; i++) { const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0), r = 5 + rnd() * 5; ctx.fillStyle = winter ? (rnd() < .5 ? '#56604a' : '#7d866a') : (rnd() < .5 ? '#3f5f2c' : '#6b8f48'); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
     ctx.restore(); shape(f); ctx.strokeStyle = winter ? '#47503b' : '#34502a'; ctx.lineWidth = 2.5; ctx.stroke();
   }
+  // rivers, crossable only at bridges (where roads cross)
+  for (const r of T.rivers || []) for (const [col, w] of [['#3c6a94', r.w + 12], ['#6c9cc8', r.w]]) { ctx.beginPath(); r.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); }
   // streams
   for (const r of T.streams) { ctx.beginPath(); r.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.strokeStyle = '#4b7fb3'; ctx.lineWidth = Math.max(2 / s, 7); ctx.lineJoin = 'round'; ctx.stroke(); }
   // roads, fences along fenced roads
@@ -91,22 +93,45 @@ function renderTerrain(battle, T, maxPx = 2400) {
 }
 
 // ------------------------------------------------------------------ home
+const PERIOD = b => b.era === 'anc' ? 'Ancient' : b.era === 'med' ? 'Medieval' : b.era === 'acw' ? 'Civil War' : b.noSquares ? '1700s' : 'Napoleonic';
+const YEAR = b => { const m = b.date.match(/(\d+)\s*BC/); return m ? -m[1] : +b.date.match(/(\d{3,4})\s*$/)[1]; };
+let thumbQ = [], thumbBusy = false, IO = null;
+const thumbCache = {};
 async function home() {
   show('home');
-  const cards = $('cards'), best = store.get('fc_best', {});
-  cards.innerHTML = BATTLES.map(b => `<button class="card" data-b="${b.id}"><canvas width="480" height="270"></canvas><div class="b">
+  const cards = $('cards'), best = store.get('fc_best', {}), per = S.period || 'All';
+  const list = [...BATTLES].sort((a, b) => YEAR(a) - YEAR(b));
+  $('chips').innerHTML = ['All', ...new Set(list.map(PERIOD))].map(p => `<button data-p="${esc(p)}" class="${per === p ? 'on' : ''}" aria-pressed="${per === p}">${esc(p)}</button>`).join('');
+  $('chips').querySelectorAll('button').forEach(b => b.onclick = () => { S.period = b.dataset.p; home(); });
+  const shown = list.filter(b => per === 'All' || PERIOD(b) === per);
+  cards.innerHTML = `<button class="card special" data-b="mystery"><div class="mq" aria-hidden="true">?</div><div class="b"><span class="meta">${BATTLES.length} battles, ${new Set(BATTLES.map(PERIOD)).size} eras</span><h3>Mystery battle</h3><p>Command a random battle without being told which one. Names, places and dates stay hidden until the end, when you guess what it was.</p><span class="best">${best.mystery != null ? 'Best score ' + best.mystery : 'Not played'}</span></div></button>` +
+    shown.map(b => `<button class="card" data-b="${b.id}"><canvas width="480" height="270" data-t="${b.id}"></canvas><div class="b">
     <span class="meta">${esc(b.date)} · ${esc(b.war)}</span><h3>${esc(b.title)}</h3><p>${esc(b.blurb)}</p>
     <span class="best">${['A', 'B'].map(s => `${esc(b.sides[s].who)}: ${best[b.id + s] != null ? 'best score ' + best[b.id + s] : 'not played'}`).join(' · ')}</span></div></button>`).join('') +
-    `<button class="card" data-b="draft"><canvas width="480" height="270"></canvas><div class="b"><span class="meta">Sandbox</span><h3>Draft battle</h3><p>Take turns with a rival picking famous units, from the Iron Brigade to the Old Guard, then fight it out on one of these fields.</p><span class="best">${best.draft != null ? 'Best score ' + best.draft : 'Not played'}</span></div></button>`;
-  cards.querySelectorAll('.card').forEach(c => c.onclick = () => c.dataset.b === 'draft' ? openDraft() : openSetup(c.dataset.b));
-  // thumbnails and hero
-  for (const b of BATTLES) {
-    const dem = await loadDem(b.id), T = FC.buildTerrain(b, dem);
-    const cv = cards.querySelector(`[data-b="${b.id}"] canvas`);
-    thumb(cv, b, T);
-    if (b.id === 'gettysburg') heroMap(b, dem);
-    if (b.id === 'waterloo') thumb(cards.querySelector('[data-b="draft"] canvas'), b, T, true);
-  }
+    `<button class="card" data-b="draft"><canvas width="480" height="270" data-t="waterloo" data-draft="1"></canvas><div class="b"><span class="meta">Sandbox</span><h3>Draft battle</h3><p>Take turns with a rival picking famous units, from Companion cavalry and longbowmen to the Iron Brigade and the Old Guard, then fight it out on any of these fields.</p><span class="best">${best.draft != null ? 'Best score ' + best.draft : 'Not played'}</span></div></button>`;
+  cards.querySelectorAll('.card').forEach(c => c.onclick = () => c.dataset.b === 'draft' ? openDraft() : c.dataset.b === 'mystery' ? openMystery() : openSetup(c.dataset.b));
+  // thumbnails are drawn as the cards scroll into view
+  thumbQ = [];
+  if (IO) IO.disconnect();
+  const cvs = [...cards.querySelectorAll('canvas[data-t]')];
+  if (window.IntersectionObserver) { IO = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { IO.unobserve(e.target); thumbQ.push(e.target); } pumpThumbs(); }, { rootMargin: '300px' }); cvs.forEach(c => IO.observe(c)); }
+  else { thumbQ.push(...cvs); pumpThumbs(); }
+  if (!S.heroDone) { S.heroDone = true; loadDem('gettysburg').then(dem => heroMap(BATTLES[0], dem)); }
+}
+async function pumpThumbs() {
+  if (thumbBusy) return; thumbBusy = true;
+  try {
+    while (thumbQ.length) {
+      const cv = thumbQ.shift(), id = cv.dataset.t, dr = !!cv.dataset.draft, key = id + (dr ? 'd' : '');
+      if (!cv.isConnected) continue;
+      if (!thumbCache[key]) {
+        const b = BATTLES.find(x => x.id === id), T = FC.buildTerrain(b, await loadDem(id));
+        const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; thumb(c2, b, T, dr); thumbCache[key] = c2;
+      }
+      cv.getContext('2d').drawImage(thumbCache[key], 0, 0);
+      await new Promise(r => setTimeout(r, 0));
+    }
+  } finally { thumbBusy = false; }
 }
 function thumb(cv, b, T, draftLook) {
   const r = renderTerrain(b, T, 700), ctx = cv.getContext('2d');
@@ -125,21 +150,52 @@ async function heroMap(b, dem) {
 }
 
 // ------------------------------------------------------------------ setup
-async function openSetup(id) {
+async function openSetup(id, mystery) {
   const b = BATTLES.find(x => x.id === id);
-  if (S.battle !== b) { S.whatifs = new Set(); S.extra = []; }
-  S.battle = b; S.draft = null;
+  if (S.battle !== b || S.mystery !== !!mystery) { S.whatifs = new Set(); S.extra = []; }
+  S.battle = b; S.draft = null; S.mystery = !!mystery;
   show('setup');
-  $('sTitle').textContent = b.title;
-  $('sMeta').textContent = `${b.date} · ${b.place} · ${b.war}`;
-  $('oSqRow').style.display = b.era === 'nap' ? '' : 'none';
+  $('sTitle').textContent = mystery ? 'Mystery battle' : b.title;
+  $('sMeta').textContent = mystery ? 'Which battle is this? You find out at the end.' : `${b.date} · ${b.place} · ${b.war}`;
+  $('mRow').style.display = mystery ? '' : 'none';
+  $('wiBox').style.display = mystery ? 'none' : '';
+  $('oSqRow').style.display = b.era === 'nap' && !b.noSquares ? '' : 'none';
+  $('oHist').closest('label').style.display = mystery ? 'none' : '';
   renderSetup();
+}
+function openMystery() {
+  const era = $('mEra').value, all = BATTLES.filter(b => !era || PERIOD(b) === era);
+  const pool = all.length > 1 ? all.filter(b => b !== S.battle) : all;
+  const b = pool[Math.floor(Math.random() * pool.length)];
+  S.side = Math.random() < 0.5 ? 'A' : 'B';
+  openSetup(b.id, true);
+}
+$('mAnother').onclick = openMystery; $('mEra').onchange = openMystery;
+const armyMen = (b, s, later) => b.units.filter(d => d.s === s && d.t !== 'hq' && !!d.arrive === !!later).reduce((t, d) => t + (d.t === 'art' ? d.m * 15 : d.m), 0);
+const attackerOf = b => { const v = { A: 0, B: 0 }; for (const o of b.objectives) if (o.own) v[o.own] += o.vp; return v.A <= v.B ? 'A' : 'B'; };
+function mysteryBrief(b, s) {
+  const E = s === 'A' ? 'B' : 'A', mine = b.units.filter(d => d.s === s && !d.arrive && d.t !== 'hq');
+  const sum = t => mine.filter(d => d.t === t).reduce((a, d) => a + d.m, 0);
+  const month = (b.date.match(/January|February|March|April|May|June|July|August|September|October|November|December/) || [''])[0];
+  const season = { December: 'winter', January: 'winter', February: 'winter', March: 'spring', April: 'spring', May: 'spring', June: 'summer', July: 'summer', August: 'summer', September: 'autumn', October: 'autumn', November: 'autumn' }[month] || '';
+  const h = +b.start.split(':')[0], part = h < 10 ? 'morning' : h < 14 ? 'midday' : 'afternoon';
+  const era = { anc: 'No gunpowder. Spears, swords, javelins, slings and bows, with cavalry on the wings.', med: 'No gunpowder. Armored knights, men-at-arms fighting on foot, and archers.', acw: 'Rifled muskets that kill at a few hundred yards, and cannon firing shell and canister.', nap: b.noSquares ? 'Muskets, cannon and cavalry. Infantry has no good answer to cavalry yet, so guard your flanks.' : 'Muskets, cannon and cavalry. Infantry can form square when cavalry charges.' }[b.era];
+  const weather = [b.fog ? 'Fog lies in the low ground this morning.' : '', b.mud ? 'Rain has turned the ground to mud.' : '', b.land === 'winter' || b.winter ? 'It is cold.' : ''].filter(Boolean).join(' ');
+  const parts = [['infantry', sum('inf')], ['cavalry', sum('cav')], [b.era === 'anc' || b.era === 'med' ? 'archers and skirmishers' : 'skirmishers', sum('arc')]].filter(x => x[1]).map(([w, n]) => `${n0(Math.round(n / 100) * 100)} ${w}`);
+  const g = sum('art');
+  const att = attackerOf(b) === s, later = armyMen(b, s, true), est = Math.round(armyMen(b, E) / 5000) * 5000 || Math.round(armyMen(b, E) / 1000) * 1000;
+  return `<h3>Your briefing</h3><p><b>When:</b> a ${season} ${part}.${weather ? ' ' + weather : ''}</p><p><b>How armies fight here:</b> ${era}</p>
+    <p><b>Your army:</b> about ${n0(Math.round(armyMen(b, s) / 500) * 500)} men: ${parts.join(', ')}${g ? `, and ${g} guns` : ''}.${later ? ` About ${n0(Math.round(later / 500) * 500)} more are expected during the day.` : ''}</p>
+    <p><b>The enemy:</b> scouts guess about ${n0(est)} men.</p>
+    <p><b>Your task:</b> ${att ? 'attack. Take the objectives the enemy holds, marked with flags on the map.' : 'defend. Hold the objectives marked with your flags until the battle ends.'} The day ends at ${FC.fmtT(FC.parseT(b.end))}.</p>`;
 }
 function renderSetup() {
   const b = S.battle;
-  $('sSides').innerHTML = ['A', 'B'].map(s => `<button class="side ${S.side === s ? 'on' : ''}" data-s="${s}"><b>${esc(b.sides[s].who)}</b><span>${esc(b.sides[s].name)}</span></button>`).join('');
+  $('sSides').innerHTML = ['A', 'B'].map(s => S.mystery
+    ? `<button class="side ${S.side === s ? 'on' : ''}" data-s="${s}"><b>${attackerOf(b) === s ? 'The attacking army' : 'The defending army'}</b><span>About ${n0(Math.round(armyMen(b, s) / 500) * 500)} men</span></button>`
+    : `<button class="side ${S.side === s ? 'on' : ''}" data-s="${s}"><b>${esc(b.sides[s].who)}</b><span>${esc(b.sides[s].name)}</span></button>`).join('');
   $('sSides').querySelectorAll('button').forEach(x => x.onclick = () => { S.side = x.dataset.s; renderSetup(); });
-  $('sBrief').innerHTML = `<h3>Your briefing</h3>` + b.brief[S.side];
+  $('sBrief').innerHTML = S.mystery ? mysteryBrief(b, S.side) : `<h3>Your briefing</h3>` + b.brief[S.side];
   $('sWhatifs').innerHTML = b.whatifs.map(w => `<label class="chk wi"><input type="checkbox" data-w="${w.id}" ${S.whatifs.has(w.id) ? 'checked' : ''}><span><b>${esc(w.n)}</b><span class="tag" style="background:${b.sides[w.side].color};color:${w.side === S.side ? '#fff' : '#fff'}">${w.side === S.side ? 'helps you' : 'helps the enemy'}</span><br><span class="small">${esc(w.d)}</span></span></label>`).join('');
   $('sWhatifs').querySelectorAll('input').forEach(i => i.onchange = () => { i.checked ? S.whatifs.add(i.dataset.w) : S.whatifs.delete(i.dataset.w); });
   const pool = POOL[b.era];
@@ -152,8 +208,8 @@ $('backHome').onclick = () => home();
 $('startBtn').onclick = () => {
   const b = S.battle;
   start(b, {
-    player: S.side, fog: $('oFog').checked, couriers: $('oCour').checked, autoSquare: $('oSq').checked, hist: $('oHist').checked, freeDeploy: $('oDeploy').checked,
-    whatifs: [...S.whatifs], extra: S.extra.map((x, i) => ({ side: x.mine ? S.side : (S.side === 'A' ? 'B' : 'A'), item: x.item, delay: x.delay, along: 0.3 + 0.4 * ((i * 0.37) % 1) })),
+    player: S.side, fog: $('oFog').checked, couriers: $('oCour').checked, autoSquare: $('oSq').checked, hist: $('oHist').checked && !S.mystery, freeDeploy: $('oDeploy').checked, mystery: S.mystery,
+    whatifs: S.mystery ? [] : [...S.whatifs], extra: S.extra.map((x, i) => ({ side: x.mine ? S.side : (S.side === 'A' ? 'B' : 'A'), item: x.item, delay: x.delay, along: 0.3 + 0.4 * ((i * 0.37) % 1) })),
   });
 };
 
@@ -212,7 +268,8 @@ async function start(b, opts) {
   S.tc = renderTerrain(b, G.T);
   fogC.width = G.T.vnx; fogC.height = G.T.vny; fogAt = -1;
   show('game');
-  $('gTitle').textContent = opts.draft ? `Draft battle on the ${b.title} field` : `${b.title}, ${b.date}`;
+  S.guess = null;
+  $('gTitle').textContent = opts.mystery ? 'Mystery battle' : opts.draft ? `Draft battle on the ${b.title} field` : `${b.title}, ${b.date}`;
   $('deploy').classList.toggle('show', !!opts.freeDeploy);
   $('replay').classList.remove('show');
   if (opts.freeDeploy) S.speed = 0;
@@ -253,9 +310,9 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // ------------------------------------------------------------------ drawing
-const sideColor = (G, s) => G.battle.sides[s].color;
-function unitColor(G, u) { if (G.opts.draft) return u.side === G.opts.player ? '#2f4f9a' : '#b5302b'; return (NATIONS[u.nat] || {}).color || sideColor(G, u.side); }
-function unitInk(G, u) { if (G.opts.draft) return '#fff'; return (NATIONS[u.nat] || {}).ink || '#fff'; }
+const sideColor = (G, s) => G.opts.draft || G.opts.mystery ? (s === G.opts.player ? '#2f4f9a' : '#b5302b') : G.battle.sides[s].color;
+function unitColor(G, u) { if (G.opts.draft || G.opts.mystery) return u.side === G.opts.player ? '#2f4f9a' : '#b5302b'; return (NATIONS[u.nat] || {}).color || sideColor(G, u.side); }
+function unitInk(G, u) { if (G.opts.draft || G.opts.mystery) return '#fff'; return (NATIONS[u.nat] || {}).ink || '#fff'; }
 function draw() {
   const d = devicePixelRatio || 1;
   drawWorld(ctx, cv.width / d, cv.height / d, S.cam, S.G, S.tc, { dpr: d });
@@ -300,7 +357,7 @@ function drawWorld(c, cw, ch, cam, G, tc, o = {}) {
   // shots
   if (!replay && !o.hero) for (const f of G.fx) if (f.k === 'shot') {
     const a = 1 - f.age / f.life;
-    c.strokeStyle = f.art ? `rgba(255,220,140,${0.7 * a})` : `rgba(255,255,230,${0.35 * a})`; c.lineWidth = (f.art ? 1.6 : 1) * px;
+    c.strokeStyle = f.art ? `rgba(255,220,140,${0.7 * a})` : f.arrow ? `rgba(30,25,15,${0.45 * a})` : `rgba(255,255,230,${0.35 * a})`; c.lineWidth = (f.art ? 1.6 : 1) * px;
     c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.tx, f.ty); c.stroke();
     if (f.art) { c.fillStyle = `rgba(255,200,90,${a})`; c.beginPath(); c.arc(f.x, f.y, 5 * px, 0, 7); c.fill(); }
   }
@@ -322,10 +379,12 @@ function drawWorld(c, cw, ch, cam, G, tc, o = {}) {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   const nearObj = (x, y) => G.objectives.some(ob => Math.hypot(ob.x - x, ob.y - y) < 160);
   const lab = (t, x, y, size, rot, col = 'rgba(40,30,20,.85)') => { if (nearObj(x, y) && size < 15) return; c.save(); c.translate(x, y); if (rot) c.rotate(rot * DEG); c.font = `italic ${size * px}px 'IM Fell English',Georgia,serif`; c.fillStyle = col; c.strokeStyle = 'rgba(255,250,235,.55)'; c.lineWidth = 3 * px; c.strokeText(t, 0, 0); c.fillText(t, 0, 0); c.restore(); };
+  if (!G.opts.mystery) {
   for (const l of G.T.labels) lab(l.t, l.c[0], l.c[1], l.s + 2, l.rot);
   if (z > 0.12) for (const f of G.T.towns) lab(f.n, f.c[0], f.c[1] - f.r - 8 * px, 14);
   if (z > 0.3) for (const f of G.T.farms) lab(f.n, f.c[0], f.c[1] + 34 + 8 * px, 11);
   if (z > 0.25) for (const f of G.T.woods) if (f.n) { const p = f.poly ? f.poly.reduce((a, q) => [a[0] + q[0] / f.poly.length, a[1] + q[1] / f.poly.length], [0, 0]) : f.c; lab(f.n, p[0], p[1], 11, 0, 'rgba(20,40,15,.85)'); }
+  }
   // objective flags and names
   for (const ob of G.objectives) {
     const own = replay ? S.replay.snap.o[G.objectives.indexOf(ob)] : ob.owner, col = own ? sideColor(G, own) : '#ddd';
@@ -416,6 +475,7 @@ function drawTag(c, G, u, px, z, o = {}) {
     c.strokeStyle = '#111'; c.lineWidth = 1.3 * px; c.fillStyle = '#111'; c.beginPath();
     if (u.type === 'inf') { c.moveTo(x - bw / 2, y - bh / 2); c.lineTo(x + bw / 2, y + bh / 2); c.moveTo(x + bw / 2, y - bh / 2); c.lineTo(x - bw / 2, y + bh / 2); c.stroke(); }
     else if (u.type === 'cav') { c.moveTo(x - bw / 2, y + bh / 2); c.lineTo(x + bw / 2, y - bh / 2); c.stroke(); }
+    else if (u.type === 'arc') { const r = 5.5 * px, cx = x - 3 * px, k = Math.sin(1.05) * r; c.arc(cx, y, r, -1.05, 1.05); c.moveTo(cx + Math.cos(1.05) * r, y - k); c.lineTo(cx + Math.cos(1.05) * r, y + k); c.stroke(); }
     else { c.arc(x, y, 3.2 * px, 0, 7); c.fill(); }
     if (!o.ghost) {
       const f = FC.clamp(u.men / u.men0, 0, 1), m = FC.clamp(u.morale / 100, 0, 1);
@@ -478,14 +538,15 @@ function panel(refresh) {
   if (L.length !== S.sel.size) S.sel = new Set(L.map(u => u.id));
   if (!L.length) { el.classList.remove('show'); el.innerHTML = ''; return; }
   el.classList.add('show');
-  const u = L[0], nap = G.era.sq;
+  const u = L[0], nap = G.sq;
   const courier = G.couriers.filter(k => S.sel.has(k.uid));
   let html;
   if (L.length === 1) {
-    const what = u.type === 'art' ? `${Math.round(FC.guns(u))} guns, ${n0(u.men)} gunners` : u.type === 'hq' ? 'Headquarters and staff' : `${n0(u.men)} of ${n0(u.men0)} ${u.type === 'cav' ? 'troopers' : 'men'}`;
+    const what = u.type === 'art' ? `${Math.round(FC.guns(u))} guns, ${n0(u.men)} gunners` : u.type === 'hq' ? 'Headquarters and staff' : `${n0(u.men)} of ${n0(u.men0)} ${u.type === 'cav' ? 'riders' : 'men'}`;
+    const tw = u.type === 'inf' ? 'infantry' : u.type === 'cav' ? 'cavalry' : u.type === 'art' ? 'artillery' : u.type === 'arc' ? (G.era.infRange ? 'skirmishers' : 'archers and missile troops') : '';
     const status = u.state === 'rout' ? 'Running for the rear' : u.melee ? 'In hand-to-hand fighting' : u.halt > 0 ? (u.limbered ? 'Limbering the guns' : 'Halted (crossing, reforming or unlimbering)') : u.mode === 'charge' ? 'Charging' : u.dest ? 'Marching' : 'Holding position';
-    html = `<h3>${esc(u.name)}</h3><div class="small">${esc((NATIONS[u.nat] || {}).name || '')} ${u.type === 'inf' ? 'infantry' : u.type === 'cav' ? 'cavalry' : u.type === 'art' ? 'artillery' : ''}${u.type !== 'hq' ? ', quality ' + Math.round(u.q * 100) : ''}</div>
-      <dl class="stats" style="margin-top:6px"><dt>Strength</dt><dd>${what}</dd>${u.type !== 'hq' ? `<dt>Morale</dt><dd>${moraleWord(u.morale)}</dd>` : ''}<dt>Doing</dt><dd>${status}</dd>${u.type !== 'hq' && u.type !== 'art' ? `<dt>Formation</dt><dd>${u.form}</dd>` : ''}${u.type === 'art' ? `<dt>Ammunition</dt><dd>${u.ammo > 0.25 ? Math.round(u.ammo * 100) + '%' : u.ammo > 0 ? 'canister only' : 'none'}</dd>` : ''}${courier.length ? `<dt>Courier</dt><dd>orders arrive in ${Math.max(1, Math.round((courier[0].t1 - G.t) / 60))} min</dd>` : ''}</dl>
+    html = `<h3>${esc(u.name)}</h3><div class="small">${G.opts.mystery ? '' : esc((NATIONS[u.nat] || {}).name || '')} ${tw}${u.type !== 'hq' ? ', quality ' + Math.round(u.q * 100) : ''}</div>
+      <dl class="stats" style="margin-top:6px"><dt>Strength</dt><dd>${what}</dd>${u.type !== 'hq' ? `<dt>Morale</dt><dd>${moraleWord(u.morale)}</dd>` : ''}<dt>Doing</dt><dd>${status}</dd>${u.type !== 'hq' && u.type !== 'art' ? `<dt>Formation</dt><dd>${u.form}</dd>` : ''}${u.type === 'art' ? `<dt>Ammunition</dt><dd>${u.ammo > 0.25 ? Math.round(u.ammo * 100) + '%' : u.ammo > 0 ? 'canister only' : 'none'}</dd>` : ''}${u.type === 'arc' ? `<dt>Missiles left</dt><dd>${Math.max(0, Math.round(u.ammo * 100))}%</dd>` : ''}${courier.length ? `<dt>Courier</dt><dd>orders arrive in ${Math.max(1, Math.round((courier[0].t1 - G.t) / 60))} min</dd>` : ''}</dl>
       ${u.type !== 'hq' ? `<div class="meter"><i style="width:${FC.clamp(u.morale, 0, 100)}%;background:${u.morale > 60 ? '#6fc06a' : u.morale > 35 ? '#e0b84f' : '#e0563f'}"></i></div>` : '<p class="small" style="margin:6px 0 0">Orders ride out from here. Units near headquarters recover their nerve faster.</p>'}`;
   } else {
     const men = L.reduce((s, x) => s + x.men, 0);
@@ -493,7 +554,7 @@ function panel(refresh) {
   }
   const hasInf = L.some(x => x.type === 'inf'), hasMove = L.some(x => x.type !== 'hq');
   html += `<div class="row"><button data-a="charge" class="${S.charge ? 'on' : ''}" title="C">${S.charge ? 'Charge: pick target' : 'Charge'}</button><button data-a="hold" title="H">Hold</button><button data-a="retreat" title="R">Fall back</button></div>`;
-  if (hasMove && L.some(x => x.type === 'inf' || x.type === 'cav')) html += `<div class="row"><button data-a="line" title="L">Line</button><button data-a="column" title="K">Column</button>${nap && hasInf ? '<button data-a="square" title="Q">Square</button>' : ''}</div>`;
+  if (hasMove && L.some(x => x.type === 'inf' || x.type === 'cav' || x.type === 'arc')) html += `<div class="row"><button data-a="line" title="L">Line</button><button data-a="column" title="K">Column</button>${nap && hasInf ? '<button data-a="square" title="Q">Square</button>' : ''}</div>`;
   html += `<p class="small" style="margin:8px 0 0">${matchMedia('(pointer:coarse)').matches ? 'Tap the ground to move, tap an enemy to attack.' : 'Right-click the ground to move, right-click an enemy to attack.'}</p>`;
   if (refresh && el.dataset.k === html) return;
   el.dataset.k = html; el.innerHTML = html;
@@ -506,7 +567,7 @@ function act(a) {
   for (const u of L) {
     if (a === 'hold') FC.order(G, u, { k: 'hold' });
     if (a === 'retreat') FC.order(G, u, { k: 'retreat' });
-    if (['line', 'column', 'square'].includes(a) && (u.type === 'inf' || u.type === 'cav' && a !== 'square')) FC.order(G, u, { k: 'form', form: a }, G.deploy);
+    if (['line', 'column', 'square'].includes(a) && (u.type === 'inf' || (u.type === 'cav' || u.type === 'arc') && a !== 'square')) FC.order(G, u, { k: 'form', form: a }, G.deploy);
   }
   panel();
 }
@@ -610,14 +671,28 @@ addEventListener('keydown', e => {
 
 // ------------------------------------------------------------------ menu, results, replay
 let pausedSpeed = 2;
-$('menuBtn').onclick = () => { pausedSpeed = S.speed; S.speed = 0; renderSpeeds(); $('menuModal').classList.add('show'); $('mHistory').textContent = S.showPlan ? 'Hide the historical plan' : 'Show the historical plan'; };
+$('menuBtn').onclick = () => { pausedSpeed = S.speed; S.speed = 0; renderSpeeds(); $('menuModal').classList.add('show'); $('mHistory').textContent = S.showPlan ? 'Hide the historical plan' : 'Show the historical plan'; $('mHistory').style.display = S.G.opts.mystery ? 'none' : ''; };
 $('mResume').onclick = () => { $('menuModal').classList.remove('show'); if (!S.G.deploy) S.speed = pausedSpeed || 2; renderSpeeds(); };
 $('mHistory').onclick = () => { S.showPlan = !S.showPlan; $('mResume').onclick(); };
 $('mRestart').onclick = () => { $('menuModal').classList.remove('show'); start(S.battle, S.opts); };
 $('mQuit').onclick = () => { $('menuModal').classList.remove('show'); S.G = null; home(); };
 $('endBtn').onclick = () => { if (S.G && !S.G.over) { FC.finish(S.G, 'ended'); results(); } };
-function results() {
-  const G = S.G; if (!G || !G.result || $('resModal').classList.contains('show')) return;
+function renderGuess() {
+  const G = S.G, b = G.battle, per = PERIOD(b);
+  const others = BATTLES.filter(x => x !== b).sort(() => Math.random() - 0.5).sort((x, y) => (PERIOD(y) === per) - (PERIOD(x) === per));
+  const opts = [b, ...others.slice(0, 3)].sort(() => Math.random() - 0.5);
+  $('resSheet').innerHTML = `<h2>Which battle was it?</h2><p class="verdict">The fighting is over. Take a guess before the reveal.</p><div class="guess">${opts.map(x => `<button data-g="${x.id}">${esc(x.title)}<span>${esc(x.date)}</span></button>`).join('')}</div>`;
+  $('resModal').classList.add('show');
+  $('resSheet').querySelectorAll('[data-g]').forEach(btn => btn.onclick = () => {
+    if (S.guess) return;
+    S.guess = { id: btn.dataset.g, right: btn.dataset.g === b.id };
+    $('resSheet').querySelectorAll('[data-g]').forEach(x => x.classList.add(x.dataset.g === b.id ? 'right' : x === btn ? 'wrong' : 'x'));
+    setTimeout(() => results(true), 1100);
+  });
+}
+function results(force) {
+  const G = S.G; if (!G || !G.result || $('resModal').classList.contains('show') && !force) return;
+  if (G.opts.mystery && !S.guess) { renderGuess(); return; }
   const R = G.result, b = G.battle, P = G.opts.player, E = P === 'A' ? 'B' : 'A', draft = !!G.opts.draft;
   const sn = s => draft ? (s === P ? 'Your army' : 'The rival') : b.sides[s].short;
   const title = R.winner === P ? `${draft ? 'Your' : sn(P)} victory` : R.winner === E ? `${draft ? 'Rival' : sn(E)} victory` : 'A drawn battle';
@@ -630,7 +705,9 @@ function results() {
     const changed = !histWin && nowWin ? 'You changed history. ' : histWin && !nowWin ? `History went better: ${b.sides[P].who} won this battle. ` : '';
     verdict = `${changed}You scored ${ms}. ${b.sides[P].who}'s real result scores ${hs} by the same measure, so you did ${ms > hs + 25 ? 'better than' : ms < hs - 25 ? 'worse than' : 'about the same as'} history.${decisive}`;
   }
-  const best = store.get('fc_best', {}), key = draft ? 'draft' : b.id + P;
+  if (G.opts.mystery) { const gb = BATTLES.find(x => x.id === S.guess.id); verdict = `It was ${b.title}, ${b.date}, and you commanded ${b.sides[P].who}'s side. ${S.guess.right ? 'You guessed it.' : `You guessed ${gb.title}.`} ` + verdict; }
+  const best = store.get('fc_best', {}), key = draft ? 'draft' : G.opts.mystery ? 'mystery' : b.id + P;
+  if (G.opts.mystery && best[b.id + P] != null && ms > best[b.id + P] || G.opts.mystery && best[b.id + P] == null) best[b.id + P] = ms;
   if (best[key] == null || ms > best[key]) { best[key] = ms; store.set('fc_best', best); }
   const mx = Math.max(R.L[P].lost, R.L[E].lost, R.hist['loss' + P], R.hist['loss' + E], 1);
   const bar = (v, col, lab) => `<div style="width:${v / mx * 100}%;background:${col}" title="${lab}"></div>`;

@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..');
 const ctx = { console, Math, globalThis: {} }; ctx.globalThis = ctx; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(dir + '/battles.js', 'utf8') + '\nglobalThis.BATTLES=BATTLES;globalThis.POOL=POOL;', ctx);
+vm.runInContext(fs.readFileSync(dir + '/battles.js', 'utf8') + '\n' + fs.readFileSync(dir + '/battles-more.js', 'utf8') + '\nglobalThis.BATTLES=BATTLES;globalThis.POOL=POOL;', ctx);
 vm.runInContext(fs.readFileSync(dir + '/engine.js', 'utf8'), ctx);
 const FC = ctx.FC, id = process.argv[2] || 'gettysburg', wi = (process.argv[3] || '').split(',').filter(Boolean);
 const b = ctx.BATTLES.find(x => x.id === id), dem = JSON.parse(fs.readFileSync(`${dir}/dem/${id}.json`));

@@ -9,7 +9,18 @@ BATTLES = {
   "gettysburg": (39.788, 39.828, -77.258, -77.222, 14, 20),
   "waterloo":   (50.655, 50.698, 4.375, 4.455, 14, 25),
   "austerlitz": (49.088, 49.188, 16.690, 16.805, 13, 50),
+  "cannae": (41.282, 41.332, 16.094, 16.162, 14, 25),
+  "gaugamela": (36.535, 36.589, 43.415, 43.482, 14, 25),
+  "hastings": (50.895, 50.930, 0.462, 0.512, 14, 20),
+  "crecy": (50.238, 50.278, 1.865, 1.925, 14, 20),
+  "agincourt": (50.445, 50.485, 2.112, 2.162, 14, 20),
+  "blenheim": (48.620, 48.675, 10.560, 10.660, 14, 30),
+  "borodino": (55.492, 55.548, 35.770, 35.880, 13, 40),
+  "antietam": (39.443, 39.497, -77.772, -77.722, 14, 25),
+  "fredericksburg": (38.283, 38.315, -77.487, -77.448, 14, 20),
+  "bullrun": (38.798, 38.848, -77.548, -77.498, 14, 25),
 }
+ONLY = None
 CACHE = "/tmp/dem"
 # The Lion's Mound at Waterloo was built in 1824-26 from soil of the ridge; flatten it.
 FLATTEN = {"waterloo": [(50.6787, 4.4047, 140)]}
@@ -66,7 +77,9 @@ def build(name, la0, la1, lo0, lo1, z, cell):
 
 if __name__ == "__main__":
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
+    only = sys.argv[2].split(",") if len(sys.argv) > 2 else None
     for k, v in BATTLES.items():
+        if only and k not in only: continue
         d, g = build(k, *v)
         json.dump(d, open(f"{out}/{k}.json", "w"), separators=(",", ":"))
         im = ((g-g.min())/(g.max()-g.min())*255).astype(np.uint8)
