@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Movie Mogul</title>
-<meta name="claude:search" content="Movie Mogul is a browser studio tycoon game set in the early days of the movie business. You pick a genre that fits the audience trend, split each budget between stars, effects and marketing, choose a release window against rival studios, and watch opening weekend roll in. Eras shift from silent films to the blockbuster age, odd characters bring choice cards, and the studio lot grows from sound stages to a theme park. Art deco movie palace look in crimson and gold.">
+<meta name="claude:search" content="Movie Mogul is a browser studio tycoon game set in the early days of the movie business. You pick a genre that fits the audience trend, split each budget between stars, effects and marketing, choose a release window against rival studios, and watch opening weekend roll in. Eras shift from silent films to the blockbuster age, odd characters bring choice cards, and the studio lot grows from sound stages to a theme park. Bright, cozy cutaway view of the studio with rooms, props and staff that grows as you build, framed in crimson and gold.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Limelight&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <style>
@@ -80,6 +80,19 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
 .hero h1{font-size:clamp(44px,8vw,84px);color:var(--gold)}
 .ovl{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
 .ovl .card{max-width:420px}
+svg.scene{width:100%;display:block;border-radius:18px;max-height:68vh}
+.scenebox{position:relative;border-radius:18px;border:3px solid var(--gold);overflow:hidden;background:#d9574a}
+.scenebox .acts{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px}
+.scenebox .acts button{box-shadow:0 3px 0 #00000055}
+@media(max-width:600px){.scenebox .acts{position:static;padding:10px;background:#1f050c}}
+.bob{animation:bob 1.3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-2px)}}
+.blink{animation:blink 1.1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
+.spin{animation:spin 14s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes spin{to{transform:rotate(360deg)}}
+.bub{animation:rise 1.7s ease-out forwards}@keyframes rise{0%{opacity:0;transform:translateY(6px)}15%{opacity:1}100%{opacity:0;transform:translateY(-46px)}}
+.prog{height:16px;background:#3a0c18;border-radius:8px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--gold);transition:width .25s linear}
+.counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}.counts b{display:block;font-size:26px}
+@media(prefers-reduced-motion:reduce){.bob,.blink,.spin,.bub{animation:none}}
 @media(max-width:600px){.slide{grid-template-columns:84px minmax(0,1fr) 46px}.hbars .r{grid-template-columns:minmax(0,110px) minmax(0,1fr) 62px}}
 </style>
 <script defer src="/projects.js" data-project="Mg"></script>
@@ -187,7 +200,7 @@ const starFee=(s,st)=>Math.round(K(4+st.power*st.power*3,s)*(s.up.school?.8:1));
 /* ---------- state ---------- */
 let S=null;
 function fresh(name){
- const s={v:1,studio:name||'Starlight Pictures',year:1925,money:120000,fame:20,films:[],up:{},mods:{},flags:{},rivals:RIVALS.map((r,i)=>({name:r.name,fame:35-i*5,total:0,plan:null,last:null})),stars:[],starEra:-1,trend:null,phase:'lot',draft:null,last:null,event:null,eraSeen:0,loans:0,career:0,news:'Your studio opens its gates. The town is watching.'};
+ const s={v:1,studio:name||'Starlight Pictures',year:1925,money:120000,fame:20,films:[],up:{},mods:{},flags:{},rivals:RIVALS.map((r,i)=>({name:r.name,fame:35-i*5,total:0,plan:null,last:null})),stars:[],starEra:-1,trend:null,phase:'lot',draft:null,last:null,event:null,eraSeen:0,loans:0,career:0,staff:{},news:'Your studio opens its gates. The town is watching.'};
  newTurn(s,true);return s;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -206,21 +219,75 @@ function newTurn(s,first){
 }
 
 /* ---------- making a picture ---------- */
-function defaultDraft(s){const gs=GENRES.filter(g=>canMake(s,g));const g=gs.find(x=>x.id===s.trend.hot)||gs[0];return {title:mkTitle(g.id),genre:g.id,tier:'feature',st:40,fx:30,mk:30,star:-1,win:'summer'}}
-function draftCost(s,d){const t=TIERS.find(x=>x.id===d.tier);const fee=d.star>=0&&s.stars[d.star]?starFee(s,s.stars[d.star]):0;return {budget:K(t.base,s),fee,total:K(t.base,s)+fee}}
+const PITCHES={
+ comedy:['A bellhop is mistaken for a millionaire','Two rival bakers are forced to share one kitchen','A clumsy butler has to win the big boat race','A man promises to stay silent for a whole week','A pickpocket accidentally joins the police band','Twins swap places on the wedding day'],
+ romance:['A shop girl falls for the customer who never pays','Letters from a stranger arrive every Tuesday','A singer and her rival’s brother elope','Two strangers share one umbrella in a storm','A princess sneaks out for a day in the city','An old flame returns on the eve of a wedding'],
+ western:['A sheriff has one day to clear the town','A widow defends her ranch from cattle barons','Two outlaws team up to rob the last train','A stagecoach full of strangers crosses bandit country','A gold strike turns a sleepy town wild','A drifter is mistaken for a famous gunslinger'],
+ horror:['A wax museum’s figures move at night','Newlyweds inherit a castle with a locked room','A scientist’s serum goes terribly wrong','Something lives at the bottom of the lake','A fog rolls in and the townspeople change','A puppet maker’s last puppet will not stay still'],
+ adventure:['A map tattooed on a sailor’s back','Explorers search for a lost temple of gold','A pilot crash-lands on an uncharted island','A pirate queen hunts the ship that sank her father','Two kids follow a stolen jewel across the world','A circus strongman climbs the tallest mountain'],
+ epic:['A slave rises to lead a rebellion','The last days of a doomed empire','A queen fights to keep her crown','Two brothers on opposite sides of a great war','A shepherd becomes a legendary king','The building of the greatest wonder of the world'],
+ musical:['A chorus girl gets her big break','A small town puts on a show to save the theater','Sailors on shore leave fall for three sisters','A songwriter hears his stolen song on the radio','A dance contest that lasts for days','A jazz band tours by riverboat'],
+ gangster:['A bootlegger’s son wants to go straight','A reporter goes undercover in the mob','Two childhood friends end up on opposite sides of the law','A nightclub singer witnesses a hit','The perfect heist goes wrong at the last minute','A gang war over the city’s best speakeasy'],
+ war:['A bomber crew’s final mission','A nurse runs a field hospital under fire','Soldiers stranded behind enemy lines','Fighter pilots duel in the clouds','A small town says goodbye to its sons','A daring raid on an enemy fortress'],
+ animation:['A brave little teapot sets out to see the world','A fox and a hound become best friends','A toy soldier comes to life at midnight','A dragon who is afraid of fire','Forest animals throw a royal ball','A mouse who wants to be a famous chef'],
+ scifi:['Giant ants march on the city','A rocket crew lands on a living planet','A robot learns to love','Saucers land in a small-town cornfield','Scientists shrink to explore a human body','The last man on Earth hears a knock at the door'],
+ disaster:['A fire breaks out in the world’s tallest tower','An ocean liner flips in a storm','A volcano wakes under a ski resort','An earthquake splits a city in two','A plane’s crew is knocked out mid-flight','A tidal wave heads for the beach party']
+};
+const LOCS=[
+ {id:'desert',name:'Desert dunes',fits:['western','war','epic','adventure','scifi'],base:15},
+ {id:'jungle',name:'Jungle island',fits:['adventure','horror','war'],base:18},
+ {id:'paris',name:'Streets of Paris',fits:['romance','musical','comedy'],base:20},
+ {id:'city',name:'Downtown back alleys',fits:['gangster','comedy','disaster'],base:8},
+ {id:'castle',name:'An old castle abroad',fits:['horror','epic','romance'],base:20},
+ {id:'mountain',name:'Snowy mountains',fits:['disaster','adventure','war','western'],base:16},
+ {id:'ocean',name:'The open ocean',fits:['adventure','war','disaster'],base:22},
+ {id:'town',name:'A small town main street',fits:['comedy','romance','horror','scifi'],base:6}
+];
+const STAFF=[
+ {id:'editor',name:'Story editor',year:1925,hire:30,sal:4,desc:'Reads every script for you. You see how good each plot really is, and you get an extra pitch to choose from.'},
+ {id:'talent',name:'Talent scout',year:1928,hire:40,sal:5,desc:'Finds new faces. You see how talented each unknown actor is, and you get one more to choose from.'},
+ {id:'location',name:'Location scout',year:1931,hire:40,sal:5,desc:'Knows the perfect spot. You see which places suit the picture, always get one good match, and pay 40% less to shoot there.'},
+ {id:'director',name:'Staff director',year:1934,hire:90,sal:10,desc:'Makes every picture better, and can make the plot, casting and location calls for you.'}
+];
+const hasStaff=(s,id)=>!!(s.staff&&s.staff[id]);
+const staffSal=s=>STAFF.reduce((a,x)=>a+(hasStaff(s,x.id)?K(x.sal,s):0),0);
+const locCost=(s,l)=>l==='backlot'?0:Math.round(K(LOCS.find(x=>x.id===l).base,s)*(hasStaff(s,'location')?.6:1));
+const locBonus=(s,l,g)=>g==='animation'?0:l==='backlot'?-.2+.35*lvl(s,'lot'):LOCS.find(x=>x.id===l).fits.includes(g)?1:.1;
+const unkFee=s=>K(2,s);
+function leadVal(s,d,key){if(key[0]==='s'){const st=s.stars[+key.slice(1)];return st?st.power*.3+(st.spec===d.genre?.6:0):0}const u=d.unk[+key.slice(1)];return u?u.t*.25-.3:0}
+function leadFee(s,d){if(!d.lead)return 0;if(d.lead[0]==='s'){const st=s.stars[+d.lead.slice(1)];return st?starFee(s,st):0}return unkFee(s)}
+function genPlot(s,d){const pool=(PITCHES[d.genre]||PITCHES.comedy).slice();const n=hasStaff(s,'editor')?4:3;d.pitches=[];for(let i=0;i<n&&pool.length;i++){const t=pool.splice(Math.floor(Math.random()*pool.length),1)[0];const v=R(-.8,1.2);d.pitches.push({t,v,gut:v+R(-.9,.9)})}d.plot=0;
+ const fit=LOCS.filter(l=>l.fits.includes(d.genre)),other=LOCS.filter(l=>!l.fits.includes(d.genre));const ls=[];
+ if(hasStaff(s,'location')&&fit.length)ls.push(pick(fit).id);
+ while(ls.length<(hasStaff(s,'location')?3:2)){const l=pick(Math.random()<.5&&fit.length?fit:other).id;if(!ls.includes(l))ls.push(l)}
+ d.locs=['backlot',...ls.sort(()=>Math.random()-.5)];d.loc=0;}
+function genCast(s,d){d.unk=[];const n=hasStaff(s,'talent')?3:2;for(let i=0;i<n;i++)d.unk.push({name:starName(),t:R(0,5)});d.lead='u0'}
+function dirPick(s,d){
+ d.plot=d.pitches.reduce((b,p,i)=>p.v>d.pitches[b].v?i:b,0);
+ const room=()=>s.money-draftCost(s,d).total;
+ let best='u0',bv=-9;d.unk.forEach((u,i)=>{const v=leadVal(s,d,'u'+i);if(v>bv){bv=v;best='u'+i}});
+ s.stars.forEach((st,i)=>{const v=leadVal(s,d,'s'+i);const old=d.lead;d.lead='s'+i;const ok=room()>=0;d.lead=old;if(ok&&v>bv+.3){bv=v;best='s'+i}});d.lead=best;
+ let bl=0,bb=-9;d.locs.forEach((l,i)=>{const v=locBonus(s,l,d.genre);const old=d.loc;d.loc=i;const ok=room()>=0;d.loc=old;if(ok&&v>bb){bb=v;bl=i}});d.loc=bl;}
+function defaultDraft(s){const gs=GENRES.filter(g=>canMake(s,g));const g=gs.find(x=>x.id===s.trend.hot)||gs[0];const d={title:mkTitle(g.id),genre:g.id,tier:'feature',st:40,fx:30,mk:30,win:'summer'};genPlot(s,d);genCast(s,d);if(hasStaff(s,'director'))dirPick(s,d);return d}
+function draftCost(s,d){const t=TIERS.find(x=>x.id===d.tier);const fee=leadFee(s,d);const lc=d.locs?locCost(s,d.locs[d.loc]):0;return {budget:K(t.base,s),fee,loc:lc,total:K(t.base,s)+fee+lc}}
 
 function resolve(s){
  const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier);
- const c=draftCost(s,d);const star=d.star>=0?s.stars[d.star]:null;const notes=[];
+ const c=draftCost(s,d);const star=d.lead&&d.lead[0]==='s'?s.stars[+d.lead.slice(1)]:null;const unk=d.lead&&d.lead[0]==='u'?d.unk[+d.lead.slice(1)]:null;const pitch=d.pitches?d.pitches[d.plot]:null;const locId=d.locs?d.locs[d.loc]:'backlot';const notes=[];
  const prod=d.st+d.fx;const ratio=prod?d.st/prod:.5;
  const match=clamp(1-Math.abs(ratio-g.ideal)*1.8,0,1);
  let q=1+4*match+2*Math.min(1,(prod/100)/.75)+ti*.35;
  q+=lvl(s,'fx')*.75*(1-g.ideal)+lvl(s,'school')*.7*g.ideal;
  if(star){q+=star.power*.3+(star.spec===g.id?.6:0)}
+ if(unk){q+=unk.t*.25-.3}
+ if(pitch){q+=pitch.v;if(pitch.v>.8)notes.push('Critics loved the story.');else if(pitch.v<-.3)notes.push('The script had problems.')}
+ const lb=locBonus(s,locId,g.id);q+=lb;if(locId!=='backlot'&&lb>=1)notes.push('Shooting on location in '+LOCS.find(x=>x.id===locId).name.replace(/^(The|An?) /,'the ').toLowerCase()+' paid off.');
+ if(hasStaff(s,'director'))q+=.6;
  if(e>=1&&!s.up.sound){q-=2.5;notes.push('Audiences laughed at a silent picture in the age of sound.')}
  if(e>=2&&!s.up.color){q-=e>=3?2:1.2;notes.push('Black and white looked dated next to color pictures.')}
  const m=s.mods;q+=m.q||0;if(m.genreQ){q+=m.genreQ[g.id]!=null?m.genreQ[g.id]:(m.otherQ||0)}
  q+=R(-.9,.9);q=clamp(q,.5,10);
+ let found=null;if(unk&&unk.t>=4){found=unk.name;notes.unshift(unk.name+' steals the show! A new star is born.');s.stars.push({name:unk.name,power:3,spec:g.id});if(s.stars.length>6)s.stars.shift()}
  if(match<.5)notes.push(g.ideal>=.6?'Critics wanted more star power for '+an(g.name.toLowerCase())+'.':g.ideal<=.4?'The effects felt cheap for '+an(g.name.toLowerCase())+'.':'The money went to the wrong places.');
  const tired=s.films.slice(-2).filter(f=>f.genre===g.id).length;
  let ap=g.ap[e]*(s.trend.hot===g.id?1.6:s.trend.cold===g.id?.6:1)*(tired===1?.8:tired===2?.6:1);
@@ -251,11 +318,11 @@ function resolve(s){
  // studio income
  let income=0;Object.keys(INCOME).forEach(k=>{if(s.up[k])income+=K(INCOME[k],s)});
  const nUp=Object.values(s.up).reduce((a,b)=>a+(b||0),0);
- const upkeep=K(8*(1+.15*nUp),s);
+ const upkeep=K(8*(1+.15*nUp),s)+staffSal(s);
  s.money+=gross+income-upkeep;s.career+=gross;s.fame=clamp(s.fame+df+(s.up.park?1:0),0,100);
- const film={title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:null};
+ const film={title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null};
  s.films.push(film);
- s.last={film,weeks,opening,reviews,verdict,df,season,income,upkeep,notes:notes.slice(0,3),profit:gross-c.total};
+ s.last={film,weeks,opening,reviews,verdict,df,season,income,upkeep,notes:notes.slice(0,4),profit:gross-c.total};
  s.mods={};
  s.news=verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:`“${d.title}” finishes its run.`;
 }
@@ -400,6 +467,113 @@ function lotSVG(s){
  </svg>`;
 }
 
+/* ---------- isometric studio scene ---------- */
+const U=22;
+const iso=(x,y,z)=>[(x-y)*.866*U,(x+y)*.5*U-z*U];
+const P=pts=>pts.map(p=>iso(...p).map(v=>v.toFixed(1)).join(',')).join(' ');
+const shade=(hex,f)=>{const n=parseInt(hex.slice(1),16);let r=n>>16,g=n>>8&255,b=n&255;const t=f<0?0:255,a=Math.abs(f);r=Math.round(r+(t-r)*a);g=Math.round(g+(t-g)*a);b=Math.round(b+(t-b)*a);return '#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1)};
+function box(x,y,z,w,d,h,c){
+ return `<polygon points="${P([[x,y+d,z],[x+w,y+d,z],[x+w,y+d,z+h],[x,y+d,z+h]])}" fill="${shade(c,-.12)}"/><polygon points="${P([[x+w,y,z],[x+w,y+d,z],[x+w,y+d,z+h],[x+w,y,z+h]])}" fill="${shade(c,-.28)}"/><polygon points="${P([[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]])}" fill="${c}"/>`;
+}
+const flat=(x,y,w,d,c,z=0)=>`<polygon points="${P([[x,y,z],[x+w,y,z],[x+w,y+d,z],[x,y+d,z]])}" fill="${c}"/>`;
+const onY=(x1,x2,z1,z2,yy,c,extra='')=>`<polygon points="${P([[x1,yy,z1],[x2,yy,z1],[x2,yy,z2],[x1,yy,z2]])}" fill="${c}" ${extra}/>`;
+const onX=(y1,y2,z1,z2,xx,c,extra='')=>`<polygon points="${P([[xx,y1,z1],[xx,y2,z1],[xx,y2,z2],[xx,y1,z2]])}" fill="${c}" ${extra}/>`;
+let bobN=0;
+function person(x,y,shirt,o={}){
+ const [px,py0]=iso(x,y,o.z||0);const py=py0;const k=U/22;const skin=o.skin||pick2(['#f1c9a5','#d9a27a','#8d5a3b','#f5d5b8'],x*7+y*3);const hair=o.hair||pick2(['#2c1a12','#6b3e1f','#d9a441','#111','#9b4a1c'],x*3+y*5);
+ const legs=o.sit?'':`<rect x="${px-4*k}" y="${py-12*k}" width="${3.5*k}" height="${12*k}" rx="1.5" fill="${o.pants||'#34314a'}"/><rect x="${px+.5*k}" y="${py-12*k}" width="${3.5*k}" height="${12*k}" rx="1.5" fill="${o.pants||'#34314a'}"/>`;
+ const top=o.sit?py-6*k:py-12*k;
+ return `<g class="bob" style="animation-delay:${(bobN++%7)*.17}s"><ellipse cx="${px}" cy="${py}" rx="${7*k}" ry="${3*k}" fill="#00000026"/>${legs}<rect x="${px-6.5*k}" y="${top-15*k}" width="${13*k}" height="${16*k}" rx="${5*k}" fill="${shirt}"/>${o.tie?`<path d="M${px} ${top-13*k} l-1.5 ${6*k} 1.5 ${2*k} 1.5 ${-2*k}Z" fill="${o.tie}"/>`:''}<circle cx="${px}" cy="${top-21*k}" r="${6.5*k}" fill="${skin}"/><path d="M${px-6.8*k} ${top-21*k} a${6.8*k} ${6.8*k} 0 0 1 ${13.6*k} 0 q${-3*k} ${-2.5*k} ${-6.8*k} ${-2*k} q${-4*k} ${.5*k} ${-6.8*k} ${2*k}Z" fill="${hair}"/>${o.hat?`<ellipse cx="${px}" cy="${top-25*k}" rx="${9*k}" ry="${2.5*k}" fill="${o.hat}"/><rect x="${px-5*k}" y="${top-32*k}" width="${10*k}" height="${7*k}" rx="2" fill="${o.hat}"/>`:''}</g>`;
+}
+function pick2(a,n){return a[Math.abs(Math.round(n))%a.length]}
+const wallsFor=(c,floor)=>flat(0,0,4,4,floor)+box(0,-.18,0,4,.18,2.4,c)+box(-.18,-.18,0,.18,4.18,2.4,shade(c,.06));
+function plant(x,y){const [px,py]=iso(x+.2,y+.2,.55);return box(x,y,0,.4,.4,.5,'#c0623c')+`<circle cx="${px}" cy="${py-6}" r="9" fill="#3f9d58"/><circle cx="${px-6}" cy="${py-1}" r="6" fill="#4fb768"/><circle cx="${px+6}" cy="${py-2}" r="6" fill="#4fb768"/>`}
+function poster(xx,y1,y2,z1,z2,colorful,seed){const pal=colorful?['#ff6b6b','#f2c14e','#46b8e0','#9b6bd9','#46e0a0']:['#666','#888','#aaa','#555','#999'];return onX(y1,y2,z1,z2,xx,'#2c1a12')+onX(y1+.07,y2-.07,z1+.08,z2-.08,xx+.01,pick2(pal,seed))+onX(y1+.2,y2-.2,z1+.3,z1+.5,xx+.02,colorful?'#fff3c4':'#ddd')}
+function camera(x,y){const [px,py]=iso(x,y,0);const [cx,cy]=iso(x,y,1.3);return `<g stroke="#3a2a22" stroke-width="2.5"><line x1="${px}" y1="${cy}" x2="${px-9}" y2="${py}"/><line x1="${px}" y1="${cy}" x2="${px+9}" y2="${py}"/><line x1="${px}" y1="${cy}" x2="${px}" y2="${py+3}"/></g>`+box(x-.25,y-.35,1.3,.5,.7,.45,'#2e2a30')+`<circle cx="${cx-5}" cy="${cy-16}" r="7" fill="none" stroke="#2e2a30" stroke-width="3"/><circle cx="${cx+5}" cy="${cy-18}" r="7" fill="none" stroke="#2e2a30" stroke-width="3"/><circle cx="${cx+9}" cy="${cy-4}" r="2.5" fill="#ff5252" class="blink"/>`}
+function lamp(x,y,c='#ffe08a'){const [px,py]=iso(x,y,0);const [hx,hy]=iso(x,y,2);return `<ellipse cx="${px}" cy="${py+4}" rx="26" ry="10" fill="${c}" opacity=".35"/><line x1="${px}" y1="${py}" x2="${hx}" y2="${hy}" stroke="#3a2a22" stroke-width="2.5"/><path d="M${hx-9} ${hy-8} h18 l-4 12 h-10Z" fill="#3a2a22"/><circle cx="${hx}" cy="${hy+5}" r="4" fill="${c}"/>`}
+function deskT(x,y,w=1.4,d=.7,c='#a0683a'){return box(x,y,0,w,d,.75,c)}
+function chairBack(x,y,c='#7a2a3c'){return box(x,y,0,.45,.45,.4,c)+box(x,y,.4,.45,.08,.5,c)}
+const ROOMS={
+ office:(s)=>{const e=era(s);let o=wallsFor('#f3e3c3','#d9a066');
+  o+=flat(.6,.9,2.6,2.4,'#b23a48',.01)+flat(.8,1.1,2.2,2,'#c94c5a',.02);
+  o+=onY(.5,1.6,1,1.9,0,'#bfe6ff')+onY(1.02,1.08,1,1.9,.01,'#f3e3c3')+onY(.5,1.6,1.43,1.47,.01,'#f3e3c3');
+  o+=poster(0,1.1,2,1,2.05,e>=2,s.films.length)+poster(0,2.4,3.3,1,2.05,e>=2,s.films.length+2);
+  o+=box(2.4,.05,0,1.3,.45,1.7,'#7a4a24')+[0,1,2,3,4,5].map(i=>box(2.5+i*.19,.1,1.0,.14,.3,.4,pick2(['#c0392b','#2e86c1','#f2c14e','#27ae60','#8e44ad'],i))).join('')+[0,1,2,3,4].map(i=>box(2.5+i*.22,.1,.35,.16,.3,.45,pick2(['#2e86c1','#f2c14e','#27ae60','#c0392b'],i+2))).join('');
+  o+=box(.15,2.5,0,.6,.6,1.1,'#9aa5ad')+(s.up.euro?`<circle cx="${iso(.45,2.8,1.45)[0]}" cy="${iso(.45,2.8,1.45)[1]}" r="9" fill="#46b8e0"/><path d="M${iso(.45,2.8,1.45)[0]-9} ${iso(.45,2.8,1.45)[1]} h18" stroke="#2f8f4e" stroke-width="5"/>`:'');
+  o+=chairBack(2,1,'#5e1628')+person(2.25,1.25,'#2b2b3d',{sit:1,z:.45,tie:'#f2c14e',hat:e<3?'#3a3a3a':null});
+  o+=deskT(1.4,1.6,1.6,.8)+box(1.6,1.75,.75,.45,.35,.18,e>=3?'#ddd':'#222')+box(2.3,1.8,.75,.35,.3,.04,'#fff')+(e>=3?box(2.75,1.75,.75,.2,.2,.3,'#555'):`<line x1="${iso(2.85,1.9,.75)[0]}" y1="${iso(2.85,1.9,.75)[1]}" x2="${iso(2.85,1.9,1.25)[0]}" y2="${iso(2.85,1.9,1.25)[1]}" stroke="#222" stroke-width="3"/>`);
+  if(hasStaff(s,'editor'))o+=person(3.3,2.6,'#3e8e5c',{});
+  if(hasStaff(s,'talent'))o+=person(1.2,3.4,'#e07b39',{});
+  if(hasStaff(s,'location'))o+=person(2.6,3.5,'#8b5a2b',{hat:'#6b4a2b'});
+  return o+plant(3.4,3.4)},
+ sound:(s)=>{let o=wallsFor('#e8dcc4','#b9b2a6');
+  o+=onY(.3,3.7,.1,2.3,0,'#8fd3ff')+`<polygon points="${P([[.3,.01,.1],[3.7,.01,.1],[3.7,.01,.9],[2.6,.01,1.4],[1.5,.01,.8],[.3,.01,1.2]])}" fill="#5fae5a"/>`+`<circle cx="${iso(2.9,.01,1.9)[0]}" cy="${iso(2.9,.01,1.9)[1]}" r="9" fill="#ffe08a"/>`;
+  o+=onX(.6,3.4,1.6,2.2,0,'#2e2a30');
+  o+=lamp(.6,1,'#fff2b3')+person(1.6,1.5,'#d33a4b',{hair:'#d9a441'})+person(2.3,1.3,'#2b4c7e',{})+camera(2.8,2.9)+person(3.3,3.2,'#555b6e',{hat:'#3a3a3a'})+(hasStaff(s,'director')?person(1.4,2.4,'#111111',{hat:'#c94c5a'}):'')+box(1.2,3,0,.5,.5,.45,'#c9a16b')+box(1.2,3,.45,.5,.07,.4,'#2e2a30');
+  return o},
+ color:(s)=>{let o=wallsFor('#f6f0e0','#cfe8e4');
+  o+=box(.3,.05,1.1,3.4,.4,.08,'#8b5a2b')+[0,1,2,3,4,5,6,7].map(i=>box(.45+i*.41,.12,1.18,.22,.22,.35,pick2(['#ff6b6b','#f2c14e','#46b8e0','#9b6bd9','#46e0a0'],i))).join('')+box(.3,.05,0,3.4,.5,.8,'#d7d0c0');
+  o+=[0,1,2,3,4].map(i=>onX(.6+i*.6,.9+i*.6,1.1,2.1,0,pick2(['#ff6b6b','#f2c14e','#46b8e0','#9b6bd9','#46e0a0'],i))).join('');
+  o+=box(1.4,1.8,0,1.4,.8,.8,'#e8e8e8')+box(1.6,1.95,.8,.3,.3,.3,'#46b8e0')+box(2.1,2,.8,.25,.25,.4,'#ff6b6b');
+  o+=person(2.2,3,'#f5f5f5',{tie:'#46b8e0'});return o},
+ fx:(s)=>{const l=lvl(s,'fx');let o=wallsFor('#ead9bf','#c8b49a');
+  o+=onY(.4,1.6,.9,1.9,0,'#3a4a5a')+onY(.5,1.5,1,1.8,.01,'#46b8e0',`class="blink"`);
+  o+=box(.1,1.2,0,.5,2.4,.9,'#8a6f5a')+box(.15,1.4,.9,.35,.4,.3,'#b0b0b0');
+  o+=box(1.1,1.4,0,2.2,1,.8,'#7a5a3a');
+  if(l>=2)o+=box(1.8,1.7,.8,.7,.35,.35,'#3e8e5c')+box(2.35,1.75,.95,.35,.2,.5,'#3e8e5c')+box(2.5,1.7,1.4,.35,.3,.2,'#4fae6c')+box(1.5,1.8,.8,.35,.12,.12,'#3e8e5c');
+  else o+=`<circle cx="${iso(2.2,1.9,1.05)[0]}" cy="${iso(2.2,1.9,1.05)[1]}" r="10" fill="none" stroke="#f2c14e" stroke-width="5" stroke-dasharray="5 4" class="spin"/>`;
+  if(l>=3)o+=box(3.1,.4,0,.35,.35,1.6,'#eeeeee')+`<path d="M${iso(3.27,.57,1.6)[0]-7} ${iso(3.27,.57,1.6)[1]} l7 -14 7 14Z" fill="#e53935"/>`;
+  o+=person(2.4,3.1,'#2b6cb0',{})+person(1,3.2,'#e07b39',{});return o},
+ school:(s)=>{let o=wallsFor('#f4e9d4','#e7d3b0');
+  o+=onY(.8,3.2,.6,2.1,0,'#dff3ff')+onY(.85,3.15,.65,2.05,.01,'#c4e6fa');
+  o+=box(.1,.8,0,.9,1.8,.9,'#2a1a14')+box(.1,.8,.9,.9,.4,.6,'#2a1a14')+box(.9,1,0,.3,1.4,.95,'#f5f5f5');
+  o+=person(1.8,1.6,'#e05a8a',{})+person(2.8,1.8,'#7a5ad9',{})+person(2.5,3,'#2b2b3d',{tie:'#c94c5a'});return o},
+ anim:(s)=>{let o=wallsFor('#fff3dc','#f0e2c8');
+  o+=[0,1,2,3,4,5].map(i=>onY(.3+i*.6,.75+i*.6,1.3,1.8,0,'#ffffff')).join('')+[0,1,2].map(i=>onY(.45+i*1.2,.6+i*1.2,1.4,1.55,.01,'#e07b39')).join('');
+  o+=onX(.8,3.2,1.2,2.1,0,'#3a5a8a')+`<circle cx="${iso(0,2,1.65)[0]}" cy="${iso(0,2,1.65)[1]}" r="10" fill="#ffe08a"/>`;
+  [[1,1.1],[2.4,1.1]].forEach(([x,y])=>{o+=person(x+.4,y-.2,pick2(['#46b8e0','#9b6bd9'],x),{sit:1,z:.45})+box(x,y,0,1,.7,.8,'#e9d3a6')+box(x+.1,y+.1,.8,.8,.5,.06,'#fff')+lamp(x+.95,y+.1,'#fff2b3')});
+  o+=person(2.2,3.1,'#46e0a0',{});return o},
+ radio:(s)=>{let o=wallsFor('#e9d8be','#d6c7b0');
+  o+=onY(1.3,2.7,1.7,2.15,0,'#b71c1c')+onY(1.4,2.6,1.78,2.07,.01,'#ff5252',`class="blink"`);
+  o+=onX(.5,3.5,.6,2.2,0,'#c9b48f')+[0,1,2,3].map(i=>onX(.6+i*.75,1.1+i*.75,.7,2.1,.01,'#b39b74')).join('');
+  o+=box(1.2,1.2,0,1.8,.7,.9,'#4a4a52')+[0,1,2,3].map(i=>`<circle cx="${iso(1.45+i*.4,1.5,.9)[0]}" cy="${iso(1.45+i*.4,1.5,.9)[1]}" r="2.5" fill="${pick2(['#f2c14e','#46e0a0','#ff5252'],i)}"/>`).join('');
+  const [mx,my]=iso(2.1,2.6,1.4),[bx,by]=iso(2.1,2.6,0);
+  o+=person(2.4,3,'#c94c5a',{})+`<line x1="${bx}" y1="${by}" x2="${mx}" y2="${my}" stroke="#333" stroke-width="2.5"/><rect x="${mx-4}" y="${my-10}" width="8" height="12" rx="4" fill="#9aa5ad"/>`;return o},
+ tv:(s)=>{let o=wallsFor('#e6e9ee','#cfd4dc');
+  o+=onY(.4,3.6,.9,2.2,0,'#2b4c7e')+onY(.6,1.8,1.1,1.9,.01,'#46b8e0')+onY(2.2,3.4,1.1,1.9,.01,'#46b8e0',`class="blink"`);
+  o+=person(2,.9,'#2b2b3d',{tie:'#c94c5a'})+box(1.1,1.2,0,1.9,.6,.85,'#c94c5a')+box(1.1,1.2,.85,1.9,.6,.05,'#f2c14e');
+  o+=camera(2.4,3)+lamp(.6,3.2,'#fff2b3')+person(3.3,3.3,'#555b6e',{});return o},
+ lot:(s)=>{const l=lvl(s,'lot');let o=flat(0,0,4,4,'#e4c48a')+flat(1.6,0,.8,4,'#d4b070',.01);
+  o+=box(.2,.3,0,1.2,.25,1.8,'#a0522d')+box(.2,.3,1.8,1.2,.25,.2,'#7a3d20')+onY(.4,1.2,.2,1,.56,'#5a2a14')+box(2.6,.3,0,1.2,.25,1.5,'#8b4513')+onY(2.8,3.6,.2,.9,.56,'#3a1a0a');
+  if(l>=2)o+=box(.2,1.8,0,.25,1.6,2.2,'#9e9e9e')+[0,1,2,3].map(i=>box(.2,1.85+i*.42,2.2,.25,.2,.3,'#9e9e9e')).join('')+onX(2.3,3,.1,1,.46,'#5a4a3a');
+  o+=box(3.2,2.6,0,.25,.25,1.3,'#3e8e5c')+box(2.95,2.7,.6,.25,.1,.5,'#3e8e5c')+box(3.45,2.7,.4,.25,.1,.5,'#3e8e5c');
+  o+=person(2,2.2,'#a0522d',{hat:'#6b4a2b'})+person(2.2,3.3,'#d33a4b',{});return o},
+ park:(s)=>{let o=flat(0,0,4,9,'#8fd46b')+flat(1.6,0,.8,9,'#f0d9a8',.01)+flat(0,4.2,4,.8,'#f0d9a8',.01);
+  o+=plant(.3,.3)+plant(3.3,4.4)+person(2,3.2,'#46b8e0',{});
+  const [wx,wy]=iso(2.6,1.6,0);o+=`<g transform="translate(${wx},${wy-70})"><g class="spin">${Array.from({length:10},(_,i)=>`<line x1="0" y1="0" x2="${58*Math.cos(i*Math.PI/5)}" y2="${58*Math.sin(i*Math.PI/5)}" stroke="#f2c14e" stroke-width="2"/>`).join('')}<circle r="58" fill="none" stroke="#f2c14e" stroke-width="4"/>${Array.from({length:10},(_,i)=>`<circle cx="${58*Math.cos(i*Math.PI/5)}" cy="${58*Math.sin(i*Math.PI/5)}" r="7" fill="${pick2(['#ff6b6b','#46b8e0','#9b6bd9','#46e0a0','#f2c14e'],i)}"/>`).join('')}</g><path d="M-24 70 L0 0 L24 70" stroke="#c94c5a" stroke-width="5" fill="none"/></g>`;
+  o+=person(1.2,5.6,'#e07b39',{})+person(2.9,4.6,'#9b6bd9',{});
+  const [bx,by]=iso(1.2,5.6,0);o+=`<line x1="${bx+6}" y1="${by-28}" x2="${bx+14}" y2="${by-56}" stroke="#555" stroke-width="1"/><circle cx="${bx+14}" cy="${by-62}" r="7" fill="#ff5252"/>`;
+  const [cx,cy]=iso(2,7.4,0);o+=`<ellipse cx="${cx}" cy="${cy}" rx="44" ry="20" fill="#c94c5a"/><rect x="${cx-44}" y="${cy-30}" width="88" height="30" fill="#f6f0e0"/><ellipse cx="${cx}" cy="${cy-30}" rx="44" ry="20" fill="#f2c14e"/><path d="M${cx-46} ${cy-30} L${cx} ${cy-62} L${cx+46} ${cy-30}Z" fill="#e05a8a"/>${[-30,-10,10,30].map(dx=>`<rect x="${cx+dx-3}" y="${cy-28}" width="6" height="20" fill="${pick2(['#46b8e0','#9b6bd9','#46e0a0','#ff6b6b'],dx/10+3)}"/>`).join('')}`;
+  o+=person(.8,8.4,'#ff6b6b',{})+plant(3.3,8.4);return o}
+};
+const SLOTS=[['office',0,0],['sound',1,0],['color',2,0],['fx',3,0],['school',0,1],['anim',1,1],['radio',2,1],['tv',3,1],['lot',0,2],['park',4,0]];
+const ROOM_NAME={office:'Front office',sound:'Sound stage',color:'Color lab',fx:'Effects shop',school:'Talent school',anim:'Animation wing',radio:'Radio division',tv:'TV division',lot:'Back lot',park:'Theme park'};
+const owns=(s,id)=>id==='office'||!!s.up[id];
+function roomCenter(id){const sl=SLOTS.find(x=>x[0]===id)||SLOTS[0];const ox=sl[1]*5,oy=sl[2]*5;return iso(ox+2,oy+2,1.4)}
+function studioSVG(s,o={}){
+ bobN=0;let out='',labels='';
+ SLOTS.slice().sort((a,b)=>(a[1]+a[2])-(b[1]+b[2])).forEach(([id,gx,gy])=>{
+  const ox=gx*5,oy=gy*5,w=4,dp=id==='park'?9:4;const has=owns(s,id);
+  const lab=ROOM_NAME[id];const [lx,ly]=iso(ox+w,oy+dp,0);
+  let inner;
+  if(has)inner=ROOMS[id](s);
+  else{const [sx,sy]=iso(2,2.4,0);inner=flat(0,0,w,dp,'#9ccf74')+flat(.2,.2,w-.4,dp-.4,'#a8d880',.01)+box(1.9,2.3,0,.12,.12,.9,'#8b5a2b')+`<rect x="${sx-20}" y="${sy-34}" width="40" height="18" rx="2" fill="#f6f0e0" stroke="#8b5a2b" stroke-width="2"/><text x="${sx}" y="${sy-21}" text-anchor="middle" font-size="9" font-weight="700" fill="#5e1628">FOR SALE</text>`}
+  out+=`<g transform="translate(${iso(ox,oy,0)[0].toFixed(1)},${iso(ox,oy,0)[1].toFixed(1)})" ${has?'':`data-plot="${id}" style="cursor:pointer"`}>${inner}</g>`;
+  if(o.labels!==false){const lw=lab.length*6.6+16;labels+=`<g ${has?'':`data-plot="${id}" style="cursor:pointer"`}><rect x="${lx-lw/2}" y="${ly+5}" width="${lw}" height="19" rx="9.5" fill="${has?'#5e1628':'#fff8e8'}" ${has?'':'stroke="#5e1628" stroke-dasharray="3 2"'}/><text x="${lx}" y="${ly+18.5}" text-anchor="middle" font-size="11" font-weight="700" fill="${has?'#fbefd9':'#5e1628'}">${lab}</text></g>`}
+ });
+ return `<svg class="scene" viewBox="-300 -150 800 570" role="img" aria-label="Your studio, seen from above"><defs><radialGradient id="glow" cx=".5" cy=".42" r=".7"><stop offset="0" stop-color="#ffe29a"/><stop offset=".55" stop-color="#f6a85a"/><stop offset="1" stop-color="#d9574a"/></radialGradient></defs><rect x="-300" y="-150" width="800" height="570" fill="url(#glow)"/>${Array.from({length:14},(_,i)=>`<circle cx="${-280+i*57}" cy="${-130+(i%3)*14}" r="${2+(i%2)}" fill="#fff8e0" opacity=".7"/>`).join('')}<g>${out}</g><g>${labels}</g><g id="bubs"></g></svg>`;
+}
+
 /* ---------- views ---------- */
 const rankOf=s=>{const all=[{n:s.studio,t:s.career,you:1},...s.rivals.map(r=>({n:r.name,t:r.total}))].sort((a,b)=>b.t-a.t);return {pos:all.findIndex(a=>a.you)+1,all}};
 function header(s){const r=rankOf(s).pos;return `<div class="bar"><span class="name">${esc(s.studio)}</span>
@@ -418,32 +592,32 @@ function viewTitle(){
  ${saved&&saved.phase!=='end'?`<p style="margin-top:14px"><button id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p>`:''}
  <div class="card" style="margin-top:20px"><h3 style="color:var(--gold);font-size:20px">How it plays</h3>
  <p class="muted" style="margin:6px 0 0">Pick a genre and read the trend. Split the budget: star-driven genres want stars, effects-driven ones want effects. Marketing fills seats on opening weekend. Dodge rival releases, answer the oddballs who knock on your door, and spend your profits to grow the lot.</p></div>
- </div><div>${lotSVG({studio:'Starlight Pictures',up:{sound:1,color:1,fx:2,lot:2,anim:1,radio:1,park:1,school:1}})}</div></div></div>`;
+ </div><div><div class="scenebox">${studioSVG({studio:'Starlight Pictures',year:1980,films:new Array(9).fill({}),up:{sound:1,color:1,fx:3,lot:2,anim:1,radio:1,park:1,school:1,tv:1,euro:1}},{labels:false})}</div></div></div></div>`;
 }
 
 function viewLot(s){
  const t=s.trend,r=rankOf(s);const cheapest=K(TIERS[0].base,s);
  const broke=s.money<cheapest;
- const avail=UPS.filter(u=>s.year>=u.year&&lvl(s,u.id)<upMax(u)&&(!u.need||s.up[u.need])&&upCost(s,u)<=s.money).length;
- return header(s)+`<div class="wrap"><div class="grid2"><div>${lotSVG(s)}
- <div class="row" style="margin-top:12px">
+ const avail=UPS.filter(u=>s.year>=u.year&&lvl(s,u.id)<upMax(u)&&(!u.need||s.up[u.need])&&upCost(s,u)<=s.money).length+STAFF.filter(x=>s.year>=x.year&&!hasStaff(s,x.id)&&K(x.hire,s)<=s.money).length;
+ return header(s)+`<div class="wrap"><div class="scenebox">${studioSVG(s)}
+ <div class="acts">
   ${broke?`<button class="go" id="loan">${s.loans?'Close the studio':'Ask the bank for a loan'}</button>`:`<button class="go" id="green">Greenlight a picture</button>`}
-  <button id="build">Expand the studio${avail?` (${avail} affordable)`:''}</button>
+  <button id="build">Build and hire${avail?` (${avail} affordable)`:''}</button>
+ </div>
  </div>
  ${broke?`<p class="bad">You can’t afford even a B-picture (${money(cheapest)}). ${s.loans?'The bank won’t lend again.':'The bank will lend you one lifeline.'}</p>`:''}
- </div>
- <div class="paper"><div class="mast">The Daily Reel</div><div class="date">${ERAS[era(s)].name} · ${s.year}</div>
+ <div class="grid2" style="margin-top:16px"><div class="paper"><div class="mast">The Daily Reel</div><div class="date">${ERAS[era(s)].name} · ${s.year}</div>
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
   <p>Meanwhile audiences are tired of ${G(t.cold).name.toLowerCase()} pictures.</p>
   <p style="margin-top:10px"><b>Coming soon from the rivals</b></p>
   <ul>${s.rivals.map(x=>`<li>${esc(x.name)}: ${an(G(x.plan.genre).name.toLowerCase())}, “${esc(x.plan.title)}”, this ${x.plan.win}</li>`).join('')}</ul>
   <p style="margin-top:10px;font-style:italic">${esc(s.news||'')}</p>
- </div></div>
- <div class="grid2" style="margin-top:16px"><div class="card"><h3 class="sec" style="margin-top:0">Filmography</h3>
- ${s.films.length?`<div class="scroll"><table class="films"><thead><tr><th>Year</th><th>Title</th><th>Gross</th><th>Result</th></tr></thead><tbody>${s.films.slice().reverse().map(f=>`<tr><td>${f.year}</td><td>${esc(f.title)}<br><span class="muted">${G(f.genre).name}</span></td><td>${money(f.gross)}</td><td class="${f.gross>=f.cost?'good':'bad'}">${f.verdict}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No pictures yet. The lot is quiet, the coffee is hot.</p>'}
- </div><div class="card"><h3 class="sec" style="margin-top:0">Studio standings</h3><p class="muted" style="margin-top:0">Career box office</p>
+ </div>
+<div class="card"><h3 class="sec" style="margin-top:0">Studio standings</h3><p class="muted" style="margin-top:0">Career box office</p>
  <div class="hbars">${r.all.map(a=>{const mx=Math.max(1,...r.all.map(b=>b.t));return `<div class="r"><span>${a.you?'<b>'+esc(a.n)+'</b>':esc(a.n)}</span><span class="t"><i style="width:${a.t/mx*100}%;background:${a.you?'var(--gold)':'#9b6b78'}"></i></span><span>${money(a.t)}</span></div>`}).join('')}</div>
- <p class="muted">The game ends after your ${END_YEAR} release. ${Math.max(0,Math.floor((END_YEAR-s.year)/3)+1)} pictures to go.</p></div></div></div>`;
+ <p class="muted">The game ends after your ${END_YEAR} release. ${Math.max(0,Math.floor((END_YEAR-s.year)/3)+1)} pictures to go.</p></div></div>
+ <div class="card" style="margin-top:16px"><h3 class="sec" style="margin-top:0">Filmography</h3>
+ ${s.films.length?`<div class="scroll"><table class="films"><thead><tr><th>Year</th><th>Title</th><th>Gross</th><th>Result</th></tr></thead><tbody>${s.films.slice().reverse().map(f=>`<tr><td>${f.year}</td><td>${esc(f.title)}<br><span class="muted">${G(f.genre).name}</span></td><td>${money(f.gross)}</td><td class="${f.gross>=f.cost?'good':'bad'}">${f.verdict}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No pictures yet. The lot is quiet, the coffee is hot.</p>'}</div></div>`;
 }
 
 function viewMake(s){
@@ -451,18 +625,29 @@ function viewMake(s){
  const tired=g=>s.films.slice(-2).filter(f=>f.genre===g).length;
  const gcards=eraGenres(s).map(g=>{const ok=canMake(s,g);return `<button class="opt ${d.genre===g.id?'on':''}" data-g="${g.id}" ${ok?'':'disabled'}><b>${g.name}</b><small>${ok?style(g):'Needs the Animation wing'}</small>${s.trend.hot===g.id?'<span class="tag hot">Hot</span>':''}${s.trend.cold===g.id?'<span class="tag cold">Cooling off</span>':''}${tired(g.id)?'<span class="tag tired">Done it lately</span>':''}</button>`}).join('');
  const tcards=TIERS.map(t=>{const ok=lvl(s,'lot')>=t.lot;return `<button class="opt ${d.tier===t.id?'on':''}" data-t="${t.id}" ${ok?'':'disabled'}><b>${t.name}</b><small>${money(K(t.base,s))} · ${t.note}</small></button>`}).join('');
- const scards=`<button class="opt ${d.star<0?'on':''}" data-s="-1"><b>No headliner</b><small>Free</small></button>`+s.stars.map((st,i)=>`<button class="opt ${d.star===i?'on':''}" data-s="${i}"><b>${esc(st.name)}</b><small>${'★'.repeat(st.power)}${'☆'.repeat(5-st.power)} · ${money(starFee(s,st))}</small><small>Best in ${G(st.spec).name.toLowerCase()}</small></button>`).join('');
+ if(!d.pitches){genPlot(s,d);genCast(s,d)}
+ const stars5=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+ const ed=hasStaff(s,'editor'),ts=hasStaff(s,'talent'),ls=hasStaff(s,'location'),dir=hasStaff(s,'director');
+ const gutWord=v=>v>.6?'Your gut says: a winner':v>0?'Your gut says: promising':v>-.4?'Your gut says: hard to tell':'Your gut says: shaky';
+ const pcards=d.pitches.map((p,i)=>`<button class="opt ${d.plot===i?'on':''}" data-p="${i}"><b>${esc(p.t)}</b><small>${ed?'Story '+stars5(clamp(Math.round((p.v+.8)/2*4)+1,1,5)):gutWord(p.gut)}</small></button>`).join('');
+ const scards=s.stars.map((st,i)=>`<button class="opt ${d.lead==='s'+i?'on':''}" data-l="s${i}"><b>${esc(st.name)}</b><small>Star ${stars5(st.power)} · ${money(starFee(s,st))}</small><small>Best in ${G(st.spec).name.toLowerCase()}</small></button>`).join('')+d.unk.map((u,i)=>`<button class="opt ${d.lead==='u'+i?'on':''}" data-l="u${i}"><b>${esc(u.name)}</b><small>Unknown · ${money(unkFee(s))}</small><small>${ts?'Talent '+stars5(clamp(Math.round(u.t),1,5)):'Talent: no idea yet'}</small></button>`).join('');
+ const lcards=G(d.genre).id==='animation'?'<p class="muted">Animation is drawn right here in your studio. No location needed.</p>':'<div class="choices">'+d.locs.map((l,i)=>{const b=locBonus(s,l,d.genre);const nm=l==='backlot'?'Your own back lot':LOCS.find(x=>x.id===l).name;return `<button class="opt ${d.loc===i?'on':''}" data-loc="${i}"><b>${nm}</b><small>${l==='backlot'?'Free · gets better as your lot grows':money(locCost(s,l))+' to shoot there'}</small>${ls&&l!=='backlot'?`<span class="tag ${b>=1?'hot':'tired'}">${b>=1?'Perfect fit':'Poor fit'}</span>`:''}</button>`}).join('')+'</div>';
+ const pickedNames=()=>`<p style="margin:6px 0"><b>Plot:</b> ${esc(d.pitches[d.plot].t)}</p><p style="margin:6px 0"><b>Lead:</b> ${esc(d.lead[0]==='s'?s.stars[+d.lead.slice(1)].name:d.unk[+d.lead.slice(1)].name)}</p>${G(d.genre).id==='animation'?'':`<p style="margin:6px 0"><b>Location:</b> ${d.locs[d.loc]==='backlot'?'Your own back lot':esc(LOCS.find(x=>x.id===d.locs[d.loc]).name)}</p>`}`;
+ const handsOn=`<div class="sec">Plot</div><p class="muted" style="margin-top:0">${ed?'Your story editor rated each pitch.':'Pick the story. You’re reading the pitches yourself, so trust your gut.'}</p><div class="choices">${pcards}</div>
+ <div class="sec">Casting</div><p class="muted" style="margin-top:0">Pay for a known star, or gamble on an unknown who might become one.${ts?'':' Hire a talent scout to see who can really act.'}</p><div class="choices">${scards}</div>
+ <div class="sec">Location</div>${ls?'':'<p class="muted" style="margin-top:0">You’re picking the spot yourself. A location scout would tell you what fits.</p>'}${lcards}`;
+ const director=`<div class="sec">Plot, casting and location</div><div class="card"><p style="margin-top:0">Your director made the calls:</p>${pickedNames()}<button id="override" style="margin-top:8px">Make the calls myself</button></div>`;
  const wcards=WINDOWS.map(w=>{const cl=s.rivals.filter(r=>r.plan.win===w.id);return `<button class="opt ${d.win===w.id?'on':''}" data-w="${w.id}"><b>${w.name}</b><small>${cl.length?cl.map(r=>esc(r.name.split(' ')[0])+': '+G(r.plan.genre).name).join(', '):'No rival releases'}</small>${cl.some(r=>r.plan.genre===d.genre)?'<span class="tag tired">Same genre!</span>':''}</button>`}).join('');
  const sl=(id,lab,v)=>`<div class="slide"><label for="${id}">${lab}</label><input type="range" id="${id}" min="0" max="100" step="5" value="${v}"><b id="${id}v">${v}%</b></div>`;
  return header(s)+`<div class="wrap"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Greenlight a picture</h2>
  <div class="sec">Title</div><div class="row"><input type="text" id="title" maxlength="40" value="${esc(d.title)}" style="max-width:420px"><button id="reroll">New title</button></div>
  <div class="sec">Genre</div><p class="muted" style="margin-top:0">The Daily Reel says ${G(s.trend.hot).name.toLowerCase()} is hot and ${G(s.trend.cold).name.toLowerCase()} is cooling off.</p><div class="choices">${gcards}</div>
+ ${dir&&!d.override?director:handsOn}
  <div class="sec">Size of production</div><div class="choices">${tcards}</div>
  <div class="sec">Where the money goes</div><p class="muted" style="margin-top:0">${an(G(d.genre).name.toLowerCase()).replace(/^a/,'A')} is ${style(G(d.genre)).toLowerCase()}. Marketing sells opening weekend; the rest makes the picture good.</p>
  <div class="card">${sl('st','Stars',d.st)}${sl('fx','Effects',d.fx)}${sl('mk','Marketing',d.mk)}</div>
- <div class="sec">Headliner</div><div class="choices">${scards}</div>
  <div class="sec">Release window</div><div class="choices">${wcards}</div>
- <div class="total"><div><div class="muted">Budget ${money(c.budget)}${c.fee?' + star '+money(c.fee):''}</div><b style="font-size:24px">${money(c.total)}</b> <span class="muted">of ${money(s.money)} in the bank</span></div>
+ <div class="total"><div><div class="muted">Budget ${money(c.budget)}${c.fee?' + cast '+money(c.fee):''}${c.loc?' + location '+money(c.loc):''}</div><b style="font-size:24px">${money(c.total)}</b> <span class="muted">of ${money(s.money)} in the bank</span></div>
  <div class="row"><button id="back">Back to the lot</button><button class="go" id="roll" ${c.total>s.money?'disabled':''}>${c.total>s.money?'Not enough money':'Roll camera!'}</button></div></div></div>`;
 }
 
@@ -494,6 +679,29 @@ function playPremiere(fast){
  anim.to.push(setTimeout(done,6000));
 }
 
+function viewShoot(s){
+ const f=s.last.film;
+ return header(s)+`<div class="wrap"><h2 style="font-size:clamp(26px,4.5vw,40px);color:var(--gold);margin-bottom:12px">Now shooting: ${esc(f.title)}</h2>
+ <div class="scenebox">${studioSVG(s,{labels:false})}</div>
+ <div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between"><b id="stage">Writing the script</b><span class="muted" id="pct">0%</span></div>
+ <div class="prog" style="margin:8px 0 14px"><i id="pbar"></i></div>
+ <div class="counts"><div><span class="muted">Story</span><b id="c0">0</b></div><div><span class="muted">Stars</span><b id="c1">0</b></div><div><span class="muted">Effects</span><b id="c2">0</b></div><div><span class="muted">Buzz</span><b id="c3">0</b></div></div></div>
+ <div class="row" style="justify-content:center;margin:16px 0"><button id="skipshoot">Skip ahead</button><button class="go" id="topremiere" style="display:none">Go to the premiere</button></div></div>`;
+}
+const STAGES=[[0,'Writing the script'],[18,'Casting'],[35,'Shooting'],[68,'Editing'],[86,'Cutting the trailer'],[100,'That’s a wrap!']];
+const BUB=[['Story','#fbefd9','#5e1628'],['Stars','#f2c14e','#2c0812'],['Effects','#46e0c8','#0d3b36'],['Buzz','#ff8fb1','#4a0d22']];
+function playShoot(fast){
+ const s=S,d=s.draft;const bar=document.getElementById('pbar');if(!bar)return;
+ const cnt=[0,0,0,0];const w=[22,d.st,d.fx,d.mk];const tot=w.reduce((a,b)=>a+b,0)||1;
+ const roomFor=i=>i===0?(s.up.school&&Math.random()<.4?'school':'office'):i===1?(s.up.sound?'sound':'office'):i===2?(lvl(s,'fx')?'fx':s.up.color&&Math.random()<.4?'color':'office'):(s.up.tv?'tv':s.up.radio?'radio':'office');
+ const set=p=>{bar.style.width=p+'%';document.getElementById('pct').textContent=Math.round(p)+'%';document.getElementById('stage').textContent=STAGES.filter(x=>p>=x[0]).pop()[1];cnt.forEach((c,i)=>document.getElementById('c'+i).textContent=c)};
+ const done=()=>{if(anim){clearInterval(anim.t);anim.to.forEach(clearTimeout)}anim=null;set(100);document.getElementById('skipshoot').style.display='none';document.getElementById('topremiere').style.display=''};
+ const spawn=()=>{let r=Math.random()*tot,i=0;while(r>w[i]&&i<3){r-=w[i];i++}cnt[i]+=1+Math.floor(Math.random()*3);
+  const g=document.getElementById('bubs');if(!g)return;const [x,y]=roomCenter(roomFor(i));const bx=x+R(-45,45),by=y+R(-25,10);const lab='+'+BUB[i][0];const wd=lab.length*7+14;
+  const el=document.createElementNS('http://www.w3.org/2000/svg','g');el.setAttribute('class','bub');el.innerHTML=`<rect x="${bx-wd/2}" y="${by-11}" width="${wd}" height="20" rx="10" fill="${BUB[i][1]}" stroke="${BUB[i][2]}" stroke-width="1.5"/><text x="${bx}" y="${by+3}" text-anchor="middle" font-size="11" font-weight="700" fill="${BUB[i][2]}">${lab}</text>`;g.appendChild(el);setTimeout(()=>el.remove(),1800)};
+ if(fast||matchMedia('(prefers-reduced-motion: reduce)').matches){for(let i=0;i<18;i++){let r=Math.random()*tot,k=0;while(r>w[k]&&k<3){r-=w[k];k++}cnt[k]+=2}done();return}
+ let p=0;anim={to:[]};anim.t=setInterval(()=>{p=Math.min(100,p+2.2);set(p);if(Math.random()<.55)spawn();if(p>=100)done()},110);
+}
 function viewEvent(s){
  const c=currentEvent(s);if(!c){s.phase='lot';return viewLot(s)}
  const res=s.event.result;
@@ -505,8 +713,10 @@ function viewEvent(s){
 }
 
 function viewBuild(s){
- return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Expand the studio</h2><button id="back">Back to the lot</button></div>
- <p class="muted">Prices rise with each era, so building early is cheaper. Upkeep grows a little with every building.</p>
+ return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Build and hire</h2><button id="back">Back to the lot</button></div>
+ <h3 class="sec">Hire staff</h3><p class="muted" style="margin-top:0">At first you make every call yourself. Staff take jobs off your hands. Each one draws a salary with every picture.</p>
+ <div class="ups">${STAFF.map(x=>{const h=s.staff&&s.staff[x.id];const early=s.year<x.year;const c=K(x.hire,s);return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${x.name}</h3><p>${x.desc} Salary ${money(K(x.sal,s))} per picture.</p>${h?`<span class="owned">${esc(h.name)} is on staff</span>`:early?`<span class="muted">Available from ${x.year}</span>`:`<button class="go" data-h="${x.id}" ${c>s.money?'disabled':''}>Hire · ${money(c)}</button>`}</div>`}).join('')}</div>
+ <h3 class="sec">Build</h3><p class="muted" style="margin-top:0">Prices rise with each era, so building early is cheaper. Upkeep grows a little with every building.</p>
  <div class="ups">${UPS.map(u=>{const l=lvl(s,u.id),max=l>=upMax(u);const early=s.year<u.year;const needs=u.need&&!s.up[u.need];const cost=max?0:upCost(s,u);
   return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${u.name[Math.min(l,upMax(u)-1)]}${upMax(u)>1?` <span class="muted">(${l}/${upMax(u)})</span>`:''}</h3><p>${u.desc}${INCOME[u.id]?` Earns about ${money(K(INCOME[u.id],s))} between pictures.`:''}</p>
   ${max?'<span class="owned">Built</span>':early?`<span class="muted">Available from ${u.year}</span>`:needs?'<span class="muted">Needs the Animation wing first</span>':`<button class="go" data-u="${u.id}" ${cost>s.money?'disabled':''}>${l?'Upgrade to '+u.name[l]+' · ':'Build · '}${money(cost)}</button>`}</div>`}).join('')}</div></div>`;
@@ -525,14 +735,16 @@ function viewEnd(s){
 function render(){
  if(anim){clearInterval(anim.t);anim.to.forEach(clearTimeout);anim=null}
  if(!S){app.innerHTML=viewTitle();return}
- const v={lot:viewLot,make:viewMake,premiere:viewPremiere,event:viewEvent,build:viewBuild,end:viewEnd}[S.phase]||viewLot;
+ const v={lot:viewLot,make:viewMake,shoot:viewShoot,premiere:viewPremiere,event:viewEvent,build:viewBuild,end:viewEnd}[S.phase]||viewLot;
  app.innerHTML=v(S);save();
  if(S.phase==='premiere')playPremiere(S.last.seen);
+ if(S.phase==='shoot')playShoot(false);
  window.scrollTo?.(0,0);
 }
 function confirmBox(msg,yes){ovl.innerHTML=`<div class="ovl"><div class="card"><p>${msg}</p><div class="row"><button class="go" id="cy">Yes</button><button id="cn">Cancel</button></div></div></div>`;document.getElementById('cy').onclick=()=>{ovl.innerHTML='';yes()};document.getElementById('cn').onclick=()=>{ovl.innerHTML=''}}
 
 app.addEventListener('click',e=>{
+ const pl=e.target.closest('[data-plot]');if(pl&&S&&S.phase==='lot'){S.phase='build';render();return}
  const b=e.target.closest('button');if(!b||b.disabled)return;const s=S;
  if(b.id==='start'){const n=(document.getElementById('sname').value||'').trim()||'Starlight Pictures';const go=()=>{S=fresh(n);render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
  if(b.id==='cont'){S=load();render();return}
@@ -541,18 +753,24 @@ app.addEventListener('click',e=>{
  if(b.id==='build'){s.phase='build';render();return}
  if(b.id==='back'){s.phase='lot';render();return}
  if(b.id==='loan'){if(s.loans){s.bankrupt=1;s.phase='end'}else{s.loans=1;s.money+=K(TIERS[1].base,s)*1.5;s.fame=clamp(s.fame-8,0,100);s.news='The bank extends a lifeline. Make it count.'}render();return}
+ if(b.dataset.h){const x=STAFF.find(y=>y.id===b.dataset.h);const c=K(x.hire,s);if(c<=s.money&&!hasStaff(s,x.id)){s.money-=c;s.staff=s.staff||{};s.staff[x.id]={name:starName()};s.news=`${s.studio} hires ${s.staff[x.id].name} as ${x.name.toLowerCase()}.`}render();return}
  if(b.dataset.u){const u=UPS.find(x=>x.id===b.dataset.u);const c=upCost(s,u);if(c<=s.money){s.money-=c;s.up[u.id]=lvl(s,u.id)+1;if(u.id==='park')s.fame=clamp(s.fame+15,0,100);s.news=`${s.studio} opens its new ${u.name[s.up[u.id]-1].toLowerCase()}.`}render();return}
  if(s.phase==='make'){const d=s.draft;d.title=document.getElementById('title').value;
   if(b.id==='reroll'){d.title=mkTitle(d.genre);render();return}
-  if(b.dataset.g){d.genre=b.dataset.g;d.title=d.titleEdited?d.title:mkTitle(d.genre);render();return}
-  if(b.dataset.t){d.tier=b.dataset.t;render();return}
-  if(b.dataset.s!=null){d.star=+b.dataset.s;render();return}
+  if(b.dataset.g){d.genre=b.dataset.g;d.title=d.titleEdited?d.title:mkTitle(d.genre);genPlot(s,d);if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
+  if(b.dataset.p!=null){d.plot=+b.dataset.p;render();return}
+  if(b.dataset.l){d.lead=b.dataset.l;render();return}
+  if(b.dataset.loc!=null){d.loc=+b.dataset.loc;render();return}
+  if(b.id==='override'){d.override=1;render();return}
+  if(b.dataset.t){d.tier=b.dataset.t;if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
   if(b.dataset.w){d.win=b.dataset.w;render();return}
   if(b.id==='roll'){d.title=(d.title||'').trim()||mkTitle(d.genre);const c=draftCost(s,d);if(c.total>s.money)return;
    if(s.mods.truce){const r=s.rivals[1];if(r.plan.win===d.win)r.plan.win=WINDOWS.find(w=>w.id!==d.win).id}
-   s.money-=c.total;resolve(s);s.phase='premiere';s.last.seen=false;render();return}
+   s.money-=c.total;resolve(s);s.phase='shoot';s.last.seen=false;render();return}
  }
  if(b.id==='skip'){playPremiere(true);return}
+ if(b.id==='skipshoot'){playShoot(true);return}
+ if(b.id==='topremiere'){s.phase='premiere';render();return}
  if(b.id==='next'){s.last.seen=true;afterPremiere();render();return}
  if(b.dataset.o!=null&&s.phase==='event'){const c=currentEvent(s);const o=c.opts[+b.dataset.o];s.event.result=o.go(s);render();return}
  if(b.id==='evdone'){s.event=null;s.phase='lot';render();return}
@@ -568,7 +786,7 @@ app.addEventListener('input',e=>{
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sname')document.getElementById('start').click()});
 
 window.claude?.hot?.snapshot?.(()=>({s:S}));
-const start=d=>{S=(d&&d.s)||null;if(S&&S.phase==='premiere'&&S.last)S.last.seen=true;render()};
+const start=d=>{S=(d&&d.s)||null;if(S&&(S.phase==='premiere'||S.phase==='shoot')&&S.last){S.phase='premiere';S.last.seen=true}render()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 window.__mm={get S(){return S},resolve,newTurn,fresh};
 }
