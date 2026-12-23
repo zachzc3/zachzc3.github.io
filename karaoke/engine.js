@@ -409,7 +409,7 @@
     tick(t) {
       const out = [];
       for (const ph of this.phrases) {
-        if (ph.done || t < ph.end + 0.3) continue;
+        if (ph.done || ph.cut || t < ph.end + 0.3) continue;
         ph.done = true;
         const got = this.mode === 'melody' ? ph.notes.reduce((s, n) => s + n.hit, 0) : ph.got;
         ph.acc = ph.want ? Math.min(1, got / ph.want) : 0;
@@ -422,6 +422,11 @@
         this.events.push(ev); out.push(ev);
       }
       return out;
+    }
+    // stop early at song time t: score the lines already started, drop the rest
+    finish(t) {
+      for (const ph of this.phrases) if (!ph.done && ph.t > t) ph.cut = true;
+      return this.tick(Infinity);
     }
     summary() {
       const done = this.phrases.filter(p => p.done);

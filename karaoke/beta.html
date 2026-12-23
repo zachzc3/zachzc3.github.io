@@ -65,7 +65,7 @@ input[type=text],input[type=url],input[type=search]{width:100%;padding:11px 13px
 .pill.ok{color:var(--lime);border-color:#4d5e17}
 .pill.warn{color:var(--gold);border-color:#6a5717}
 .step{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
-.step h3 span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;margin-right:6px}
+.step h3 span,#paneYT h3 span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;margin-right:6px}
 .msg{font-size:14px;padding:10px 12px;border-radius:10px;background:#0f0e1d;border:1px solid var(--line);margin-top:8px}
 .msg.err{border-color:#6b2a2a;color:#ffc4c4}
 
@@ -514,7 +514,9 @@ $('#lrcForm').addEventListener('submit', async e => {
   try {
     const r = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q));
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const list = (await r.json()).filter(x => x.syncedLyrics && !x.instrumental);
+    const words = q.toLowerCase().split(/\s+/);
+    const fit = x => words.filter(w => (x.artistName + ' ' + x.trackName).toLowerCase().includes(w)).length - (/ - /.test(x.trackName) ? 1 : 0) - (x.duration > 600 ? 2 : 0);
+    const list = (await r.json()).filter(x => x.syncedLyrics && !x.instrumental).sort((a, b) => fit(b) - fit(a));
     if (!list.length) { $('#lrcMsg').innerHTML = '<div class="msg err">No timed lyrics found for that. Try the exact song title and the artist\u2019s name.</div>'; return; }
     $('#lrcMsg').innerHTML = '';
     LAST_RESULTS = list.slice(0, 12);
@@ -530,7 +532,8 @@ function selectSong(x, videoId) {
   SEL.lines = E.parseLRC(SEL.lrc);
   $('#ytSteps').hidden = false;
   $('#selSong').innerHTML = `<b>${esc(SEL.track)}</b> · ${esc(SEL.artist)} <span class="pill">${SEL.lines.length} timed lines</span>`;
-  $('#ytFind').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(SEL.artist + ' ' + SEL.track + ' official audio');
+  const cleanTrack = SEL.track.includes(' - ') ? SEL.track.split(' - ').slice(1).join(' - ') : SEL.track;
+  $('#ytFind').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(SEL.artist + ' ' + cleanTrack + ' official audio');
   const rec = (LS.get('recent', []).find(r => r.id === SEL.id) || {});
   $('#ytUrl').value = videoId || rec.videoId ? 'https://youtu.be/' + (videoId || rec.videoId) : '';
   $('#lrcResults').innerHTML = '';
@@ -538,6 +541,7 @@ function selectSong(x, videoId) {
   $('#ytSteps').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 $('#ytUrl').addEventListener('input', paintRef);
+$('#ytUrl').addEventListener('focus', e => e.target.select());
 function currentVideoId() { return ytIdFrom($('#ytUrl').value); }
 function findRef(videoId) {
   if (videoId) { const r = LS.get('ref:yt:' + videoId); if (r) return Object.assign({ src: 'video' }, r); }
@@ -821,6 +825,8 @@ function quitStage() {
   if (L) { const l = L; L = null; try { l.proc.disconnect(); l.src.disconnect(); } catch (e) { } l.stream.getTracks().forEach(t => t.stop()); l.media.stop(); ytStateHook = null; }
   if (G && G.media) G.media.stop();
   G = null; hideOverlay();
+  if (ytPlayer) { try { ytPlayer.destroy(); } catch (e) { } ytPlayer = null; ytVideoId = null; $('#ytBox').innerHTML = '<div id="yt"></div>'; }
+  $('#ytBox').hidden = true;
   $('#stage').hidden = true; $('#results').hidden = true; $('#home').hidden = false;
   $('#endBtn').textContent = 'Finish';
   paintBuilt(); paintRecent(); paintRef();
@@ -832,7 +838,7 @@ function finishGame() {
   if (!G || G.ended) return;
   G.ended = true; G.playing = false;
   const t = G.media ? G.media.time() : 0;
-  G.scorer.tick(t + 1); // close the line in progress
+  G.scorer.finish(t - S.offsetMs / 1000); // score lines already started
   if (G.media) G.media.stop();
   const sm = G.scorer.summary(), g = G;
   const key = 'best:' + g.key + ':' + S.level, prev = LS.get(key);
