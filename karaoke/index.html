@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Encore · karaoke that scores your pitch</title>
-<meta name="description" content="Karaoke that listens: sing along to built-in songs or any YouTube song with timed lyrics, and get scored on pitch note by note.">
+<meta name="description" content="Karaoke that listens: sing along to built-in songs, YouTube songs or songs from your computer with the singer taken out, and get scored on pitch note by note.">
 <meta name="theme-color" content="#0c0b14">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -61,11 +61,14 @@ input[type=text],input[type=url],input[type=search]{width:100%;padding:11px 13px
 .results-list{display:grid;gap:6px;margin-top:10px;max-height:300px;overflow:auto}
 .res{text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);display:flex;justify-content:space-between;gap:10px}
 .res:hover{border-color:var(--cyan)}
+.libitem{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2)}
+label.sw input[type=radio]{accent-color:var(--lime)}
+label.sw{align-items:flex-start}
 .pill{display:inline-block;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;background:#0f0e1d;border:1px solid var(--line);color:var(--mute)}
 .pill.ok{color:var(--lime);border-color:#4d5e17}
 .pill.warn{color:var(--gold);border-color:#6a5717}
 .step{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
-.step h3 span,#paneYT h3 span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;margin-right:6px}
+.step h3 span,#paneYT h3 span,#paneLocal h3 span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;margin-right:6px}
 .msg{font-size:14px;padding:10px 12px;border-radius:10px;background:#0f0e1d;border:1px solid var(--line);margin-top:8px}
 .msg.err{border-color:#6b2a2a;color:#ffc4c4}
 
@@ -164,7 +167,8 @@ footer{margin-top:28px;color:var(--mute);font-size:13px}
     <section class="card">
       <div class="tabs" role="tablist">
         <button role="tab" id="tabBuilt" aria-selected="true">Ready to sing</button>
-        <button role="tab" id="tabYT" aria-selected="false">Any song from YouTube</button>
+        <button role="tab" id="tabYT" aria-selected="false">YouTube</button>
+        <button role="tab" id="tabLocal" aria-selected="false">From your computer</button>
       </div>
 
       <div id="paneBuilt">
@@ -172,6 +176,40 @@ footer{margin-top:28px;color:var(--mute);font-size:13px}
         <div class="songs" id="builtList"></div>
       </div>
 
+      <div id="paneLocal" hidden>
+        <p class="small muted" style="margin-top:0">Use songs saved on this computer. The page separates the singer from the music, learns the tune from the singer, and plays you just the music with the lyrics. Your files never leave your computer.</p>
+        <div>
+          <h3><span>1</span>Pick a song file</h3>
+          <div class="row" style="margin-top:8px"><label class="btn small" for="localFile" style="display:inline-flex;align-items:center">Choose audio file</label><input type="file" id="localFile" accept="audio/*" hidden><span class="small" id="localFileName"></span></div>
+          <p class="note">MP3, M4A, WAV or FLAC. The album version lines up best with the lyrics.</p>
+        </div>
+        <div id="localSteps" hidden>
+          <div class="step">
+            <h3><span>2</span>Find the lyrics</h3>
+            <form class="row" id="locLrcForm" style="margin-top:8px;flex-wrap:nowrap">
+              <input type="search" id="locLrcQ" placeholder="Song and artist" aria-label="Song and artist for lyrics">
+              <button class="btn" type="submit">Search</button>
+            </form>
+            <div id="locLrcMsg"></div>
+            <div class="results-list" id="locLrcResults"></div>
+            <p class="small" id="locLrcSel" style="margin:8px 0 0"></p>
+          </div>
+          <div class="step">
+            <h3><span>3</span>Split the voice from the music</h3>
+            <label class="sw" style="margin-top:8px"><input type="radio" name="splitMode" value="ai" checked> <span><b>AI split</b> (best). <span class="muted" id="aiNote"></span></span></label>
+            <label class="sw" style="margin-top:6px"><input type="radio" name="splitMode" value="quick"> <span><b>Quick split</b> (instant, rougher). <span class="muted">Removes what’s mixed in the middle, which is usually the singer, but some music and the bass drum go with it.</span></span></label>
+            <div class="row" style="margin-top:10px"><button class="btn go" id="splitBtn">Split and learn the tune</button><button class="btn small" id="splitCancel" hidden>Cancel</button></div>
+            <div class="prog" id="splitProg" hidden><b></b></div>
+            <div id="splitMsg"></div>
+          </div>
+        </div>
+        <div class="step" id="libWrap" hidden>
+          <h3>Your songs</h3>
+          <p class="note" style="margin:4px 0 0">Saved in this browser, ready to sing without splitting again.</p>
+          <div class="row" style="margin-top:8px"><label class="small" for="guideVoc" style="white-space:nowrap">Singer’s voice in the mix</label><input type="range" id="guideVoc" min="0" max="0.6" step="0.05" value="0" aria-label="Singer's voice volume"></div>
+          <div class="results-list" id="libList"></div>
+        </div>
+      </div>
       <div id="paneYT" hidden>
         <div>
           <h3><span>1</span>Find the lyrics</h3>
@@ -216,7 +254,7 @@ footer{margin-top:28px;color:var(--mute);font-size:13px}
       </div>
     </section>
   </div>
-  <footer>Lyrics come from <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>, a free community lyrics library, and load in your browser. Learned melodies and scores stay in this browser only. <a href="https://zachzc3.github.io/">All projects</a></footer>
+  <footer>Lyrics come from <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>, a free community lyrics library, and load in your browser. Learned melodies, saved songs and scores stay in this browser only. Song files you pick never leave your computer. <a href="https://zachzc3.github.io/">All projects</a></footer>
 </div>
 
 <div id="stage" hidden>
@@ -501,11 +539,13 @@ paintBuilt();
 
 /* ---------- tabs ---------- */
 function tab(which) {
-  $('#tabBuilt').setAttribute('aria-selected', which === 'b'); $('#tabYT').setAttribute('aria-selected', which === 'y');
-  $('#paneBuilt').hidden = which !== 'b'; $('#paneYT').hidden = which !== 'y';
+  $('#tabBuilt').setAttribute('aria-selected', which === 'b'); $('#tabYT').setAttribute('aria-selected', which === 'y'); $('#tabLocal').setAttribute('aria-selected', which === 'l');
+  $('#paneBuilt').hidden = which !== 'b'; $('#paneYT').hidden = which !== 'y'; $('#paneLocal').hidden = which !== 'l';
   if (which === 'y') paintRecent();
+  if (which === 'l') paintLocal();
+  LS.set('tab', which);
 }
-$('#tabBuilt').onclick = () => tab('b'); $('#tabYT').onclick = () => tab('y');
+$('#tabBuilt').onclick = () => tab('b'); $('#tabYT').onclick = () => tab('y'); $('#tabLocal').onclick = () => tab('l');
 
 /* ---------- LRCLIB search ---------- */
 let SEL = null; // { id, track, artist, album, duration, lrc, lines }
@@ -766,7 +806,7 @@ function prepYTGame(vid, ref, offKey) {
 }
 function paintOff() { $('#sVal').textContent = (G.off >= 0 ? '+' : '') + G.off.toFixed(1) + ' s'; }
 function shiftLyrics(d) {
-  if (!G || G.kind !== 'yt') return;
+  if (!G || G.kind === 'builtin') return;
   G.off += d; LS.set('off:' + G.offKey, +G.off.toFixed(2)); paintOff();
   if (G.offUnset) { G.offUnset = false; $('#sNow').classList.remove('pink'); }
   for (const l of G.lines) { l.t += d; l.end += d; }
@@ -912,9 +952,268 @@ let RESULT_REPLAY = null;
 $('#againBtn').onclick = () => {
   const g = RESULT_REPLAY; $('#results').hidden = true;
   if (!g) { quitStage(); return; }
-  if (g.kind === 'builtin') playBuiltIn(g.song); else { $('#home').hidden = false; $('#singYT').click(); }
+  if (g.kind === 'builtin') playBuiltIn(g.song); else if (g.kind === 'local') playLocal(g.songId); else { $('#home').hidden = false; $('#singYT').click(); }
 };
 $('#homeBtn').onclick = quitStage;
+
+/* ---------- songs from your computer ---------- */
+const DB = {
+  p: null,
+  open() {
+    if (!this.p) this.p = new Promise((res, rej) => {
+      const r = indexedDB.open('encore', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('songs', { keyPath: 'id' });
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return this.p;
+  },
+  async tx(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('songs', mode), st = t.objectStore('songs');
+      let out; const q = fn(st); if (q) q.onsuccess = () => { out = q.result; };
+      t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  },
+  put(rec) { return this.tx('readwrite', st => st.put(rec)); },
+  get(id) { return this.tx('readonly', st => st.get(id)); },
+  del(id) { return this.tx('readwrite', st => st.delete(id)); },
+  all() { return this.tx('readonly', st => st.getAll()); }
+};
+let SEP = null; // the separate.js module, loaded on first use
+const loadSep = () => SEP ? Promise.resolve(SEP) : import('./separate.js?v=2').then(m => (SEP = m));
+const LOC = { file: null, L: null, R: null, dur: 0, lrc: null, results: [], abort: null };
+const toI16 = (f, gain) => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { const v = f[i] * gain; o[i] = v > 1 ? 32767 : v < -1 ? -32768 : v * 32767; } return o; };
+function interleave16(l, r, gain) { const o = new Int16Array(l.length * 2); for (let i = 0; i < l.length; i++) { let a = l[i] * gain, b = r[i] * gain; o[2 * i] = (a > 1 ? 1 : a < -1 ? -1 : a) * 32767; o[2 * i + 1] = (b > 1 ? 1 : b < -1 ? -1 : b) * 32767; } return o; }
+function peak(...arrs) { let m = 1e-9; for (const a of arrs) for (let i = 0; i < a.length; i += 7) { const v = Math.abs(a[i]); if (v > m) m = v; } return m; }
+function guessQuery(name) {
+  return name.replace(/\.[^.]+$/, '').replace(/^\d+[\s._-]+/, '').replace(/[_]+/g, ' ').replace(/\s*\((official|audio|lyrics?|hq|hd)[^)]*\)/ig, '').trim();
+}
+async function paintLocal() {
+  const sep = await loadSep().catch(() => null);
+  const cached = sep ? await sep.modelCached() : false;
+  const gpu = sep ? await sep.gpuReady() : false;
+  $('#aiNote').textContent = (cached ? 'The AI model is already in this browser. ' : `Downloads a ${sep ? sep.MODEL_MB : 172} MB AI model the first time, then keeps it. `) +
+    (gpu ? 'This browser can use your graphics chip, so a 4-minute song should take a few minutes at most.' : 'This browser can\u2019t use a graphics chip here, so it runs on the processor and can take 15 minutes or more for a 4-minute song. Chrome or Edge on a PC is fastest.');
+  $('#guideVoc').value = S.guideVoc || 0;
+  let list = [];
+  try { list = (await DB.all()).sort((a, b) => b.created - a.created); } catch (e) { }
+  $('#libWrap').hidden = !list.length;
+  $('#libList').innerHTML = list.map(r => `<div class="libitem"><span><b>${esc(r.title)}</b><br><span class="small muted">${esc(r.artist || 'No lyrics picked')} · ${r.method === 'ai' ? 'AI split' : 'Quick split'} · ${fmtTime(r.duration)}</span> <span class="best small">${esc(bestLabel('l:' + r.id))}</span></span><span class="row" style="flex-wrap:nowrap"><button class="btn small go" data-sing="${esc(r.id)}">Sing</button><button class="btn small" data-del="${esc(r.id)}" aria-label="Remove ${esc(r.title)}">Remove</button></span></div>`).join('');
+}
+$('#guideVoc').addEventListener('input', e => { S.guideVoc = +e.target.value; saveSettings(); });
+$('#libList').addEventListener('click', async e => {
+  const s = e.target.closest('[data-sing]'), d = e.target.closest('[data-del]');
+  if (s) playLocal(s.dataset.sing);
+  if (d) { await DB.del(d.dataset.del); paintLocal(); }
+});
+$('#localFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  $('#localFileName').textContent = 'Reading ' + f.name + '\u2026';
+  try {
+    const ab = await f.arrayBuffer();
+    const probe = new OfflineAudioContext(2, 44100, 44100);
+    const buf = await probe.decodeAudioData(ab); // resampled to 44.1 kHz
+    LOC.file = f; LOC.dur = buf.duration;
+    LOC.L = buf.getChannelData(0); LOC.R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : buf.getChannelData(0);
+    LOC.mono = buf.numberOfChannels < 2; LOC.lrc = null;
+    $('#localFileName').textContent = f.name + ' · ' + fmtTime(buf.duration);
+    $('#localSteps').hidden = false; $('#splitMsg').innerHTML = ''; $('#locLrcSel').textContent = '';
+    $('#locLrcQ').value = guessQuery(f.name);
+    if ($('#locLrcQ').value) $('#locLrcForm').requestSubmit();
+  } catch (err) {
+    $('#localFileName').textContent = 'This browser couldn\u2019t open that file. MP3, M4A or WAV work best.';
+  }
+});
+$('#locLrcForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('#locLrcQ').value.trim(); if (!q) return;
+  $('#locLrcMsg').innerHTML = '<div class="msg">Searching\u2026</div>'; $('#locLrcResults').innerHTML = '';
+  try {
+    const r = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q));
+    const list = rankLyrics((await r.json()).filter(x => x.syncedLyrics && !x.instrumental), q);
+    if (LOC.dur) list.sort((a, b) => (Math.abs(a.duration - LOC.dur) > 6) - (Math.abs(b.duration - LOC.dur) > 6));
+    LOC.results = list;
+    if (!list.length) { $('#locLrcMsg').innerHTML = '<div class="msg err">No timed lyrics found. Try the exact title and artist. You can still split and sing; scoring then follows the tune without lyrics.</div>'; return; }
+    $('#locLrcMsg').innerHTML = '';
+    $('#locLrcResults').innerHTML = list.map((x, i) => `<button class="res" data-i="${i}"><span><b>${esc(x.trackName)}</b>${i === 0 ? ' <span class="pill ok">Best match</span>' : ''}<br><span class="small muted">${esc(x.artistName)}${x.albumName ? ' · ' + esc(x.albumName) : ''}</span></span><span class="small muted">${fmtTime(x.duration)}${LOC.dur && Math.abs(x.duration - LOC.dur) <= 3 ? ' · same length as your file' : ''}</span></button>`).join('');
+  } catch (err) { $('#locLrcMsg').innerHTML = '<div class="msg err">Couldn\u2019t reach the lyrics library just now.</div>'; }
+});
+$('#locLrcResults').addEventListener('click', async e => {
+  const b = e.target.closest('.res'); if (!b) return;
+  const x = LOC.results[+b.dataset.i];
+  LOC.lrc = { id: x.id, track: x.trackName, artist: x.artistName, album: x.albumName || '', duration: x.duration, synced: x.syncedLyrics };
+  $('#locLrcResults').innerHTML = '';
+  $('#locLrcSel').innerHTML = `Lyrics: <b>${esc(x.trackName)}</b> · ${esc(x.artistName)} <span class="pill">${E.parseLRC(x.syncedLyrics).length} timed lines</span>`;
+  if (LOC.savedId) { const rec = await DB.get(LOC.savedId); if (rec) { rec.lrc = LOC.lrc; rec.title = LOC.lrc.track; rec.artist = LOC.lrc.artist; await DB.put(rec); paintLocal(); } }
+});
+$('#splitBtn').addEventListener('click', async () => {
+  if (!LOC.L) return;
+  const mode = document.querySelector('input[name=splitMode]:checked').value;
+  const msg = $('#splitMsg'), prog = $('#splitProg'), bar = prog.querySelector('b');
+  const setP = (p) => { prog.hidden = false; bar.style.width = Math.round(p * 100) + '%'; };
+  const say = (t, err) => { msg.innerHTML = `<div class="msg${err ? ' err' : ''}">${t}</div>`; };
+  $('#splitBtn').disabled = true;
+  let res;
+  try {
+    const sep = await loadSep();
+    if (mode === 'quick') {
+      res = sep.quickSplit(LOC.L, LOC.R, 44100);
+      if (LOC.mono || res.sideRatio < 0.004) { say('This file is mono (left and right are the same), so the quick split can\u2019t separate the singer. Use the AI split instead.', true); $('#splitBtn').disabled = false; return; }
+    } else {
+      const ac = new AbortController(); LOC.abort = ac; $('#splitCancel').hidden = false;
+      res = await sep.aiSplit(LOC.L, LOC.R, {
+        signal: ac.signal,
+        onStatus: t => say(t),
+        onDownload: (got, tot) => { setP(got / tot); say(`Downloading the AI model, once only: ${Math.round(got / 1e6)} of ${Math.round(tot / 1e6)} MB`); },
+        onProgress: (p, left) => { setP(p); say(`Splitting the voice from the music (${sep.backend === 'webgpu' ? 'graphics chip' : 'processor'}): ${Math.round(p * 100)}%, about ${fmtTime(left)} left`); }
+      });
+    }
+    say('Learning the tune from the singer\u2026');
+    await new Promise(r => setTimeout(r, 30));
+    const ml = new E.MelodyLearner(44100), C = 16384;
+    const vl = res.voice || LOC.L, vr = res.voice || LOC.R;
+    for (let i = 0; i < vl.length; i += C) { ml.push(vl.subarray(i, i + C), vr.subarray(i, i + C), i / 44100, 1); if ((i / C) % 40 === 0) await new Promise(r => setTimeout(r, 0)); }
+    const notes = E.trackToNotes(ml.finish());
+    const g = 0.98 / peak(res.instL, res.instR);
+    const id = 'loc-' + Date.now().toString(36);
+    const rec = {
+      id, created: Date.now(), method: mode, fileName: LOC.file.name, duration: LOC.dur,
+      title: LOC.lrc ? LOC.lrc.track : guessQuery(LOC.file.name) || LOC.file.name, artist: LOC.lrc ? LOC.lrc.artist : '',
+      lrc: LOC.lrc, inst: interleave16(res.instL, res.instR, Math.min(g, 1.5)).buffer,
+      voc: res.voice ? toI16(decim2(res.voice), Math.min(0.98 / peak(res.voice), 4)).buffer : null,
+      notes: notes.map(n => [+n.t0.toFixed(3), +n.t1.toFixed(3), n.p])
+    };
+    await DB.put(rec); LOC.savedId = id;
+    prog.hidden = true;
+    const speed = res.seconds ? ` The split took ${fmtTime(res.seconds)} on ${res.backend === 'webgpu' ? 'your graphics chip' : 'the processor'}.` : '';
+    msg.innerHTML = `<div class="msg">Done: learned ${notes.length} notes and saved the music-only track.${speed}</div><div class="row" style="margin-top:8px"><button class="btn small" id="prevInst">Hear the music only</button>${rec.voc ? '<button class="btn small" id="prevVoc">Hear the voice only</button>' : ''}<button class="btn go" id="singLocal">Sing it</button></div>`;
+    $('#singLocal').onclick = () => playLocal(id);
+    $('#prevInst').onclick = () => preview(rec, 'inst');
+    if (rec.voc) $('#prevVoc').onclick = () => preview(rec, 'voc');
+    paintLocal();
+  } catch (err) {
+    prog.hidden = true;
+    if (String(err && err.message) === 'cancelled') say('Stopped. Nothing was saved.');
+    else say('The AI split didn\u2019t work in this browser (' + esc(String(err && err.message || err)).slice(0, 120) + '). Try the quick split, or Chrome or Edge on a PC.', true);
+  } finally { $('#splitBtn').disabled = false; $('#splitCancel').hidden = true; LOC.abort = null; }
+});
+$('#splitCancel').onclick = () => { if (LOC.abort) LOC.abort.abort(); };
+function decim2(a) { const o = new Float32Array(a.length >> 1); for (let i = 0; i < o.length; i++) o[i] = 0.5 * (a[2 * i] + a[2 * i + 1]); return o; }
+function bufferFromRec(rec, which) {
+  if (which === 'voc') {
+    const v = new Int16Array(rec.voc), b = ctx.createBuffer(1, v.length, 22050), d = b.getChannelData(0);
+    for (let i = 0; i < v.length; i++) d[i] = v[i] / 32768;
+    return b;
+  }
+  const v = new Int16Array(rec.inst), n = v.length >> 1, b = ctx.createBuffer(2, n, 44100), l = b.getChannelData(0), r = b.getChannelData(1);
+  for (let i = 0; i < n; i++) { l[i] = v[2 * i] / 32768; r[i] = v[2 * i + 1] / 32768; }
+  return b;
+}
+let previewSrc = null;
+async function preview(rec, which) {
+  await ensureCtx();
+  if (previewSrc) { try { previewSrc.stop(); } catch (e) { } previewSrc = null; }
+  const b = bufferFromRec(rec, which), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);
+  const at = Math.min(b.duration * 0.3, 45); s.start(0, at, 12); previewSrc = s;
+}
+class BufferMedia {
+  constructor(inst, voc, vocGain) { this.kind = 'buffer'; this.inst = inst; this.voc = voc; this.vocGain = vocGain || 0; this.off = 0; this.playing = false; this.srcs = []; this.done = false; }
+  get duration() { return this.inst.duration; }
+  _play(offset) {
+    const t = ctx.currentTime + 0.05;
+    const add = (buf, gain) => { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = gain; s.connect(g); g.connect(ctx.destination); s.start(t, offset); this.srcs.push(s); return s; };
+    const main = add(this.inst, 1);
+    if (this.voc && this.vocGain > 0) add(this.voc, this.vocGain);
+    main.onended = () => { if (this.playing && this.time() >= this.duration - 0.2) this.done = true; };
+    this.startedAt = t; this.off = offset; this.playing = true;
+  }
+  _halt() { this.srcs.forEach(s => { try { s.onended = null; s.stop(); } catch (e) { } }); this.srcs = []; }
+  start() { this.done = false; this._play(0); }
+  time() { return this.playing ? this.off + Math.max(0, ctx.currentTime - this.startedAt) : this.off; }
+  isPlaying() { return this.playing && ctx.state === 'running'; }
+  ended() { return this.done || this.time() >= this.duration; }
+  pause() { if (!this.playing) return; const t = this.time(); this._halt(); this.playing = false; this.off = t; }
+  resume() { if (!this.playing) this._play(this.off); }
+  stop() { this._halt(); this.playing = false; }
+}
+function phrasesFromNotes(notes) {
+  const out = []; let cur = null;
+  for (const n of notes) {
+    if (!cur || n.t0 - cur.end > 1.2 || n.t1 - cur.t > 9) { cur = { t: n.t0, end: n.t1, text: '' }; out.push(cur); }
+    else cur.end = Math.max(cur.end, n.t1);
+  }
+  return out;
+}
+async function playLocal(id) {
+  await ensureCtx();
+  if (!analyser) await micOn();
+  const rec = await DB.get(id);
+  if (!rec) { quitStage(); return; }
+  openStage(rec.title, rec.artist || rec.fileName);
+  $('#ytBox').hidden = true;
+  showOverlay('Getting the music ready\u2026', '', null);
+  await new Promise(r => setTimeout(r, 20));
+  const inst = bufferFromRec(rec, 'inst'), voc = rec.voc ? bufferFromRec(rec, 'voc') : null;
+  const offKey = 'local:' + id, off = LS.get('off:' + offKey, 0);
+  let notes = rec.notes.map(([a, b, p]) => ({ t0: a, t1: b, p }));
+  let lines = [];
+  if (rec.lrc) {
+    lines = E.parseLRC(rec.lrc.synced).map(l => ({ t: l.t + off, end: l.end + off, text: l.text }));
+    const ls = lines.map(l => [l.t - 0.4, l.end + 0.3]);
+    const gated = notes.filter(n => ls.some(([a, b]) => n.t1 > a && n.t0 < b));
+    if (gated.length >= 8) notes = gated;
+  }
+  const practice = notes.length < 8;
+  const phrases = lines.length ? lines : phrasesFromNotes(notes);
+  $('#syncBar').hidden = !lines.length;
+  newGame({ kind: 'local', songId: id, key: 'l:' + id, title: rec.title, artist: rec.artist, notes: practice ? [] : notes, lines: phrases, syllables: false, practice,
+    srcLabel: (practice ? 'Practice scoring: no clear tune found' : 'Tune learned from the singer (' + (rec.method === 'ai' ? 'AI split' : 'quick split') + ')') + ' · ' + E.LEVELS[S.level].label,
+    off, offKey, refDomain: 'media', offUnset: false });
+  if (lines.length) paintOff();
+  G.media = null;
+  const tip = rec.lrc ? 'If the lyrics run early or late, nudge them with the buttons under the lyrics.' : 'No lyrics were picked for this song, so you\u2019ll follow the notes only.';
+  showOverlay(rec.title, tip + (voc && S.guideVoc > 0 ? ' The singer\u2019s voice is mixed in quietly; turn it off under Your songs.' : ''), 'Start', () => {
+    hideOverlay(); G.media = new BufferMedia(inst, voc, S.guideVoc || 0); G.media.start(); G.playing = true;
+  });
+}
+// test hook: ?selftest runs the AI split on a public-domain 1908 recording and prints timings
+if (/[?&]selftest\b/.test(location.search)) {
+  window.ENCORE_SELFTEST = (async () => {
+    const out = { started: new Date().toISOString() };
+    try {
+      const sep = await loadSep();
+      out.webgpu = sep.hasWebGPU();
+      const ab = await (await fetch('https://upload.wikimedia.org/wikipedia/commons/c/cd/MeekerBallGame.ogg')).arrayBuffer();
+      const b = await new OfflineAudioContext(2, 44100, 44100).decodeAudioData(ab);
+      const secs = +(new URLSearchParams(location.search).get('secs') || 20);
+      const a = Math.floor(b.length * 0.25), n = Math.min(b.length - a, secs * 44100);
+      const L = b.getChannelData(0).slice(a, a + n), R = (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice(a, a + n);
+      const t0 = performance.now();
+      const res = await sep.aiSplit(L, R, { onStatus: s => { out.status = s; }, onDownload: (g, t) => { out.dl = Math.round(100 * g / t); }, onProgress: p => { out.p = p; } });
+      out.clipSeconds = n / 44100; out.splitSeconds = res.seconds; out.totalSeconds = (performance.now() - t0) / 1000; out.backend = res.backend;
+      const e = x => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return Math.sqrt(s / x.length); };
+      out.rmsMix = e(L); out.rmsVoice = e(res.voice); out.rmsInst = e(res.instL);
+      const ml = new E.MelodyLearner(44100); ml.push(res.voice, res.voice, 0, 1);
+      out.voiceNotes = E.trackToNotes(ml.finish()).length;
+      const ml2 = new E.MelodyLearner(44100); ml2.push(L, R, 0, 1);
+      out.mixNotes = E.trackToNotes(ml2.finish()).length;
+      out.gpuReady = await sep.gpuReady();
+      const ml3 = new E.MelodyLearner(44100); ml3.push(res.voice, res.voice, 0, 1);
+      await DB.put({ id: 'loc-selftest', created: Date.now(), method: 'ai', fileName: 'MeekerBallGame.ogg', duration: n / 44100, title: 'Self-test clip (1908 recording)', artist: '', lrc: null,
+        inst: interleave16(res.instL, res.instR, Math.min(0.98 / peak(res.instL, res.instR), 1.5)).buffer, voc: toI16(decim2(res.voice), Math.min(0.98 / peak(res.voice), 4)).buffer,
+        notes: E.trackToNotes(ml3.finish()).map(n => [+n.t0.toFixed(3), +n.t1.toFixed(3), n.p]) });
+      out.saved = true;
+    } catch (err) { out.error = String(err && err.stack || err); }
+    out.done = true;
+    document.title = 'SELFTEST done';
+    const pre = document.createElement('pre'); pre.id = 'selftest'; pre.style.cssText = 'white-space:pre-wrap;padding:12px;background:#000;color:#0f0';
+    pre.textContent = Object.entries(out).map(([k, v]) => k + ': ' + (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)).join('\n');
+    document.body.prepend(pre);
+    return out;
+  })();
+}
 
 /* ---------- main loop ---------- */
 let lastRating = 0;
@@ -1085,6 +1384,7 @@ function learnFrame() {
   if (media.ended() || (dur > 1 && t >= dur - 0.25)) finishLearning(false);
 }
 requestAnimationFrame(frame);
+tab(LS.get('tab', 'b'));
 })();
 </script>
 </body>
