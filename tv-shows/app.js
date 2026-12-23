@@ -152,7 +152,9 @@ function artVars(s) {
   return `--c1:hsl(${h1} 62% ${l1}%);--c2:hsl(${h2} 66% ${l2}%)`;
 }
 function paintPoster(el, s, opt) {
-  const L = s.t.length, fs = Math.max(8.5, Math.min(23, 118 / Math.pow(L, .62))) * ({crime: .9, scifi: .74, action: 1.12, reality: .95, talk: .95}[s.f] || 1);
+  const K = {comedy: .58, drama: .56, crime: .56, scifi: .95, horror: .52, action: .42, anim: .58, kids: .58, reality: .56, talk: .56}[s.f];
+  const longest = Math.max(...s.t.split(/\s+/).map(w => w.length)), L = s.t.length;
+  const fs = Math.max(6.5, Math.min(24, 118 / Math.pow(L, .62) * (.58 / K), 84 / (longest * K)));
   el.className = 'poster f-' + s.f + (opt ? ' ' + opt : '');
   el.setAttribute('style', artVars(s) + `;--fs:${fs.toFixed(1)}`);
   el.innerHTML = `<div class="tex"></div><div class="glow"></div><span class="bdg">${logo(s.ng, 1)}</span><div class="ttl"></div><div class="sub">${s.y}${s.e ? '' : ' · still running'}${s.m ? ' · limited series' : ''}</div>`;
