@@ -71,6 +71,27 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 @media(max-width:600px){.table{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.el{min-height:0;padding:10px}.el .nm{font-size:13px}.el .sym{font-size:34px}.top{display:block}.tools{margin-top:16px}#q{width:100%}}
 @media(max-width:330px){.table{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.el{transition:none}.el:hover{transform:none}}
+ :root{--culture:light-dark(#087580,#57d3db)}
+[hidden]{display:none!important}
+.actions,.strip,.project{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;margin-top:12px}
+button,select,textarea,.strip a{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
+button,.strip a{cursor:pointer;font-weight:600}
+button:hover,.strip a:hover,#mode[aria-pressed=true]{color:var(--data);border-color:currentColor}
+.strip a{text-decoration:none;border-left:5px solid var(--c)}
+.strip strong{width:72px;color:var(--mute)}
+.el .nm{color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.el .nm:after{content:"";position:absolute;inset:0}
+.el .star{position:absolute;top:0;right:0;background:transparent;border:0;font-size:22px;padding:5px;width:38px;height:38px;color:inherit}
+.star:hover{background:#0002}
+.cat h2 button{color:inherit;text-align:left;padding:0;border:0}
+.cat h2 button:before{content:"▸ "}
+.cat h2 button[aria-expanded=true]:before{content:"▾ "}
+.cat.band{padding-block:22px}
+.project{border-top:1px solid var(--line);padding-top:12px;gap:14px}
+.project strong{flex:1 1 200px;border-left:5px solid var(--c);padding-left:10px}
+.project small{display:block;color:var(--mute);margin-top:4px}
+.project textarea{flex:2 1 260px;min-width:0;resize:vertical}
+@media(max-width:600px){.el{aspect-ratio:auto;min-height:138px;gap:6px}.actions{font-size:13px}}
 </style>
 <meta name="description" content="Every live site from my GitHub: sports simulators, election maps, data atlases, games and writing tools.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232340c4'/><text x='16' y='22.5' font-family='Arial,sans-serif' font-size='18' font-weight='800' text-anchor='middle' fill='%23fff'>Zc</text></svg>">
@@ -89,11 +110,21 @@ footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
   <div class="wrap top">
     <div>
       <h1>Things I've built</h1>
-      <p class="lede">Every live site from my GitHub, sorted into families. Tap a tile to open it, or scroll for the details.</p>
+      <p class="lede">Star a tile to pin it. Press / to search and Enter to open.</p>
     </div>
     <div class="tools"><input id="q" type="search" placeholder="Filter projects" aria-label="Filter projects" autocomplete="off"></div>
   </div>
   <div class="wrap">
+    <div class="actions">
+      <button id="random">Open random project</button>
+      <button id="mode" aria-pressed="false">Development</button>
+      <span id="warning" role="status"></span>
+    </div>
+    <div id="shortcuts"></div>
+    <div id="dashboard" hidden>
+      <p>Dates come from the project list. Status and wishlist changes save in this browser.</p>
+      <div id="rows"></div>
+    </div>
     <nav class="table" id="table" aria-label="All projects"></nav>
     <div class="legend" id="legend"></div>
   </div>
@@ -112,7 +143,8 @@ const U='https://zachzc3.github.io/',G='https://github.com/zachzc3/';
 const CATS=[
  {id:'sports',name:'Sports',blurb:'College football, the NFL, NBA, MLB, soccer and the Olympics: cross-era simulators, a playoff projector, what-if seasons and a friends’ NFL pool, plus a bracket builder, team values, city title rankings and a digital fan passport.'},
  {id:'politics',name:'Politics & elections',blurb:'Real results, build-your-own maps and alternate histories.'},
- {id:'data',name:'Maps & data',blurb:'Big datasets laid out to explore, plus the world’s borders through time and a map editor for alternate history.'},
+ {id:'data',name:'History & geography',blurb:'Atlases, places and comparisons.'},
+ {id:'culture',name:'Entertainment & culture',blurb:'Music, movies, television and Americana.'},
  {id:'games',name:'Games & trivia',blurb:'Guess the year, the song, the celebrity, the team, and put history in order.'},
  {id:'writing',name:'Writing',blurb:'Craft lessons, tools for fiction and alternate history scenarios.'}
 ];
@@ -149,12 +181,12 @@ const SITES=[
  {cat:'games',sym:'Cw',name:'US Civil War Risk',repo:'us-civil-war-risk',d:'A 60-territory, 9-region modern US Civil War Risk board game with Federal Government scaling, six fixed core sites, pass-and-play and AI opponents.',up:'2026-12-21'},
  {cat:'games',sym:'Cg',name:'Campaign: The Game',repo:'campaign-the-game',d:'A 78-property, 25-set political strategy board game across all 50 states and D.C. Court endorsements, dodge Leaks & October Surprises, and be the first to 270 Electoral Votes. Solo vs. AI or pass-and-play.',up:'2026-12-21'},
  {cat:'data',sym:'Cy',name:'City Scorecard',repo:'city-scorecard',src:'zachzc3.github.io/tree/main/city-scorecard',d:'Score 56 U.S. cities on money, opportunity, housing cost, safety and growth, set your own weights, and see where Americans are moving.',up:'2026-12-10'},
- {cat:'data',sym:'Or',name:'Music',repo:'music-through-the-decades',src:'zachzc3.github.io/tree/main/music-through-the-decades',d:'Music through the decades: the Billboard Hot 100 since 1958, artist chart races, Spotify eras and weekly country charts, and the rise and fall of album formats.',up:'2026-12-12'},
- {cat:'data',sym:'Mm',name:'Music Map',repo:'music-map',d:'A map of 4,667 artists, placed near each other when the same people listen to both. Explore collabs, genres, start years and the biggest names by streams, hear previews, and get suggestions from artists you like.',up:'2026-12-15'},
- {cat:'data',sym:'Bo',name:'Movies',repo:'box-office-ledger',d:'The highest-grossing films of all time, the top 10 of every year, country charts and inflation-adjusted totals, plus a Higher or Lower game with Timeline and Show Me the Money! modes across 1,425 films.',up:'2026-12-11'},
- {cat:'data',sym:'Tv',name:'TV Networks',repo:'tv-networks',src:'zachzc3.github.io/tree/main/tv-networks',d:'US TV networks ranked by reach, influence, Emmys and the shows people still watch, plus 75 seasons of the #1-rated show, the most-streamed shows today and how streaming overtook cable and broadcast.',up:'2026-12-14'},
+ {cat:'culture',sym:'Or',name:'Music',repo:'music-through-the-decades',src:'zachzc3.github.io/tree/main/music-through-the-decades',d:'Music through the decades: the Billboard Hot 100 since 1958, artist chart races, Spotify eras and weekly country charts, and the rise and fall of album formats.',up:'2026-12-12'},
+ {cat:'culture',sym:'Mm',name:'Music Map',repo:'music-map',d:'A map of 4,667 artists, placed near each other when the same people listen to both. Explore collabs, genres, start years and the biggest names by streams, hear previews, and get suggestions from artists you like.',up:'2026-12-15'},
+ {cat:'culture',sym:'Bo',name:'Movies',repo:'box-office-ledger',d:'The highest-grossing films of all time, the top 10 of every year, country charts and inflation-adjusted totals, plus a Higher or Lower game with Timeline and Show Me the Money! modes across 1,425 films.',up:'2026-12-11'},
+ {cat:'culture',sym:'Tv',name:'TV Networks',repo:'tv-networks',src:'zachzc3.github.io/tree/main/tv-networks',d:'US TV networks ranked by reach, influence, Emmys and the shows people still watch, plus 75 seasons of the #1-rated show, the most-streamed shows today and how streaming overtook cable and broadcast.',up:'2026-12-14'},
  {cat:'data',sym:'Cr',name:'College Report Card',repo:'college-report-card',d:'Which colleges are ready for fewer students? Grades for 1,588 four-year U.S. colleges on money, demand, academics and student life, plus where their students come from, state pages and side-by-side comparison.',up:'2026-12-22'},
- {cat:'data',sym:'Am',name:'Americana',repo:'americana',src:'zachzc3.github.io/tree/main/americana',d:'A map and finder for 3,883 American places: national parks, monuments, war memorials, state parks, and fun ones like where the corn dog and Play-Doh got started, plus 25 years of national park visits in depth.',up:'2026-12-22'},
+ {cat:'culture',sym:'Am',name:'Americana',repo:'americana',src:'zachzc3.github.io/tree/main/americana',d:'A map and finder for 3,883 American places: national parks, monuments, war memorials, state parks, and fun ones like where the corn dog and Play-Doh got started, plus 25 years of national park visits in depth.',up:'2026-12-22'},
  {cat:'writing',sym:'Wb',name:'Below the Waterline',repo:'below-the-waterline',src:'zachzc3.github.io/tree/main/below-the-waterline',d:'A worldbuilding school and workshop for fiction: 21 short lessons, eight famous worlds taken apart, a story bible for your own world, idea prompts and broken-story flash cards.',up:'2026-12-14'},
  {cat:'writing',sym:'Al',name:'Alternate History',repo:'alternate-history',href:'https://github.com/zachzc3/alternate-history',d:'A GitHub archive of alternate history scenarios, timelines and short stories — including the 1986 USA World Cup, American Imperial Empire, US Victory in the War of 1812, Hitler Flu and An American Lost in Paris — plus 50+ point-of-divergence ideas.',up:'2026-12-21'}
 ];
@@ -165,7 +197,7 @@ const col=c=>`--c:var(--${c})`;
 let n=0;
 const ordered=CATS.flatMap(c=>SITES.filter(s=>s.cat===c.id));
 const ext=s=>s.href?' target="_blank" rel="noopener"':'';
-document.getElementById('table').innerHTML=ordered.map(s=>`<a class="el"${ext(s)} data-k="${esc(s.sym)}" style="${col(s.cat)}" href="${esc(url(s))}"><span class="n"><span>${++n}</span></span><span class="sym">${esc(s.sym)}</span><span class="nm">${esc(s.name)}</span></a>`).join('');
+document.getElementById('table').innerHTML=ordered.map(s=>`<div class="el" data-k="${esc(s.sym)}" style="${col(s.cat)}"><span class="n"><span>${++n}</span></span><span class="sym">${esc(s.sym)}</span><a class="nm"${ext(s)} href="${esc(url(s))}">${esc(s.name)}</a><button class="star" aria-label="Pin ${esc(s.name)}"></button></div>`).join('');
 document.getElementById('legend').innerHTML=CATS.map(c=>`<a href="#${c.id}" style="${col(c.id)}"><i></i>${esc(c.name)}</a>`).join('');
 const groups=ss=>ss.reduce((a,s)=>{const l=a[a.length-1];if(l&&l.sub===(s.sub||''))l.items.push(s);else a.push({sub:s.sub||'',items:[s]});return a},[]);
 document.getElementById('cats').innerHTML=CATS.map(c=>{const ss=SITES.filter(s=>s.cat===c.id);return `<section class="cat band" id="${c.id}" style="${col(c.id)}"><div class="wrap"><div><h2>${esc(c.name)}</h2><p class="count">${esc(c.blurb)} ${ss.length} site${ss.length>1?'s':''}.</p></div><div class="grps">${groups(ss).map(g=>`<div class="grp">${g.sub?`<h3 class="sub">${esc(g.sub)}</h3>`:''}<div class="cards">${g.items.map(s=>`<article class="card" data-k="${esc(s.sym)}"><h3><b>${esc(s.sym)}</b>${esc(s.name)}</h3><p>${esc(s.d)}</p><div class="links"><a class="go"${ext(s)} href="${esc(url(s))}">Open site →</a><a class="src" target="_blank" rel="noopener" href="${esc(G+(s.src||s.repo))}">Source</a><span class="up">Updated ${fmt(s.up)}</span></div></article>`).join('')}</div></div>`).join('')}</div></div></section>`}).join('');
@@ -175,8 +207,111 @@ const apply=()=>{const t=q.value.trim().toLowerCase();let any=0;
   document.querySelectorAll(`[data-k="${s.sym}"]`).forEach(e=>e.classList.toggle('hide',!hit))}
  document.querySelectorAll('.grp').forEach(g=>g.classList.toggle('hide',!g.querySelector('.card:not(.hide)')));
  document.querySelectorAll('section.cat').forEach(sec=>sec.classList.toggle('hide',!sec.querySelector('.card:not(.hide)')));
- document.getElementById('empty').style.display=any?'none':'block'};
+ document.getElementById('empty').style.display=any?'none':'block';
+ byId('random').disabled=!any;
+ shortcuts.hidden=!!t||development;
+};
+const byId=id=>document.getElementById(id);
+const shortcuts=byId('shortcuts');
+const key='zc.launchpad.v1';
+let development=false;
+let prefs={pins:[],recent:[],projects:{}};
+const warn=()=>byId('warning').textContent='Browser storage unavailable. Changes may be lost.';
+try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{warn()}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(prefs))}catch{warn()}
+}
+function renderShortcuts(){
+ shortcuts.innerHTML=[['Pinned',prefs.pins],['Recent',prefs.recent]].map(([label,ids])=>{
+  const links=ids.map(id=>ordered.find(s=>s.sym===id)).filter(Boolean).map(s=>
+   `<a data-open="${s.sym}" style="${col(s.cat)}" href="${esc(url(s))}"${ext(s)}>${esc(s.name)}</a>`).join('');
+  return links?`<div class="strip"><strong>${label}</strong>${links}</div>`:'';
+ }).join('');
+ for(const star of document.querySelectorAll('.star')){
+  const pinned=prefs.pins.includes(star.parentElement.dataset.k);
+  star.textContent=pinned?'★':'☆';
+  star.setAttribute('aria-pressed',pinned);
+ }
+}
+for(const star of document.querySelectorAll('.star')){
+ star.onclick=()=>{
+  const id=star.parentElement.dataset.k;
+  prefs.pins=prefs.pins.includes(id)?prefs.pins.filter(k=>k!==id):[...prefs.pins,id];
+  save();
+  renderShortcuts();
+ };
+}
+function record(e){
+ const a=e.target.closest('a.nm,a.go,a[data-open]');
+ if(!a)return;
+ const id=a.dataset.open||a.closest('[data-k]').dataset.k;
+ prefs.recent=[id,...prefs.recent.filter(k=>k!==id)].slice(0,5);
+ save();
+ setTimeout(renderShortcuts,0);
+}
+document.addEventListener('click',record);
+document.addEventListener('auxclick',e=>{if(e.button===1)record(e)});
+window.addEventListener('pageshow',()=>{
+ try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{warn()}
+ renderShortcuts();
+ apply();
+});
+for(const c of CATS){
+ const section=byId(c.id);
+ const heading=section.querySelector('h2');
+ const button=document.createElement('button');
+ button.textContent=c.name;
+ heading.replaceChildren(button);
+ const groups=section.querySelector('.grps');
+ function expand(open){
+  groups.hidden=!open;
+  button.setAttribute('aria-expanded',open);
+ }
+ expand(location.hash==='#'+c.id);
+ button.onclick=()=>expand(groups.hidden);
+ document.querySelector('#legend a[href="#'+c.id+'"]').onclick=()=>expand(true);
+}
+byId('rows').innerHTML=ordered.map(s=>{
+ const repo=(s.src||s.repo).split('/')[0];
+ return `<div class="project" data-k="${s.sym}" style="${col(s.cat)}">
+ <strong><a data-open="${s.sym}" href="${esc(url(s))}"${ext(s)}>${esc(s.name)}</a><small>Updated ${fmt(s.up)}</small></strong>
+ <a href="${G+(s.src||s.repo)}" target="_blank" rel="noopener">Source</a>
+ <a href="${G+repo}/issues" target="_blank" rel="noopener">Issues</a>
+ <select aria-label="${esc(s.name)} status" name="status"><option>Unset</option><option>Active</option><option>Stable</option><option>Paused</option><option>Archived</option></select>
+ <textarea rows="2" name="wishlist" aria-label="${esc(s.name)} wishlist" placeholder="Wishlist"></textarea></div>`;
+}).join('');
+for(const field of document.querySelectorAll('.project :is(select,textarea)')){
+ const id=field.parentElement.dataset.k;
+ field.value=prefs.projects[id]?.[field.name]??field.value;
+ field.oninput=()=>{
+  prefs.projects[id]??={};
+  prefs.projects[id][field.name]=field.value;
+  save();
+ };
+}
+byId('mode').onclick=()=>{
+ development=!development;
+ byId('mode').setAttribute('aria-pressed',development);
+ byId('dashboard').hidden=!development;
+ for(const id of ['table','legend','cats'])byId(id).hidden=development;
+ apply();
+};
+const matches=()=>document.querySelectorAll('.el:not(.hide) .nm');
+byId('random').onclick=()=>{
+ const links=matches();
+ links[Math.floor(Math.random()*links.length)]?.click();
+};
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+ if(e.key==='/'&&!e.target.matches('input,textarea,select')){
+  e.preventDefault();
+  q.select();
+  q.focus();
+ }
+ if(e.target===q&&e.key==="Enter")matches()[0]?.click();
+});
 q.addEventListener('input',apply);
+
 }
 </script>
 </body>
