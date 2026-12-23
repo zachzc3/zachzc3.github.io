@@ -14,7 +14,7 @@ const kN = n => n == null ? '' : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 :
 const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const store = {get(k, d) { try { const v = localStorage.getItem('shelf-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('shelf-' + k, JSON.stringify(v)); } catch (e) {} }};
-const cssColor = v => { const e = document.createElement('i'); e.style.color = `var(${v})`; e.style.display = 'none'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+const cssColor = (v, fb) => { const e = document.createElement('i'); e.style.color = `var(${v}${fb ? ', ' + fb : ''})`; e.style.display = 'none'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
 
 // ---------- covers, photos and live Wikipedia lookups ----------
 function cover(b, i) {
@@ -285,7 +285,7 @@ function renderMap() {
   $('mpWhole').setAttribute('aria-pressed', MP.whole);
   const worlds = new Map(); B.forEach((b, i) => (b.p || []).forEach(p => { if (p.w) { if (!worlds.has(p.w)) worlds.set(p.w, []); worlds.get(p.w).push(i); } }));
   $('mpWorlds').innerHTML = [...worlds].sort((p, q) => q[1].length - p[1].length || p[0].localeCompare(q[0])).map(([w, l]) => `<p style="margin:0 0 8px"><b>${esc(w)}</b><br>${l.map(i => `<button type="button" class="alink" data-b="${i}">${esc(B[i].t)}</button>`).join(', ')}</p>`).join('');
-  if (!MP.geo && !MP.loading) MP.loading = fetch('geo.json').then(r => r.json()).then(d => { MP.geo = {land: d.land.map(unwrap), states: d.states.map(unwrap)}; paintMap(); }).catch(() => { $('mpCount').textContent = 'The map outline could not load.'; });
+  if (!MP.geo && !MP.loading) MP.loading = fetch('geo.json?v=2').then(r => r.json()).then(d => { MP.geo = {land: d.land.map(unwrap), states: d.states.map(unwrap)}; paintMap(); }).catch(() => { $('mpCount').textContent = 'The map outline could not load.'; });
   updateMap();
 }
 function updateMap() {
@@ -307,8 +307,9 @@ function paintMap() {
   if (MP.fit || !MP.k0) { MP.k0 = Math.min(w / 360, h / 142); MP.k = MP.k0; MP.ox = w / 2; MP.oy = h / 2 + 12 * MP.k; MP.fit = false; }
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
   const P = (lo, la) => [MP.ox + lo * MP.k, MP.oy - la * MP.k];
+  c.fillStyle = cssColor('--sea', '#eaf1f6'); c.fillRect(0, 0, w, h);
   if (MP.geo) {
-    c.fillStyle = cssColor('--land'); c.strokeStyle = cssColor('--coast'); c.lineWidth = .7;
+    c.fillStyle = cssColor('--land', '#d8d4cc'); c.strokeStyle = cssColor('--coast', '#ffffff'); c.lineWidth = .7;
     const ring = (r, off) => { c.beginPath(); for (let j = 0; j < r.p.length; j += 2) { const [x, y] = P(r.p[j] + off, r.p[j + 1]); j ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); };
     for (const r of MP.geo.land) for (const off of r.offs) { ring(r, off); c.fill(); c.stroke(); }
     if (MP.k / MP.k0 > 2.2) { c.lineWidth = .5; for (const r of MP.geo.states) for (const off of r.offs) { ring(r, off); c.stroke(); } }
@@ -452,7 +453,7 @@ new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (current
 
 // ---------- load ----------
 function boot(state) {
-  fetch('data.json').then(r => r.json()).then(d => {
+  fetch('data.json?v=2').then(r => r.json()).then(d => {
     G = d.genres; B = d.books; A = d.authors; BEST = d.best;
     for (const a of A) AM.set(a.n, a);
     for (const a of A) AU.set(a.n, {books: [], best: [], gc: []});
