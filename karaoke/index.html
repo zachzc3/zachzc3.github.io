@@ -182,24 +182,26 @@ footer{margin-top:28px;color:var(--mute);font-size:13px}
           <div class="results-list" id="lrcResults"></div>
         </div>
         <div id="ytSteps" hidden>
+          <p class="small" id="selSong" style="margin:12px 0 0"></p>
           <div class="step">
-            <h3><span>2</span>Pick the YouTube video</h3>
-            <p class="small" id="selSong" style="margin:6px 0"></p>
-            <div class="row" style="flex-wrap:nowrap"><input type="url" id="ytUrl" placeholder="Paste a YouTube link" aria-label="YouTube link"><a class="btn small" id="ytFind" target="_blank" rel="noopener">Find on YouTube</a></div>
-            <p class="note">Official audio or lyric videos line up best with the lyrics. Music videos with long intros may need the lyrics shifted once.</p>
-          </div>
-          <div class="step">
-            <h3><span>3</span>Melody for scoring</h3>
+            <h3><span>2</span>Learn the tune from the original (once)</h3>
             <p class="small" style="margin:6px 0" id="refStatus"></p>
-            <div class="row">
-              <button class="btn small" id="learnVideoBtn">Learn it from the video</button>
-              <label class="btn small" for="fileIn" id="fileLbl" style="display:inline-flex;align-items:center">Learn it from an audio file</label>
+            <p class="note" style="margin:0 0 8px">Karaoke versions have no singer, so the page learns the melody from the original recording once and saves it in this browser. Skip this and you still get practice scoring.</p>
+            <div class="row" style="flex-wrap:nowrap"><input type="url" id="origUrl" placeholder="Paste the original song’s YouTube link" aria-label="Original song YouTube link"><a class="btn small" id="origFind" target="_blank" rel="noopener">Find original</a></div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn small" id="learnVideoBtn">Learn from this video</button>
+              <label class="btn small" for="fileIn" id="fileLbl" style="display:inline-flex;align-items:center">Or use an audio file</label>
               <input type="file" id="fileIn" accept="audio/*" hidden>
               <button class="btn small" id="forgetBtn" hidden>Forget melody</button>
             </div>
             <label class="sw" style="margin-top:8px" id="fastWrap"><input type="checkbox" id="fastChk"> Learn at 2× speed (faster, a little less accurate)</label>
-            <p class="note" id="learnNote">Learning plays the song once while the page listens to the singer's notes, then saves them in this browser. It needs Chrome or Edge on a computer. On a phone, use an audio file of the same song instead.</p>
+            <p class="note" id="learnNote">The official audio video works best. Learning from a video needs Chrome or Edge on a computer. On a phone, use an audio file of the original instead.</p>
             <div id="fileMsg"></div>
+          </div>
+          <div class="step">
+            <h3><span>3</span>Pick the karaoke video to sing over</h3>
+            <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="url" id="ytUrl" placeholder="Paste a karaoke or instrumental YouTube link" aria-label="Karaoke video YouTube link"><a class="btn small" id="ytFind" target="_blank" rel="noopener">Find karaoke version</a></div>
+            <p class="note">A karaoke or instrumental version leaves your voice as the only one being scored. Any video of the song works, and the first time you sing over it you line up the lyrics once with one tap.</p>
           </div>
           <div class="step row">
             <button class="btn go" id="singYT">Sing it</button>
@@ -514,34 +516,66 @@ $('#lrcForm').addEventListener('submit', async e => {
   try {
     const r = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q));
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const words = q.toLowerCase().split(/\s+/);
-    const fit = x => words.filter(w => (x.artistName + ' ' + x.trackName).toLowerCase().includes(w)).length - (/ - /.test(x.trackName) ? 1 : 0) - (x.duration > 600 ? 2 : 0);
-    const list = (await r.json()).filter(x => x.syncedLyrics && !x.instrumental).sort((a, b) => fit(b) - fit(a));
-    if (!list.length) { $('#lrcMsg').innerHTML = '<div class="msg err">No timed lyrics found for that. Try the exact song title and the artist\u2019s name.</div>'; return; }
+    const raw = (await r.json()).filter(x => x.syncedLyrics && !x.instrumental);
+    LAST_RESULTS = rankLyrics(raw, q);
+    if (!LAST_RESULTS.length) { $('#lrcMsg').innerHTML = '<div class="msg err">No timed lyrics found for that. Try the exact song title and the artist\u2019s name.</div>'; return; }
     $('#lrcMsg').innerHTML = '';
-    LAST_RESULTS = list.slice(0, 12);
-    $('#lrcResults').innerHTML = LAST_RESULTS.map((x, i) => `<button class="res" data-i="${i}"><span><b>${esc(x.trackName)}</b><br><span class="small muted">${esc(x.artistName)}${x.albumName ? ' · ' + esc(x.albumName) : ''}</span></span><span class="small muted">${fmtTime(x.duration)}</span></button>`).join('');
+    paintResults();
   } catch (err) {
     $('#lrcMsg').innerHTML = '<div class="msg err">Couldn\u2019t reach the lyrics library just now. Check your connection and try again.</div>';
   }
 });
 let LAST_RESULTS = [];
+/* Put the original recording first: the artist with the most copies of this song in the
+   library is almost always the original, and remixes, covers, live and karaoke takes go last. */
+const normTxt = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+const ODD = /\b(remix|rmx|live|cover|karaoke|instrumental|acoustic|sped up|slowed|nightcore|tribute|demo|mashup|bootleg|edit|rework|flip|version|made famous)\b/i;
+function rankLyrics(list, q) {
+  const words = normTxt(q).split(' ').filter(Boolean);
+  const count = {};
+  for (const x of list) { const a = normTxt(x.artistName); count[a] = (count[a] || 0) + 1; }
+  const score = x => {
+    const hay = normTxt(x.artistName + ' ' + x.trackName);
+    let s = words.filter(w => hay.includes(w)).length * 2;
+    s += Math.min(6, count[normTxt(x.artistName)]) * 1.5;
+    if (ODD.test(x.trackName + ' ' + (x.albumName || ''))) s -= 6;
+    if (/ - /.test(x.trackName)) s -= 3;
+    if (/\b(feat|ft|x)\b/i.test(x.artistName) && !words.some(w => /feat|ft/.test(w))) s -= 1;
+    if (x.duration > 600 || x.duration < 60) s -= 4;
+    return s;
+  };
+  const seen = new Set(), out = [];
+  for (const x of list.slice().sort((a, b) => score(b) - score(a))) {
+    const k = normTxt(x.artistName) + '|' + normTxt(x.trackName) + '|' + Math.round(x.duration / 4);
+    if (seen.has(k)) continue; seen.add(k); out.push(x);
+  }
+  return out.slice(0, 12);
+}
+function paintResults() {
+  $('#lrcResults').innerHTML = LAST_RESULTS.map((x, i) => `<button class="res" data-i="${i}"><span><b>${esc(x.trackName)}</b>${i === 0 ? ' <span class="pill ok">Best match</span>' : ''}<br><span class="small muted">${esc(x.artistName)}${x.albumName ? ' · ' + esc(x.albumName) : ''}</span></span><span class="small muted">${fmtTime(x.duration)}</span></button>`).join('');
+}
 $('#lrcResults').addEventListener('click', e => { const b = e.target.closest('.res'); if (b) selectSong(LAST_RESULTS[+b.dataset.i]); });
 function selectSong(x, videoId) {
   SEL = { id: x.id, track: x.trackName, artist: x.artistName, album: x.albumName || '', duration: x.duration, lrc: x.syncedLyrics };
   SEL.lines = E.parseLRC(SEL.lrc);
   $('#ytSteps').hidden = false;
-  $('#selSong').innerHTML = `<b>${esc(SEL.track)}</b> · ${esc(SEL.artist)} <span class="pill">${SEL.lines.length} timed lines</span>`;
+  $('#selSong').innerHTML = `<b>${esc(SEL.track)}</b> · ${esc(SEL.artist)}${SEL.album ? ' · ' + esc(SEL.album) : ''} <span class="pill">${SEL.lines.length} timed lines</span>` + (LAST_RESULTS.length > 1 ? ` <button class="btn small" id="otherVer" type="button">Wrong version?</button>` : '');
+  const ov = $('#otherVer'); if (ov) ov.onclick = () => { paintResults(); $('#lrcResults').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
   const cleanTrack = SEL.track.includes(' - ') ? SEL.track.split(' - ').slice(1).join(' - ') : SEL.track;
-  $('#ytFind').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(SEL.artist + ' ' + cleanTrack + ' official audio');
+  $('#ytFind').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(SEL.artist + ' ' + cleanTrack + ' karaoke');
+  $('#origFind').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(SEL.artist + ' ' + cleanTrack + ' official audio');
   const rec = (LS.get('recent', []).find(r => r.id === SEL.id) || {});
   $('#ytUrl').value = videoId || rec.videoId ? 'https://youtu.be/' + (videoId || rec.videoId) : '';
+  $('#origUrl').value = rec.origId ? 'https://youtu.be/' + rec.origId : '';
   $('#lrcResults').innerHTML = '';
   paintRef();
   $('#ytSteps').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 $('#ytUrl').addEventListener('input', paintRef);
 $('#ytUrl').addEventListener('focus', e => e.target.select());
+$('#origUrl').addEventListener('input', paintRef);
+$('#origUrl').addEventListener('focus', e => e.target.select());
+const origVideoId = () => ytIdFrom($('#origUrl').value);
 function currentVideoId() { return ytIdFrom($('#ytUrl').value); }
 function findRef(videoId) {
   if (videoId) { const r = LS.get('ref:yt:' + videoId); if (r) return Object.assign({ src: 'video' }, r); }
@@ -551,30 +585,35 @@ function findRef(videoId) {
 const canCaptureTab = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/iPhone|iPad|Android/i.test(navigator.userAgent);
 function paintRef() {
   if (!SEL) return;
-  const vid = currentVideoId(), ref = findRef(vid);
-  const raw = $('#ytUrl').value.trim();
-  $('#learnVideoBtn').disabled = !vid || !canCaptureTab;
+  const vid = currentVideoId(), ovid = origVideoId(), ref = findRef(vid);
+  const raw = $('#ytUrl').value.trim(), rawO = $('#origUrl').value.trim();
+  $('#learnVideoBtn').disabled = !ovid || !canCaptureTab;
   $('#fastWrap').hidden = !canCaptureTab;
   if (ref) {
-    $('#refStatus').innerHTML = `<span class="pill ok">Melody ready</span> ${ref.notes.length} notes, learned from ${ref.src === 'video' ? 'this video' : 'your audio file'} on ${new Date(ref.learned).toLocaleDateString()}.`;
+    const from = ref.src === 'video' ? 'this video' : ref.from === 'video' ? 'the original song\u2019s video' : 'your audio file';
+    $('#refStatus').innerHTML = `<span class="pill ok">Melody ready</span> ${ref.notes.length} notes, learned from ${from} on ${new Date(ref.learned).toLocaleDateString()}.`;
   } else {
-    $('#refStatus').innerHTML = `<span class="pill warn">No melody yet</span> You can still sing now with practice scoring, which rates staying in tune and singing on the lyric lines, not matching the singer.`;
+    $('#refStatus').innerHTML = `<span class="pill warn">No melody yet</span> Learn it below for real pitch scoring.`;
   }
   $('#forgetBtn').hidden = !ref;
   const hasFile = !!fileSession[SEL.id];
   $('#singYT').disabled = !(vid || hasFile);
-  $('#singNote').textContent = raw && !vid ? 'That doesn\u2019t look like a YouTube link.' : !vid && hasFile ? 'No video picked, so it will play your audio file.' : !vid ? 'Paste a YouTube link first.' : '';
-  $('#learnNote').hidden = false;
-  if (!canCaptureTab) $('#learnNote').textContent = 'Learning from the video needs Chrome or Edge on a computer. On this device, pick an audio file of the same song instead (the album version lines up best with the lyrics).';
+  $('#singNote').textContent = raw && !vid ? 'That doesn\u2019t look like a YouTube link.' : !vid && hasFile ? 'No karaoke video picked, so it will play your audio file.' : !vid ? 'Paste a karaoke video link first.' : !ref ? 'No melody yet, so this run uses practice scoring.' : '';
+  if (!canCaptureTab) $('#learnNote').textContent = 'Learning from a video needs Chrome or Edge on a computer. On this device, pick an audio file of the original song instead (the album version lines up best).';
+  else if (rawO && !ovid) $('#learnNote').textContent = 'That doesn\u2019t look like a YouTube link.';
+  else $('#learnNote').textContent = 'The official audio video works best. Learning from a video needs Chrome or Edge on a computer. On a phone, use an audio file of the original instead.';
 }
 $('#forgetBtn').onclick = () => {
   const vid = currentVideoId(), ref = findRef(vid); if (!ref) return;
-  if (ref.src === 'video') LS.del('ref:yt:' + vid); else LS.del('ref:lrc:' + SEL.id);
+  if (ref.src === 'video') LS.del('ref:yt:' + vid);
+  LS.del('ref:lrc:' + SEL.id);
+  const o = origVideoId(); if (o) LS.del('ref:yt:' + o);
   paintRef();
 };
 function remember(videoId) {
   const list = LS.get('recent', []).filter(r => r.id !== SEL.id);
-  list.unshift({ id: SEL.id, track: SEL.track, artist: SEL.artist, album: SEL.album, duration: SEL.duration, videoId: videoId || null, at: Date.now() });
+  const prev = LS.get('recent', []).find(r => r.id === SEL.id) || {};
+  list.unshift({ id: SEL.id, track: SEL.track, artist: SEL.artist, album: SEL.album, duration: SEL.duration, videoId: videoId === undefined ? (prev.videoId || null) : (videoId || null), origId: origVideoId() || prev.origId || null, at: Date.now() });
   LS.set('recent', list.slice(0, 25));
 }
 function paintRecent() {
@@ -614,7 +653,7 @@ $('#fileIn').addEventListener('change', async e => {
     }
     const notes = E.trackToNotes(ml.finish());
     if (notes.length < 8) { box.innerHTML = '<div class="msg err">I couldn\u2019t hear a clear singing line in that file.</div>'; return; }
-    LS.set('ref:lrc:' + SEL.id, { domain: 'lyrics', learned: Date.now(), notes: notes.map(n => [+n.t0.toFixed(3), +n.t1.toFixed(3), n.p]) });
+    LS.set('ref:lrc:' + SEL.id, { domain: 'lyrics', from: 'file', learned: Date.now(), notes: notes.map(n => [+n.t0.toFixed(3), +n.t1.toFixed(3), n.p]) });
     fileSession[SEL.id] = URL.createObjectURL(f);
     const mono = buf.numberOfChannels < 2 ? ' The file is mono, so the backing music may blur the melody a bit.' : '';
     const dd = Math.abs(buf.duration - SEL.duration);
@@ -698,7 +737,8 @@ $('#singYT').addEventListener('click', async () => {
   try { p = await getYTPlayer(vid); } catch (err) { showOverlay('Video won\u2019t load', 'YouTube didn\u2019t respond. Check your connection and try again.', 'Back to songs', quitStage); return; }
   prepYTGame(vid, ref, vid);
   const hint = ref ? '' : '<br><br><b>Practice scoring:</b> no melody learned for this song yet, so points come from singing in tune while lyrics show.';
-  showOverlay(SEL.track, 'If the lyrics run early or late, fix them once with the buttons under the lyrics. Headphones help, so the singer on the track doesn\u2019t score for you.' + hint, 'Start', () => {
+  const syncTip = G.offUnset ? 'First time with this video: when the first line should start, tap <b>First line starts now</b> under the lyrics. That lines everything up and is saved for next time.' : 'If the lyrics run early or late, nudge them with the buttons under the lyrics.';
+  showOverlay(SEL.track, syncTip + ' Headphones help, so the music doesn\u2019t score for you.' + hint, 'Start', () => {
     hideOverlay(); G.media = new YTMedia(p); G.media.start(1); G.playing = true;
     setTimeout(() => { if (G && G.media && !G.media.isPlaying()) $('#cue').textContent = 'Tap play on the video if it didn\u2019t start.'; }, 2500);
   });
@@ -714,17 +754,20 @@ function prepYTGame(vid, ref, offKey) {
     const ls = linesL.map(l => [l.t + off - 0.4, l.end + off + 0.3]);
     notes = notes.filter(n => ls.some(([a, b]) => n.t1 > a && n.t0 < b));
     practice = notes.length < 8;
-    if (!practice) srcLabel = (ref.src === 'video' ? 'Melody learned from this video' : 'Melody learned from your audio file') + ' · ' + E.LEVELS[S.level].label;
+    if (!practice) srcLabel = (ref.src === 'video' ? 'Melody learned from this video' : ref.from === 'video' ? 'Melody learned from the original song' : 'Melody learned from your audio file') + ' · ' + E.LEVELS[S.level].label;
   }
   const lines = linesL.map(l => ({ t: l.t + off, end: l.end + off, text: l.text }));
   $('#syncBar').hidden = false;
-  newGame({ kind: 'yt', key: 'y:' + SEL.id, title: SEL.track, artist: SEL.artist, notes: practice ? [] : notes, lines, syllables: false, practice, srcLabel, off, offKey, refDomain: ref ? (ref.src === 'video' ? 'media' : 'lyrics') : null });
+  newGame({ kind: 'yt', key: 'y:' + SEL.id, title: SEL.track, artist: SEL.artist, notes: practice ? [] : notes, lines, syllables: false, practice, srcLabel, off, offKey, refDomain: ref ? (ref.src === 'video' ? 'media' : 'lyrics') : null,
+    offUnset: LS.get('off:' + offKey, null) === null && !(ref && ref.src === 'video') });
+  $('#sNow').classList.toggle('pink', G.offUnset);
   paintOff();
 }
 function paintOff() { $('#sVal').textContent = (G.off >= 0 ? '+' : '') + G.off.toFixed(1) + ' s'; }
 function shiftLyrics(d) {
   if (!G || G.kind !== 'yt') return;
   G.off += d; LS.set('off:' + G.offKey, +G.off.toFixed(2)); paintOff();
+  if (G.offUnset) { G.offUnset = false; $('#sNow').classList.remove('pink'); }
   for (const l of G.lines) { l.t += d; l.end += d; }
   const sc = G.scorer;
   if (G.practice) { for (const ph of sc.phrases) { ph.t += d; ph.end += d; } }
@@ -741,9 +784,9 @@ $('#sNow').onclick = () => { if (!G || !G.media || !G.lines.length) return; cons
 /* learning from the video's own sound */
 let L = null; // learn session
 $('#learnVideoBtn').addEventListener('click', async () => {
-  const vid = currentVideoId(); if (!vid || !SEL) return;
+  const vid = origVideoId(); if (!vid || !SEL) return;
   await ensureCtx();
-  remember(vid);
+  remember(undefined);
   openStage('Learning: ' + SEL.track, SEL.artist);
   $('#pauseBtn').hidden = true; $('#endBtn').hidden = true; $('#syncBar').hidden = true;
   $('#srcLbl').textContent = 'Learning the melody';
@@ -781,7 +824,7 @@ async function startLearning(p, vid, fast) {
   src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
   const media = new YTMedia(p);
   const learner = new E.MelodyLearner(ctx.sampleRate);
-  L = { media, learner, stream, src, proc, vid, started: false, liveIdx: 0, dots: [] };
+  L = { media, learner, stream, src, proc, vid, lrcId: SEL ? SEL.id : null, started: false, liveIdx: 0, dots: [] };
   proc.onaudioprocess = ev => {
     if (!L || !media.isPlaying()) return;
     const ib = ev.inputBuffer, l = ib.getChannelData(0), r = ib.numberOfChannels > 1 ? ib.getChannelData(1) : l;
@@ -810,7 +853,14 @@ function finishLearning(stoppedEarly) {
     return;
   }
   LS.set('ref:yt:' + l.vid, { domain: 'media', learned: Date.now(), notes: notes.map(n => [+n.t0.toFixed(3), +n.t1.toFixed(3), n.p]), partial: stoppedEarly });
-  showOverlay('Melody learned', `Picked out ${notes.length} notes${stoppedEarly ? ' from the part that played' : ''}. It\u2019s saved in this browser, so next time this song is ready right away.`, 'Sing it now', () => { quitStage(); paintRef(); $('#singYT').click(); }, 'Back to songs', quitStage);
+  // also keep it in lyric time, so it works over a karaoke video of the same song
+  if (l.lrcId) {
+    const o = LS.get('off:' + l.vid, 0);
+    LS.set('ref:lrc:' + l.lrcId, { domain: 'lyrics', from: 'video', learned: Date.now(), notes: notes.map(n => [+(n.t0 - o).toFixed(3), +(n.t1 - o).toFixed(3), n.p]), partial: stoppedEarly });
+  }
+  const ready = !!currentVideoId();
+  showOverlay('Melody learned', `Picked out ${notes.length} notes${stoppedEarly ? ' from the part that played' : ''}. It\u2019s saved in this browser, so this song is ready from now on. ${ready ? '' : 'Next, paste a karaoke video to sing over.'}`,
+    ready ? 'Sing it now' : 'Pick the karaoke video', () => { quitStage(); paintRef(); if (ready) $('#singYT').click(); else { $('#ytUrl').scrollIntoView({ block: 'center' }); $('#ytUrl').focus(); } }, 'Back to songs', quitStage);
 }
 
 /* stage controls */
@@ -914,6 +964,7 @@ function drawLyrics(t) {
   const curEl = $('#curLine');
   const firstT = lines.length ? lines[0].t : 0;
   $('#cue').textContent = !cur && t < firstT && t > -5 ? (firstT - t < 4 ? 'Get ready\u2026 ' + Math.ceil(firstT - t) : '\u266a') : (!cur && nxt && nxt.t - t > 5 ? '\u266a  next line in ' + Math.round(nxt.t - t) + ' s' : '');
+  if (G.offUnset && !cur) $('#cue').textContent = 'Tap \u201cFirst line starts now\u201d below when the singing should start';
   if (cur !== G.shownLine) {
     G.shownLine = cur;
     if (!cur) { curEl.innerHTML = ''; curEl.className = 'cur'; }
