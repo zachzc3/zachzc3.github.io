@@ -100,6 +100,57 @@ button:hover,.strip a:hover,#mode[aria-pressed=true]{color:var(--data);border-co
 #discover h2{font-size:20px;margin:20px 0 8px}
 .strip strong{width:auto}
 @media(max-width:520px){#picks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}#picks a{flex:0 0 77%;scroll-snap-align:start}}
+/* Directory layouts */
+header.band{padding-block:32px}
+.wrap{max-width:1440px}
+.top{align-items:center}
+h1{font-size:clamp(26px,3.6vw,42px)}
+#q{width:min(360px,100%)}
+.tools{flex:0 1 360px}
+#directory{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
+#directory h2{margin:0;font:700 21px Archivo,system-ui}
+#layout{font-size:14px;min-height:44px}
+.table{margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.el{aspect-ratio:auto;min-height:128px;gap:6px}
+.el .sym{font-size:38px}
+.el .star{width:44px;height:44px}
+.table.list{grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:6px 18px}
+.table.list .el{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;min-height:60px;padding:7px 48px 7px 8px;background:var(--bg);border:1px solid var(--line);color:var(--ink)}
+.list .el .n{display:none}
+.list .el .sym{background:var(--c);color:white;font-size:21px;text-align:center;line-height:44px;border-radius:9px}
+.list .el .nm{font-size:16px}
+.list .star{top:calc(50% - 22px);right:2px;color:var(--mute)}
+.list .star[aria-pressed=true]{color:var(--data)}
+.cat.band{padding-block:10px}
+.cat .wrap{grid-template-columns:1fr;gap:16px}
+.cat .wrap>div:first-child{display:grid;grid-template-columns:minmax(260px,28%) 1fr;align-items:center;gap:16px}
+.cat h2{font-size:21px}
+.cat h2 button{min-height:44px;width:100%}
+.cat .count{margin:0;line-height:1.45}
+.cat .grps{padding-bottom:16px}
+@media(max-width:940px){
+ .cat .wrap>div:first-child{display:block}
+ .cat:has(.grps[hidden]) .count{display:none}
+ .top{display:block}
+ .tools{margin-top:14px}
+ #q{width:100%}
+ #picks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+ #picks a{flex:0 0 min(78%,260px);scroll-snap-align:start}
+}
+@media(max-width:680px){
+ header.band{padding-block:20px}
+ .lede{font-size:14px}
+ .actions button,.strip a{min-height:44px}
+ .strip{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;padding-block:3px}
+ .strip a{display:flex;align-items:center}
+ .strip strong{font-size:13px}
+ .table{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .table.list{grid-template-columns:1fr}
+ .el{min-height:126px}
+ #directory{margin-top:16px;padding-top:12px}
+ .cat.band{padding-block:5px}
+ .cards{grid-template-columns:1fr}
+}
 </style>
 <meta name="description" content="Every live site from my GitHub: sports simulators, election maps, data atlases, games, writing tools and everyday phone tools.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232340c4'/><text x='16' y='22.5' font-family='Arial,sans-serif' font-size='18' font-weight='800' text-anchor='middle' fill='%23fff'>Zc</text></svg>">
@@ -135,6 +186,7 @@ button:hover,.strip a:hover,#mode[aria-pressed=true]{color:var(--data);border-co
       <p>Views and days visited count project page loads in this browser only. Status and wishlist changes also stay here.</p>
       <div id="rows"></div>
     </div>
+    <div id="directory"><h2>All projects</h2><button id="layout" aria-controls="table"></button></div>
     <nav class="table" id="table" aria-label="All projects"></nav>
     <div class="legend" id="legend"></div>
   </div>
@@ -262,6 +314,20 @@ try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{warn()}
 function save(){
  try{localStorage.setItem(key,JSON.stringify(prefs))}catch{warn()}
 }
+const narrow=matchMedia('(max-width:680px)');
+function renderLayout(){
+ const list=prefs.layout ? prefs.layout==='list' : narrow.matches;
+ byId('table').classList.toggle('list',list);
+ byId('layout').textContent=list?'Grid view':'List view';
+ document.querySelector('.lede').textContent=narrow.matches?'Tap a star to pin a project.':'Star a tile to pin it. Press / to search and Enter to open.';
+}
+byId('layout').onclick=()=>{
+ prefs.layout=byId('table').classList.contains('list')?'grid':'list';
+ save();
+ renderLayout();
+};
+narrow.addEventListener('change',renderLayout);
+renderLayout();
 function renderShortcuts(){
  shortcuts.innerHTML=[['Pinned',prefs.pins],['Recently opened',prefs.recent]].map(([label,ids])=>{
   const links=ids.map(id=>ordered.find(s=>s.sym===id)).filter(Boolean).map(s=>
@@ -294,6 +360,7 @@ document.addEventListener('click',record);
 document.addEventListener('auxclick',e=>{if(e.button===1)record(e)});
 window.addEventListener('pageshow',()=>{
  try{Object.assign(prefs,JSON.parse(localStorage.getItem(key)))}catch{warn()}
+ renderLayout();
  renderShortcuts();
  apply();
 });
@@ -341,7 +408,7 @@ byId('mode').onclick=()=>{
  }
  byId('mode').setAttribute('aria-pressed',development);
  byId('dashboard').hidden=!development;
- for(const id of ['table','legend','cats'])byId(id).hidden=development;
+ for(const id of ['directory','table','legend','cats'])byId(id).hidden=development;
  apply();
 };
 const matches=()=>document.querySelectorAll('.el:not(.hide) .nm');
