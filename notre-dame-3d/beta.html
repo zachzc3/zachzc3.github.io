@@ -76,11 +76,15 @@ header .sub{font-size:13px;color:#c9d3e0;white-space:nowrap;overflow:hidden;text
 .lb.fut{background:rgba(214,234,255,.95);border:1px dashed #2b5d93;color:#123a66}
 #help{position:fixed;right:12px;bottom:200px;z-index:8;font-size:12.5px;color:#14202f;background:rgba(255,255,255,.88);border-radius:8px;padding:7px 10px;max-width:260px}
 @media(max-width:760px){#views{bottom:150px!important}#tl{bottom:28px}#yr{font-size:21px;min-width:52px}header .sub{display:none}#side{width:auto;right:12px}#side:not(.min) .chips button{padding:6px 9px}#info{top:auto;bottom:200px;right:8px;left:8px;width:auto;max-height:55vh;overflow:auto}#views{justify-content:flex-start}#help{display:none}}
+#grow{position:fixed;top:68px;right:12px;z-index:12;display:flex;flex-direction:column;align-items:flex-end;gap:6px;max-width:min(320px,calc(100vw - 24px))}
 #grow[hidden]{display:none}
-#grow button{border:1px solid var(--navy);background:var(--navy);color:#fff;border-radius:8px;padding:8px 12px;font:600 13.5px Inter,sans-serif;cursor:pointer;min-height:40px}
-#grow button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#0c2340}
-#grow button:disabled{opacity:.5;cursor:default}
-#gst{flex:1;font-size:12.5px;line-height:1.3}
+#grow button{border:2px solid #fff;background:var(--gold);color:#0c2340;border-radius:999px;padding:12px 20px;font:700 16px Inter,sans-serif;cursor:pointer;min-height:48px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
+#grow button:hover{filter:brightness(1.07)}
+#grow button[aria-pressed=true]{background:var(--navy);color:#fff}
+#grow button:disabled{opacity:.6;cursor:default}
+#gst{background:rgba(255,255,255,.94);color:#14202f;border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.35;box-shadow:0 2px 8px rgba(0,0,0,.15);text-align:right}
+#gst.err{background:#fff3cd;color:#5a3d00;border:1px solid #e0b84a}
+@media(max-width:760px){#grow{top:auto;bottom:206px}#grow button{padding:10px 16px;font-size:15px}}
 #gwrap{position:fixed;inset:56px 0 28px 0;z-index:1;visibility:hidden}#gwrap gmp-map-3d{display:block;width:100%;height:100%}
 body.goog #gwrap{visibility:visible}body.goog #stage,body.goog #labels,body.goog #tl{visibility:hidden}body.goog #tl{display:none}body.goog #views{bottom:70px!important}body.goog #help{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -88,7 +92,7 @@ body.goog #gwrap{visibility:visible}body.goog #stage,body.goog #labels,body.goog
 <meta name="robots" content="noindex">
 </head>
 <body>
-<header><h1>Notre Dame <b>in 3D</b></h1><div class="sub">Every building on campus, labeled. Slide through the years to watch campus grow. Test page: try Real 3D (Google).</div></header>
+<header><h1>Notre Dame <b>in 3D</b></h1><div class="sub">Every building on campus, labeled. Slide through the years to watch campus grow. Test page: press See real 3D (Google), top right.</div></header>
 <div id="stage"></div>
 <div id="labels"></div>
 <div id="gwrap"></div>
@@ -100,8 +104,8 @@ body.goog #gwrap{visibility:visible}body.goog #stage,body.goog #labels,body.goog
   <div class="chips" id="cats" role="group" aria-label="Highlight a group"></div>
   <div class="row"><span>Sun</span><input id="sun" type="range" min="5" max="21" step="0.25" value="15" aria-label="Time of day"><span id="sunv">3 PM</span></div>
   <div class="row"><label><input type="checkbox" id="showlab" checked> Labels</label><label><input type="checkbox" id="showtrees" checked> Trees</label><label><input type="checkbox" id="shad"> Shadows</label></div>
-  <div class="row" id="grow" hidden><button id="gbtn" aria-pressed="false">Real 3D (Google)</button><span id="gst">Photo-real campus from Google Maps</span></div>
 </aside>
+<div id="grow" hidden><button id="gbtn" aria-pressed="false">See real 3D (Google)</button><div id="gst">Photo-real buildings from Google Maps</div></div>
 <section id="info" aria-live="polite"><button id="close" aria-label="Close">×</button><div class="top"><h2 id="iname"></h2><div class="cat" id="icat"></div></div><div class="body" id="ibody"></div></section>
 <nav id="views" aria-label="Fly to"></nav>
 <section id="tl" aria-label="Campus over time">
@@ -774,6 +778,8 @@ const creditHTML = $('credit').innerHTML;
 let gOn = false, gMap = null, gStarting = false, gFail = false, gClickT = 0;
 const gMarkers = [];
 if (GKEY) $('grow').hidden = false;
+const gSay = (t, err) => { $('gst').textContent = t; $('gst').classList.toggle('err', !!err); };
+let gSteady = false, gSlowT = 0;
 const D2R = Math.PI / 180, toLL = (x, y) => ({ lat: LAT0 + y / KY, lng: LON0 + x / KX });
 const num = v => typeof v === 'function' ? v() : +v;
 function gCap() { // no more than 10 Google map loads a day from one browser
@@ -784,14 +790,15 @@ function gError() {
   if (gFail) return;
   gFail = true; gStarting = false; if (gOn) gSet(false);
   $('gbtn').disabled = true;
-  $('gst').textContent = "Google's 3D map is paused. The free daily limit may be used up, so try again tomorrow. Showing my model.";
+  clearTimeout(gSlowT);
+  gSay("Google's 3D map didn't load. Your free daily limit may be used up, or the key isn't allowed on this page. Showing my model.", true);
 }
 window.gm_authFailure = gError; // Google calls this when the key is refused
 function loadMaps() {
   return new Promise((res, rej) => {
     window.__ndMapsReady = () => res();
     const s = document.createElement('script');
-    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(GKEY) + '&loading=async&callback=__ndMapsReady';
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(GKEY) + '&v=beta&loading=async&callback=__ndMapsReady';
     s.async = true; s.onerror = () => rej(new Error('maps script'));
     document.head.appendChild(s);
   });
@@ -835,6 +842,8 @@ async function gStart() {
   const { Map3DElement, Marker3DElement, Marker3DInteractiveElement } = lib;
   const map = new Map3DElement({ ...gCamFromThree(), mode: lib.MapMode ? lib.MapMode.SATELLITE : 'SATELLITE' });
   map.addEventListener('gmp-error', gError);
+  map.addEventListener('gmp-steadychange', e => { if (e.isSteady && !gSteady) { gSteady = true; clearTimeout(gSlowT); if (gOn) gSay('Photo-real campus from Google Maps. Click a label for details.'); } });
+  gSlowT = setTimeout(() => { if (!gSteady && !gFail) gSay("Google's 3D map is taking a long time. If it stays blank, your free daily limit may be used up. Press the button again to go back.", true); }, 25000);
   map.addEventListener('gmp-click', e => {
     if (performance.now() - gClickT < 400 || !e.position) return;
     gPickAt(num(e.position.lat), num(e.position.lng));
@@ -856,9 +865,9 @@ function gSet(on) {
   if (on) {
     if (!GKEY || gFail || gStarting) return;
     if (!gMap) {
-      if (!gCap()) { $('gst').textContent = "Google's 3D map is done for today on this browser. Try again tomorrow."; return; }
-      gStarting = true; $('gst').textContent = 'Loading Google 3D…';
-      gStart().then(() => { gStarting = false; if (!gFail) gSet(true); }).catch(() => gError());
+      if (!gCap()) { gSay("Google's 3D map is done for today on this browser. Try again tomorrow.", true); return; }
+      gStarting = true; gSay('Loading Google 3D…'); $('gbtn').disabled = true;
+      gStart().then(() => { gStarting = false; $('gbtn').disabled = gFail; if (!gFail) gSet(true); }).catch(() => gError());
       return;
     }
     gOn = true; anim = null;
@@ -867,15 +876,15 @@ function gSet(on) {
     gMap.flyCameraTo({ endCamera: gCamFromThree(), durationMillis: 0 });
     document.body.classList.add('goog');
     $('gbtn').setAttribute('aria-pressed', 'true'); $('gbtn').textContent = 'Back to my model';
-    $('gst').textContent = 'Photo-real campus from Google Maps';
+    gSay(gSteady ? 'Photo-real campus from Google Maps. Click a label for details.' : 'Loading Google 3D…');
     $('credit').innerHTML = 'The 3D buildings, trees and ground in this view are from Google Maps. Labels and building facts: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> and my notes.';
     gMarks();
   } else {
     gOn = false;
     if (gMap && !gFail) gThreeFromMap();
     document.body.classList.remove('goog');
-    $('gbtn').setAttribute('aria-pressed', 'false'); $('gbtn').textContent = 'Real 3D (Google)';
-    if (!gFail) $('gst').textContent = 'Photo-real campus from Google Maps';
+    $('gbtn').setAttribute('aria-pressed', 'false'); $('gbtn').textContent = 'See real 3D (Google)';
+    if (!gFail) gSay('Photo-real buildings from Google Maps');
     $('credit').innerHTML = creditHTML;
     for (const l of L) l.w = 0;
   }
