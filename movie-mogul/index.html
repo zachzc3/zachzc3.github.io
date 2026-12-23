@@ -195,7 +195,7 @@ const TITLES={
 const mkTitle=g=>{const t=TITLES[g]||TITLES.comedy;return pick(t[0])+' '+pick(t[1])};
 const starName=()=>pick(FIRST)+' '+pick(LAST);
 const newStars=s=>{const gs=eraGenres(s);const out=[];for(let i=0;i<4;i++){const p=1+Math.floor(Math.random()*5);out.push({name:starName(),power:p,spec:pick(gs).id})}return out};
-const starFee=(s,st)=>st.family?K(2,s):Math.round(K(4+st.power*st.power*3,s)*(s.up.school?.8:1)*(AFX(s).fee||1));
+const starFee=(s,st)=>st.family?K(2,s):Math.round(K(4+st.power*st.power*3,s)*(s.up.school?.8:1)*(AFX(s).fee||1)*(s.flags&&s.flags.starCut?1.3:1));
 
 /* ---------- state ---------- */
 let S=null;
@@ -215,10 +215,33 @@ const FAMILY=[
  {id:'felix',name:'Brother Felix',role:'Stage magician',perk:'Knows a trick or two: effects-driven pictures come out better.'},
  {id:'lottie',name:'Sister Lottie',role:'Played piano for silent pictures',perk:'An ear for a love song: Romance and Musical pictures come out better.'}
 ];
+const LANDMARKS=[
+ {id:'l0a',era:0,name:'The first feature-length comedy',genre:'comedy',tier:1,q:7},
+ {id:'l0b',era:0,name:'The great desert epic',genre:'epic',tier:1,q:7.5},
+ {id:'l1a',era:1,name:'The first all-singing musical',genre:'musical',tier:1,q:7},
+ {id:'l1b',era:1,name:'The monster picture of the decade',genre:'horror',tier:1,q:7.5},
+ {id:'l2a',era:2,name:'The great color epic',genre:'epic',tier:2,q:8},
+ {id:'l2b',era:2,name:'The first feature-length cartoon',genre:'animation',tier:1,q:7.5},
+ {id:'l3a',era:3,name:'The widescreen spectacle',genre:'epic',tier:2,q:8},
+ {id:'l3b',era:3,name:'The flying saucer classic',genre:'scifi',tier:1,q:7.5},
+ {id:'l4a',era:4,name:'The gritty mob saga',genre:'gangster',tier:2,q:8},
+ {id:'l4b',era:4,name:'The disaster blockbuster',genre:'disaster',tier:2,q:7.5},
+ {id:'l5a',era:5,name:'The first summer blockbuster',genre:'adventure',tier:2,q:8,win:'summer'},
+ {id:'l5b',era:5,name:'The space saga',genre:'scifi',tier:3,q:8.5}
+];
+const lmOwner=(s,l)=>(s.lm||{})[l.id];
+const openLms=s=>LANDMARKS.filter(l=>l.era===era(s)&&lmOwner(s,l)==null);
+const AWARD_CATS=['Best Picture','Best Performance','Best Effects'];
+function legacyTable(s){
+ const rows=[{n:s.studio,you:1,lm:Object.values(s.lm||{}).filter(x=>x==='you').length,tro:(s.trophies||[]).length,cr:s.crowns||0,t:s.career},...s.rivals.map((r,i)=>({n:r.name,lm:Object.values(s.lm||{}).filter(x=>x===i).length,tro:r.tro||0,cr:r.crowns||0,t:r.total}))];
+ rows.slice().sort((a,b)=>b.t-a.t).forEach((r,i)=>r.bo=r.t>0?[6,4,2,0][i]:0);
+ rows.forEach(r=>r.pts=r.lm*5+r.tro*2+r.cr*2+r.bo);
+ return rows.sort((a,b)=>b.pts-a.pts||b.t-a.t);
+}
 const fam=(s,id)=>!!(s.family&&s.family.includes(id));
 const AFX=s=>AREA_FX[s.area]||{};
 function fresh(name){
- const s={v:1,studio:name||'Starlight Pictures',year:1925,money:SAVINGS,fame:20,films:[],up:{},mods:{},flags:{},family:[],area:null,setup:{area:null,family:[]},rivals:RIVALS.map((r,i)=>({name:r.name,fame:35-i*5,total:0,plan:null,last:null})),stars:[],starEra:-1,trend:null,phase:'lot',draft:null,last:null,event:null,eraSeen:0,loans:0,career:0,staff:{},news:'Your studio opens its gates. The town is watching.'};
+ const s={v:1,studio:name||'Starlight Pictures',year:1925,money:SAVINGS,fame:20,films:[],up:{},mods:{},flags:{},family:[],area:null,setup:{area:null,family:[]},rivals:RIVALS.map((r,i)=>({name:r.name,fame:35-i*5,total:0,plan:null,last:null,tro:0,crowns:0})),lm:{},trophies:[],crowns:0,crisesDone:[],stars:[],starEra:-1,trend:null,phase:'lot',draft:null,last:null,event:null,eraSeen:0,loans:0,career:0,staff:{},news:'Your studio opens its gates. The town is watching.'};
  newTurn(s,true);s.phase='setup';return s;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -231,7 +254,7 @@ function newTurn(s,first){
  let cold=pick(gs.filter(g=>g.id!==hot)).id;
  s.trend={hot,cold};
  s.rivals.forEach((r,i)=>{const g=Math.random()<.4?hot:pick(gs).id;let w=pick(WINDOWS).id;r.plan={genre:g,win:w,title:mkTitle(g)}});
- if(s.starEra!==era(s)){s.stars=s.stars.filter(x=>x.family).concat(newStars(s));s.starEra=era(s)}
+ if(s.starEra!==era(s)){s.stars=s.stars.filter(x=>x.family||x.found).concat(newStars(s));s.starEra=era(s)}
  while(s.stars.length<3)s.stars.push({name:starName(),power:1+Math.floor(Math.random()*5),spec:pick(gs).id});
  s.draft=null;
 }
@@ -279,7 +302,7 @@ function genPlot(s,d){const pool=(PITCHES[d.genre]||PITCHES.comedy).slice();cons
  if(hasStaff(s,'location')&&fit.length)ls.push(pick(fit).id);
  while(ls.length<(hasStaff(s,'location')?3:2)){const l=pick(Math.random()<.5&&fit.length?fit:other).id;if(!ls.includes(l))ls.push(l)}
  d.locs=['backlot',...ls.sort(()=>Math.random()-.5)];d.loc=0;}
-function genCast(s,d){d.unk=[];const n=hasStaff(s,'talent')?3:2;for(let i=0;i<n;i++)d.unk.push({name:starName(),t:R(0,5)});d.lead='u0'}
+function genCast(s,d){d.unk=[];const n=hasStaff(s,'talent')?3:2;for(let i=0;i<n;i++)d.unk.push({name:starName(),t:Math.min(5,R(0,5)+(s.flags&&s.flags.ownTalent?1:0))});d.lead='u0'}
 function dirPick(s,d){
  d.plot=d.pitches.reduce((b,p,i)=>p.v>d.pitches[b].v?i:b,0);
  const room=()=>s.money-draftCost(s,d).total;
@@ -297,7 +320,7 @@ function resolve(s){
  let q=1+4*match+2*Math.min(1,(prod/100)/.75)+ti*.35;
  q+=lvl(s,'fx')*.75*(1-g.ideal)+lvl(s,'school')*.7*g.ideal;
  q+=(AFX(s).genres&&AFX(s).genres[g.id])||0;if(fam(s,'felix'))q+=.7*(1-g.ideal);if(fam(s,'lottie')&&['romance','musical'].includes(g.id))q+=.6;
- if(star){q+=star.power*.3+(star.spec===g.id?.6:0)}
+ if(star){q+=star.power*.3+(star.spec===g.id?.6:0)+(s.flags.starCut?.4:0)}
  if(unk){q+=unk.t*.25-.3}
  if(pitch){q+=pitch.v;if(pitch.v>.8)notes.push('Critics loved the story.');else if(pitch.v<-.3)notes.push('The script had problems.')}
  const lb=locBonus(s,locId,g.id);q+=lb;if(locId!=='backlot'&&lb>=1)notes.push('Shooting on location in '+LOCS.find(x=>x.id===locId).name.replace(/^(The|An?) /,'the ').toLowerCase()+' paid off.');
@@ -306,7 +329,7 @@ function resolve(s){
  if(e>=2&&!s.up.color){q-=e>=3?2:1.2;notes.push('Black and white looked dated next to color pictures.')}
  const m=s.mods;q+=m.q||0;if(m.genreQ){q+=m.genreQ[g.id]!=null?m.genreQ[g.id]:(m.otherQ||0)}
  q+=R(-.9,.9);q=clamp(q,.5,10);
- let found=null;if(unk&&unk.t>=4){found=unk.name;notes.unshift(unk.name+' steals the show! A new star is born.');s.stars.push({name:unk.name,power:3,spec:g.id});if(s.stars.length>6)s.stars.shift()}
+ let found=null;if(unk&&unk.t>=4){found=unk.name;notes.unshift(unk.name+' steals the show! A new star is born.');s.stars.push({name:unk.name,power:3,spec:g.id,found:1});if(s.stars.length>6)s.stars.splice(s.stars.findIndex(x=>!x.family),1)}
  if(match<.5)notes.push(g.ideal>=.6?'Critics wanted more star power for '+an(g.name.toLowerCase())+'.':g.ideal<=.4?'The effects felt cheap for '+an(g.name.toLowerCase())+'.':'The money went to the wrong places.');
  const tired=s.films.slice(-2).filter(f=>f.genre===g.id).length;
  let ap=g.ap[e]*(s.trend.hot===g.id?1.6:s.trend.cold===g.id?.6:1)*(tired===1?.8:tired===2?.6:1);
@@ -320,6 +343,8 @@ function resolve(s){
  let extra=(AFX(s).gross||1)*(fam(s,'mae')?1.05:1)*(s.up.euro?1.1:1)*(s.flags.merch&&['adventure','scifi','animation'].includes(g.id)?1.15:1);
  let gross=c.budget*Math.pow(q/5,1.7)*ap*hype*fameF*winMult(s,d.win,g.id)*clash*extra*R(.85,1.15);
  if(m.cut){gross*=1-m.cut;notes.push('The theater chain took its cut.')}
+ if(e===3&&ti<2){gross*=.85;notes.push('Small pictures struggled to pull families away from their TV sets.')}
+ if(s.flags.ruling)gross*=s.flags.ruling;
  gross=Math.round(gross);
  // weekly run
  const decay=.38+q*.045;let w=[];for(let i=0;i<6;i++)w.push(Math.pow(decay,i));w[0]*=clamp(hype/1.2,.7,1.6);
@@ -329,11 +354,22 @@ function resolve(s){
  const roi=gross/c.total;
  const verdict=roi>=3?['Smash hit','#46e0c8']:roi>=1.6?['Box office hit','#46e0c8']:roi>=1?['Broke even','#f2c14e']:roi>=.6?['Disappointment','#ffb27b']:['Flop','#ff7b7b'];
  let df=Math.round((q-5.5)*1.6+(roi>=2?3:roi<.8?-3:0));
+ // landmark race
+ let lmWon=null,lmMiss=null;const tryLm=openLms(s).find(l=>l.genre===g.id);
+ if(tryLm){if(ti>=tryLm.tier&&q>=tryLm.q&&(!tryLm.win||tryLm.win===d.win)){s.lm[tryLm.id]='you';lmWon=tryLm.name;s.fame=clamp(s.fame+8,0,100)}
+  else lmMiss=ti<tryLm.tier?'it needed a '+TIERS[tryLm.tier].name.toLowerCase()+' or bigger':tryLm.win&&tryLm.win!==d.win?'it had to open in the '+tryLm.win:'the reviews weren’t strong enough'}
+ const rivalLm=[];if(s.year-ERAS[e].from>=2)openLms(s).forEach(l=>{const order=s.rivals.map((r,i)=>i).sort(()=>Math.random()-.5);for(const i of order){if(Math.random()<.05+s.rivals[i].fame/1000){s.lm[l.id]=i;s.rivals[i].fame=clamp(s.rivals[i].fame+5,5,95);rivalLm.push(s.rivals[i].name+' made '+l.name.toLowerCase()+'.');break}}});
  // rivals release
  const season=[{name:s.studio,title:d.title,gross,you:true}];
  const recent=s.films.slice(-4,-1).concat([{gross}]);const avg=recent.reduce((a,f)=>a+f.gross,0)/recent.length;
- s.rivals.forEach((r,i)=>{const p=r.plan;let rg=Math.max(60000*mult(s)*(1+s.films.length*.08),.72*avg)*(.75+r.fame/200)*R(.45,1.7)*(p.genre===s.trend.hot?1.5:p.genre===s.trend.cold?.6:1)*(p.win===d.win?.9:1);rg=Math.round(rg);r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.last={title:p.title,gross:rg};season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
+ s.rivals.forEach((r,i)=>{const p=r.plan;let rg=Math.max(60000*mult(s)*(1+s.films.length*.08),.72*avg)*(.75+r.fame/200)*R(.45,1.7)*(p.genre===s.trend.hot?1.5:p.genre===s.trend.cold?.6:1)*(p.win===d.win?.9:1);rg=Math.round(rg);r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.q=clamp(R(4,9.5)+(r.fame-40)/20+s.films.length*.05,1,10);r.last={title:p.title,gross:rg};season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
  season.sort((a,b)=>b.gross-a.gross);
+ // awards night and box office crown
+ const lv=d.lead?leadVal(s,d,d.lead):0;const awards=AWARD_CATS.map((cat,ci)=>{
+  const ent=[{name:s.studio,title:d.title,you:1,sc:ci===0?q+R(-.6,.6):ci===1?lv*2.5+q*.35+R(-.8,.8):q*.35+d.fx/25+lvl(s,'fx')*.6+(fam(s,'felix')?.5:0)+R(-.8,.8)}];
+  s.rivals.forEach((r,i)=>ent.push({name:r.name,title:r.plan.title,ri:i,sc:ci===0?r.q+R(-.6,.6):r.q*.35+R(.5,4.5)+(ci===2?e*.1:0)}));
+  ent.sort((a,b)=>b.sc-a.sc);const w=ent[0];if(w.you)s.trophies.push({year:s.year,cat,title:d.title});else s.rivals[w.ri].tro=(s.rivals[w.ri].tro||0)+1;return {cat,name:w.name,title:w.title,you:!!w.you}});
+ const crown=season[0];if(crown.you)s.crowns=(s.crowns||0)+1;else{const ri=s.rivals.findIndex(r=>r.name===crown.name);s.rivals[ri].crowns=(s.rivals[ri].crowns||0)+1}
  // studio income
  let income=0;Object.keys(INCOME).forEach(k=>{if(s.up[k])income+=K(INCOME[k],s)});
  const nUp=Object.values(s.up).reduce((a,b)=>a+(b||0),0);
@@ -341,9 +377,10 @@ function resolve(s){
  s.money+=gross+income-upkeep;s.career+=gross;s.fame=clamp(s.fame+df+(s.up.park?1:0),0,100);
  const film={title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null};
  s.films.push(film);
- s.last={film,weeks,opening,reviews,verdict,df,season,income,upkeep,notes:notes.slice(0,4),profit:gross-c.total};
+ s.last={film,weeks,opening,reviews,verdict,df,season,income,upkeep,notes:notes.slice(0,4),profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm};
+ if(lmWon)s.news=`${s.studio} makes history with “${d.title}”: ${lmWon.toLowerCase()}!`;
  s.mods={};
- s.news=verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:`“${d.title}” finishes its run.`;
+ if(!lmWon)s.news=verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:`“${d.title}” finishes its run.`;
 }
 
 /* ---------- character cards ---------- */
@@ -410,9 +447,27 @@ const EVENTS=[
   opts:[{label:'Open the office',detail:s=>`Costs ${money(Math.round(upCost(s,UPS.find(u=>u.id==='euro'))*.7))} (30% off). Plus 10% on every gross from now on.`,cost:s=>Math.round(upCost(s,UPS.find(u=>u.id==='euro'))*.7),go:s=>{s.money-=Math.round(upCost(s,UPS.find(u=>u.id==='euro'))*.7);s.up.euro=1;return 'Magnifique! Your posters go up in six languages.'}},
    {label:'Maybe later',detail:()=>'You can still buy it from the studio menu.',go:()=>'Henri leaves his card.'}]}
 ];
+const CRISES=[
+ {id:'strike1',year:1937,who:'Gloria Pell',role:'Head of the new Screen Players Union',look:'hat',title:'The actors walk out',
+  text:'Actors all over town walk off their sets. They want fair hours, a minimum wage and their names on the screen. Every studio is stuck.',
+  opts:[{label:'Sign the union deal',detail:s=>`Costs ${money(k(40,s))}. Actors love you, and fame goes up.`,cost:s=>k(40,s),go:s=>{s.money-=k(40,s);s.fame=clamp(s.fame+5,0,100);s.rivals.forEach(r=>r.fame=clamp(r.fame-2,5,95));return 'Cameras roll again on your lot first. The rivals are still stuck.'}},
+   {label:'Hire replacement actors',detail:()=>'Free, but your next picture suffers and the press turns on you.',go:s=>{s.mods.q=(s.mods.q||0)-1.2;s.fame=clamp(s.fame-5,0,100);return 'The new actors mean well. The reviews will not.'}}]},
+ {id:'ruling',year:1948,who:'Judge Harriet Cole',role:'Federal judge',look:'tophat',title:'The court breaks up the theater chains',
+  text:'The court rules that studios can’t own the theaters that show their pictures anymore. Every studio has to sell its chain, and from now on you fight for screens like everyone else.',
+  opts:[{label:'Sell quickly to a friendly buyer',detail:s=>`You get ${money(k(60,s))} now, and every picture earns 5% less from now on.`,go:s=>{s.money+=k(60,s);s.flags.ruling=.95;return 'The deal closes in a week. A cousin of the buyer owes you a favor.'}},
+   {label:'Fight it to the last appeal',detail:s=>`Costs ${money(k(40,s))}. You might keep your screens, or end up earning 10% less.`,cost:s=>k(40,s),go:s=>{s.money-=k(40,s);if(Math.random()<.35){s.fame=clamp(s.fame+5,0,100);return 'Against the odds, you win on appeal. Your theaters stay yours.'}s.flags.ruling=.9;return 'You lose the last appeal and sell at a bad price.'}}]},
+ {id:'strike2',year:1960,who:'Gloria Pell',role:'Screen Players Union, older and tougher',look:'hat',title:'Actors and writers strike together',
+  text:'Actors and writers want a share of the money from old pictures shown on TV. Both unions walk out on the same morning.',
+  opts:[{label:'Share the TV money',detail:s=>`Costs ${money(k(50,s))}. Fame goes up, and talent is happy.`,cost:s=>k(50,s),go:s=>{s.money-=k(50,s);s.fame=clamp(s.fame+4,0,100);return 'The unions call you the fairest boss in town.'}},
+   {label:'Hold firm',detail:()=>'Free, but your next picture is rushed and fame drops.',go:s=>{s.mods.q=(s.mods.q||0)-1.5;s.fame=clamp(s.fame-5,0,100);return 'The strike drags on for months.'}}]},
+ {id:'indie',year:1966,who:'Dash Montague',role:'The biggest star in town',look:'star',title:'The stars go independent',
+  text:'The big stars are leaving long studio contracts to sign one picture at a time. Dash wants a cut of the profits, and everyone else will want the same.',
+  opts:[{label:'Give stars a cut',detail:()=>'Known stars cost 30% more from now on, but they work harder for you: star-driven pictures get better.',go:s=>{s.flags.starCut=1;return 'Dash signs on the spot. Agents start calling you first.'}},
+   {label:'Grow your own talent',detail:()=>'Unknown actors become a better bet: they are more talented from now on.',go:s=>{s.flags.ownTalent=1;return 'You open a casting call for fresh faces. The line goes around the block.'}}]}
+];
 const ERA_EVENTS=[null,
  {who:'Professor Thaddeus Hum',role:'Inventor of a sound-on-film rig',look:'tophat',title:'The Talkies are here!',up:'sound',
-  text:'The Professor plays a reel where an actor speaks out loud and the audience screams. Every silent picture just got old. He’ll install a sound stage at a discount, today only.',alt:{label:'Wait and see',detail:()=>'You can buy one later at full price. Silent pictures will flop badly until you do.',go:()=>'You decide talking pictures are a fad. Bold.'}},
+  text:'The Professor plays a reel where an actor speaks out loud and the audience screams. Every silent picture just got old, and some silent stars sound all wrong on film. He’ll install a sound stage at a discount, today only.',alt:{label:'Wait and see',detail:()=>'You can buy one later at full price. Silent pictures will flop badly until you do.',go:()=>'You decide talking pictures are a fad. Bold.'}},
  {who:'Dr. Iris Spectra',role:'Color film chemist',look:'hat',title:'Full color arrives',up:'color',
   text:'Dr. Spectra screens a test reel of a red dress on a green lawn. The room gasps. Black and white is on its way out, and she’ll build you a color lab at a discount.',alt:{label:'Stick with black and white',detail:()=>'You can buy a lab later at full price. Black and white pictures will suffer.',go:()=>'You keep it classic. For now.'}},
  {who:'Walt Pemberton',role:'TV network president',look:'tophat',title:'Television takes over',up:'tv',
@@ -436,14 +491,18 @@ function afterPremiere(){
  if(s.year>END_YEAR){s.phase='end';return}
  newTurn(s);
  const e=era(s);
- if(e>s.eraSeen){s.eraSeen=e;s.event={era:e,result:null};s.phase='event';return}
+ if(e>s.eraSeen){s.eraSeen=e;s.event={era:e,result:null};s.phase='event';
+  if(e===1){const hit=s.stars.filter(x=>(x.family||x.found)&&Math.random()<.5);hit.forEach(x=>x.power=Math.max(1,x.power-2));if(hit.length)s.news=hit.map(x=>x.name).join(' and ')+(hit.length>1?' flunk':' flunks')+' the voice test. Their star power drops.'}
+  return}
+ s.crisesDone=s.crisesDone||[];const cr=CRISES.find(c=>s.year>=c.year&&!s.crisesDone.includes(c.id));
+ if(cr){s.crisesDone.push(cr.id);s.event={id:cr.id,result:null};s.phase='event';return}
  if(Math.random()<.7){const pool=EVENTS.filter(x=>x.when(s)&&x.id!==s.lastEvent);if(pool.length){const ev=pick(pool);s.lastEvent=ev.id;s.event={id:ev.id,star:ev.id==='walkout'?starName():null,result:null};s.phase='event';return}}
  s.phase='lot';
 }
 function currentEvent(s){
  const ev=s.event;if(!ev)return null;
  if(ev.era!=null)return eraCard(s,ev.era);
- const base=EVENTS.find(x=>x.id===ev.id);if(!base)return null;
+ const base=EVENTS.find(x=>x.id===ev.id)||CRISES.find(x=>x.id===ev.id);if(!base)return null;
  const c=Object.assign({},base);if(base.id==='walkout'){c.who=ev.star}
  return c;
 }
@@ -517,7 +576,8 @@ const ROOMS={
   o+=flat(.6,.9,2.6,2.4,'#b23a48',.01)+flat(.8,1.1,2.2,2,'#c94c5a',.02);
   o+=onY(.5,1.6,1,1.9,0,'#bfe6ff')+onY(1.02,1.08,1,1.9,.01,'#f3e3c3')+onY(.5,1.6,1.43,1.47,.01,'#f3e3c3');
   o+=poster(0,1.1,2,1,2.05,e>=2,s.films.length)+poster(0,2.4,3.3,1,2.05,e>=2,s.films.length+2);
-  o+=box(2.4,.05,0,1.3,.45,1.7,'#7a4a24')+[0,1,2,3,4,5].map(i=>box(2.5+i*.19,.1,1.0,.14,.3,.4,pick2(['#c0392b','#2e86c1','#f2c14e','#27ae60','#8e44ad'],i))).join('')+[0,1,2,3,4].map(i=>box(2.5+i*.22,.1,.35,.16,.3,.45,pick2(['#2e86c1','#f2c14e','#27ae60','#c0392b'],i+2))).join('');
+  let tro='';const nt=Math.min(5,(s.trophies||[]).length);for(let i=0;i<nt;i++){const [tx,ty]=iso(2.55+i*.24,.25,1.7);tro+=`<rect x="${tx-2}" y="${ty-12}" width="4" height="10" fill="#f2c14e"/><circle cx="${tx}" cy="${ty-14}" r="3" fill="#f2c14e"/>`}
+  o=o;o+=box(2.4,.05,0,1.3,.45,1.7,'#7a4a24')+[0,1,2,3,4,5].map(i=>box(2.5+i*.19,.1,1.0,.14,.3,.4,pick2(['#c0392b','#2e86c1','#f2c14e','#27ae60','#8e44ad'],i))).join('')+[0,1,2,3,4].map(i=>box(2.5+i*.22,.1,.35,.16,.3,.45,pick2(['#2e86c1','#f2c14e','#27ae60','#c0392b'],i+2))).join('');o+=tro;
   o+=box(.15,2.5,0,.6,.6,1.1,'#9aa5ad')+(s.up.euro?`<circle cx="${iso(.45,2.8,1.45)[0]}" cy="${iso(.45,2.8,1.45)[1]}" r="9" fill="#46b8e0"/><path d="M${iso(.45,2.8,1.45)[0]-9} ${iso(.45,2.8,1.45)[1]} h18" stroke="#2f8f4e" stroke-width="5"/>`:'');
   o+=chairBack(2,1,'#5e1628')+person(2.25,1.25,'#2b2b3d',{sit:1,z:.45,tie:'#f2c14e',hat:e<3?'#3a3a3a':null});
   o+=deskT(1.4,1.6,1.6,.8)+box(1.6,1.75,.75,.45,.35,.18,e>=3?'#ddd':'#222')+box(2.3,1.8,.75,.35,.3,.04,'#fff')+(e>=3?box(2.75,1.75,.75,.2,.2,.3,'#555'):`<line x1="${iso(2.85,1.9,.75)[0]}" y1="${iso(2.85,1.9,.75)[1]}" x2="${iso(2.85,1.9,1.25)[0]}" y2="${iso(2.85,1.9,1.25)[1]}" stroke="#222" stroke-width="3"/>`);
@@ -601,7 +661,7 @@ function studioSVG(s,o={}){
 }
 
 /* ---------- views ---------- */
-const rankOf=s=>{const all=[{n:s.studio,t:s.career,you:1},...s.rivals.map(r=>({n:r.name,t:r.total}))].sort((a,b)=>b.t-a.t);return {pos:all.findIndex(a=>a.you)+1,all}};
+const rankOf=s=>{const all=legacyTable(s);return {pos:all.findIndex(a=>a.you)+1,all}};
 function header(s){const r=rankOf(s).pos;return `<div class="bar"><span class="name">${esc(s.studio)}</span>
  <span class="stat">Year<b>${s.year}</b></span><span class="stat">Era<b>${ERAS[era(s)].name.replace('The ','')}</b></span>
  <span class="stat">Bank<b class="${s.money<0?'bad':''}">${money(s.money)}</b></span>
@@ -612,7 +672,7 @@ function viewTitle(){
  const saved=load();
  return `<div class="wrap"><div class="hero"><div>
  <h1>Movie Mogul</h1>
- <p style="font-size:19px;max-width:34em">It’s 1925. You own a dusty studio lot, a hand-cranked camera and big dreams. Make pictures that catch the trend, outsmart three rival studios, and grow your lot from one sound stage to a theme park by 1988.</p>
+ <p style="font-size:19px;max-width:34em">It’s 1925, and your family of showpeople is heading to California. Make pictures that catch the trend, race three rival studios for landmark pictures and awards, survive strikes and television, and grow your lot into a theme park by 1988.</p>
  <label class="muted" for="sname">Name your studio</label>
  <div class="row" style="margin-top:6px"><input type="text" id="sname" maxlength="28" value="Starlight Pictures" style="max-width:320px"><button class="go" id="start">Open the gates</button></div>
  ${saved&&saved.phase!=='end'?`<p style="margin-top:14px"><button id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p>`:''}
@@ -632,6 +692,10 @@ function viewSetup(s){
  <div class="total"><div><div class="muted">${a?'Land '+money(a.price*1000)+' · ':''}${st.family.length} of 2 seats taken</div><b style="font-size:24px">${money(left)}</b> <span class="muted">left to make pictures</span></div>
  <button class="go" id="headwest" ${a?'':'disabled'}>${a?'Head west!':'Pick a place first'}</button></div></div>`;
 }
+function legacyHTML(all){return `<div class="scroll"><table class="films"><thead><tr><th>Studio</th><th>Landmarks</th><th>Trophies</th><th>Crowns</th><th>Points</th></tr></thead><tbody>${all.map(a=>`<tr><td>${a.you?'<b>'+esc(a.n)+'</b>':esc(a.n)}<br><span class="muted">${money(a.t)} box office</span></td><td>${a.lm}</td><td>${a.tro}</td><td>${a.cr}</td><td><b>${a.pts}</b></td></tr>`).join('')}</tbody></table></div>`}
+function lmHTML(s){const cur=LANDMARKS.filter(l=>l.era===era(s));return cur.map(l=>{const o=lmOwner(s,l);return `<div style="display:flex;gap:10px;align-items:flex-start;margin:10px 0"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 3 L30 10 V24 L17 31 L4 24 V10Z" fill="${o==null?'#5e1628':o==='you'?'#f2c14e':RIVALS[o].color}" stroke="#f2c14e" stroke-width="2"/></svg><div><b>${l.name.replace(/^./,c=>c.toUpperCase())}</b><br><span class="muted">${o==null?`${an(G(l.genre).name.toLowerCase()).replace(/^a/,'A')}, ${TIERS[l.tier].name.toLowerCase()} or bigger, with rave reviews${l.win?', opening in the '+l.win:''}. Still up for grabs.`:o==='you'?'Yours!':'Claimed by '+esc(s.rivals[o].name)+'.'}</span></div></div>`}).join('')+`<p class="muted">Your landmarks so far: ${LANDMARKS.filter(l=>lmOwner(s,l)==='you').map(l=>l.name).join(', ')||'none yet'}.</p>`}
+function trophySVG(c){return `<svg width="34" height="52" viewBox="0 0 34 52" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="${c}"/><path d="M11 14 h12 l-2 22 h-8Z" fill="${c}"/><rect x="7" y="36" width="20" height="5" fill="${c}"/><rect x="4" y="41" width="26" height="8" rx="2" fill="#5e1628"/></svg>`}
+function shelfHTML(s){const t=s.trophies||[];return (t.length?`<div class="row" style="gap:4px">${t.map(x=>`<span title="${esc(x.cat+', '+x.year)}">${trophySVG('#f2c14e')}</span>`).join('')}</div><ul style="margin:8px 0 0;padding-left:18px">${t.slice(-3).reverse().map(x=>`<li>${esc(x.cat)}, ${x.year}: “${esc(x.title)}”</li>`).join('')}</ul>`:'<p class="muted">No Golden Reel trophies yet. Every release is up for Best Picture, Best Performance and Best Effects.</p>')+`<p class="muted">Box office crowns: <b>${s.crowns||0}</b> (top earner of the season)</p>`}
 function viewLot(s){
  const t=s.trend,r=rankOf(s);const cheapest=K(TIERS[0].base,s);
  const broke=s.money<cheapest;
@@ -650,9 +714,10 @@ function viewLot(s){
   <ul>${s.rivals.map(x=>`<li>${esc(x.name)}: ${an(G(x.plan.genre).name.toLowerCase())}, “${esc(x.plan.title)}”, this ${x.plan.win}</li>`).join('')}</ul>
   <p style="margin-top:10px;font-style:italic">${esc(s.news||'')}</p>
  </div>
-<div class="card">${s.area?`<p class="muted" style="margin-top:0">Home: ${AREAS.find(x=>x.id===s.area).name}${s.family&&s.family.length?' · Family: '+s.family.map(id=>FAMILY.find(x=>x.id===id).name).join(', '):''}</p>`:''}<h3 class="sec" style="margin-top:0">Studio standings</h3><p class="muted" style="margin-top:0">Career box office</p>
- <div class="hbars">${r.all.map(a=>{const mx=Math.max(1,...r.all.map(b=>b.t));return `<div class="r"><span>${a.you?'<b>'+esc(a.n)+'</b>':esc(a.n)}</span><span class="t"><i style="width:${a.t/mx*100}%;background:${a.you?'var(--gold)':'#9b6b78'}"></i></span><span>${money(a.t)}</span></div>`}).join('')}</div>
- <p class="muted">The game ends after your ${END_YEAR} release. ${Math.max(0,Math.floor((END_YEAR-s.year)/3)+1)} pictures to go.</p></div></div>
+<div class="card">${s.area?`<p class="muted" style="margin-top:0">Home: ${AREAS.find(x=>x.id===s.area).name}${s.family&&s.family.length?' · Family: '+s.family.map(id=>FAMILY.find(x=>x.id===id).name).join(', '):''}</p>`:''}<h3 class="sec" style="margin-top:0">The race for the crown</h3>${legacyHTML(r.all)}
+ <p class="muted">Legacy points: 5 per landmark, 2 per trophy, 2 per box office crown, and up to 6 for career box office. The crown goes to the leader after your ${END_YEAR} release, ${Math.max(0,Math.floor((END_YEAR-s.year)/3)+1)} pictures from now.</p></div></div>
+ <div class="grid2" style="margin-top:16px"><div class="card"><h3 class="sec" style="margin-top:0">Landmark pictures</h3><p class="muted" style="margin-top:0">Legendary projects of ${ERAS[era(s)].name.replace('The ','the ')}. The first studio to make one claims it for good.</p>${lmHTML(s)}</div>
+ <div class="card"><h3 class="sec" style="margin-top:0">Trophy shelf</h3>${shelfHTML(s)}</div></div>
  <div class="card" style="margin-top:16px"><h3 class="sec" style="margin-top:0">Filmography</h3>
  ${s.films.length?`<div class="scroll"><table class="films"><thead><tr><th>Year</th><th>Title</th><th>Gross</th><th>Result</th></tr></thead><tbody>${s.films.slice().reverse().map(f=>`<tr><td>${f.year}</td><td>${esc(f.title)}<br><span class="muted">${G(f.genre).name}</span></td><td>${money(f.gross)}</td><td class="${f.gross>=f.cost?'good':'bad'}">${f.verdict}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No pictures yet. The lot is quiet, the coffee is hot.</p>'}</div></div>`;
 }
@@ -660,7 +725,7 @@ function viewLot(s){
 function viewMake(s){
  const d=s.draft||(s.draft=defaultDraft(s)),c=draftCost(s,d),e=era(s);
  const tired=g=>s.films.slice(-2).filter(f=>f.genre===g).length;
- const gcards=eraGenres(s).map(g=>{const ok=canMake(s,g);return `<button class="opt ${d.genre===g.id?'on':''}" data-g="${g.id}" ${ok?'':'disabled'}><b>${g.name}</b><small>${ok?style(g):'Needs the Animation wing'}</small>${s.trend.hot===g.id?'<span class="tag hot">Hot</span>':''}${s.trend.cold===g.id?'<span class="tag cold">Cooling off</span>':''}${tired(g.id)?'<span class="tag tired">Done it lately</span>':''}</button>`}).join('');
+ const gcards=eraGenres(s).map(g=>{const ok=canMake(s,g);return `<button class="opt ${d.genre===g.id?'on':''}" data-g="${g.id}" ${ok?'':'disabled'}><b>${g.name}</b><small>${ok?style(g):'Needs the Animation wing'}</small>${s.trend.hot===g.id?'<span class="tag hot">Hot</span>':''}${s.trend.cold===g.id?'<span class="tag cold">Cooling off</span>':''}${tired(g.id)?'<span class="tag tired">Done it lately</span>':''}${openLms(s).some(l=>l.genre===g.id)?'<span class="tag hot">Landmark</span>':''}</button>`}).join('');
  const tcards=TIERS.map(t=>{const ok=lvl(s,'lot')>=t.lot;return `<button class="opt ${d.tier===t.id?'on':''}" data-t="${t.id}" ${ok?'':'disabled'}><b>${t.name}</b><small>${money(K(t.base,s))} · ${t.note}</small></button>`}).join('');
  if(!d.pitches){genPlot(s,d);genCast(s,d)}
  const stars5=n=>'★'.repeat(n)+'☆'.repeat(5-n);
@@ -678,7 +743,7 @@ function viewMake(s){
  const sl=(id,lab,v)=>`<div class="slide"><label for="${id}">${lab}</label><input type="range" id="${id}" min="0" max="100" step="5" value="${v}"><b id="${id}v">${v}%</b></div>`;
  return header(s)+`<div class="wrap"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Greenlight a picture</h2>
  <div class="sec">Title</div><div class="row"><input type="text" id="title" maxlength="40" value="${esc(d.title)}" style="max-width:420px"><button id="reroll">New title</button></div>
- <div class="sec">Genre</div><p class="muted" style="margin-top:0">The Daily Reel says ${G(s.trend.hot).name.toLowerCase()} is hot and ${G(s.trend.cold).name.toLowerCase()} is cooling off.</p><div class="choices">${gcards}</div>
+ <div class="sec">Genre</div><p class="muted" style="margin-top:0">The Daily Reel says ${G(s.trend.hot).name.toLowerCase()} is hot and ${G(s.trend.cold).name.toLowerCase()} is cooling off.</p>${(()=>{const l=openLms(s).find(x=>x.genre===d.genre);return l?`<div class="card" style="margin-bottom:10px;border-color:var(--gold)"><b>Landmark up for grabs: ${l.name}.</b> <span class="muted">Make it a ${TIERS[l.tier].name.toLowerCase()} or bigger${l.win?', open it in the '+l.win:''}, and get rave reviews to claim it before a rival does.</span></div>`:''})()}<div class="choices">${gcards}</div>
  ${dir&&!d.override?director:handsOn}
  <div class="sec">Size of production</div><div class="choices">${tcards}</div>
  <div class="sec">Where the money goes</div><p class="muted" style="margin-top:0">${an(G(d.genre).name.toLowerCase()).replace(/^a/,'A')} is ${style(G(d.genre)).toLowerCase()}. Marketing sells opening weekend; the rest makes the picture good.</p>
@@ -702,6 +767,7 @@ function viewPremiere(s){
    <p style="margin:6px 0">Cost ${money(f.cost)} · <span class="${L.profit>=0?'good':'bad'}">${L.profit>=0?'Profit':'Loss'} ${money(Math.abs(L.profit))}</span></p>
    <p class="muted" style="margin:0">Studio income ${money(L.income)} · upkeep ${money(L.upkeep)} · fame ${L.df>=0?'+':''}${L.df}</p>
    ${L.notes.length?`<ul style="margin:10px 0 0;padding-left:18px">${L.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
+  ${L.lmWon?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-bottom:12px"><div class="muted">A landmark picture!</div><h2 style="color:var(--gold);font-size:28px">${esc(L.lmWon.replace(/^./,c=>c.toUpperCase()))}</h2><div class="muted">It’s yours for good. Fame +8.</div></div>`:''}</div><div class="grid2" style="margin-top:12px">${L.awards?`<div class="card"><div class="muted">Golden Reel Awards</div>${L.awards.map(a=>`<div class="row" style="gap:8px;margin:8px 0;flex-wrap:nowrap">${trophySVG(a.you?'#f2c14e':'#9b6b78')}<div><b>${a.cat}</b><br>${a.you?'<span class="good">You won</span> for “'+esc(a.title)+'”':esc(a.name)+' for “'+esc(a.title)+'”'}</div></div>`).join('')}<p style="margin:8px 0 0">Box office crown: ${L.crown.you?'<b class="good">yours</b>':esc(L.crown.name)}</p>${L.lmMiss?`<p class="muted">Not a landmark this time: ${esc(L.lmMiss)}.</p>`:''}${(L.rivalLm||[]).map(x=>`<p class="bad" style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
   <div class="card"><div class="muted">This season’s releases</div><div class="hbars">${L.season.map(x=>`<div class="r"><span>${x.you?'<b>'+esc(x.title)+'</b>':esc(x.title)}<br><span class="muted">${esc(x.name)}</span></span><span class="t"><i style="width:${x.gross/L.season[0].gross*100}%;background:${x.you?'var(--gold)':x.color}"></i></span><span>${money(x.gross)}</span></div>`).join('')}</div></div></div>
  </div>
  <div class="row" style="justify-content:center;margin:18px 0"><button id="skip">Skip ahead</button><button class="go" id="next" style="display:none">Back to the lot</button></div></div>`;
@@ -761,10 +827,10 @@ function viewBuild(s){
 
 function viewEnd(s){
  const r=rankOf(s);const hits=s.films.filter(f=>f.gross>=f.cost*1.6).length;const best=s.films.slice().sort((a,b)=>b.gross-a.gross)[0];
- const title=s.bankrupt?'Closed for business':r.pos===1&&s.up.park?'Movie Mogul':r.pos===1?'Studio Titan':r.pos===2?'Hollywood Heavyweight':'Respected Independent';
+ const title=s.bankrupt?'Closed for business':r.pos===1?'Movie Mogul':r.pos===2?'Hollywood Heavyweight':r.pos===3?'Respected Studio':'Plucky Independent';
  return header(s)+`<div class="wrap" style="max-width:900px"><div class="marquee"><div class="muted">${s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+END_YEAR}</div><h1>${title}</h1><div class="muted">${esc(s.studio)} finished #${r.pos} of 4</div></div>
- <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
- <div class="card"><div class="muted">Final standings</div><div class="hbars">${r.all.map(a=>`<div class="r"><span>${a.you?'<b>'+esc(a.n)+'</b>':esc(a.n)}</span><span class="t"><i style="width:${a.t/Math.max(1,r.all[0].t)*100}%;background:${a.you?'var(--gold)':'#9b6b78'}"></i></span><span>${money(a.t)}</span></div>`).join('')}</div></div></div>
+ <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p><p>Landmarks: <b>${LANDMARKS.filter(l=>lmOwner(s,l)==='you').length}</b> · Trophies: <b>${(s.trophies||[]).length}</b> · Box office crowns: <b>${s.crowns||0}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
+ <div class="card"><div class="muted">Final standings</div>${legacyHTML(r.all)}<p class="muted">${r.pos===1?'You take the crown!':esc(r.all[0].n)+' takes the crown.'}</p></div></div>
  <p style="text-align:center;margin:20px 0"><button class="go" id="again">Start a new studio</button></p></div>`;
 }
 
