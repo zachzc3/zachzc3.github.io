@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Command</title>
+<meta name="claude:search" content="A browser war game where you command one side of famous battles on a top-down map of the real terrain, with fog of war, couriers carrying orders and a score against what really happened. Includes Pickett's Charge at Gettysburg, Waterloo and Austerlitz, plus a sandbox to add reinforcements, try what-if scenarios and draft your own army. A real-time tactics and military history simulator in the spirit of tabletop wargames.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1d221b;--panel:#262d23;--panel2:#2f3829;--line:#46513e;--ink:#f1ecdf;--mute:#b9b6a6;--red:#c4402f;--gold:#e0b84f;--blue:#5d83d6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:'IM Fell English',Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+button{font:600 15px Barlow,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:#6b7a5e}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.on{background:#3d4a33;border-color:var(--gold);color:var(--gold)}
+button:disabled{opacity:.45;cursor:default}
+select,input[type=text]{font:16px Barlow,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px}
+label.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}
+label.chk input{width:20px;height:20px;margin-top:2px;accent-color:var(--red);flex:none}
+.small{font-size:13px;color:var(--mute)}
+.scr{position:fixed;inset:0;overflow:auto;background:var(--bg);z-index:20;display:none}
+.scr.show{display:block}
+.wrap{max-width:1240px;margin:0 auto;padding:20px 16px 60px}
+/* home */
+#home{background:radial-gradient(ellipse at 70% 0%,#34402b 0,var(--bg) 60%)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:center;padding:18px 0 26px}
+.hero h1{font-size:clamp(40px,6vw,64px)}
+.hero p{font-size:18px;color:#ddd8c6;max-width:60ch}
+#heroMap{width:100%;aspect-ratio:4/3;border-radius:14px;border:1px solid var(--line);background:#3a4430;display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;text-align:left;padding:0;min-height:0}
+.card:hover{border-color:var(--gold)}
+.card canvas{width:100%;aspect-ratio:16/9;display:block;background:#3a4430}
+.card .b{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card h3{font-size:28px}
+.card .meta{font-size:13px;color:var(--gold);font-weight:600}
+.card p{margin:0;color:#d7d2c2;font-weight:400}
+.best{font-size:13px;color:var(--mute);margin-top:auto;padding-top:6px}
+/* setup */
+.setup{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.box h3{font-size:24px;margin-bottom:8px}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.side{padding:12px;text-align:left;height:auto;min-height:64px;display:flex;flex-direction:column;gap:2px;font-weight:500}
+.side b{font-size:16px}.side span{font-size:13px;color:var(--mute);font-weight:400}
+.side.on span{color:#e9d9a8}
+.brief p{margin:0 0 10px}
+.wi{border-top:1px solid var(--line)}
+.wi .tag{font-size:12px;font-weight:700;padding:1px 6px;border-radius:4px;margin-left:6px;white-space:nowrap}
+.addrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.addrow select{flex:1 1 160px}
+.added{list-style:none;padding:0;margin:8px 0 0}.added li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:4px 0;font-size:14px}
+.added li button{min-height:32px;padding:0 10px;font-size:13px}
+.topnav{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.topnav h2{font-size:clamp(30px,4vw,44px);flex:1}
+/* game */
+#game{position:fixed;inset:0;display:none;flex-direction:column}
+#game.show{display:flex}
+.bar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap;z-index:5}
+.bar .clock{font:600 20px Barlow;min-width:92px;font-variant-numeric:tabular-nums}
+.bar .title{font-family:'IM Fell English',serif;font-size:20px;margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.speeds{display:flex;gap:4px}.speeds button{min-width:44px;padding:0 8px}
+.str{font-size:13px;color:var(--mute);display:flex;gap:12px;font-variant-numeric:tabular-nums}
+.str b{color:var(--ink)}
+#mapwrap{position:relative;flex:1;overflow:hidden;background:#2c3326}
+#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.objs{position:absolute;left:8px;top:8px;display:flex;flex-wrap:wrap;gap:6px;max-width:60%;pointer-events:none}
+.obj{font-size:12px;font-weight:600;padding:3px 8px;border-radius:12px;background:rgba(20,24,18,.8);border:1px solid var(--line);display:flex;align-items:center;gap:6px}
+.obj i{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid #000}
+.feed{position:absolute;right:8px;top:8px;width:min(330px,46vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.msg{background:rgba(24,28,21,.92);border:1px solid var(--line);border-left:4px solid var(--mute);border-radius:8px;padding:6px 10px;font-size:14px;pointer-events:auto;cursor:pointer;animation:in .25s}
+.msg.hist{border-left-color:var(--gold);font-style:italic}
+.msg .tm{font-size:12px;color:var(--mute);font-style:normal;margin-right:6px}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+.panel{position:absolute;left:8px;bottom:8px;width:min(380px,calc(100% - 16px));background:rgba(30,36,27,.95);border:1px solid var(--line);border-radius:12px;padding:12px;display:none}
+.panel.show{display:block}
+.panel h3{font-size:22px;margin-bottom:2px}
+.panel .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.panel .row button{flex:1 1 auto;min-width:64px;padding:0 8px}
+.meter{height:8px;background:#11140f;border-radius:4px;overflow:hidden;margin:3px 0 6px}
+.meter i{display:block;height:100%}
+.stats{display:grid;grid-template-columns:auto 1fr;gap:0 10px;font-size:14px}
+.stats dt{color:var(--mute)}.stats dd{margin:0}
+.help{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.deploy{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(30,36,27,.96);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;display:none;gap:12px;align-items:center;z-index:4;max-width:calc(100% - 20px)}
+.deploy.show{display:flex}
+.replay{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(30,36,27,.95);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:none;gap:10px;align-items:center}
+.replay.show{display:flex}
+.replay input{flex:1;accent-color:var(--gold);height:44px}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(10,12,9,.7);z-index:30;display:none;align-items:center;justify-content:center;padding:16px}
+.modal.show{display:flex}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:16px;max-width:760px;width:100%;max-height:100%;overflow:auto;padding:22px}
+.sheet h2{font-size:clamp(32px,5vw,46px);margin-bottom:6px}
+.verdict{font-size:18px;color:#e9dfc0;margin:0 0 14px}
+.cmp{display:flex;flex-direction:column;gap:10px;margin:10px 0 18px}
+.cmp .l{font-size:14px;color:var(--mute);display:flex;justify-content:space-between}
+.cmp .bars{display:grid;gap:3px}
+.cmp .bars div{height:14px;border-radius:3px;min-width:2px}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 16px}
+.big div{background:var(--panel2);border-radius:12px;padding:12px}
+.big b{display:block;font:600 40px Barlow;line-height:1.1}
+.big span{font-size:13px;color:var(--mute)}
+.histtext p{margin:0 0 10px;color:#ddd8c6}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+/* draft */
+.pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:12px}
+.pc{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:left;height:auto;font-weight:400;display:flex;flex-direction:column;gap:2px}
+.pc b{font-size:16px}.pc.taken{opacity:.35}
+.pc .ty{font-size:12px;font-weight:700;color:var(--gold)}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.picks ol{margin:6px 0 0;padding-left:20px;font-size:14px}
+@media(max-width:820px){.hero,.setup{grid-template-columns:minmax(0,1fr)}.bar .title{display:none}.str{order:5;width:100%}.feed{width:min(260px,60vw)}.objs{max-width:100%;top:auto;bottom:8px;left:auto;right:8px;justify-content:flex-end}.panel.show~.objs{display:none}}
+@media(prefers-reduced-motion:reduce){.msg{animation:none}}
+</style>
+</head>
+<body>
+<section id="home" class="scr show">
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Field Command</h1>
+        <p>Take command of a famous battle on a map of the real ground. You see only what your troops can see, your orders ride out with couriers, and at the end you find out how you did against the general who really fought it.</p>
+        <p class="small">Real elevation for each field; woods, farms, roads and walls redrawn from period maps. Times, strengths and plans follow the historical record, simplified where noted.</p>
+      </div>
+      <canvas id="heroMap" width="800" height="600" aria-label="Relief map of the Gettysburg battlefield"></canvas>
+    </div>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<section id="setup" class="scr">
+  <div class="wrap">
+    <div class="topnav"><button id="backHome">Battles</button><h2 id="sTitle"></h2></div>
+    <div class="setup">
+      <div class="box">
+        <div class="small" id="sMeta"></div>
+        <div class="sides" id="sSides"></div>
+        <div class="brief" id="sBrief"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="box">
+          <h3>Rules</h3>
+          <label class="chk"><input type="checkbox" id="oFog" checked><span><b>Fog of war</b><br><span class="small">See only what your troops can see from where they stand.</span></span></label>
+          <label class="chk"><input type="checkbox" id="oCour" checked><span><b>Couriers carry orders</b><br><span class="small">Orders take time to reach units far from your headquarters.</span></span></label>
+          <label class="chk" id="oSqRow"><input type="checkbox" id="oSq" checked><span><b>Infantry forms square by itself</b><br><span class="small">Your infantry forms square when enemy cavalry charges.</span></span></label>
+          <label class="chk"><input type="checkbox" id="oHist" checked><span><b>History notes</b><br><span class="small">Short notes on what really happened at each moment.</span></span></label>
+          <label class="chk"><input type="checkbox" id="oDeploy"><span><b>Free deployment</b><br><span class="small">Rearrange your troops before the battle starts.</span></span></label>
+        </div>
+        <div class="box">
+          <h3>Change history</h3>
+          <div id="sWhatifs"></div>
+          <h3 style="margin-top:14px;font-size:20px">Add reinforcements</h3>
+          <div class="addrow"><select id="rUnit" aria-label="Unit to add"></select></div>
+          <div class="addrow">
+            <select id="rSide" aria-label="Which side gets it"><option value="me">For my army</option><option value="them">For the enemy</option></select>
+            <select id="rTime" aria-label="Arrival time"><option value="0">At the start</option><option value="60">After 1 hour</option><option value="120">After 2 hours</option><option value="180">After 3 hours</option></select>
+            <button id="rAdd">Add</button>
+          </div>
+          <ul class="added" id="rList"></ul>
+        </div>
+        <button class="pri" id="startBtn" style="min-height:52px;font-size:18px">Take command</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="draft" class="scr">
+  <div class="wrap">
+    <div class="topnav"><button id="draftBack">Battles</button><h2>Draft your army</h2></div>
+    <div class="box">
+      <div class="addrow" style="align-items:center">
+        <select id="dMap" aria-label="Battlefield"></select>
+        <select id="dPicks" aria-label="Picks per side"><option value="5">5 picks each</option><option value="6" selected>6 picks each</option><option value="8">8 picks each</option></select>
+        <button id="dReset">Start over</button>
+      </div>
+      <p class="small" id="dStatus" style="margin:10px 0 0"></p>
+      <div class="picks" style="margin-top:10px"><div><b>Your army</b><ol id="dMine"></ol></div><div><b>Rival's army</b><ol id="dTheirs"></ol></div></div>
+      <div class="pool" id="dPool"></div>
+      <div class="btns"><button class="pri" id="dGo" disabled>Fight</button></div>
+    </div>
+  </div>
+</section>
+
+<section id="game">
+  <div class="bar">
+    <button id="menuBtn" aria-label="Menu">Menu</button>
+    <span class="title" id="gTitle"></span>
+    <span class="clock" id="clock"></span>
+    <div class="speeds" id="speeds"></div>
+    <button id="endBtn">End battle</button>
+    <div class="str" id="str"></div>
+  </div>
+  <div id="mapwrap">
+    <canvas id="map"></canvas>
+    <div class="feed" id="feed"></div>
+    <div class="panel" id="panel"></div>
+    <div class="objs" id="objs"></div>
+    <div class="deploy" id="deploy"><span>Place your troops inside the light area, then begin.</span><button class="pri" id="beginBtn">Begin</button></div>
+    <div class="replay" id="replay"><button id="rpPlay">Pause</button><input type="range" id="rpSlider" min="0" max="100" value="0" aria-label="Replay time"><span id="rpTime" class="small"></span><button id="rpClose">Done</button></div>
+  </div>
+</section>
+
+<div class="modal" id="menuModal"><div class="sheet">
+  <h2>Battle paused</h2>
+  <p class="small">Mouse: click a unit to select it, drag to box-select, right-click to move or attack, right-drag or arrow keys to pan, wheel to zoom.<br>Touch: tap a unit to select it, tap the ground to move there, tap an enemy to attack, drag to pan, pinch to zoom.<br>Keys: Space pause, 1 to 5 speed, C charge, H hold, L line, K column, Q square, R fall back, A select all.</p>
+  <div class="btns"><button class="pri" id="mResume">Resume</button><button id="mHistory">Show the historical plan</button><button id="mRestart">Restart</button><button id="mQuit">Quit to battles</button></div>
+</div></div>
+
+<div class="modal" id="resModal"><div class="sheet" id="resSheet"></div></div>
+
+<script src="battles.js"></script>
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
