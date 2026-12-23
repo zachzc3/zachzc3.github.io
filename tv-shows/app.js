@@ -96,7 +96,7 @@ function filtersChanged(redraw) {
 /* ---------- posters and summaries from Wikipedia ---------- */
 // Live on github.io: each show's poster or title art and a short summary come from its Wikipedia article.
 // Where Wikipedia can't be reached (like the claude.ai preview) every show keeps its own drawn title art.
-const PC = store.get('wiki-v3', {}), pend = {}, queue = [];
+const PC = store.get('wiki-v4', {}), pend = {}, queue = [];
 let qTimer = null, wikiOff = false, inflight = false, tries = 0;
 const cands = s => { const T = s.t.replace(/ \((UK|US|anime|\d{4})\)$/, ''); return s.wk ? [s.wk] : [T + ' (TV series)', T + ` (${s.y} TV series)`, T + (s.c === 'UK' ? ' (British TV series)' : ' (American TV series)'), T]; };
 function wiki(s) {
@@ -116,7 +116,7 @@ function flush() {
   if (!batch.length) return;
   inflight = true;
   const all = batch.flatMap(cands);
-  const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages%7Cpageprops%7Cdescription%7Cextracts&exintro=1&explaintext=1&exsentences=3&exlimit=max&piprop=thumbnail&pithumbsize=500&pilicense=any&ppprop=disambiguation&titles=' + encodeURIComponent(all.join('|'));
+  const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages%7Cpageprops%7Cdescription%7Cextracts&exintro=1&explaintext=1&exchars=900&exlimit=max&piprop=thumbnail&pithumbsize=500&pilicense=any&ppprop=disambiguation&titles=' + encodeURIComponent(all.join('|'));
   fetch(u).then(r => r.json()).then(j => {
     const q = j.query || {}, map = {}, pages = {};
     (q.normalized || []).concat(q.redirects || []).forEach(n => map[n.from] = n.to);
@@ -137,7 +137,7 @@ function flush() {
       }
       PC[s.t] = out; const pd = pend[s.t]; delete pend[s.t]; pd && pd.res(out);
     }
-    store.set('wiki-v3', PC);
+    store.set('wiki-v4', PC);
     tries = 1;
   }).catch(() => {
     if (tries === 0) wikiOff = true;
