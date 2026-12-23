@@ -96,8 +96,8 @@ function filtersChanged(redraw) {
 /* ---------- posters and summaries from Wikipedia ---------- */
 // Live on github.io: each show's poster or title art and a short summary come from its Wikipedia article.
 // Where Wikipedia can't be reached (like the claude.ai preview) every show keeps its own drawn title art.
-const PC = store.get('wiki-v2', {}), pend = {}, queue = [];
-let qTimer = null, wikiOff = false;
+const PC = store.get('wiki-v3', {}), pend = {}, queue = [];
+let qTimer = null, wikiOff = false, inflight = false, tries = 0;
 const cands = s => { const T = s.t.replace(/ \((UK|US|anime|\d{4})\)$/, ''); return s.wk ? [s.wk] : [T + ' (TV series)', T + ` (${s.y} TV series)`, T + (s.c === 'UK' ? ' (British TV series)' : ' (American TV series)'), T]; };
 function wiki(s) {
   const K = s.t;
@@ -111,9 +111,10 @@ function wiki(s) {
 }
 function flush() {
   qTimer = null;
+  if (inflight) { qTimer = setTimeout(flush, 60); return; }
   const batch = queue.splice(0, 12);
-  if (queue.length) qTimer = setTimeout(flush, 40);
   if (!batch.length) return;
+  inflight = true;
   const all = batch.flatMap(cands);
   const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages%7Cpageprops%7Cdescription%7Cextracts&exintro=1&explaintext=1&exsentences=3&exlimit=max&piprop=thumbnail&pithumbsize=500&pilicense=any&ppprop=disambiguation&titles=' + encodeURIComponent(all.join('|'));
   fetch(u).then(r => r.json()).then(j => {
@@ -128,18 +129,21 @@ function flush() {
         if (!pg || pg.missing || pg.invalid || (pg.pageprops && 'disambiguation' in pg.pageprops)) continue;
         const d = pg.description || '';
         if (!s.wk && i === c.length - 1 && !/television|tv |tv series|sitcom|miniseries|anime|programme|program|show|cartoon|soap|series/i.test(d)) continue;
-        let img = pg.thumbnail ? pg.thumbnail.source : '';
-        if (!/^https:\/\/upload\.wikimedia\.org\//.test(img)) img = '';
-        out = {u: img, x: (pg.extract || '').slice(0, 700), w: pg.title};
+        const th = pg.thumbnail;
+        let img = th ? th.source : '';
+        if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(img)) img = '';
+        out = {u: img, r: th && th.height ? +(th.width / th.height).toFixed(2) : 0, x: (pg.extract || '').slice(0, 700), w: pg.title};
         break;
       }
       PC[s.t] = out; const pd = pend[s.t]; delete pend[s.t]; pd && pd.res(out);
     }
-    store.set('wiki-v2', PC);
+    store.set('wiki-v3', PC);
+    tries = 1;
   }).catch(() => {
-    wikiOff = true;
-    for (const s of batch.concat(queue.splice(0))) { const pd = pend[s.t]; delete pend[s.t]; pd && pd.res({}); }
-  });
+    if (tries === 0) wikiOff = true;
+    const left = wikiOff ? batch.concat(queue.splice(0)) : batch;
+    for (const s of left) { const pd = pend[s.t]; delete pend[s.t]; pd && pd.res({}); }
+  }).finally(() => { inflight = false; if (queue.length && !qTimer) qTimer = setTimeout(flush, 60); });
 }
 const PAL = {comedy: [20, 55, 62, 48], drama: [215, 280, 38, 22], crime: [205, 235, 30, 12], scifi: [190, 285, 36, 12], horror: [345, 375, 30, 7], action: [5, 35, 44, 18], anim: [0, 360, 56, 40], kids: [150, 210, 50, 34], reality: [285, 335, 46, 24], talk: [195, 225, 34, 18]};
 function artVars(s) {
@@ -157,7 +161,14 @@ function paintPoster(el, s, opt) {
   wiki(s).then(w => {
     if (!w.u || el.dataset.t !== s.t) return;
     const im = new Image(); im.alt = ''; im.decoding = 'async';
-    im.onload = () => { if (el.dataset.t === s.t && !el.querySelector('img')) el.append(im); };
+    im.onload = () => {
+      if (el.dataset.t !== s.t || el.querySelector('img.pimg,img.plg')) return;
+      const r = im.naturalWidth / (im.naturalHeight || 1);
+      if (r > 1.15) { // a wide title logo or title card: show it as the title art, Netflix style
+        im.className = 'plg'; const plate = document.createElement('div'); plate.className = 'plate'; plate.append(im);
+        el.append(plate); el.classList.add('has-logo');
+      } else { im.className = 'pimg'; el.append(im); el.classList.add('has-img'); }
+    };
     im.src = w.u;
   });
 }
@@ -195,7 +206,7 @@ function drawBrowse() {
   $('hero').setAttribute('style', artVars(s));
   $('hero').innerHTML = `<div class="poster" id="heroPoster"></div><div><p class="meta">${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(FAM[s.f][0])} · ${s.i.toFixed(1)} on IMDb</p><h2>${esc(s.t)}</h2><p id="heroSum">${esc(s.g.join(' · '))}. Created by ${esc(s.cr.join(', '))}. Starring ${esc(s.a.slice(0, 3).join(', '))}.</p><div class="ctl" style="margin-bottom:0"><button type="button" class="btn pri" data-open="${s.id}">More info</button><button type="button" class="btn" id="heroNext">Show me another</button></div></div>`;
   paintPoster($('heroPoster'), s);
-  wiki(s).then(w => { if (w.x && heroShow === s && $('heroSum')) $('heroSum').textContent = w.x.split('. ').slice(0, 2).join('. ').replace(/\.?$/, '.'); });
+  wiki(s).then(w => { if (w.x && heroShow === s && $('heroSum')) { let t = w.x.replace(/\s+/g, ' '); if (t.length > 300) t = t.slice(0, 300).replace(/\s\S*$/, '') + '…'; $('heroSum').textContent = t; } });
   $('heroNext').onclick = () => { const pool = S.filter(x => x.v >= 100 && x !== heroShow); heroShow = pick(pool); drawBrowse(); };
   const shelves = [
     lastS ? ['Because you looked at ' + lastS.t, lastS.sim.map(i => S[i])] : null,
