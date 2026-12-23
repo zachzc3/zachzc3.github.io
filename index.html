@@ -92,6 +92,14 @@ button:hover,.strip a:hover,#mode[aria-pressed=true]{color:var(--data);border-co
 .project small{display:block;color:var(--mute);margin-top:4px}
 .project textarea{flex:2 1 260px;min-width:0;resize:vertical}
 @media(max-width:600px){.el{aspect-ratio:auto;min-height:138px;gap:6px}.actions{font-size:13px}}
+#picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:10px}
+#picks a{border:1px solid var(--line);border-top:4px solid var(--c);padding:12px;border-radius:10px;color:inherit;text-decoration:none;background:color-mix(in srgb,var(--c) 5%,var(--bg))}
+#picks a:hover{border-color:var(--c)}
+#picks b{display:block;font:700 18px Archivo,system-ui;margin-bottom:5px}
+#picks span{font-size:14px;line-height:1.4;display:block}
+#discover h2{font-size:20px;margin:20px 0 8px}
+.strip strong{width:auto}
+@media(max-width:520px){#picks{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}#picks a{flex:0 0 77%;scroll-snap-align:start}}
 </style>
 <meta name="description" content="Every live site from my GitHub: sports simulators, election maps, data atlases, games, writing tools and everyday phone tools.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232340c4'/><text x='16' y='22.5' font-family='Arial,sans-serif' font-size='18' font-weight='800' text-anchor='middle' fill='%23fff'>Zc</text></svg>">
@@ -109,7 +117,7 @@ button:hover,.strip a:hover,#mode[aria-pressed=true]{color:var(--data);border-co
 <header class="band">
   <div class="wrap top">
     <div>
-      <h1>Things I've built</h1>
+      <h1><span style="background:#2340c4;color:white;border-radius:8px;padding:4px 7px;font:800 20px Archivo;vertical-align:middle">Zc</span> Things I've built</h1>
       <p class="lede">Star a tile to pin it. Press / to search and Enter to open.</p>
     </div>
     <div class="tools"><input id="q" type="search" placeholder="Filter projects" aria-label="Filter projects" autocomplete="off"></div>
@@ -121,8 +129,10 @@ button:hover,.strip a:hover,#mode[aria-pressed=true]{color:var(--data);border-co
       <span id="warning" role="status"></span>
     </div>
     <div id="shortcuts"></div>
+    <section id="discover"><h2>Featured projects</h2><div id="picks"></div>
+    <div id="added" class="strip"><strong>Recently added</strong></div></section>
     <div id="dashboard" hidden>
-      <p>Dates come from the project list. Status and wishlist changes save in this browser.</p>
+      <p>Views and days visited count project page loads in this browser only. Status and wishlist changes also stay here.</p>
       <div id="rows"></div>
     </div>
     <nav class="table" id="table" aria-label="All projects"></nav>
@@ -225,10 +235,25 @@ const apply=()=>{const t=q.value.trim().toLowerCase();let any=0;
  document.querySelectorAll('section.cat').forEach(sec=>sec.classList.toggle('hide',!sec.querySelector('.card:not(.hide)')));
  document.getElementById('empty').style.display=any?'none':'block';
  byId('random').disabled=!any;
- shortcuts.hidden=!!t||development;
+ byId("discover").hidden=shortcuts.hidden=!!t||development;
 };
 const byId=id=>document.getElementById(id);
 const shortcuts=byId('shortcuts');
+const featured = [
+ ['Ot','Live a lifetime on one of 52 alternate Earths.'],
+ ['Mm','Find new artists through the music their fans share.'],
+ ['Tr','Which sports cities won more titles than expected?'],
+ ['Ik','Try 18 ways to reinvent college football.'],
+ ['Ah','Redraw borders and build a world of your own.']
+];
+const projectLink=(id,tagline)=>{
+ const s=ordered.find(site=>site.sym===id);
+ if(!s)return '';
+ return `<a data-open="${id}" href="${esc(url(s))}" style="${col(s.cat)}">${tagline?`<b>${esc(s.name)} ↗</b><span>${esc(tagline)}</span>`:esc(s.name)}</a>`;
+};
+byId('picks').innerHTML=featured.map(([id,line])=>projectLink(id,line)).join('');
+// Newest hub additions first. Prepend the symbol when listing a new project.
+byId('added').insertAdjacentHTML('beforeend',['Mg','En','Sy','Bc','Sl'].map(id=>projectLink(id)).join(''));
 const key='zc.launchpad.v1';
 let development=false;
 let prefs={pins:[],recent:[],projects:{}};
@@ -238,7 +263,7 @@ function save(){
  try{localStorage.setItem(key,JSON.stringify(prefs))}catch{warn()}
 }
 function renderShortcuts(){
- shortcuts.innerHTML=[['Pinned',prefs.pins],['Recent',prefs.recent]].map(([label,ids])=>{
+ shortcuts.innerHTML=[['Pinned',prefs.pins],['Recently opened',prefs.recent]].map(([label,ids])=>{
   const links=ids.map(id=>ordered.find(s=>s.sym===id)).filter(Boolean).map(s=>
    `<a data-open="${s.sym}" style="${col(s.cat)}" href="${esc(url(s))}"${ext(s)}>${esc(s.name)}</a>`).join('');
   return links?`<div class="strip"><strong>${label}</strong>${links}</div>`:'';
@@ -290,7 +315,7 @@ for(const c of CATS){
 byId('rows').innerHTML=ordered.map(s=>{
  const repo=(s.src||s.repo).split('/')[0];
  return `<div class="project" data-k="${s.sym}" style="${col(s.cat)}">
- <strong><a data-open="${s.sym}" href="${esc(url(s))}"${ext(s)}>${esc(s.name)}</a><small>Updated ${fmt(s.up)}</small></strong>
+ <strong><a data-open="${s.sym}" href="${esc(url(s))}"${ext(s)}>${esc(s.name)}</a><small>Updated ${fmt(s.up)}</small><small id="visits-${s.sym}"></small></strong>
  <a href="${G+(s.src||s.repo)}" target="_blank" rel="noopener">Source</a>
  <a href="${G+repo}/issues" target="_blank" rel="noopener">Issues</a>
  <select aria-label="${esc(s.name)} status" name="status"><option>Unset</option><option>Active</option><option>Stable</option><option>Paused</option><option>Archived</option></select>
@@ -307,6 +332,13 @@ for(const field of document.querySelectorAll('.project :is(select,textarea)')){
 }
 byId('mode').onclick=()=>{
  development=!development;
+ if(development)for(const s of ordered){
+  const label=byId('visits-'+s.sym);
+  try{
+   const stats=JSON.parse(localStorage.getItem('zc.visits.'+s.sym));
+   label.textContent=s.href?'External site':(stats?.views||0)+(stats?.views===1?' view · ':' views · ')+(stats?.days||0)+(stats?.days===1?' day visited':' days visited');
+  }catch{label.textContent='Storage unavailable'}
+ }
  byId('mode').setAttribute('aria-pressed',development);
  byId('dashboard').hidden=!development;
  for(const id of ['table','legend','cats'])byId(id).hidden=development;
