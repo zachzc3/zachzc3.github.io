@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cocktails and wines</title>
-<meta name="claude:search" content="A phone-friendly drinks log. Keep a list of cocktails and wines you've tried or want to try, with star ratings and notes, browse about thirty classic cocktail recipes, and see what you can make tonight. A wine guide lists well-rated grocery-store bottles with tasting words to say out loud, plus a short how-to-talk-about-wine primer. Deep wine red and gold.">
+<meta name="claude:search" content="A phone-friendly drinks log. Keep a list of cocktails and wines you've tried or want to try, browse about thirty classic cocktail recipes with bar talk on how to order them, and see what you can make tonight. A wine guide lists well-rated bottles from six stores with lines to say, a date night picker that matches a bottle to your food or mood, and flashcards to practice wine words. Deep wine red and gold.">
 <meta name="theme-color" content="#5a1027">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600;700&display=swap">
@@ -146,6 +146,20 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 110px}
 .pron div{display:flex;flex-direction:column;border:2px solid var(--line);border-radius:12px;padding:8px 10px;font-size:14px}.pron span{color:var(--mute)}
 .src{padding-left:18px;font-size:14px}.src a{color:var(--wine2)}
 @media(max-width:400px){nav button{font-size:14px}}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.dq{font-weight:600;margin:12px 0 2px}
+.pick{border:2px solid var(--gold);border-radius:16px;padding:14px;margin-top:14px;background:var(--card)}
+.pnm{font:400 26px/1.15 "DM Serif Display",Georgia,serif;margin:4px 0 10px}
+.pick p{margin:8px 0;font-size:15px}
+.flash{border:2px solid var(--line);border-radius:16px;padding:18px 14px;margin-top:12px;text-align:center;background:var(--card)}
+.fterm{font:400 30px/1.15 "DM Serif Display",Georgia,serif;margin:8px 0 12px;color:var(--wine2)}
+.fans{font-size:17px;margin:0 auto 12px;max-width:34em}
+.qopts{display:grid;gap:8px;margin:10px 0;text-align:left}
+.qopt{border:2px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;min-height:48px;font-size:15px}
+.qopt.ok{border-color:#2f7d4f;background:#2f7d4f;color:#fff}.qopt.no{border-color:#c0392b;color:#c0392b}
+.linkb{border:0;background:none;color:var(--wine2);font-weight:600;text-decoration:underline;padding:0;min-height:0}
+.rec.bt summary{font-weight:600;font-size:16px}
+.bh{font:400 21px/1.2 "DM Serif Display",Georgia,serif;margin:16px 0 6px}
 </style>
 <script defer src="/projects.js" data-project="Ck"></script>
 </head>
@@ -187,6 +201,7 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 110px}
     <div class="chips" id="recSpirit"></div>
     <div class="chips" id="recMake" style="padding-top:0"></div>
     <input class="search" id="recQ" type="search" placeholder="Search drinks or ingredients" aria-label="Search recipes">
+    <details class="rec bt" id="barTalk"></details>
     <div class="count" id="recCount"></div>
     <div id="recWrap"></div>
     <p class="small">Classic specs in ounces. Shake drinks with citrus, stir the all-spirit ones.</p>
@@ -198,9 +213,12 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 110px}
   </section>
 
   <section id="t-wine" hidden>
-    <div class="chips" id="wStore"></div>
+    <div class="chips" id="wMode"></div>
+    <div class="chips" id="wStore" style="padding-top:0"></div>
     <div class="chips" id="wTypeRow" style="padding-top:0"></div>
     <div id="wList"></div>
+    <div id="wDate" hidden></div>
+    <div id="wPrac" hidden></div>
     <div id="wTalk" hidden></div>
   </section>
 </main>
@@ -312,7 +330,8 @@ const WCOL = {Red: '#8b1a35', White: '#c9a227', 'Rosé': '#e07a93', Sparkling: '
 
 // ---------- Wine guide ----------
 // Picks checked Dec 23, 2026. src = where the praise comes from.
-const STORES = [['tj', "Trader Joe's"], ['al', 'Albertsons'], ['sc', "Sam's Club"], ['talk', 'Talk wine']];
+const STORES = [['tj', "Trader Joe's"], ['al', 'Albertsons'], ['sc', "Sam's Club"], ['co', 'Costco'], ['tw', 'Total Wine'], ['wf', 'Whole Foods']];
+const WMODES = [['picks', 'Store picks'], ['date', 'Date night'], ['practice', 'Practice'], ['talk', 'Talk wine']];
 const W = [
   {id: 'tj-pine', st: 'tj', name: 'Pine Ridge Chenin Blanc + Viognier', wt: 'White', grape: 'Chenin Blanc + Viognier', region: 'Clarksburg and Lodi, California', price: 12, src: "Wine Spectator Top 100 of 2025, No. 27 (reported by The Press Democrat). Reverse Wine Snob calls it Highly Recommended.",
     taste: 'Dry and flowery, with juicy white peach, apricot and a little citrus.', say: "It's floral and kind of peachy, but it's still dry and crisp.", pair: 'Spicy Thai or Indian food, sushi, big salads', pron: 'Chenin Blanc: SHEN-in BLAHNK. Viognier: vee-own-YAY.'},
@@ -364,6 +383,52 @@ const W = [
     taste: 'Pale pink, dry and crisp, with strawberry, citrus and a stony edge.', say: "Provence rosé is the dry kind, not sweet. Super crisp.", pair: 'Patio drinks, salads, shrimp, charcuterie', pron: 'Provence: pro-VAHNSS.'},
   {id: 'sc-mmsb', st: 'sc', name: "Member's Mark Marlborough Sauvignon Blanc", wt: 'White', grape: 'Sauvignon Blanc', region: 'Marlborough, New Zealand', price: 7, src: 'Reverse Wine Snob, Apr 2026: Highly Recommended (taste 87 to 88 points, $6.98).',
     taste: 'Lemongrass, grapefruit, herbs and a little tropical fruit, with a crisp, lip-smacking finish.', say: "It's the budget version of that zesty New Zealand style.", pair: 'Weeknight seafood, salads, chips and guac'},
+  {id: 'co-oakville', st: 'co', name: 'Kirkland Signature Oakville Cabernet Sauvignon', wt: 'Red', grape: 'Cabernet Sauvignon', region: 'Oakville, Napa Valley', price: 20, src: 'Costco Wine Blog, best Costco wines of 2026: 92 points (2023, $19.99).',
+    taste: 'A classic Napa Cab: black cherry, cassis and a little cedar and vanilla, with firm, smooth tannins.', style: 1, say: "Oakville is one of the most famous spots in Napa. This is basically a fancy Napa Cab with a Costco label.", pair: 'Ribeye, filet, burgers', pron: 'OAK-vil. Cabernet Sauvignon: cab-er-NAY so-vin-YOHN.'},
+  {id: 'co-barolo', st: 'co', name: 'Kirkland Signature Barolo', wt: 'Red', grape: 'Nebbiolo', region: 'Piedmont, Italy', price: 20, src: 'Costco Wine Blog, best Costco wines of 2026: 93 points (2022). Reverse Wine Snob, Jul 2026: 9 out of 10, under $20.',
+    taste: 'Light in color but powerful: cherry, rose petals, dried herbs and grippy tannins.', style: 1, say: "Barolo's called the king of Italian wines. People say it smells like tar and roses, which sounds weird but it's true.", pair: 'Mushroom risotto, braised beef, truffle pasta', pron: 'Barolo: bah-ROH-lo. Nebbiolo: neb-ee-OH-lo.', note: 'Open it an hour early or pour it into a pitcher; it softens up.'},
+  {id: 'co-chablis', st: 'co', name: 'Kirkland Signature Chablis', wt: 'White', grape: 'Chardonnay', region: 'Chablis, Burgundy, France', price: 15, src: 'Mashed, best new Costco wines of 2026 (Dec 2026, about $14.99). The Premier Cru version made Costco Wine Blog’s best of 2026.',
+    taste: 'Tart and juicy, with lemon and white flowers. Clean, no oak.', say: "Chablis is Chardonnay, but the crisp, minerally kind from France. No butter at all.", pair: 'Oysters, shrimp, roast chicken, goat cheese', pron: 'shah-BLEE.'},
+  {id: 'co-rrvpinot', st: 'co', name: 'Kirkland Signature Russian River Valley Pinot Noir', wt: 'Red', grape: 'Pinot Noir', region: 'Russian River Valley, California', price: 11, src: 'Reverse Wine Snob, Nov 2026: Highly Recommended (2025, $11).',
+    taste: 'Light and silky: red cherry, raspberry and a little spice.', style: 1, say: "Russian River is known for Pinot. It's light and silky, goes with almost anything.", pair: 'Salmon, roast chicken, mushrooms, charcuterie', pron: 'Pinot Noir: PEE-no NWAHR.'},
+  {id: 'co-toscana', st: 'co', name: 'Kirkland Signature Toscana', wt: 'Red', grape: 'Mostly Sangiovese', region: 'Tuscany, Italy', price: 15, src: 'Reverse Wine Snob, May 2026: Highly Recommended, “pizza wine” (2023). About $14.99.',
+    taste: 'Bright cherry and plum with earthy, herbal notes and a dry finish.', style: 1, say: "It's a Tuscan red, mostly Sangiovese, the same grape as Chianti. Made for pasta.", pair: 'Pizza, lasagna, pasta with red sauce', pron: 'Toscana: toh-SKAH-nah. Sangiovese: san-joh-VAY-zay.'},
+  {id: 'co-toro', st: 'co', name: 'Bodegas Campo Elíseo Cuvée Alegre Toro', wt: 'Red', grape: 'Tinta de Toro (Tempranillo)', region: 'Toro, Spain', price: 16, src: 'Wine Enthusiast: 91 points; Costco Wine Blog: 92 points (2022, $15.99 at Costco).',
+    taste: 'Bright berry aromas, dark fruit, dark chocolate and a long, spicy finish.', say: "Toro is a warmer part of Spain, so it's rich and dark. Kind of chocolatey.", pair: 'Steak, lamb chops, chorizo, BBQ', pron: 'TOH-roh. Campo Elíseo: KAHM-po eh-LEE-say-oh.'},
+  {id: 'co-antinori', st: 'co', name: 'Antinori Bramìto della Sala Chardonnay', wt: 'White', grape: 'Chardonnay', region: 'Umbria, Italy', price: 21, src: 'Wine Enthusiast: 93 points (2024, $20.99 at Costco). On Costco Wine Blog’s best of 2026.',
+    taste: 'Crisp apple and peach, a wet-stone smell and a refreshing, tart finish.', say: "Antinori is one of the oldest wine families in Italy. It's a fresher Chardonnay, not oaky.", pair: 'Roast chicken, seafood pasta, risotto', pron: 'Antinori: an-tee-NOR-ee. Bramìto: brah-MEE-toh.'},
+  {id: 'co-rose', st: 'co', name: 'Kirkland Signature Côtes de Provence Rosé', wt: 'Rosé', grape: 'Grenache, Cinsault and Syrah', region: 'Provence, France', price: 9, src: 'Mashed, best new Costco wines of 2026 (Dec 2026, about $8.99).',
+    taste: 'Strawberry and cherry, dry, zesty and a little minerally.', say: "It's real Provence rosé, the dry kind, for nine bucks.", pair: 'Salads, shrimp, charcuterie, patio afternoons', pron: 'Côtes de Provence: coat duh pro-VAHNSS.'},
+
+  {id: 'tw-orballo', st: 'tw', name: 'Orballo Albariño Rías Baixas', wt: 'White', grape: 'Albariño', region: 'Galicia, Spain', price: 17, priceTxt: 'about $17 to $20', src: 'Total Wine lists it at 94 points, 4.4 of 5 from shoppers (2024; seen at $16.99 on sale, $19.99 regular).',
+    taste: 'Zesty lemon, peach and a salty, ocean-breeze finish.', style: 1, say: "Albariño comes from the coast of Spain, so it's crisp and a little salty. Made for seafood.", pair: 'Shrimp, oysters, fish tacos, ceviche', pron: 'Albariño: al-bah-REEN-yo. Rías Baixas: REE-ahs BYE-shuss.'},
+  {id: 'tw-southnapa', st: 'tw', name: 'South Napa Vintners Napa Valley Cabernet Sauvignon', wt: 'Red', grape: 'Cabernet Sauvignon', region: 'Napa Valley, California', price: 15, src: 'Total Wine lists it at 92 points, 4.5 of 5 from shoppers (2023, $14.99).',
+    taste: 'Blackberry and black cherry, a touch of vanilla and cocoa, smooth tannins.', style: 1, say: "It's a Napa Cab under fifteen bucks, which is rare. Rich but smooth.", pair: 'Steak, burgers, short ribs'},
+  {id: 'tw-samrob', st: 'tw', name: 'Samuel Robert Vineyard Reserve Willamette Valley Pinot Noir', wt: 'Red', grape: 'Pinot Noir', region: 'Willamette Valley, Oregon', price: 17, priceTxt: 'about $17 to $20', src: 'Total Wine lists it at 92 points, 4.3 of 5 from 1,500+ shoppers (2024; seen at $16.99 on sale, $19.99 regular).',
+    taste: 'Red cherry, cranberry and a little earthiness. Light and silky.', style: 1, say: "Oregon Pinot is lighter and earthier than California. Really easy to pair.", pair: 'Salmon, roast chicken, mushroom dishes', pron: 'Willamette: wil-AM-it (rhymes with dammit).'},
+  {id: 'tw-lavostra', st: 'tw', name: 'La Vostra Prosecco', wt: 'Sparkling', grape: 'Glera', region: 'Veneto, Italy', price: 13, src: 'Total Wine lists it at 90 points and a Top Pick, 4.6 of 5 from 2,500+ shoppers ($12.99).',
+    taste: 'Green apple, pear and citrus, light and fresh with soft bubbles.', style: 1, say: "Prosecco's the easygoing Italian bubbly. Lighter and fruitier than Champagne.", pair: 'Appetizers, brunch, prosciutto, spritzes', pron: 'pro-SECK-oh.'},
+  {id: 'tw-streine', st: 'tw', name: 'St Reine Blanc de Blancs Brut', wt: 'Sparkling', grape: 'Chardonnay-based', region: 'France', price: 18, src: 'Total Wine lists it at 91 points, 4.3 of 5 from shoppers ($17.99).',
+    taste: 'Crisp and dry, with lemon, green apple and a little toastiness.', style: 1, say: "Blanc de Blancs means white from whites, so it's all white grapes. Crisp and elegant.", pair: 'Oysters, fried food, cheese, celebrations', pron: 'Blanc de Blancs: blahnk duh BLAHNK.'},
+  {id: 'tw-riverroad', st: 'tw', name: 'River Road Unoaked Chardonnay', wt: 'White', grape: 'Chardonnay', region: 'California', price: 13, src: 'Total Wine lists it at 90 points and a Top Pick, 4.3 of 5 from 1,100+ shoppers (2025; seen at $12.99 on sale).',
+    taste: 'Unoaked, so it is clean and fruity: apple, pear and citrus.', style: 1, say: "It's unoaked Chardonnay, so it's crisp and fruity instead of buttery.", pair: 'Chicken, salads, light pasta'},
+  {id: 'tw-carmen', st: 'tw', name: 'Carmen Gran Reserva Cabernet Sauvignon', wt: 'Red', grape: 'Cabernet Sauvignon', region: 'Maipo Valley, Chile', price: 15, src: 'Total Wine lists it at 94 points, 4.0 of 5 from 1,400+ shoppers (2023; seen at $14.99 on sale).',
+    taste: 'Ripe blackberry and cassis with a hint of mint and spice.', style: 1, say: "Chilean Cab is a great value. Rich, with that little minty thing Chile is known for.", pair: 'Steak, BBQ, empanadas', pron: 'Maipo: MY-po.'},
+
+  {id: 'wf-nebbiolo', st: 'wf', name: 'Produttori del Barbaresco Langhe Nebbiolo', wt: 'Red', grape: 'Nebbiolo', region: 'Piedmont, Italy', price: 26, src: 'Picked by Nerano (Beverly Hills) wine director Loris Anne Jones-Randolph as a supermarket favorite, VinePair, May 2026 ($25.99 at Whole Foods).',
+    taste: 'Cherry, rose petals and dried herbs, with lively acidity and firm tannins.', style: 1, say: "It's from one of the best co-ops in Italy. Basically a baby Barbaresco.", pair: 'Mushroom pasta, risotto, braised meats', pron: 'Langhe: LAHN-gay. Nebbiolo: neb-ee-OH-lo. Barbaresco: bar-bah-RESS-ko.'},
+  {id: 'wf-guigal', st: 'wf', name: 'E. Guigal Côtes du Rhône', wt: 'Red', grape: 'Syrah and Grenache blend', region: 'Rhône Valley, France', price: 18, src: 'Picked by the same Nerano wine director as a supermarket favorite, VinePair, May 2026 ($18.49 at Whole Foods).',
+    taste: 'Dark berries, black pepper and herbs, medium-full body.', style: 1, say: "Guigal is a famous Rhône producer. Peppery, dark fruit, great with food.", pair: 'Steak, lamb, roast chicken, pizza', pron: 'Guigal: ghee-GAHL. Côtes du Rhône: coat doo ROAN.'},
+  {id: 'wf-lybrose', st: 'wf', name: 'Stolpman Vineyards Love You Bunches Rosé', wt: 'Rosé', grape: 'Grenache', region: 'Central Coast, California', price: 17, src: 'Recommended by Soby’s (Greenville, SC) sommelier John Mitchell as a Whole Foods find, Wine Spectator supermarket picks, 2025.',
+    taste: 'Rose petal and strawberry with refreshing acidity. Dry, Provence style.', say: "It's a dry California rosé, like Provence. Really fresh.", pair: 'Salads, sushi, patio snacks', pron: 'STOLP-man.'},
+  {id: 'wf-lybsangio', st: 'wf', name: 'Stolpman Vineyards Love You Bunches Sangiovese', wt: 'Red', grape: 'Sangiovese', region: 'Central Coast, California', price: 22, priceTxt: 'under $25', src: 'Recommended by the same Soby’s sommelier as a Whole Foods find, Wine Spectator supermarket picks, 2025.',
+    taste: 'Fresh, crunchy red fruit. Light and great a little chilled.', say: "It's a light red you can chill. Super fun in summer.", pair: 'Pizza, charcuterie, tacos', pron: 'Sangiovese: san-joh-VAY-zay.'},
+  {id: 'wf-chanceny', st: 'wf', name: 'Le Chanceny Crémant de Loire Brut', wt: 'Sparkling', grape: 'Chenin Blanc and Chardonnay', region: 'Loire Valley, France', price: 18, src: 'Cheapism, best Whole Foods wines under $20 (updated Oct 2025, $18).',
+    taste: 'Creamy and toasty, with apple and citrus.', say: "Crémant is made like Champagne, just outside Champagne, so you get the toasty bubbles for less.", pair: 'Fried chicken, cheese, oysters, toasts', pron: 'Crémant de Loire: cray-MAHN duh LWAHR.'},
+  {id: 'wf-selvapiana', st: 'wf', name: 'Selvapiana Chianti Rufina', wt: 'Red', grape: 'Sangiovese', region: 'Tuscany, Italy', price: 19, src: 'Cheapism, best Whole Foods wines under $20 (updated Oct 2025, $19).',
+    taste: 'Cherry and tobacco, smooth and balanced.', say: "Rufina is a cooler corner of Chianti, so it's a bit more elegant. Smooth, cherry, a little tobacco.", pair: 'Pasta, pizza, steak Florentine', pron: 'Chianti Rufina: kee-AHN-tee ROO-fee-nah. Selvapiana: sel-vah-pee-AH-nah.'},
+  {id: 'wf-kingsridge', st: 'wf', name: 'Kings Ridge Pinot Noir', wt: 'Red', grape: 'Pinot Noir', region: 'Willamette Valley, Oregon', price: 19, src: 'Cheapism, best Whole Foods wines under $20 (updated Oct 2025, $19).',
+    taste: 'Dry and bright with red fruit and good acidity.', say: "Oregon Pinot is light and earthy. It goes with almost anything on the menu.", pair: 'Hearty, meaty dishes, salmon, mushrooms', pron: 'Willamette: wil-AM-it.'},
 ];
 const WSRC = [
   ['Reverse Wine Snob', 'https://www.reversewinesnob.com/search/label/trader-joes/'],
@@ -374,6 +439,13 @@ const WSRC = [
   ['TODAY, best red wines under $20 at the grocery store', 'https://www.today.com/food/drinks/best-red-wines-under-20-rcna136564'],
   ['Mashed, Sam’s Club white wines ranked by a sommelier (Feb 2026)', 'https://www.mashed.com/2103169/sams-club-best-white-wines-ranked/'],
   ['Sam’s Club Top Rated Wines', 'https://www.samsclub.com/browse/top-rated-wines/16050396'],
+  ['Costco Wine Blog, highest rated Costco wines of 2026', 'https://costcowineblog.com/best-of-the-year-our-highest-rated-costco-wines-of-2026/'],
+  ['Reverse Wine Snob, Kirkland Signature reviews', 'https://www.reversewinesnob.com/search/label/costco/kirkland-signature/'],
+  ['Mashed, best new Costco wines of 2026', 'https://www.mashed.com/2338972/costco-wines-worth-buying-2026/'],
+  ['Total Wine, 90-point wines under $20', 'https://www.totalwine.com/search/90-point-rated-wine-under-20/c/brg_dyn_x5w478xxxz'],
+  ['VinePair, sommeliers’ secret supermarket wines (May 2026)', 'https://vinepair.com/articles/wa-somms-supermarket-wines-secretly-love-2026/'],
+  ['Wine Spectator, top supermarket wines for 2025', 'https://www.winespectator.com/articles/top-supermarket-value-wine-sommelier-picks-2025'],
+  ['Cheapism, best Whole Foods wines under $20', 'https://www.cheapism.com/whole-foods-wines/'],
 ];
 const VOCAB = [
   ['Dry', 'Not sweet. Most wine is dry. "Something dry" is always a safe ask.'],
@@ -427,27 +499,203 @@ const SKIP = [
   'Big dramatic swirling and sniffing. One small swirl and a smell is all anyone does.',
 ];
 function wPrice(w) { return w.priceTxt || 'about $' + w.price; }
+// Date night tags: foods and moods for each bottle.
+const WTAGS = {
+  'tj-pine': 'spicy seafood chicken first patio', 'tj-cremant': 'seafood cheese celebrate first fancy', 'tj-riesling': 'spicy casual patio', 'tj-chard': 'chicken seafood casual cozy',
+  'tj-merlot': 'bbq pasta steak first cozy', 'tj-cairanne': 'steak bbq pasta cozy casual', 'tj-albarino': 'seafood patio first', 'tj-originals': 'bbq steak casual',
+  'al-toad': 'chicken seafood cheese casual patio', 'al-cline': 'bbq steak cozy', 'al-jlohr': 'steak bbq first cozy', 'al-jadot': 'cheese chicken seafood first casual cozy',
+  'al-csm': 'spicy seafood casual', 'al-vinafore': 'steak chicken pasta cozy first', 'al-lamarca': 'cheese seafood celebrate patio casual', 'al-barefoot': 'pasta bbq casual',
+  'sc-champ': 'seafood cheese celebrate fancy', 'sc-napa': 'steak fancy first', 'sc-whitehaven': 'seafood cheese spicy patio first', 'sc-lacrema': 'chicken seafood first fancy',
+  'sc-santa': 'seafood pasta first patio', 'sc-zacc': 'pasta casual cozy', 'sc-angel': 'seafood cheese patio first', 'sc-mmsb': 'seafood casual patio',
+  'co-oakville': 'steak fancy', 'co-barolo': 'steak pasta fancy cozy', 'co-chablis': 'seafood chicken fancy first', 'co-rrvpinot': 'chicken seafood cheese first cozy',
+  'co-toscana': 'pasta casual cozy', 'co-toro': 'steak bbq cozy', 'co-antinori': 'chicken seafood fancy', 'co-rose': 'seafood cheese patio casual',
+  'tw-orballo': 'seafood patio first', 'tw-southnapa': 'steak bbq first', 'tw-samrob': 'chicken seafood first cozy', 'tw-lavostra': 'cheese celebrate casual patio',
+  'tw-streine': 'seafood cheese celebrate fancy', 'tw-riverroad': 'chicken casual', 'tw-carmen': 'steak bbq cozy',
+  'wf-nebbiolo': 'pasta steak fancy', 'wf-guigal': 'steak bbq pasta cozy casual', 'wf-lybrose': 'seafood cheese patio', 'wf-lybsangio': 'pasta cheese patio casual',
+  'wf-chanceny': 'cheese seafood celebrate', 'wf-selvapiana': 'pasta cozy fancy', 'wf-kingsridge': 'chicken steak first',
+};
+const DFOOD = [
+  ['steak', 'Steak', 'Big reds have tannin, and the fat in steak softens it, so both taste better.'],
+  ['pasta', 'Pasta or pizza', 'Tomato sauce is tangy, so you want a red with bright acidity, like Italian reds.'],
+  ['seafood', 'Seafood or sushi', 'Crisp whites and bubbles work like a squeeze of lemon on fish.'],
+  ['chicken', 'Chicken', 'Chicken goes either way: a fuller white or a light red like Pinot Noir.'],
+  ['spicy', 'Spicy or takeout', 'A little sweetness or a lot of acidity cools spice down. Big reds make heat worse.'],
+  ['bbq', 'Burgers or BBQ', 'Smoky, saucy food wants a ripe, juicy red.'],
+  ['cheese', 'Cheese board', 'Bubbles and crisp whites cut through rich cheese and salty meats.'],
+];
+const DMOOD = [
+  ['first', 'First date', 'Easy to like, easy to talk about, and not trying too hard.'],
+  ['fancy', 'Fancy dinner', 'A name and a place that sound impressive, without a scary price.'],
+  ['casual', 'Casual hang', 'Cheap, cheerful and easy to drink.'],
+  ['celebrate', 'Celebrating', 'Bubbles. Nothing says it better.'],
+  ['patio', 'Patio or sunny day', 'Light, crisp and good cold.'],
+  ['cozy', 'Cozy night in', 'Warm, rich and good with something on the stove.'],
+];
+const BARVOCAB = [
+  ['Neat', 'Straight from the bottle, room temperature, no ice.'],
+  ['On the rocks', 'Over ice.'],
+  ['Up', 'Shaken or stirred with ice, then strained into a stemmed glass with no ice.'],
+  ['Shaken vs. stirred', 'Shake drinks with juice or egg. Stir drinks that are all spirits, like a Martini or Manhattan, so they stay silky and clear.'],
+  ['Dry (Martini)', 'Less vermouth. A "wet" Martini has more.'],
+  ['Dirty', 'With olive brine added, usually a Martini.'],
+  ['With a twist', 'A strip of citrus peel, squeezed over the drink for its oils.'],
+  ['Well vs. call', 'Well is the house bottle. A call drink names the brand, like "a Tito\'s and soda."'],
+  ['Spirit-forward', 'Mostly booze, little or no juice. Old Fashioned, Manhattan, Negroni.'],
+  ['Sour', 'A drink built on spirit, citrus and sugar, like a Margarita, Daiquiri or Whiskey Sour.'],
+  ['Bitters', 'A few drops of a concentrated herbal flavoring. Angostura is the classic.'],
+  ['Amaro', 'An Italian bittersweet herbal liqueur. Campari and Aperol are in this family.'],
+  ['Rye vs. bourbon', 'Rye is spicier and drier. Bourbon is sweeter and rounder, with vanilla.'],
+  ['Mezcal vs. tequila', 'Both come from agave. Mezcal is usually smoky; tequila comes from blue agave and is cleaner.'],
+  ['Muddle', 'Gently mash fruit or herbs in the glass, like the mint in a Mojito.'],
+  ['A back', 'A small glass of something on the side, like a beer back.'],
+];
+const BARLINES = [
+  '"I\'ll have an Old Fashioned with rye, please." Naming the whiskey style sounds like you know your order.',
+  '"Can I get a Martini, gin, a little dry, with a twist?" Spirit, how dry, garnish: that\'s the whole order.',
+  '"What\'s your favorite thing to make?" Bartenders love this one, and it usually gets you something great.',
+  '"I like things spirit-forward and not too sweet." Or "bright and citrusy." Give a direction, not a drink name.',
+  '"This is really balanced. You can taste the whiskey, but it\'s smooth."',
+  '"It\'s a little bitter, in a good way. Kind of like a grown-up orange soda." (Negroni or Aperol Spritz)',
+];
+const RSAY = {
+  oldfashioned: ['"It\'s the original cocktail: whiskey, a little sugar, bitters. Simple but strong."', 'Ask for it with rye if you like it spicier, bourbon if you like it sweeter.'],
+  manhattan: ['"Whiskey and sweet vermouth, stirred. It\'s smooth and a little rich."', 'Say "a rye Manhattan, up."'],
+  whiskeysour: ['"Whiskey, lemon and sugar. Tart and smooth, especially with the egg white foam."', 'Ask whether they make it with egg white.'],
+  boulevardier: ['"It\'s a Negroni, but with bourbon instead of gin. Warmer and richer."', 'Say it: bool-uh-var-dee-AY.'],
+  sazerac: ['"It\'s the official cocktail of New Orleans. Rye, bitters, a rinse of absinthe."', 'Say it: SAZ-er-ack.'],
+  julep: ['"The Kentucky Derby drink. Bourbon, mint and crushed ice."', 'Best in spring and summer.'],
+  paperplane: ['"Bourbon, Aperol, Amaro Nonino and lemon, all equal parts. Bright and a little bitter."', 'Amaro Nonino: ah-MAR-oh noh-NEE-noh.'],
+  penicillin: ['"Scotch, honey, ginger and lemon, with a smoky float on top. Like a fancy hot toddy, but cold."', 'A modern classic from a New York bar in the 2000s.'],
+  martini: ['"Gin and dry vermouth, stirred. Crisp and clean."', 'Say "gin Martini, a little dry, with a twist" or "dirty" for olives.'],
+  negroni: ['"Equal parts gin, Campari and sweet vermouth. Bittersweet, like a grown-up orange soda."', 'Say it: neh-GROH-nee.'],
+  gimlet: ['"Gin and lime with a little sugar. Tart and refreshing."', 'Ask for it with fresh lime.'],
+  tomcollins: ['"Basically gin lemonade with bubbles."', 'Great on a patio.'],
+  french75: ['"Gin, lemon and Champagne. A cocktail that feels like a celebration."', 'Named after a French artillery gun from World War I.'],
+  lastword: ['"Gin, green Chartreuse, maraschino and lime, equal parts. Herbal and tart."', 'Chartreuse: shar-TROOZ. Maraschino: mare-uh-SKEE-no.'],
+  gt: ['"Gin and tonic, lots of lime. Crisp and bitter."', 'Ask for a call gin, like "Tanqueray and tonic."'],
+  moscowmule: ['"Vodka, ginger beer and lime in a copper mug. Spicy and refreshing."', 'Swap vodka for bourbon and it\'s a Kentucky Mule.'],
+  espressomartini: ['"Vodka, coffee liqueur and fresh espresso, shaken until foamy."', 'Good after dinner.'],
+  cosmo: ['"Vodka, Cointreau, cranberry and lime. Tart, pink and classic."', 'Cointreau: kwahn-TROH.'],
+  daiquiri: ['"The real Daiquiri isn\'t frozen. It\'s rum, lime and sugar, shaken. Bartenders respect it."', 'Say it: DACK-ur-ee.'],
+  mojito: ['"Rum, mint, lime and soda. Fresh and minty."', 'Say it: mo-HEE-toe.'],
+  maitai: ['"Aged rum, lime, orange liqueur and almond syrup. Tiki, but not too sweet."', 'Means "very good" in Tahitian.'],
+  pinacolada: ['"Rum, pineapple and coconut. Vacation in a glass."', 'Say it: PEEN-yah co-LAH-dah.'],
+  margarita: ['"Tequila, lime and orange liqueur. Ask for it on the rocks with salt."', 'Say "a blanco Margarita, rocks, half salt."'],
+  paloma: ['"Tequila and grapefruit soda. It\'s actually what people drink most in Mexico."', 'Say it: pah-LOW-mah.'],
+  ranchwater: ['"Tequila, lime and Topo Chico. It\'s a West Texas thing. Light and bubbly."', 'Great in Arizona heat.'],
+  sidecar: ['"Cognac, Cointreau and lemon with a sugar rim. Classic from the 1920s."', 'Cognac: KONE-yak.'],
+  spritz: ['"Aperol, Prosecco and soda. Bitter orange, bubbly, very Italian summer."', 'Aperol: AH-peh-rol.'],
+};
+const RPRON = [['Boulevardier', 'bool-uh-var-dee-AY'], ['Sazerac', 'SAZ-er-ack'], ['Negroni', 'neh-GROH-nee'], ['Cointreau', 'kwahn-TROH'], ['Chartreuse', 'shar-TROOZ'], ['Aperol', 'AH-peh-rol'], ['Daiquiri', 'DACK-ur-ee'], ['Mojito', 'mo-HEE-toe'], ['Mezcal', 'mez-KAHL'], ['Amaro Nonino', 'ah-MAR-oh noh-NEE-noh'], ['Maraschino', 'mare-uh-SKEE-no'], ['Cognac', 'KONE-yak']];
+const DECKS = [
+  ['wine', 'Wine words', () => VOCAB],
+  ['bar', 'Bar words', () => BARVOCAB],
+  ['say', 'Say it right', () => [...PRON, ...RPRON].map(([a, b]) => [a, 'Say it: ' + b])],
+  ['pair', 'What goes with it?', () => DFOOD.map(([k, l, why]) => [l, why])],
+];
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+let PQ = null;
 function renderWine() {
-  chipRow($('wStore'), STORES, V.wstore, 'ws');
-  const talk = V.wstore === 'talk';
-  $('wTypeRow').hidden = talk; $('wList').hidden = talk; $('wTalk').hidden = !talk;
-  if (talk) { renderTalk(); return; }
-  const inStore = W.filter(w => w.st === V.wstore);
-  const types = [['all', 'All'], ['Red', 'Red'], ['White', 'White'], ['fizz', 'Bubbles and rosé']];
-  chipRow($('wTypeRow'), types.map(([v, l]) => [v, `${l} ${inStore.filter(w => v === 'all' || (v === 'fizz' ? /Sparkling|Rosé/.test(w.wt) : w.wt === v)).length}`]), V.wtype, 'wt');
-  const list = inStore.filter(w => V.wtype === 'all' || (V.wtype === 'fizz' ? /Sparkling|Rosé/.test(w.wt) : w.wt === V.wtype));
-  const storeName = STORES.find(s => s[0] === V.wstore)[1];
-  $('wList').innerHTML = `<p class="count">${list.length} well-rated ${list.length === 1 ? 'pick' : 'picks'} at ${esc(storeName)}. Tap one for what to say about it.</p>` + list.map(w => {
-    const mine = S.entries.find(e => e.type === 'wine' && e.name.toLowerCase() === w.name.toLowerCase());
-    return `<details class="rec wine" id="w-${w.id}"><summary><span class="glass">${glassSvg(w.wt === 'Sparkling' ? 'flute' : 'wine', WCOL[w.wt] || '#8b1a35')}</span><span style="flex:1"><span class="nm">${esc(w.name)}</span><br><span class="sub">${esc(w.wt)} · ${esc(w.grape)} · ${esc(w.region)} · ${esc(wPrice(w))}${mine ? ' · on your list' + (mine.rating ? ' ' + starStr(mine.rating) : '') : ''}</span></span></summary>
+  if (!WMODES.some(m => m[0] === V.wmode)) V.wmode = 'picks';
+  chipRow($('wMode'), WMODES, V.wmode, 'wm');
+  const m = V.wmode;
+  $('wStore').hidden = m !== 'picks'; $('wTypeRow').hidden = m !== 'picks'; $('wList').hidden = m !== 'picks';
+  $('wDate').hidden = m !== 'date'; $('wPrac').hidden = m !== 'practice'; $('wTalk').hidden = m !== 'talk';
+  if (m === 'talk') return renderTalk();
+  if (m === 'date') return renderDate();
+  if (m === 'practice') return renderPrac();
+  renderPicks();
+}
+function wineCard(w, open) {
+  const mine = S.entries.find(e => e.type === 'wine' && e.name.toLowerCase() === w.name.toLowerCase());
+  return `<details class="rec wine" id="w-${w.id}"${open ? ' open' : ''}><summary><span class="glass">${glassSvg(w.wt === 'Sparkling' ? 'flute' : 'wine', WCOL[w.wt] || '#8b1a35')}</span><span style="flex:1"><span class="nm">${esc(w.name)}</span><br><span class="sub">${esc(w.wt)} · ${esc(w.grape)} · ${esc(w.region)} · ${esc(wPrice(w))}${mine ? ' · on your list' + (mine.rating ? ' ' + starStr(mine.rating) : '') : ''}</span></span></summary>
       <div class="info">
         <p class="say">${esc(w.say)}</p>
-        <dl class="wdl"><dt>Tastes like</dt><dd>${esc(w.taste)}</dd><dt>Goes with</dt><dd>${esc(w.pair)}</dd>${w.pron ? `<dt>How to say it</dt><dd>${esc(w.pron)}</dd>` : ''}<dt>Why it's here</dt><dd>${esc(w.src)}</dd></dl>
+        <dl class="wdl"><dt>Tastes like</dt><dd>${esc(w.taste)}${w.style ? ' <span class="small">(style notes)</span>' : ''}</dd><dt>Goes with</dt><dd>${esc(w.pair)}</dd>${w.pron ? `<dt>How to say it</dt><dd>${esc(w.pron)}</dd>` : ''}<dt>Why it's here</dt><dd>${esc(w.src)}</dd></dl>
         ${w.note ? `<p class="small">${esc(w.note)}</p>` : ''}
         <div class="row">${mine ? `<button class="btn" type="button" data-edit="${mine.id}">Edit my notes</button>` : `<button class="btn pri" type="button" data-wadd="${w.id}" data-st="want">Want to try</button><button class="btn" type="button" data-wadd="${w.id}" data-st="tried">I've had it</button>`}</div>
       </div></details>`;
-  }).join('') + `<p class="small" style="margin-top:14px">Checked December 23, 2026. Prices are rough and change by store, and the bottle on the shelf may be a newer year or lot than the one that was rated. Stock varies by store, so check your store's app before you go. Arizona grocery stores and Sam's Club sell wine.</p>`;
 }
+const FOOT = () => `<p class="small" style="margin-top:14px">Checked December 23, 2026. Wines marked “style notes” describe how that kind of wine usually tastes. Prices are rough and change by store, and the bottle on the shelf may be a newer year or lot than the one that was rated. Stock varies by store, so check your store's app before you go.</p>`;
+function renderPicks() {
+  if (!STORES.some(s => s[0] === V.wstore)) V.wstore = 'tj';
+  chipRow($('wStore'), STORES, V.wstore, 'ws');
+  const inStore = W.filter(w => w.st === V.wstore);
+  const types = [['all', 'All'], ['Red', 'Red'], ['White', 'White'], ['fizz', 'Bubbles and rosé']];
+  const fit = (w, v) => v === 'all' || (v === 'fizz' ? /Sparkling|Rosé/.test(w.wt) : w.wt === v);
+  chipRow($('wTypeRow'), types.map(([v, l]) => [v, `${l} ${inStore.filter(w => fit(w, v)).length}`]), V.wtype, 'wt');
+  const list = inStore.filter(w => fit(w, V.wtype));
+  const storeName = STORES.find(s => s[0] === V.wstore)[1];
+  $('wList').innerHTML = `<p class="count">${list.length} well-rated ${list.length === 1 ? 'pick' : 'picks'} at ${esc(storeName)}. Tap one for what to say about it.</p>` + list.map(w => wineCard(w)).join('') + FOOT();
+}
+function renderDate() {
+  const sel = V.dpick || '';
+  const storeOpts = [['any', 'Any store'], ...STORES];
+  if (!storeOpts.some(s => s[0] === V.dstore)) V.dstore = 'any';
+  const btns = (list, kind) => list.map(([k, l]) => `<button class="chip" type="button" data-dp="${k}" aria-pressed="${sel === k}">${esc(l)}</button>`).join('');
+  let out = `<p class="dq">What are you eating?</p><div class="chips wrap">${btns(DFOOD)}</div>
+    <p class="dq">Or what's the vibe?</p><div class="chips wrap">${btns(DMOOD)}</div>
+    <p class="dq">Which store is closest?</p><div class="chips wrap">${storeOpts.map(([k, l]) => `<button class="chip" type="button" data-ds="${k}" aria-pressed="${V.dstore === k}">${esc(l)}</button>`).join('')}</div>`;
+  if (sel) {
+    const info = [...DFOOD, ...DMOOD].find(x => x[0] === sel);
+    const cands = W.filter(w => (WTAGS[w.id] || '').split(' ').includes(sel) && (V.dstore === 'any' || w.st === V.dstore));
+    if (!cands.length) out += `<div class="empty">No bottle on the list fits that at this store. Try Any store.</div>`;
+    else {
+      const w = cands[((V.dn || 0) % cands.length + cands.length) % cands.length];
+      const store = STORES.find(s => s[0] === w.st)[1];
+      out += `<div class="pick"><div class="small">${esc(info[1])} · ${esc(store)} · ${esc(wPrice(w))}</div>
+        <div class="pnm">${esc(w.name)}</div>
+        <p class="say">${esc(w.say)}</p>
+        <p><b>Why it works:</b> ${esc(info[2])}</p>
+        <p class="small">${esc(w.wt)} · ${esc(w.grape)} · ${esc(w.taste)}</p>
+        ${w.pron ? `<p class="small"><b>How to say it:</b> ${esc(w.pron)}</p>` : ''}
+        <div class="row"><button class="btn pri" type="button" data-dnext>Another pick (${cands.length})</button><button class="btn" type="button" data-dopen="${w.id}">Full card</button>${S.entries.some(e => e.type === 'wine' && e.name.toLowerCase() === w.name.toLowerCase()) ? '' : `<button class="btn" type="button" data-wadd="${w.id}" data-st="want">Want to try</button>`}</div></div>`;
+    }
+  } else out += `<div class="empty">Pick a food or a vibe and you get one bottle and the line to say.</div>`;
+  $('wDate').innerHTML = out;
+}
+function newQuiz(deck) {
+  const cards = deck[2]();
+  const q = cards[Math.floor(Math.random() * cards.length)];
+  const wrong = shuffle(cards.filter(c => c[0] !== q[0])).slice(0, 2);
+  PQ = {deck: deck[0], q, opts: shuffle([q, ...wrong]), picked: null};
+}
+function renderPrac() {
+  if (!S.prac || typeof S.prac !== 'object') S.prac = {};
+  if (!DECKS.some(d => d[0] === V.pdeck)) V.pdeck = 'wine';
+  if (V.pmode !== 'quiz') V.pmode = 'cards';
+  const deck = DECKS.find(d => d[0] === V.pdeck), cards = deck[2](), known = new Set(S.prac[deck[0]] || []);
+  let out = `<div class="chips wrap">${DECKS.map(([k, l, f]) => `<button class="chip" type="button" data-pd="${k}" aria-pressed="${V.pdeck === k}">${esc(l)} ${(S.prac[k] || []).filter(t => f().some(c => c[0] === t)).length}/${f().length}</button>`).join('')}</div>
+    <div class="seg" style="margin-top:6px"><button type="button" data-pm="cards" aria-pressed="${V.pmode === 'cards'}">Flashcards</button><button type="button" data-pm="quiz" aria-pressed="${V.pmode === 'quiz'}">Quiz me</button></div>`;
+  if (V.pmode === 'cards') {
+    const left = cards.filter(c => !known.has(c[0]));
+    if (!left.length) out += `<div class="empty">You know all ${cards.length} in this deck. <button class="btn" type="button" data-preset>Start over</button></div>`;
+    else {
+      if (!PQ || PQ.deck !== deck[0] || PQ.kind !== 'card' || !left.some(c => c[0] === PQ.q[0])) PQ = {deck: deck[0], kind: 'card', q: left[Math.floor(Math.random() * left.length)], shown: false};
+      out += `<div class="flash"><div class="small">${left.length} left in ${esc(deck[1])}</div><div class="fterm">${esc(PQ.q[0])}</div>
+        ${PQ.shown ? `<div class="fans">${esc(PQ.q[1])}</div><div class="row" style="justify-content:center"><button class="btn" type="button" data-pa="again">Again</button><button class="btn pri" type="button" data-pa="got">Got it</button></div>` : `<div class="row" style="justify-content:center"><button class="btn pri" type="button" data-pa="show">Show answer</button></div>`}</div>
+        <p class="small">Say the answer out loud before you flip it. Cards you get go away; tap Again to keep one in the pile.${known.size ? ` <button class="linkb" type="button" data-preset>Reset this deck</button>` : ''}</p>`;
+    }
+  } else {
+    if (!PQ || PQ.deck !== deck[0] || PQ.kind === 'card') newQuiz(deck);
+    const s = V.pscore || {r: 0, n: 0};
+    out += `<div class="flash"><div class="small">Score ${s.r} of ${s.n}</div><div class="fterm">${esc(PQ.q[0])}</div><p class="small">Which one is right?</p>
+      <div class="qopts">${PQ.opts.map((o, i) => { const cls = PQ.picked == null ? '' : o[0] === PQ.q[0] ? 'ok' : i === PQ.picked ? 'no' : ''; return `<button type="button" class="qopt ${cls}" data-pq="${i}" ${PQ.picked != null ? 'disabled' : ''}>${esc(o[1])}</button>`; }).join('')}</div>
+      ${PQ.picked != null ? `<div class="row" style="justify-content:center"><button class="btn pri" type="button" data-pnext>Next</button></div>` : ''}</div>`;
+  }
+  $('wPrac').innerHTML = out;
+}
+function renderBarTalk() {
+  const el = $('barTalk'); if (!el || el.dataset.done) return; el.dataset.done = '1';
+  el.innerHTML = `<summary>Bar talk: how to order and what to say</summary>
+    <div class="info">
+      <h3 class="bh">Words you'll hear</h3><dl class="vocab">${BARVOCAB.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${esc(d)}</dd>`).join('')}</dl>
+      <h3 class="bh">Lines that work</h3><ul class="lines">${BARLINES.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      <h3 class="bh">Hard names</h3><div class="pron">${RPRON.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}</div>
+      <p class="small">Every recipe below also has a line to say about it.</p>
+    </div>`;
+}
+
 function renderTalk() {
   if ($('wTalk').dataset.done) return;
   $('wTalk').dataset.done = '1';
@@ -470,8 +718,8 @@ function renderTalk() {
 }
 
 // ---------- State ----------
-let S = {entries: [], bar: [], view: {tab: 'list', type: 'all', status: 'all', spirit: 'All', make: 'all', wstore: 'tj', wtype: 'all'}};
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.entries)) S = {entries: s.entries, bar: Array.isArray(s.bar) ? s.bar : [], view: Object.assign(S.view, s.view || {})}; } catch (e) {}
+let S = {entries: [], bar: [], prac: {}, view: {tab: 'list', type: 'all', status: 'all', spirit: 'All', make: 'all', wstore: 'tj', wtype: 'all', wmode: 'picks', dstore: 'any'}};
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.entries)) S = {entries: s.entries, bar: Array.isArray(s.bar) ? s.bar : [], prac: s.prac && typeof s.prac === 'object' ? s.prac : {}, view: Object.assign(S.view, s.view || {})}; } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const V = S.view;
 const has = k => S.bar.includes(k);
@@ -524,6 +772,7 @@ function renderList() {
     }).join('');
 }
 function renderRecipes() {
+  renderBarTalk();
   chipRow($('recSpirit'), [['All', 'All'], ...SPIRITS.map(s => [s, s])], V.spirit, 'sp');
   const anyBar = S.bar.length > 0;
   chipRow($('recMake'), [['all', 'All drinks'], ['can', 'I can make now'], ['one', 'One bottle away']], V.make, 'mk');
@@ -536,7 +785,7 @@ function renderRecipes() {
     const miss = missing(r), mine = S.entries.find(e => e.type === 'cocktail' && e.name.toLowerCase() === r.name.toLowerCase());
     const badge = anyBar ? (miss.length === 0 ? '<span class="badge b-can">Can make</span>' : miss.length === 1 ? '<span class="badge b-one">1 away</span>' : '') : '';
     return `<details class="rec" id="r-${r.id}"><summary><span class="glass">${glassSvg(r.glass, 'var(--wine2)')}</span><span style="flex:1"><span class="nm">${esc(r.name)}</span><br><span class="sub">${esc(r.spirit)} · ${esc(r.glass)} glass${mine ? ' · on your list' + (mine.rating ? ' ' + starStr(mine.rating) : '') : ''}</span></span>${badge}</summary>
-      <div class="info"><ul>${r.ings.map(i => `<li class="${anyBar && !i.opt && !i.k.some(has) ? 'miss' : ''}"><b>${esc(i.q)}</b><span>${esc(i.t)}${i.opt ? ' (optional)' : ''}</span></li>`).join('')}</ul>
+      <div class="info">${RSAY[r.id] ? `<p class="say">${esc(RSAY[r.id][0])}</p><p class="small">${esc(RSAY[r.id][1])}</p>` : ''}<ul>${r.ings.map(i => `<li class="${anyBar && !i.opt && !i.k.some(has) ? 'miss' : ''}"><b>${esc(i.q)}</b><span>${esc(i.t)}${i.opt ? ' (optional)' : ''}</span></li>`).join('')}</ul>
       <p>${esc(r.method)}</p><p class="small">Garnish: ${esc(r.garnish)}</p>
       <div class="row">${mine ? `<button class="btn" type="button" data-edit="${mine.id}">Edit my notes</button>` : `<button class="btn pri" type="button" data-add="${r.id}" data-st="want">Want to try</button><button class="btn" type="button" data-add="${r.id}" data-st="tried">I've had it</button>`}</div></div></details>`;
   }).join('') || '<div class="empty">No recipes match.</div>';
@@ -557,6 +806,27 @@ $('listQ').addEventListener('input', render);
 $('recSpirit').addEventListener('click', e => { const v = e.target.closest('[data-sp]')?.dataset.sp; if (v) { V.spirit = v; render(); } });
 $('recMake').addEventListener('click', e => { const v = e.target.closest('[data-mk]')?.dataset.mk; if (v) { V.make = v; render(); } });
 $('recQ').addEventListener('input', render);
+$('wMode').addEventListener('click', e => { const v = e.target.closest('[data-wm]')?.dataset.wm; if (v) { V.wmode = v; PQ = null; render(); } });
+$('wDate').addEventListener('click', e => {
+  const t = e.target;
+  const dp = t.closest('[data-dp]')?.dataset.dp, ds = t.closest('[data-ds]')?.dataset.ds;
+  if (dp) { V.dpick = V.dpick === dp ? '' : dp; V.dn = Math.floor(Math.random() * 1000); render(); }
+  else if (ds) { V.dstore = ds; V.dn = Math.floor(Math.random() * 1000); render(); }
+  else if (t.closest('[data-dnext]')) { V.dn = (V.dn || 0) + 1; render(); }
+  else if (t.closest('[data-dopen]')) { const w = W.find(x => x.id === t.closest('[data-dopen]').dataset.dopen); if (w) { V.wmode = 'picks'; V.wstore = w.st; V.wtype = 'all'; render(); const el = $('w-' + w.id); if (el) { el.open = true; el.scrollIntoView({block: 'start'}); } } }
+});
+$('wPrac').addEventListener('click', e => {
+  const t = e.target, deck = () => DECKS.find(d => d[0] === V.pdeck);
+  const pd = t.closest('[data-pd]')?.dataset.pd, pm = t.closest('[data-pm]')?.dataset.pm, pa = t.closest('[data-pa]')?.dataset.pa, pq = t.closest('[data-pq]')?.dataset.pq;
+  if (pd) { V.pdeck = pd; PQ = null; render(); }
+  else if (pm) { V.pmode = pm; PQ = null; render(); }
+  else if (pa === 'show') { PQ.shown = true; render(); }
+  else if (pa === 'got') { const k = V.pdeck; S.prac[k] = [...new Set([...(S.prac[k] || []), PQ.q[0]])]; PQ = null; render(); }
+  else if (pa === 'again') { PQ = null; render(); }
+  else if (t.closest('[data-preset]')) { S.prac[V.pdeck] = []; PQ = null; render(); }
+  else if (pq != null && PQ && PQ.picked == null) { PQ.picked = +pq; const s = V.pscore || {r: 0, n: 0}; V.pscore = {r: s.r + (PQ.opts[+pq][0] === PQ.q[0] ? 1 : 0), n: s.n + 1}; render(); }
+  else if (t.closest('[data-pnext]')) { newQuiz(deck()); render(); }
+});
 $('wStore').addEventListener('click', e => { const v = e.target.closest('[data-ws]')?.dataset.ws; if (v) { V.wstore = v; render(); } });
 $('wTypeRow').addEventListener('click', e => { const v = e.target.closest('[data-wt]')?.dataset.wt; if (v) { V.wtype = v; render(); } });
 $('barWrap').addEventListener('change', e => { const k = e.target.dataset.bar; if (!k) return; S.bar = e.target.checked ? [...new Set([...S.bar, k])] : S.bar.filter(x => x !== k); render(); });
@@ -656,6 +926,7 @@ $('restoreBtn').addEventListener('click', () => {
   } catch (e) { toast("That doesn't look like a drinks backup"); }
 });
 
+if (V.wstore === 'talk') { V.wstore = 'tj'; V.wmode = 'talk'; }
 if (!STORES.some(s => s[0] === V.wstore)) V.wstore = 'tj';
 setTab(V.tab || 'list');
 }
