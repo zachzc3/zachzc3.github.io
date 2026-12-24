@@ -1651,6 +1651,8 @@ function fx(L,o,t){
     if(k==="cash"){g=Math.round(W(L).cost*o.cash);if(g<0)g=-Math.min(-g,Math.max(L.cash,0));L.cash+=g;}
     else if(k==="flag")L.flags[o.flag]=1;
     else if(k==="favor")addFavor(L,o.favor);
+    else if(k==="g"||k==="st")addSc(L,k,o[k]);// school grades and stress
+    else if(/^m[ABCT]$/.test(k))near(L,k,o[k]);// how close a classmate is
     else if(k==="ach")(L.won=L.won||[]).push(o.ach);
     else if(k==="job"){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,o.job);}
     else add(L,k,o[k]);
@@ -3426,11 +3428,12 @@ function schoolYear(L,q){
   if(c.st>75){add(L,"hap",-4);add(L,"hea",-3);}
   if((sec&&L.age>12)||L.age===8||L.age===11){SNAP=null;lg(L,reportCard(L));}
   // at most one school event a year: whatever the story needs, or now and then something small
-  const ev=id=>{const e=SCHOOL.find(x=>x.id===id);L.seen[id]=1;q.push(e);};
+  let w5;const ev=id=>{const e=SCHOOL.find(x=>x.id===id);L.seen[id]=1;q.push(e);};
   if(sec&&!mate(L,"mA")&&L.age<=14){castOf(L);ev("s_meet");}
   else if(c.story&&!L.seen.s_exam&&L.age===16&&mate(L,"mA")&&mate(L,"mT"))ev("s_exam");
   else if(c.x&&!c.y&&L.age===17&&mate(L,"mA")&&mate(L,"mT"))ev("s_"+c.x);
   else if(c.st>=88&&!L.seen.s_burn)ev("s_burn");
+  else if(sec&&(w5=worldLesson(L)))ev(w5.id);
   else if(ch(sec?0.55:0.25)){const l=SCHOOL.filter(e=>e.a&&!L.seen[e.id]&&L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.req||e.req(L)));if(l.length)ev(pick(l).id);}
 }
 // The last day: a yearbook, and classmates become friends or people you used to know.
@@ -3532,6 +3535,169 @@ const SCHOOL=[
     {l:"Give quietly",f:L=>{const g=Math.round(Math.max(0,Math.min(L.cash*0.1,W(L).cost)));L.cash-=g;add(L,"hap",7);near(L,"mA",6);return "You sent "+(g?fmt(L,g):"all the spare change you had")+" with no name on it. "+mn(L,"mA")+" knows your handwriting, and hasn't said anything.";}},
     {l:L=>guilty(L)?"Tell them what happened":"Tell them about the envelope",f:L=>{prize(L,"s_truth");add(L,"hap",15);near(L,"mA",25);if(guilty(L)){add(L,"rep",-6);return "You stood up and told your whole class what happened with the exam. It was very quiet. Then somebody at the back said, 'I had one too,' and then so did eleven others.";}add(L,"rep",8);return "You told your whole class about the envelope, with "+mn(L,"mA")+" nodding along beside you. By the end, four people had admitted to things nobody had even asked about.";}}]}
 ];
+// ----- One school event for every Earth, some time between 13 and 15. It takes the place of that year's ordinary one. -----
+// [prompt, choices]. Choices work like the ones in addEvents. {A} {B} {C} {T} are the hard worker, the rival, the joker and the teacher.
+const WORLD_SCHOOL={
+prime:["Your class hamster has died over the weekend, and it was your turn to have it. {T} is due in ten minutes.",[
+  ["Buy one that looks the same",0.5,{hap:5,cash:-0.002},"You bought another hamster. {T} said that it looked well, and has never mentioned that it used to be a girl.",{rep:-5,hap:-2},"You bought another hamster. It had eleven babies on Tuesday."],
+  ["Hold a funeral",{rep:7,mC:10},"You held a funeral for the class hamster. {C} gave a speech, and three people had to leave the room."]]],
+brass:["The school's steam-powered teacher has jammed, and has been saying 'Sit' for forty minutes. Everybody is sitting.",[
+  ["Climb in and fix it",0.6,{sma:6,mT:10},"You fixed the steam-powered teacher from the inside. It gave you full marks, then a biscuit it had been keeping since 1911.",{hea:-5,mC:8},"You climbed into the steam-powered teacher and turned the wrong tap. It now says 'Dance'."],
+  ["Stay sitting",{st:-12,hap:4},"You sat for three days with the steam-powered teacher. It was the best rest you'd ever had."]]],
+reds:["The class has to vote for its hardest worker. Everybody has voted for everybody. {T} says that it must be somebody.",[
+  ["Nominate {A}",{mA:18,rep:4},"You nominated {A}, who got a medal, a handshake and a photograph with a tractor, and hasn't stopped looking at it."],
+  ["Nominate the tractor",0.5,{rep:9,mC:8},"You nominated the tractor. It won, and has been promoted twice since.",{rep:-6},"You nominated the tractor. You've been asked to write four pages on why that was funny."]]],
+rome:["You've got to give a speech for or against Brutus. {B} has bagged 'for', and has brought a real knife.",[
+  ["Argue that Caesar slipped",0.55,{rep:9,sma:4},"You argued that Caesar had slipped. The class was in tears, and {B} gave you the knife as a prize.",{rep:-4},"You argued that Caesar had slipped. He's still alive, on the wall behind you, in marble, looking disappointed."],
+  ["Agree with {B}",{mB:14,rep:-2},"You agreed with {B} about Brutus. It was a very short debate, and you're both on a list now."]]],
+atomic:["It's your turn to look after the class reactor for the weekend. It's about the size of a toaster, and it likes to be talked to.",[
+  ["Take it to the pictures",0.65,{hap:8,mC:8},"You took the class reactor to the pictures. It glowed at the sad bits.",{hea:-7,rep:3},"You took the class reactor to the pictures. It got excited. There isn't a third row any more."],
+  ["Read to it at home",{sma:5,g:4},"You read to the class reactor all weekend. It's never been so stable, and you've learned a lot about toasters."]]],
+drowned:["The school raft has come loose in the night. When you wake up on the class trip, there's no land and {T}'s asleep.",[
+  ["Steer by the stars",0.6,{sma:6,rep:8},"You steered the school raft home by the stars. {T} woke up at the dock and said, 'See? No trouble at all.'",{hap:-2,mA:8},"You steered the school raft by a star that turned out to be a ferry. The ferry was very nice about it."],
+  ["Let {T} sleep and go fishing",{hap:9,mT:-5},"You spent four days adrift with your class, fishing. {T} calls it the incident. Everybody else calls it the summer."]]],
+mexica:["The school ballgame is tomorrow. The losers have to do the washing-up until spring, which is how it's done these days.",[
+  ["Play to win",0.5,{rep:9,hea:3},"You put the ball through the stone ring with your hip, and {B} washed eleven thousand bowls.",{hap:-4,mB:6},"You lost the ballgame. You've washed eleven thousand bowls, and know each one by name."],
+  ["Bet on the other side",{cash:0.02,rep:-6},"You bet against your own team in the ballgame and won {$}. You had to wash up as well, and nobody would dry."]]],
+saurian:["Your class has hatched a small triceratops, and somebody's got to have it for the summer. It's already chosen you. It's holding your sleeve.",[
+  ["Take it home",{hap:10,mC:6},"You had the class triceratops for the summer. It went back twice the size with your sleeve still in its mouth."],
+  ["Let {A} have it",{mA:16,hap:-2},"You let {A} have the class triceratops. {A} hadn't ever been given anything alive before, and wrote it a timetable."]]],
+tsar:["The school bear has got out. He's very old and only wants the kitchen, but there's an inspector in the hall.",[
+  ["Introduce him as a teacher",0.6,{rep:10,mC:10},"You introduced the bear as the gym teacher. The inspector's report calls him 'firm but fair'.",{rep:-4,hap:5},"You introduced the bear as the gym teacher. The bear introduced himself to the inspector's lunch."],
+  ["Lead him out with a herring",{sma:4,mT:10},"You led the school bear out behind the inspector's back with a herring. {T} has never breathed out so slowly."]]],
+chrome:["Everybody in class has had the new memory chip put in. You can revise a whole year in nine seconds, with adverts.",[
+  ["Get the chip",0.6,{g:14,hap:-3},"You got the memory chip, and know everything. You also know the noodle jingle, and always will.",{g:-6,hap:-4},"You got a memory chip secondhand. You know somebody else's year, and it sounds like they had a lovely time."],
+  ["Learn it the slow way with {A}",{g:6,mA:14,st:5},"You and {A} learned the year by reading it. {T} came over to see what the paper was."]]],
+arcane:["You've been told to turn a mouse into a teacup. You've turned {T} into a teacup.",[
+  ["Turn {T} back",0.6,{sma:7,mT:8},"You turned {T} back. There's a small chip in one ear, and a fondness for saucers, but you got the marks.",{rep:3,mT:-8},"You turned {T} into a teapot, a jug and a mouse, in that order. The mouse failed you."],
+  ["Hand in the teacup",{g:9,mT:-14,mC:10},"You handed in {T} as your teacup and got top marks. It took until Thursday for anybody to ask who'd done the marking."]]],
+imperial:["The King's visiting your school, and you've been picked to hold the cushion. Nobody's told you what goes on the cushion.",[
+  ["Bow, and hope",0.5,{rep:11},"You bowed. The King put his teeth on the cushion, winked and gave his speech without them.",{rep:-4,hap:4},"You bowed too low and gave the King the cushion in the stomach. You're a baronet, or possibly banned. The letter isn't clear."],
+  ["Put your lunch on it",{hap:7,mC:8},"You put your lunch on the cushion. The King ate it, and you've been thanked by Parliament."]]],
+union1812:["The lake's frozen, so there's no school, except that the school's on the other side of the lake, and it's the maths final.",[
+  ["Skate there",0.65,{g:9,hea:4},"You skated to the maths final. It was held in mittens. You came first out of four.",{hea:-9,rep:5},"You skated most of the way to the maths final. The fish were very surprised."],
+  ["Start a hockey match instead",{hap:9,g:-6,mB:8},"You started a hockey match halfway across the lake. By noon both teams were made up of people looking for the maths final, and one was {T}."]]],
+napoleon:["Your class is acting out Waterloo, and you've drawn Wellington. He has to lose. {B} is Napoleon, and has a horse.",[
+  ["Win anyway",0.4,{rep:8,mB:-8,hap:6},"You won Waterloo. The parents were silent, and then one old man at the back stood up and clapped, and was led out.",{hea:-5,mB:6},"You tried to win Waterloo. The horse had read the script."],
+  ["Lose beautifully",{loo:5,rep:7},"You lost Waterloo so beautifully that the Emperor's cousin wept. You died for eleven minutes."]]],
+nouvelle:["You've to paddle to school this week, and there's a beaver dam across the river that wasn't there on Friday.",[
+  ["Carry the canoe round",{hea:6,mA:8},"You and {A} carried the canoe round the beaver dam every day for a month. You've both got shoulders now."],
+  ["Reason with the beavers",0.35,{hap:9,sma:4},"You reasoned with the beavers. They've put in a gate. Nobody's ever believed you, except the beavers.",{hap:3,g:-4},"You reasoned with the beavers for three days and missed a test. They made some good points."]]],
+many:["The border moved last night, and it now runs through your classroom. The front row's abroad. {A}'s in the front row.",[
+  ["Smuggle {A} the homework",0.7,{mA:16,rep:3},"You smuggled {A} the homework all term in a hollowed-out sandwich. {A} came top in two countries.",{rep:-5,mA:10},"You were caught with {A}'s homework at the border, by the window. It was marked by customs. You got a C."],
+  ["Apply for a visa to the front row",{sma:5,st:4},"You applied for a visa to the front row. It came through in June, and the view is about the same."]]],
+kalmar:["Your class photograph is outdoors at noon. It's December. There isn't a noon.",[
+  ["Hold a candle",{loo:5,hap:4},"You're the only person who can be seen in the class photograph. You look saintly. Everybody else is a pair of eyes."],
+  ["Pull a face, since nobody will know",0.5,{hap:7,mC:8},"You pulled a face in the dark, and so did everybody else. Nobody will ever know, but you all do.",{rep:-4,hap:4},"You pulled a face in the dark. It's the exact moment that the northern lights came on."]]],
+quake:["It's the weekly earthquake drill. Everybody's under a desk except {C}, who says that this one's real.",[
+  ["Believe {C}",0.6,{rep:9,mC:14},"You got everybody out because {C} said so. The ceiling came down on the empty desks. {C} has been unbearable, and is allowed to be.",{hap:-2,mC:8},"You got everybody out because {C} said so. It was a lorry."],
+  ["Stay under the desk",{hea:-3,hap:2},"You stayed under the desk. It was real, but it was a small one, and you all slid gently into the next classroom."]]],
+byzantine:["The school is choosing its colours again. The Blues are on the left of the hall and the Greens are on the right. You're in the middle, in white.",[
+  ["Pick a side at random",0.5,{rep:7,mB:6},"You picked a side at random, and it won. You've got two hundred new cousins.",{hea:-6,rep:3},"You picked a side at random. There were chairs. It was over by the weekend."],
+  ["Say that white's a team",{rep:6,mC:12},"You said that white was a team, and {C} joined it. There are nine of you now. Nobody has any idea what to throw at you."]]],
+nixon:["{T} has found a tape recorder under the desk. It's been running all year, and it isn't clear who put it there.",[
+  ["Ask to hear it",0.55,{hap:8,mC:8},"You all listened to the tape. It's nine hours of {T} singing in an empty classroom, and it's really good.",{rep:-6},"You all listened to the tape. It's mostly you."],
+  ["Accidentally erase it",{mT:14,sma:2},"You accidentally erased eighteen and a half minutes of the tape. {T} has never asked how you knew which ones."]]],
+soccer:["It's the school cup final, and nobody's saved a penalty in this goal since 1994. You've been handed the gloves.",[
+  ["Dive left",0.45,{rep:12,hap:9},"You dived left and saved it. There's a small brass plaque on the post, and your name's spelled nearly right.",{hap:-4},"You dived left. The ball went right, slowly. You had time to watch."],
+  ["Stand very still",0.45,{rep:9,mC:6},"You stood very still, and the ball hit you in the face. It counts.",{hap:-3,rep:2},"You stood very still, and looked dignified, and it went between your knees."]]],
+anglo:["Your class has been told to learn German, and then not to, and then to again. The exam's tomorrow, and nobody knows which exam it is.",[
+  ["Revise both",{sma:7,st:10},"You revised both. The exam was in Danish."],
+  ["Answer in drawings",0.5,{g:8,hap:5},"You answered the whole exam in drawings. Three examiners in two countries agreed on a mark for the first time ever.",{g:-6,hap:3},"You answered the whole exam in drawings. One of them has been classified."]]],
+steamrome:["The school steam chariot is in the Junior Circus on Saturday. It needs a driver, who gets the glory, and a mechanic, who gets to live.",[
+  ["Drive",0.5,{rep:12,favor:8,hap:6},"You won the Junior Circus by half a boiler. A senator shook your hand and asked who your people were.",{hea:-12,rep:5},"You came off at the second bend of the Junior Circus. The chariot finished third without you."],
+  ["Be the mechanic",{sma:7,favor:4,mB:8},"You kept the school chariot in one piece, and {B} drove it to a win. {B} told the crowd it was a good machine. That's practically a kiss."]]],
+cats:["Class starts in five minutes, and the headmaster has fallen asleep on your homework. He's very large, and he's purring.",[
+  ["Lure him off with a laser pointer",0.55,{g:7,hap:6},"You lured the headmaster off your homework with a laser pointer. He chased it into the staff room, and it's been closed since.",{favor:-6,hea:-3},"You waved a laser pointer at the headmaster. He looked at the dot, then at you, then went back to sleep, on you."],
+  ["Hand him in with it",{favor:9,g:5},"You handed in your homework with the headmaster on it. He'd dribbled on the last page, which counts as a signature."]]],
+vinland:["Your class is putting on the Sagas, and {T} wants real axes. For the feel of it.",[
+  ["Learn to juggle them",0.55,{rep:10,mC:8},"You juggled three axes in the school Sagas. The old folk banged on the tables until one broke.",{hea:-8,rep:5},"You juggled three axes in the school Sagas. You caught two."],
+  ["Paint some wooden ones",{sma:4,mT:-4,mA:10},"You and {A} painted wooden axes in the night and swapped them. {T} still talks about how heavy they felt."]]],
+khanate:["Today's exam is on horseback, at a gallop, and you have to write neatly.",[
+  ["Dictate it to the horse",0.4,{rep:9,hap:7},"You dictated the exam to the horse. It passed. You've to resit in the spring.",{hap:4,g:-4},"You dictated the exam to the horse, who ate it."],
+  ["Stop, write, and catch up",0.65,{g:9,hea:3},"You stopped, wrote every answer neatly, and caught the others up before the river. {T} saw, and gave you a mark for tactics.",{g:-3,hea:-4},"You stopped to write. The horse didn't."]]],
+disco:["It's the school disco contest. You've a strong feeling that it was last year as well, with the same songs, and that {B} wins with a spin.",[
+  ["Do the spin first",0.65,{rep:10,mB:-6,hap:6},"You did {B}'s spin first and won. {B} said, 'That's odd, I was about to.' You've the oddest feeling that you'll do it again next year.",{hap:-3,mB:6},"You did the spin first and fell over. You'd forgotten that you do that every year."],
+  ["Ask who keeps resetting the calendar",{sma:8,mT:6},"You asked {T} why it's always 1977. {T} went white, checked the door and whispered, 'You've asked me that before.'"]]],
+spacewest:["The school rodeo team has one tank of air to last the week: enough for more practice, or for the rescue drill. The Derby's on Friday.",[
+  ["Practise",0.5,{rep:11,hap:6,favor:-6},"You used the air to practise, and won the school rodeo. Your rocket-horse took the bow.",{hea:-9,favor:-10},"You used the air to practise. On Friday somebody fell off, and nobody had done the rescue drill. You held your breath for a very long time."],
+  ["Do the rescue drill",{favor:8,mA:8,sma:3},"You did the rescue drill. On Friday you came last at the rodeo and carried two of the winners home."]]],
+pharaoh:["The class project is a pyramid. {B} has made one out of card. Yours has to be in orbit by Thursday.",[
+  ["Launch it",0.5,{sma:7,rep:9},"You launched your pyramid. It goes over at ten past nine every night, and the whole street waves.",{rep:-3,hap:4},"You launched your pyramid. It landed on {B}'s."],
+  ["Bury something in it instead",{mC:10,hap:5},"You buried {C}'s lunch in your pyramid with full honours. It'll be opened in four thousand years, and somebody will be cross."]]],
+pirates:["You and {B} have each found half a map in the school library. {B} is looking at you. You're looking at {B}.",[
+  ["Put them together",{mB:16,cash:0.05},"You and {B} put the map together and dug up {$} each, and a note from two other pupils, eighty years ago, who'd done the same."],
+  ["Sail alone with your half",0.3,{cash:0.12,mB:-10},"You sailed alone with half a map and guessed the rest. You dug up {$}, and {B} was sitting in the boat when you got back.",{hap:-4,mB:-6},"You sailed alone with half a map. You found half an island."]]],
+knights:["You're to be apprenticed. The knight has a horse, a quest and four bars of signal. The blacksmith has a warm room and all his fingers.",[
+  ["Choose the knight",0.55,{rep:10,hea:3},"You were squire to a knight for a summer. You carried the lances, the charger and the other charger.",{hea:-8,hap:4},"You were squire to a knight for a summer. The quest was real. So was the thing at the end of it."],
+  ["Choose the blacksmith",{sma:5,cash:0.03},"You worked for the blacksmith for a summer and made {$} and a very good phone stand."]]],
+deep:["You've won a trip to the surface. There are two tickets, and everybody in class has suddenly remembered how much they like you.",[
+  ["Take {A}",{mA:20,hap:8},"You took {A} to the surface. {A} looked up, held on to a fence, and didn't let go of it or say anything for an hour. Then: 'It just keeps going.'"],
+  ["Sell the second ticket",{cash:0.08,rep:-5},"You sold your second ticket for {$} and saw the sky by yourself. You kept turning round to tell somebody."]]],
+snowball:["It's the day of the great mammoth race. It's also the day that word comes from the school across the ice: they've run out of fuel.",[
+  ["Race",0.5,{rep:10,hap:7},"You won the mammoth race. The supplies got there a day later, with somebody else, and it was all right. You did ask.",{hap:-4},"Your mammoth stopped in the middle of the race to look at the other school, a long way off, and wouldn't go on."],
+  ["Haul the fuel over",{rep:9,hea:-4,mC:8},"You hauled the fuel across the ice with {C} singing the whole way. They'd burned every desk but one, and they'd saved it for you to sit on."]]],
+britmars:["Tea is at four, and you're to pour it for the Governor. In this gravity, it comes out of the pot slowly and then goes wherever it likes.",[
+  ["Pour with confidence",0.5,{rep:11},"You poured the Governor's tea. It crossed the room in one long ribbon and went into the cup. Nobody has ever breathed so quietly.",{rep:-3,hap:6},"You poured the Governor's tea. It's still up there. They've put a small fence round it."],
+  ["Hand over the pot and a straw",{sma:4,mC:8},"You gave the Governor the teapot and a straw. It's how everybody does it now, but it's called a Governor."]]],
+bugs:["The school beetle won't take anybody to school today. It's lying on its back with its legs in the air, and there are thirty of you waiting.",[
+  ["Tickle it",0.55,{hap:8,rep:6},"You tickled the school beetle. It turned over at once and got you all there in four minutes, some of you still aboard.",{hea:-5,hap:3},"You tickled the school beetle. It likes you now. It's sitting on you."],
+  ["Declare a holiday",0.5,{rep:8,st:-8},"You declared a holiday, and everybody assumed that somebody had told you to.",{rep:-3,st:-5},"You declared a holiday. {T} came out from behind the beetle."]]],
+samuraiwest:["The dojo master says that the test is to snatch a pebble from his hand. {B} has been trying since Tuesday.",[
+  ["Snatch it",0.35,{rep:12,sma:3},"You snatched the pebble. The master looked at his hand, and then at you, and then went and lay down.",{hea:-3,mB:8},"You snatched at the pebble and got a slap on the wrist so quick that it hurt the day before. {B} moved up to make room for you."],
+  ["Offer him a better pebble",{sma:7,rep:5},"You offered the master a better pebble. He put his down to look at it. 'Nobody's ever asked what I like,' he said."]]],
+ming:["The examination hall has nine thousand desks, and you've been given number one. Everybody's going to be able to see your paper.",[
+  ["Write large",{rep:8,mA:8},"You wrote large. Nine thousand people passed, and each of them has sent you a pear."],
+  ["Write nonsense, then change it",0.6,{g:10,mB:-6},"You wrote nonsense, and changed it in the last five minutes. You came first. You've had to move house.",{g:-9,hap:-3},"You wrote nonsense, and then they rang the bell. Nine thousand people would like a word."]]],
+prohibition:["The school's lemonade stand has made more money than the bank. {T} would like to know what's in the lemonade.",[
+  ["Say 'lemons'",0.55,{cash:0.05,mC:10},"You said 'lemons'. {T} had a sip, sat down, and bought the rest for {$}.",{rep:-5,mT:-6},"You said 'lemons'. {T} has asked you to point to a lemon."],
+  ["Tip it in the pond",{rep:5,hap:4},"You tipped the lemonade in the pond. The ducks sang until dawn."]]],
+atlantis:["Sports day's under water this year, on the reef, and the reef hasn't agreed to it. It's sent an octopus.",[
+  ["Negotiate",0.6,{rep:10,sma:4},"You negotiated with the reef. The octopus shook hands on it eight times, and is running in the relay, as the relay.",{hap:-2,mB:6},"You negotiated with the reef. You've signed something. The octopus has your shoes."],
+  ["Ask the octopus to be the judge",{hap:6,mT:8},"You asked the octopus to judge sports day. It held up eight scores for everybody, and nobody could complain."]]],
+olympic:["You and {B} have the same mark in everything. The school settles these things the usual way: a hundred metres, now, in your uniforms.",[
+  ["Run it",0.5,{g:8,hea:4},"You beat {B} by a shoe. It wasn't on your foot at the time, but it's in the rules.",{g:-4,mB:10},"{B} beat you by a nose, and it was a very fair nose. You've started training together."],
+  ["Hold hands over the line",{mB:18,rep:6},"You held {B}'s hand and crossed the line together. There was no rule for it. There's now a rule for it."]]],
+deco:["The school trip is by airship. Somebody's let go of the rope, and it's {C}, and {C} is still holding it, from underneath.",[
+  ["Haul {C} in",0.75,{mC:20,rep:8},"You hauled {C} in through a window at two thousand feet. {C} said that the view was better out there, and was then sick in a champagne bucket.",{hea:-6,mC:15},"You hauled {C} in, and went out. {C} hauled you in. It went on like that until Baltimore."],
+  ["Ask the pilot to go down",{sma:4,mC:10},"You asked the pilot to go down, very politely. {C} was set gently on the roof of an opera house, and stayed for the second half."]]],
+robots:["There's a robot in your class who gets everything right. Today it's put its hand up and got something wrong, on purpose. It's looking round to see if anybody noticed.",[
+  ["Laugh with it",{hap:7,rep:5},"You laughed with the robot, and it made a noise like a kettle being happy. It's been wrong three times this week, and it's having a wonderful time."],
+  ["Ask it to do your homework",0.5,{g:10},"You asked the robot to do your homework. It did, with one mistake on every page. It said that you'd enjoy them.",{g:-5,hap:3},"You asked the robot to do your homework. It asked you to do its feelings. You were both up all night."]]],
+fungal:["The exam's on spores. The spores have got into the exam. The paper has grown a small brown cap, and it's humming.",[
+  ["Ask it the answers",0.6,{g:9,hap:4},"You asked the exam paper for the answers and it told you. It'd been wanting to talk about itself for ages.",{g:-3,hap:5},"You asked the exam paper for the answers. It told you a secret about {B} instead."],
+  ["Water it, and wait",{sma:5,mT:8},"You watered your exam paper. By the end there were four, and all of them had passed."]]],
+dinorome:["It's sports day at the Colosseum. The egg-and-spoon race is with real eggs, and one of the mothers has turned up.",[
+  ["Keep running",0.45,{rep:11,hea:3},"You won the egg-and-spoon race by eleven minutes, and didn't stop until Naples.",{hea:-10,rep:6},"You kept running in the egg-and-spoon race. She was faster. She only wanted the egg, but she was very clear about it."],
+  ["Give her the egg back",{hap:7,rep:6},"You gave the egg back to its mother. She put it down, looked at the crowd, and then nudged you over the finishing line."]]],
+redmars:["The class potato has failed to meet its target. There's a form for that. The potato has to sign it.",[
+  ["Sign for the potato",0.65,{sma:3,mC:8},"You signed for the potato. It's been given a warning, and a younger potato to train.",{rep:-5},"You signed for the potato. The handwriting's been compared. You're now jointly responsible for the harvest."],
+  ["Speak in its defence",{rep:9,mA:6},"You spoke for eleven minutes in defence of the class potato. The committee was moved. It's got a flat with a window."]]],
+pocket:["The school bus is a mouse, and there's cheese on the kitchen floor. Everybody's shouting 'No' at the driver, and the mouse isn't listening.",[
+  ["Grab the reins",0.5,{rep:10,hea:2},"You grabbed the reins and turned the school mouse an inch from the trap. The driver's asked if you'd like the job.",{hea:-7,hap:4},"You grabbed the reins, and the mouse stopped. The rest of you didn't. The cheese was soft, at least."],
+  ["Jump for the skirting board",{hea:-2,mC:10},"You and {C} jumped for the skirting board and watched the school mouse go by with the trap on its tail. You were marked absent."]]],
+gameshow:["Detention has been bought by a network. If you can last an hour without blinking, you win a car. If you blink, there's gravy.",[
+  ["Don't blink",0.35,{cash:0.4,rep:6},"You didn't blink for an hour. The car wouldn't fit through the door, so they gave you {$} instead.",{hap:4,rep:3},"You blinked. It was good gravy, though, and there was a lot of it."],
+  ["Look at the camera and wink",{rep:9,mC:8},"You winked, which is only half a blink. The judges argued until the end of the hour, and it was the most watched detention ever."]]],
+winged:["It's the landing exam. Everybody can take off. The examiner's standing in the middle of the X with a clipboard and a helmet.",[
+  ["Aim for the X",0.5,{g:9,rep:6},"You landed on the X, folded your wings and asked if there was anything else. The examiner took off the helmet to you.",{hea:-5,hap:3},"You aimed for the X. The examiner was still on it. You've both been given a certificate for bravery."],
+  ["Stay up there a bit longer",{hap:9,g:-4,st:-10},"You stayed up until sunset, and one by one the class came back up to join you. The examiner put down the clipboard, and came as well."]]],
+vienna:["The coffee exam is a blind tasting. One of the six cups is tea. Nobody will say what happens to people who get it wrong.",[
+  ["Trust your nose",0.55,{g:9,sma:4},"You found the tea. The examiner kissed you on both cheeks, and had it taken outside and buried.",{g:-5,hap:-3},"You called the tea 'a light roast'. An old man at the back fainted."],
+  ["Drink all six quickly",{hap:6,st:12,mC:6},"You drank all six cups and have since finished the exam, next year's exam, a waltz and a shed."]]],
+abyss:["It's hide-and-seek in the wreck, and you're it. You've found everybody. You've found one more than there should be.",[
+  ["Say 'found you'",0.6,{hap:8,rep:5},"You said 'found you'. It was a very old, very shy eel who'd been waiting ninety years for somebody to look.",{hea:-5,rep:4},"You said 'found you'. It said the same. You've never swum so fast."],
+  ["Count again",{sma:4,mA:6},"You counted again and got the right number. {A} counted too, and got the other number. You've both agreed not to talk about it."]]],
+lunarsoviet:["Your class is broadcasting a poem to Earth, and {A} has frozen. There are nine seconds of silence, and two billion people are leaning in.",[
+  ["Say the next line",{mA:18,rep:6},"You said the next line, and {A} said the one after. It's taught in schools now, with the nine seconds left in."],
+  ["Do a slow somersault",0.6,{rep:10,mC:8},"You did a slow somersault behind {A}. It went on for four minutes, and Earth has asked for more poetry.",{rep:-4,hap:4},"You did a slow somersault behind {A}, into the off switch."]]],
+tesla:["The headmaster's electric chair is only an electric chair in the sense that it's a very comfortable armchair. But it's humming, and he's inside it, floating.",[
+  ["Turn it off",0.6,{sma:5,mT:6},"You turned the headmaster off gently. He came down with his hair straight up and gave the whole school the afternoon.",{hap:6,rep:-2},"You turned the knob the wrong way. He could be seen from the next town, and was said to be enjoying it."],
+  ["Hold a light bulb near him",{hap:7,mC:8},"You held a light bulb near the headmaster and it lit up. You did the rest of the lesson by him. He was marking."]]]
+};
+const cast5=(L,t)=>t.replace(/\{([ABCT])\}/g,(m,k)=>mn(L,"m"+k));
+Object.entries(WORLD_SCHOOL).forEach(([w,[t,cs]])=>SCHOOL.push({id:"sw_"+w+"_school",wid:w,self:1,t:L=>cast5(L,t),c:cs.map(x=>{const o=optn(x);return {l:L=>cast5(L,o.l),f:L=>cast5(L,o.f(L))};})}));
+const worldLesson=L=>{const e=SCHOOL.find(x=>x.wid===L.world);return e&&!L.seen[e.id]&&L.age>=13&&L.age<=15&&["mA","mB","mC","mT"].every(k=>mate(L,k))&&(L.world!=="spacewest"||favor(L)!=null)&&ch([0.4,0.6,1][L.age-13])?e:null;};
 const sawExam=()=>{mem();S.mem.exam=1;};// the exam always happens in your first school life, and in about half of them after that
 function castOf(L){
   if(mate(L,"mA"))return;const c=school(L);mem();c.story=!S.mem.exam||ch(0.5);
