@@ -1353,9 +1353,10 @@ const GEN=[
   {id:"g_party",a:[14,19],p:0.15,t:"You're invited to a party at a classmate's house while their parents are away.",c:[
     {l:"Go and have fun",f:L=>{if(ch(0.15)){add(L,"rep",-5);add(L,"hap",-4);return "The authorities broke it up. Your parents heard everything.";} add(L,"hap",10);return "Best night of the year.";}},
     {l:"Stay home and study",f:L=>{add(L,"sma",3);return "You heard all about it on Monday.";}}]},
-  {id:"g_crush",a:[13,19],p:0.14,req:L=>!partner(L),t:L=>"You have a huge crush on "+first(rndName(W(L),L.country,L.sex==="m"?"f":"m"))+" from class.",c:[
-    {l:"Ask them out",f:L=>{if(ch(0.25+L.s.loo/250)){const r=mkRel(L,"Partner",{sex:L.sex==="m"?"f":"m",age:L.age,close:70});add(L,"hap",12);return "They said yes! You're going out with "+first(r.name)+".";} add(L,"hap",-8);return "They said they 'just want to be friends'. Ouch.";}},
-    {l:"Keep it secret",f:L=>"You doodled their name in your notebook and told no one."}]},
+  {id:"g_crush",a:[13,19],p:0.14,req:L=>!partner(L),t:L=>{const c=crushes(L);return "Two people from class keep making you blush: "+first(c.f)+" and "+first(c.m)+".";},c:[
+    {l:L=>"Ask "+first(crushes(L).f)+" out (girl)",f:L=>askOut(L,"f")},
+    {l:L=>"Ask "+first(crushes(L).m)+" out (boy)",f:L=>askOut(L,"m")},
+    {l:"Keep it secret",f:L=>"You doodled a name in your notebook and told no one."}]},
   {id:"g_cheat",a:[12,18],p:0.08,t:"A classmate offers you the answers to tomorrow's big exam.",c:[
     {l:"Take the answers",f:L=>{if(ch(0.25)){add(L,"rep",-10);add(L,"hap",-6);return "You were caught and had to sit the exam again in detention.";} add(L,"hap",4);return "Top marks. You feel a little hollow about it.";}},
     {l:"Refuse",f:L=>{add(L,"rep",3);return "You studied all night and did fine on your own.";}}]},
@@ -1673,6 +1674,17 @@ addEvents("pocket",["Rain is forecast. Residents should move upstairs, or to a d
 ]);
 
 // ===== Actions =====
+// this year's two crushes, kept on the life so their names hold still
+function crushes(L){if(!L.crush||L.crush.age!==L.age)L.crush={age:L.age,f:rndName(W(L),L.country,"f"),m:rndName(W(L),L.country,"m")};return L.crush;}
+function askOut(L,sex){
+  const name=crushes(L)[sex];
+  if(ch(0.25+L.s.loo/250)){mkRel(L,"Partner",{sex,name,age:L.age,close:70});add(L,"hap",12);return first(name)+" said yes! You're going out together.";}
+  add(L,"hap",-8);return first(name)+" said they 'just want to be friends'. Ouch.";
+}
+function findLove(L,sex){
+  if(ch(0.25+L.s.loo/200)){const a=L.age+rr(-4,5);const r=mkRel(L,"Partner",{sex,age:L.age<18?rr(16,17):clamp(a,18,110),close:rr(55,80)});add(L,"hap",10);return "You met "+r.name+", "+r.age+". Sparks flew.";}
+  add(L,"hap",-3);return "Nobody caught your eye this year.";
+}
 function babyTry(L,p){
   const pt=partner(L);if(!pt)return "You have no partner.";
   const mAge=L.sex==="f"?L.age:pt.age; if(L.sex===pt.sex){ if(ch(0.6)){return adopt(L);} return "The adoption agency put you on a waiting list.";}
@@ -1726,7 +1738,7 @@ function genActs(L){
     {k:"doc",n:"See a doctor",d:"Costs "+fmt(L,c*0.04)+". Treats illness.",cost:0.04,f:L=>{if(L.ill){if(ch(0.75)){const i=L.ill;L.ill=null;add(L,"hea",rr(8,15));return "The doctor cured your "+i+".";}return "The treatment didn't take. Try again next year.";} add(L,"hea",rr(2,5));return "Clean bill of health.";}},
     {k:"spa",n:w.lab.spa,d:"Costs "+fmt(L,c*0.03)+". Looks and mood.",cost:0.03,min:14,f:L=>{add(L,"loo",rr(3,7));add(L,"hap",rr(2,5));return "You emerged polished and glowing.";}},
     {k:"trip",n:w.lab.trip,d:"Costs "+fmt(L,c*0.15)+". A real break.",cost:0.15,min:18,f:L=>{add(L,"hap",rr(8,15));add(L,"hea",rr(0,3));return "You came home rested, sunburnt and full of stories.";}},
-    {k:"love",n:"Look for love",d:"Meet someone.",min:16,req:L=>!partner(L),f:L=>{if(ch(0.25+L.s.loo/200)){const r=mkRel(L,"Partner",{sex:L.flags.pref||(L.sex==="m"?"f":"m"),age:clamp(L.age+rr(-4,5),16,110),close:rr(55,80)});add(L,"hap",10);return "You met "+r.name+", "+r.age+". Sparks flew.";} add(L,"hap",-3);return "Nobody caught your eye this year.";}},
+    {k:"love",n:"Look for love",d:"Meet someone.",min:16,req:L=>!partner(L),sub:L=>[{l:L.age<18?"Meet a girl":"Meet a woman",f:L=>findLove(L,"f")},{l:L.age<18?"Meet a boy":"Meet a man",f:L=>findLove(L,"m")},{l:"Meet anyone",f:L=>findLove(L,ch(0.5)?"m":"f")}]},
     {k:"friend",n:"Make a friend",d:"Someone to call.",min:5,f:L=>{if(ch(0.6)){const r=mkRel(L,"Friend",{age:clamp(L.age+rr(-3,3),5,110)});add(L,"hap",5);return "You hit it off with "+r.name+".";}return "You tried, but it didn't click with anyone.";}},
     {k:"lotto",n:"Buy a lottery ticket",d:"Costs "+fmt(L,c*0.001)+". Long odds.",cost:0.001,min:18,f:L=>{if(ch(0.002)){const g=c*rr(80,400);L.cash+=g;add(L,"hap",30);L.flags.lotto=1;return "YOU WON THE JACKPOT: "+fmt(L,g)+"!";} if(ch(0.05)){const g=Math.round(c*0.02);L.cash+=g;return "You won a small prize: "+fmt(L,g)+".";} return "Not a winner. Not even close.";}},
     {k:"move",n:"Move to another country",d:"Costs "+fmt(L,c*0.3)+". Fresh start in this world.",cost:0.3,min:18,sub:L=>W(L).countries.filter(x=>x[0]!==L.country).map(x=>({l:x[0],f:L=>{if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}moveCountry(L,x[0]);add(L,"hap",5);return "You packed up and moved to "+L.city+", "+L.country+".";}}))},
@@ -1754,7 +1766,7 @@ function relActs(L,r){
   if(L.age>=18&&L.cash>0&&(r.role==="Mother"||r.role==="Father"||r.role==="Son"||r.role==="Daughter"||r.role==="Brother"||r.role==="Sister"))o.push({k:"gift",l:"Give them money",f:()=>{const g=Math.round(Math.max(L.cash,0)*0.05);L.cash-=g;r.close=clamp(r.close+10);return "You gave "+first(r.name)+" "+fmt(L,g)+". They hugged you.";}});
   o.push({k:"argue",l:"Pick a fight",f:()=>{r.close=clamp(r.close-rr(8,20));add(L,"hap",-3);return "You argued with "+first(r.name)+" about nothing important.";}});
   if(r.role==="Partner"&&L.age>=18)o.push({k:"propose",l:"Propose",f:()=>{if(ch(r.close/110)){r.role="Spouse";L.flags.married=(L.flags.married||0)+1;add(L,"hap",15);const c=Math.round(W(L).cost*0.3);L.cash-=c;return first(r.name)+" said yes! The wedding cost "+fmt(L,c)+" and was worth every coin.";} r.close=clamp(r.close-20);return first(r.name)+" said they aren't ready.";}});
-  if(r.role==="Spouse")o.push({k:"baby",l:"Try for a baby",f:()=>babyTry(L,0.55)});
+  if(r.role==="Spouse"&&(r.sex!==L.sex||L.age<25))o.push({k:"baby",l:r.sex===L.sex?"Apply to adopt":"Try for a baby",f:()=>babyTry(L,0.55)});
   if(r.role==="Spouse"&&L.age>=25)o.push({k:"adopt",l:"Adopt a child",f:()=>adopt(L)});
   if(r.role==="Partner"||r.role==="Spouse")o.push({k:"break",l:r.role==="Spouse"?"Divorce":"Break up",f:()=>{const wasS=r.role==="Spouse";r.role="Ex";r.close=clamp(r.close-40);add(L,"hap",-10);if(wasS){const c=Math.round(Math.max(L.cash,0)*0.4);L.cash-=c;return "The divorce was final. It cost you "+fmt(L,c)+".";}return "You and "+first(r.name)+" went your separate ways.";}});
   return o;
@@ -2349,7 +2361,7 @@ function nextEv(){
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}return;}
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evW").textContent=e.id==="rift"?"A rift opens":eN(W(L));
-  $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(c.l)+'</button>').join("");$("ev").hidden=false;
+  $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
   $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const r=tok(L,c.f(L));lg(L,r);
     $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").textContent=r;$("evR").hidden=false;save();render();
     if(e.id==="rift")$("evW").textContent=eN(W(L));
