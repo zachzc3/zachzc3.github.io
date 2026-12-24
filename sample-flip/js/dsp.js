@@ -130,6 +130,6 @@ const DSP = (() => {
     for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) { d.setInt16(o, Math.max(-1, Math.min(1, chs[k][i])) * 32767, true); o += 2; }
     return buf;
   }
-  return { mono, resample, stretch, renderChop, onsets, tempo, wav };
+  return { mono, resample, stretch, renderChop, flux, onsets, tempo, wav };
 })();
 if (typeof module !== "undefined") module.exports = DSP;

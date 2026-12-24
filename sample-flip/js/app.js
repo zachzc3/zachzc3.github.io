@@ -77,7 +77,9 @@ async function addSample(name, buf) {
   ENGINE.audio[id] = a; files[id] = keep;
   STORE.putFile(id, keep).catch(() => say("Added, but this browser will not keep it after you close the page. Save a song file.", true));
   const s = { id, name: name.replace(/\.[a-z0-9]{2,4}$/i, "").slice(0, 120), credit: "" };
-  edit(() => P.samples.push(s)); if (!FINDER.take(s)) addLayer(s);
+  edit(() => P.samples.push(s)); render();
+  if (FINDER.take(s)) return;
+  if (a.ch[0].length / a.sr > 20) { await PARTS.run(s); say(`${s.name} added. Pick a part to sample.`); } else addLayer(s);
 }
 function addLayer(s, loop) {
   const a = ENGINE.audio[s.id]; if (!a) return;
@@ -92,7 +94,8 @@ function addLayer(s, loop) {
     for (let i = 0; loop.beats && i < l.steps.length; i += loop.beats * 4) l.steps[i] = l.chops[0].id;
   }
   l.steps[0] = l.chops[0].id;
-  edit(() => P.layers.push(l)); select(l.id);
+  if (loop?.label) l.name = loop.label;
+  edit(() => { if (loop?.bpm) P.bpm = loop.bpm; P.layers.push(l); }); select(l.id);
   if (loop) { const w = Math.min(d, Math.max(4, (loop.e - loop.s) * 2)), v = clamp((loop.s + loop.e - w) / 2, 0, d - w); view = [v, v + w]; drawEditor(); return; }
   say(`${s.name}: cut into ${l.chops.length} ${l.chops.length === 1 ? "chop" : "chops"}. Tap them, then place them in the pattern.`);
 }
@@ -128,13 +131,13 @@ async function mic() {
 function render() {
   $("#songName").value = P.name; $("#bpm").value = +P.bpm.toFixed(1); $("#swing").value = P.swing; $("#undo").disabled = !undoStack.length;
   $("#barCount").textContent = `${P.bars} bars, ${clock(P.bars * 16 * ENGINE.stepLen(P)).split(".")[0]}`;
-  drawCrate(); drawTimeline(); drawEditor(); drawPlay(); FINDER.draw();
+  drawCrate(); drawTimeline(); drawEditor(); drawPlay(); FINDER.draw(); PARTS.draw();
 }
 function drawCrate() {
   $("#crate").innerHTML = P.samples.map(s => `<li data-sid="${esc(s.id)}">
     <div><input class="nm" data-field="name" aria-label="Sample name" value="${esc(s.name)}"><input class="cr" data-field="credit" aria-label="Artist or source" placeholder="Add artist or source" value="${esc(s.credit)}"></div>
     ${missing.has(s.id) ? `<p class="hint">Audio not found. Remove it and add the file again.</p>` : ""}
-    <div class="row">${missing.has(s.id) ? "" : `<button data-act="hear">Listen</button><button data-act="use">New layer</button>`}<button data-act="dropSample" aria-label="Remove ${esc(s.name)}">Remove</button></div></li>`).join("");
+    <div class="row">${missing.has(s.id) ? "" : `<button data-act="hear">Listen</button><button data-act="use">New layer</button><button data-act="suggest">Suggest parts</button>`}<button data-act="dropSample" aria-label="Remove ${esc(s.name)}">Remove</button></div></li>`).join("");
 }
 function drawTimeline() {
   const solo = P.layers.some(l => l.solo), box = $("#timeline"); box.style.setProperty("--bars", P.bars);
@@ -145,7 +148,7 @@ function drawTimeline() {
       <button class="ms" data-act="mute" aria-pressed="${l.mute}" aria-label="Mute ${esc(l.name)}" title="Mute">M</button><button class="ms" data-act="solo" aria-pressed="${l.solo}" aria-label="Solo ${esc(l.name)}" title="Solo">S</button>
       <input type="range" data-vol min="0" max="1.2" step="0.01" value="${l.vol}" aria-label="Volume of ${esc(l.name)}" title="Volume"></div>
       ${l.on.map((v, i) => `<button class="bar${v ? " on" : ""}${four(i)}" data-bar="${i}" aria-pressed="${v}" aria-label="${esc(l.name)}, bar ${i + 1}"></button>`).join("")}</div>`).join("") +
-    (P.layers.length ? "" : `<p class="empty">No layers yet. Add an audio file or record something, and it becomes your first layer.</p>`);
+    (P.layers.length ? "" : `<p class="empty">No layers yet. Add an audio file or record something to get started.</p>`);
 }
 const KNOBS = {
   pitch: ["Pitch", -12, 12, 1, v => v ? (v > 0 ? "+" : "−") + Math.abs(v) + (Math.abs(v) === 1 ? " semitone" : " semitones") : "original"],

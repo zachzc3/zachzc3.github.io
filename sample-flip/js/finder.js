@@ -29,7 +29,7 @@ const FINDER = (() => {
     try { await loadApi(); } catch (x) { return note("Could not reach YouTube. Check your connection or ad blocker, then press Load again."); }
     if (!player) player = new YT.Player("yt", {
       host: "https://www.youtube-nocookie.com", videoId: vid, width: "100%", height: "100%", playerVars: { playsinline: 1, rel: 0, start: Math.floor(s) },
-      events: { onReady: () => { ready = true; cue(); }, onError: x => note(why(x.data)), onStateChange: x => { if (x.data === 1) { ENGINE.stop(); hush(); note(""); } button(); } }
+      events: { onReady: () => { ready = true; cue(); }, onError: x => note(why(x.data)), onStateChange: x => { if (x.data === 1) { ENGINE.stop(); hush(); PARTS.stop(); note(""); } button(); } }
     });
     else if (ready) cue();
   }
@@ -90,5 +90,5 @@ const FINDER = (() => {
   const was = ENGINE.T.onchange; ENGINE.T.onchange = () => { was(); if (ENGINE.T.playing) pause(); };
   for (const k of ["breakdown", "hear"]) { const f = ACT[k]; ACT[k] = b => { pause(); f(b); }; }
   $("#fileAudio").addEventListener("cancel", () => pending = null);
-  return { draw, parse, seconds, take(smp) { const f = pending; pending = null; return !!f && cut(f, smp); }, forget() { pending = null; } };
+  return { draw, pause, parse, seconds, take(smp) { const f = pending; pending = null; return !!f && cut(f, smp); }, forget() { pending = null; } };
 })();
