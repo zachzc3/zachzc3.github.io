@@ -125,6 +125,7 @@ select{font:inherit;padding:9px;background:#172232;color:#fff;border:1px solid #
 .drawer>summary::-webkit-details-marker{display:none}.drawer>summary:hover{background:var(--panel2)}.drawer>summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .drawer>summary b{color:var(--gold)}.drawer>summary span{color:var(--mute);font-size:14px;text-align:right}.drawer>summary span::after{content:' ▾'}.drawer[open]>summary span::after{content:' ▴'}
 .drawer>.body{padding:0 16px 16px}.drawer .vault{margin:0;padding:0;border:0;background:none}
+.story{list-style:none;margin:0 0 14px;padding:0}.story li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid #ffffff18}.story b{color:var(--gold)}.closing{font-size:19px;font-style:italic;color:var(--gold)}
 .vault{margin:16px auto;overflow-wrap:anywhere}
 .vault summary{cursor:pointer;color:var(--gold);padding:12px 0;border-top:1px solid #ffffff30}
 .shelf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:18px}
@@ -1277,7 +1278,7 @@ function raids(s){
  }
 }
 function claim(s,by,path){const e=empire(s),w={by,path,year:s.year};e.wins.push(w);e.win??=w}
-function takeOver(s,i){const e=empire(s);s.rivals[i].yours=1;e.own[i]=100;if(e.raid?.by===i)e.raid=null;s.event={id:'takeover',ri:i,result:null};s.phase='event'}
+function takeOver(s,i){const e=empire(s);s.rivals[i].yours=1;s.rivals[i].since=s.year;e.own[i]=100;if(e.raid?.by===i)e.raid=null;s.event={id:'takeover',ri:i,result:null};s.phase='event'}
 function holdNote(s,p,i){return (empire(s).hold[p+(i??'you')]||0)===1&&progress(s,p,i)>=1?' Holding this through the next release wins the game.':''}
 // Rivals close to winning a path, nearest first. last: one more release like this one wins it.
 const NEAR=.8;
@@ -1912,10 +1913,56 @@ function viewBuild(s){
   ${max?'<span class="owned">Built</span>':early?`<span class="muted">Available from ${u.year}</span>`:needs?'<span class="muted">Needs the Animation wing first</span>':`<button class="go" data-u="${u.id}" ${cost>s.money?'disabled':''}>${l?'Upgrade to '+u.name[l]+' · ':'Build · '}${money(cost)}</button>`}</div>`}).join('')}</div></div>`;
 }
 
+/* ---------- the studio history on the end screen ---------- */
+// Everything here comes from what happened in this game. Returns dated lines, a line about the regulars, and a closing line.
+function studioHistory(s){
+ const e=culture(s),fs=s.films,lines=[],add=(y,x)=>lines.push([y,x]),q=f=>`“${f.title}”`,hit=f=>f.verdict==='Smash hit'||f.verdict==='Box office hit',hits=fs.filter(hit);
+ // One line per notable picture, however many reasons it has.
+ const notes=new Map(),note=(f,k,x)=>{if(f){const n=notes.get(f)||{is:[],it:[]};n[k].push(x);notes.set(f,n)}};
+ const top=hits.slice().sort((a,b)=>b.gross-a.gross)[0],worst=fs.filter(f=>f.gross<f.cost*.9).sort((a,b)=>a.gross/a.cost-b.gross/b.cost)[0],loved=fs.slice().sort((a,b)=>b.stars-a.stars||b.won-a.won||b.q-a.q)[0];
+ note(fs[0],'is','your first picture');note(hits[0],'is','your first hit');if(fs.length>4)note(loved,'is','the critics’ favorite of all your pictures');
+ if(hits.length>1)note(top,'is',`your biggest hit, at ${money(top.gross)}`);
+ note(fs.find(f=>f.best),'it','wins your first Best Picture');if(worst)note(worst,'it',`loses ${money(worst.cost-worst.gross)}, your worst flop`);
+ const kin=(s.family||[]).map(id=>FAMILY.find(x=>x.id===id)?.name).filter(Boolean);
+ add(1925,`${s.studio} opens its gates${kin.length?`, with ${andList(kin)} on the payroll`:''}.`);
+ notes.forEach((x,f)=>add(f.year,`${q(f)}, ${aPicture(G(f.genre))}, ${x.is.length?`is ${andList(x.is)}.${x.it.length?` It ${andList(x.it)}.`:''}`:`${andList(x.it)}.`}`));
+ if(s.war){const w=fs.filter(f=>f.year>=1943&&f.year<s.war.until);add(1943,`The Meridian War begins, and your men are called up.${s.war.trained?' New crews from the lot take over the drawing boards.':''}${w.length?` You make ${andList(w.map(q))} ${s.war.over?'before they come home':'while they are away'}.`:''}`)}
+ if(s.loans)add(s.loanYear??null,'The bank steps in with a loan. It is the only one you will ever get.');
+ Object.entries(e.parks||{}).slice(0,1).forEach(([id,x])=>add(x.year,`You open a park in ${REGIONS.find(g=>g.id===id).name}.`));
+ s.rivals.forEach(x=>{if(x.yours)add(x.since??null,`You take over ${x.name}${x.stripped?' and sell it for parts':''}.`)});
+ [...new Set(e.wins.map(w=>w.by+'|'+w.year))].forEach(k=>{const l=e.wins.filter(w=>w.by+'|'+w.year===k),n=andList(l.map(w=>EMPIRE[w.path].name))+(l.length>1?' paths':' path');add(l[0].year,l[0].by==='you'?`You win the ${n}.`:`${s.rivals[l[0].by].name} beats you to the ${n}.`)});
+ if(s.first&&s.endless)add(END_YEAR,`The first curtain falls with you at #${s.first}. You keep the cameras rolling.`);
+ add(s.year,s.takenBy!=null?`${s.rivals[s.takenBy].name} buys half your shares, and the studio with them.`:s.bankrupt?'The money runs out, and the gates close.':`The curtain falls. You finish #${rankOf(s).pos} of 4.`);
+ // Lines without a year come from older saves. They go before the ending.
+ const last=lines.pop(),dated=lines.filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]);
+ // Long quiet stretches get their best earner.
+ let fill=0;[...dated,last].slice(0,-1).forEach((x,i,l)=>{const from=x[0],to=(l[i+1]||last)[0];if(to-from<18)return;
+  const f=hits.filter(f=>f.year>from+3&&f.year<to-3&&!notes.has(f)).sort((a,b)=>b.gross/b.cost-a.gross/a.cost)[0],n=f?Math.floor(f.gross/f.cost):0;if(f&&n>1)dated.push([f.year,`${q(f)}, ${aPicture(G(f.genre))}, ${[`earns ${n} times what it cost`,`pays for itself ${n} times over`,`has lines around the block and makes back ${n} times its budget`][fill++%3]}.`])});
+ dated.sort((a,b)=>a[0]-b[0]);
+ const count=k=>Object.entries(fs.reduce((a,f)=>{if(f[k])(a[f[k]]??=[]).push(f);return a},Object.create(null))).sort((a,b)=>b[1].length-a[1].length)[0];
+ const star=count('star'),genre=count('genre'),best=star&&star[1].slice().sort((a,b)=>b.stars-a.stars||b.gross-a.gross)[0];
+ const regulars=star&&star[1].length>1?`Nobody led more of your pictures than ${star[0]}: ${star[1].length} of them, from ${star[1][0].year} to ${star[1].at(-1).year}. The critics liked ${q(best)} best.`:'';
+ const own=s.rivals.filter(x=>x.yours).length,won=e.wins.find(w=>w.by==='you')?.path,style=won||(own?'power':s.trophies.length>=fs.length*.9&&fs.length>4?'prestige':'');
+ const close=s.takenBy!=null?'They changed the sign over the gate. They can’t change who made the pictures.':s.bankrupt?'The gates are locked, but somewhere a projector is still running one of your reels.':
+  style==='power'?'Some people beat the competition. You bought it.':
+  style==='prestige'?'Film students will be arguing about your pictures long after the popcorn is swept up.':
+  style==='culture'?(e.toys?.some(x=>x.left>0||x.size)?'Somewhere tonight, a child is falling asleep with one of your toys.':'Whole families grew up on your pictures, and they still know every line.'):
+  style==='eco'?'They came to Hollywood for the art. You came for the art, and kept the receipts.':
+  fs.length>4&&hits.length>=fs.length*.75?`You gave the crowd what it came for, ${hits.length} times out of ${fs.length}.`:
+  genre&&fs.length>4&&genre[1].length>=fs.length*.35?`Say your name in any theater, and somebody thinks of ${G(genre[0]).name.toLowerCase()} pictures.`:
+  'It was never the biggest studio in town. It was yours.';
+ return {lines:[...dated,...lines.filter(x=>x[0]==null),last],regulars,close};
+}
+const historyText=s=>{const h=studioHistory(s);return [`${s.studio}: a studio history`,'',...h.lines.map(([y,x])=>(y?y+': ':'')+x),'',...(h.regulars?[h.regulars,'']:[]),h.close].join('\n')};
+function historyHTML(s){
+ const h=studioHistory(s);
+ return `<section class="card" id="history" style="margin-top:14px"><h3 class="sec" style="margin-top:0">Studio history</h3><ul class="story">${h.lines.map(([y,x])=>`<li><b>${y??''}</b><span>${esc(x)}</span></li>`).join('')}</ul>${h.regulars?`<p>${esc(h.regulars)}</p>`:''}<p class="closing">${esc(h.close)}</p><button id="copystory">Copy the story</button></section>`;
+}
 function viewEnd(s){
  const r=rankOf(s);const hits=s.films.filter(f=>f.gross>=f.cost*1.6).length;const best=s.films.slice().sort((a,b)=>b.gross-a.gross)[0];
  const w=empire(s).win,mw=myWins(s),title=s.takenBy!=null?'Sold from under you':s.bankrupt?'Closed for business':mw.length?wonTitle(s):r.pos===1&&!w?'Movie Mogul':r.pos===1?'Hollywood Heavyweight':r.pos===2?'Hollywood Heavyweight':r.pos===3?'Respected Studio':'Plucky Independent';
  return header(s)+`<div class="wrap" style="max-width:1100px"><div class="marquee"><div class="muted">${s.takenBy!=null?esc(s.rivals[s.takenBy].name)+' takes over in '+s.year:s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+s.year}</div><h1>${title}</h1><div class="muted">${esc(s.studio)} finished #${r.pos} of 4${empire(s).wins.map(w=>` · ${w.by==='you'?'You':esc(s.rivals[w.by].name)} won ${EMPIRE[w.path].name} in ${w.year}`).join('')}</div></div>
+ ${historyHTML(s)}
  <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p><p>Landmarks: <b>${LANDMARKS.filter(l=>lmOwner(s,l)==='you').length}</b> · Trophies: <b>${(s.trophies||[]).length}</b> · Box office crowns: <b>${s.crowns||0}</b> · Ambitions: <b>${Object.values(s.goals||{}).filter(x=>x==='you').length} of ${GOALS.filter(g=>g.era<=era(s)).length}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
  <div class="card"><div class="muted">Final standings</div>${legacyHTML(r.all)}<p class="muted">${s.takenBy!=null||w?'':r.pos===1?'You take the crown!':esc(r.all[0].n)+' takes the crown.'}${s.first?` At the ${END_YEAR} curtain you were #${s.first}.`:''}</p>${!s.bankrupt&&s.takenBy==null&&!s.endless?`<p class="muted">Want more? Modern Hollywood runs to ${MODERN_END}: ${(MODERN_END-END_YEAR)/3} more pictures, three new eras with their own landmarks and ambitions, and a second crown. Prices jump, so bring money.</p>`:''}</div></div>
  <p style="text-align:center;margin:20px 0">${!s.bankrupt&&s.takenBy==null?`<button id="extend">${s.endless?'Keep the cameras rolling':'Continue into modern Hollywood'}</button>`:''}<button class="go" id="again">Start a new studio</button></p>${catalog(s)}</div>`;
@@ -2036,6 +2083,10 @@ app.addEventListener('click',e=>{
  if(b.dataset.club!=null){const e=culture(s),c=K(CLUB.cost,s);if(s.money<c||e.clubs.length>=CLUB.max)return;s.money-=c;e.clubs.push(+b.dataset.club);stay();return}
  if(b.id==='con'){const e=culture(s),c=K(CLUB.conCost,s);if(s.money<c||!conReady(s))return;s.money-=c;e.con=s.films.length;e.fans+=conFans(s);s.fame=clamp(s.fame+CLUB.conFame,0,100);e.cnews=`The convention packs the hall. ${conFans(s)} million new fans go home in costume.`;stay();return}
  if(b.id==='empire'){s.phase='empire';render();return}
+ if(b.id==='copystory'){
+  const text=historyText(s),done=ok=>{b.textContent=ok?'Copied':'Couldn’t copy. Select the text instead.'};
+  const old=()=>{const a=document.createElement('textarea');a.value=text;a.style.position='fixed';a.style.opacity=0;document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}a.remove();done(ok)};
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>done(true),old);else old();return}
  if(b.id==='crownon'){if(s.emp.next){delete s.emp.next;afterPremiere()}else s.phase='lot';render();return}
  if(b.id==='buyback'){const e=empire(s),c=backCost(s);if(!e.raid||s.money<c)return;s.money-=c;e.raid.pct-=BOARD.block;if(e.raid.pct<=0)e.raid=null;render();return}
  if(b.dataset.shares!=null){const i=+b.dataset.shares,e=empire(s),c=blockCost(s,i);if(s.money<c||e.bought.includes(i))return;s.money-=c;e.own[i]+=BOARD.block;e.bought.push(i);headline(s,`${s.studio} now holds ${e.own[i]}% of ${s.rivals[i].name}.`);render();return}
@@ -2052,7 +2103,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.tech){const t=TECH.find(x=>x.id===b.dataset.tech);if(t&&techReady(s,t)&&(s.kp||0)>=t.cost){s.kp-=t.cost;s.tech=s.tech||{};s.tech[t.id]=1;s.news=`${s.studio} masters ${t.name.replace(/^The /,'the ').toLowerCase()}.`}render();return}
  if(b.id==='build'){s.phase='build';render();return}
  if(b.id==='back'){s.phase='lot';render();return}
- if(b.id==='loan'){if(s.loans){s.bankrupt=1;s.phase='end'}else{s.loans=1;s.money+=K(TIERS[1].base,s)*1.5;s.fame=clamp(s.fame-8,0,100);s.news='The bank extends a lifeline. Make it count.'}render();return}
+ if(b.id==='loan'){if(s.loans){s.bankrupt=1;s.phase='end'}else{s.loans=1;s.loanYear=s.year;s.money+=K(TIERS[1].base,s)*1.5;s.fame=clamp(s.fame-8,0,100);s.news='The bank extends a lifeline. Make it count.'}render();return}
  if(b.dataset.fund){const sc=SCHOOLS.find(x=>x.id===b.dataset.fund);s.schools=s.schools||{};const lv=s.schools[sc.id]||0;const c=fundCost(s,lv);if(lv<2&&c<=s.money&&s.year>=sc.year){s.money-=c;s.schools[sc.id]=lv+1;s.news=`${s.studio} ${lv?'endows a building at':'funds scholarships at'} ${sc.name}.`;s.prospects=s.prospects||[];s.prospects.push({name:starName(),role:pick(Object.keys(ROLES)),t:Math.round(clamp(R(1,3)+(lv+1)*.8,1,5)*10)/10,school:sc.name})}render();return}
  if(b.dataset.sign!=null){const i=+b.dataset.sign;const p=(s.prospects||[])[i];s.crew=s.crew||[];if(p&&K(5,s)<=s.money&&s.crew.length<6){s.money-=K(5,s);s.crew.push(p);s.prospects.splice(i,1);s.news=`${s.studio} signs ${p.name}, a young ${ROLES[p.role].toLowerCase()} from ${p.school}.`}render();return}
  if(b.dataset.h){const x=STAFF.find(y=>y.id===b.dataset.h);const c=K(x.hire,s);if(c<=s.money&&!hasStaff(s,x.id)){s.money-=c;s.staff=s.staff||{};s.staff[x.id]={name:starName()};s.news=`${s.studio} hires ${s.staff[x.id].name} as ${x.name.toLowerCase()}.`}render();return}
