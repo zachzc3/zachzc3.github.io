@@ -93,8 +93,12 @@ details summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:700}
 .lead{margin:0 0 10px;color:var(--mut)}
 .worlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 .wc{border:2px solid transparent;background:var(--soft);border-radius:16px;align-self:start}
-.wp{width:100%;background:none;border:0;border-radius:14px;color:inherit;font:inherit;padding:8px 10px 0;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:62px}.rnd .wp{padding-bottom:8px}
-.wk{display:block;margin:-8px 0 0 72px;min-height:36px;padding:0 12px 6px 0;background:none;border:0;color:var(--ink);font:700 13px Nunito,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.wc{overflow:hidden}.wp{display:block;width:100%;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.wc .wl{display:flex;flex-direction:row;align-items:center;gap:10px;padding:8px 10px 0;min-height:60px}.rnd .wl{padding-bottom:8px}
+.wc .sky{display:block;height:52px;overflow:hidden}.sky svg{display:block;width:100%;height:100%}
+.wf{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:-12px;padding:0 12px 0 64px}.wf small{white-space:nowrap}
+.wk{min-height:44px;padding:0;background:none;border:0;color:var(--ink);font:700 13px Nunito,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.fcs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.fc{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:22px;background:var(--soft);color:var(--ink);font:700 14px Nunito,sans-serif;cursor:pointer}.fc[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .wst{padding:0 14px 12px;font-size:15px;line-height:1.45}.wst[hidden]{display:none}.wst p{margin:0 0 6px}.wst a{color:inherit;font-weight:700}
 .wc[hidden],.wg[hidden]{display:none}
 .wc svg{flex:none}.wc span{display:flex;flex-direction:column}
@@ -4004,29 +4008,51 @@ const STORY={
 };
 WORLDS.forEach(w=>{const s=STORY[w.id];if(s){w.short=s[0];w.blurb=s[1];}else if(HAPPENED[w.id])w.short=HAPPENED[w.id];});
 function blurbHtml(w){
-  if(!w)return '<div class="blurb"><b>Surprise me</b><p>You will be born on a random Earth, in a random country.</p></div>';
-  return '<div class="blurb"><div class="bh">'+globe(w,54)+'<div><b>'+esc(eN(w))+'</b><small>'+esc(w.name)+'</small></div></div><p>'+esc(w.short)+'</p>'+(w.grp==="era"?'<p class="dim">You are born between '+w.born[0]+' and '+w.born[1]+'.</p>':'')+'</div>';
+  if(!w)return '<div class="blurb"><b>Surprise me</b><p>You will be born in a random country, on any Earth showing in the list.</p></div>';
+  return '<div class="blurb"><div class="bh">'+globe(w,54)+'<div><b>'+esc(w.name)+'</b><small>'+esc(eN(w))+'</small></div></div><p>'+esc(w.short)+'</p>'+(w.grp==="era"?'<p class="dim">You are born between '+w.born[0]+' and '+w.born[1]+'.</p>':'')+'</div>';
+}
+// A taste of the world: three of its jobs, and how its follow-up story begins.
+function tasteHtml(w){
+  const j=w.jobs.map(x=>x[0]),n=j.length,three=[1,n>>1,n-1].map(i=>j[i].replace(/ \(.*\)$/,"")),end=w.ev.find(e=>e.self&&/2$/.test(e.id)),e=end&&w.ev.find(x=>x.id===end.id.slice(0,-1));
+  return '<p><b>You could be:</b> '+esc(three.join(", "))+'.</p>'+(e&&e.c?'<p><b>What would you do?</b> '+esc(e.t)+' <i>'+esc(e.c.map(c=>c.l).join(", or ").toLowerCase().replace(/^./,x=>x.toUpperCase()))+'?</i></p>':'');
 }
 function storyHtml(w){
-  return '<p>'+esc(w.blurb)+'</p>'+(w.idea?'<p class="dim">Based on idea '+esc(w.idea)+' from the alternate history list.</p>':'')+(w.src?'<p><a href="'+esc(w.src)+'" target="_blank" rel="noopener">Read the original scenario</a></p>':'');
+  return '<p>'+esc(w.blurb)+'</p>'+tasteHtml(w)+(w.idea?'<p class="dim">Based on idea '+esc(w.idea)+' from the alternate history list.</p>':'')+(w.src?'<p><a href="'+esc(w.src)+'" target="_blank" rel="noopener">Read the original scenario</a></p>':'');
 }
 function countryHtml(w){return '<label for="nCountry">Country</label><select id="nCountry"><option value="">Random</option>'+(w?w.countries.map(c=>c[0]).sort().map(n=>'<option>'+esc(n)+'</option>').join(""):'')+'</select><label for="nCity">City</label><select id="nCity"><option value="">Random</option></select>';}
 function cityFill(w){const cs=$("nCountry"),ci=$("nCity");if(!cs||!ci)return;const c=w&&w.countries.find(x=>x[0]===cs.value);ci.innerHTML='<option value="">Random</option>'+(c?c[1].map(n=>'<option>'+esc(n)+'</option>').join(""):"");ci.disabled=!c;}
 function bindCountry(w){const cs=$("nCountry");if(cs)cs.onchange=()=>cityFill(w);cityFill(w);}
+let pickF={g:"",nv:false};// picker filters: a group of worlds, and only the ones not visited yet
 function openNew(){
-  const card=w=>'<div class="wc'+(pickW===w.id?' on':'')+'" data-w="'+w.id+'" data-q="'+esc((eN(w)+" "+w.name+" "+w.short+" "+w.blurb).toLowerCase())+'"><button class="wp" aria-pressed="'+(pickW===w.id)+'">'+globe(w,52)+'<span><b>'+esc(eN(w))+'</b><small>'+esc(w.short)+'</small></span></button><button class="wk" aria-expanded="false" aria-label="Know more about '+esc(eN(w))+'">Know more</button><div class="wst" hidden></div></div>';
+  const been=mem().worlds,left=WORLDS.filter(w=>!been.has(w.id)).length,GR=[["mash","Mash-ups"],["wild","Strange worlds"],["hist","History turned"],["era","Live through an era"]];
+  if(!been.size||!left)pickF.nv=false;
+  const chip=(k,t,on)=>'<button class="fc" data-f="'+k+'" aria-pressed="'+on+'">'+t+'</button>';
+  const card=w=>'<div class="wc'+(pickW===w.id?' on':'')+'" data-w="'+w.id+'" data-q="'+esc((eN(w)+" "+w.name+" "+w.short+" "+w.blurb).toLowerCase())+'"><button class="wp" aria-pressed="'+(pickW===w.id)+'"><span class="sky" aria-hidden="true">'+art(w)+'</span><span class="wl">'+globe(w,44)+'<span><b>'+esc(w.name)+'</b><small>'+esc(w.short)+'</small></span></span></button><div class="wf"><button class="wk" aria-expanded="false" aria-label="Know more about '+esc(w.name)+'">Know more</button><small>'+(been.has(w.id)?'Visited · ':'')+esc(eN(w))+'</small></div><div class="wst" hidden></div></div>';
   let h='<p class="lead">'+WORLDS.length+' Earths. Pick one to be born on, or let the multiverse decide.</p><input id="wSearch" type="search" placeholder="Search Earths: Rome, Mars, pirates..." autocomplete="off" aria-label="Search Earths">'+
-    '<div class="worlds"><div class="wc rnd'+(pickW===null?' on':'')+'" data-w=""><button class="wp" aria-pressed="'+(pickW===null)+'"><span class="q">?</span><span><b>Surprise me</b><small>Any Earth, any country</small></span></button></div></div>'+
-    [["mash","Mash-ups"],["wild","Strange worlds"],["hist","History turned"],["era","Live through an era"]].map(([g,n])=>'<section class="wg"><h4>'+n+'</h4><div class="worlds">'+WORLDS.filter(w=>w.grp===g).map(card).join("")+'</div></section>').join("");
+    '<div class="fcs" role="group" aria-label="Filter Earths">'+chip("","All",!pickF.g)+GR.map(([g,n])=>chip(g,g==="hist"?"History":g==="era"?"Eras":g==="wild"?"Strange":n,pickF.g===g)).join("")+(been.size&&left?chip("nv","Not visited ("+left+")",pickF.nv):"")+'</div>'+
+    '<div class="worlds"><div class="wc rnd'+(pickW===null?' on':'')+'" data-w=""><button class="wp" aria-pressed="'+(pickW===null)+'"><span class="wl"><span class="q">?</span><span><b>Surprise me</b><small id="wAny"></small></span></span></button></div></div><p class="note" id="wNone" role="status" hidden>No Earths match. Try another word or filter.</p>'+
+    GR.map(([g,n])=>'<section class="wg"><h4>'+n+'</h4><div class="worlds">'+WORLDS.filter(w=>w.grp===g).map(card).join("")+'</div></section>').join("");
   h+='<div id="nPick">'+blurbHtml(WM[pickW])+'</div><div class="form"><label for="nName">Name <small>(blank for random)</small></label><input id="nName" maxlength="40" autocomplete="off" placeholder="Random">'+
      '<label for="nSex">Born as</label><select id="nSex"><option value="">Random</option><option value="f">Girl</option><option value="m">Boy</option></select><div id="nCw" class="form">'+countryHtml(WM[pickW])+'</div></div>';
   h+='<div class="pin">'+(S.cur&&S.cur.alive?'<p class="dim center">Starting a new life ends your current one without a record.</p>':'')+'<button class="btn pri wide" data-a="go">Be born</button></div>';
   sheet("New life",h);
-  $("shB").querySelectorAll(".wk").forEach(k=>k.onclick=()=>{const m=k.nextElementSibling,open=m.hidden;if(open&&!m.innerHTML)m.innerHTML=storyHtml(WM[k.parentNode.dataset.w]);m.hidden=!open;k.textContent=open?"Show less":"Know more";k.setAttribute("aria-expanded",open);});
-  $("shB").querySelectorAll(".wc").forEach(b=>b.querySelector(".wp").onclick=()=>{pickW=b.dataset.w||null;$("shB").querySelectorAll(".wc").forEach(x=>{x.classList.toggle("on",x===b);x.querySelector(".wp").setAttribute("aria-pressed",x===b);});$("nPick").innerHTML=blurbHtml(WM[pickW]);$("nCw").innerHTML=countryHtml(WM[pickW]);bindCountry(WM[pickW]);$("nPick").scrollIntoView&&$("nPick").scrollIntoView({block:"nearest",behavior:"smooth"});});
+  $("shB").querySelectorAll(".wk").forEach(k=>k.onclick=()=>{const m=k.parentNode.nextElementSibling,open=m.hidden;if(open&&!m.innerHTML)m.innerHTML=storyHtml(WM[k.closest(".wc").dataset.w]);m.hidden=!open;k.textContent=open?"Show less":"Know more";k.setAttribute("aria-expanded",open);});
+  const choose=id=>{pickW=id;$("shB").querySelectorAll(".wc").forEach(x=>{const on=(x.dataset.w||null)===id;x.classList.toggle("on",on);x.querySelector(".wp").setAttribute("aria-pressed",on);});$("nPick").innerHTML=blurbHtml(WM[id]);$("nCw").innerHTML=countryHtml(WM[id]);bindCountry(WM[id]);};
+  $("shB").querySelectorAll(".wp").forEach(b=>b.onclick=()=>{choose(b.parentNode.dataset.w||null);$("nPick").scrollIntoView({block:"nearest",behavior:"smooth"});});
   bindCountry(WM[pickW]);
-  $("wSearch").oninput=e=>{const q=e.target.value.trim().toLowerCase();$("shB").querySelectorAll(".wc[data-q]").forEach(b=>b.hidden=!!q&&!b.dataset.q.includes(q));$("shB").querySelectorAll(".wg").forEach(s=>s.hidden=!s.querySelector(".wc:not([hidden])"));};
-  bind({go:()=>{const nm=$("nName").value.trim();const o={world:pickW||pick(WORLDS).id,sex:$("nSex").value||null,country:$("nCountry")?$("nCountry").value:null,city:$("nCity")?$("nCity").value:null};
+  // Search and filters work together. Surprise me picks from whatever is showing.
+  let pool=WORLDS;
+  const sift=()=>{
+    const q=$("wSearch").value.trim().toLowerCase();pool=[];
+    $("shB").querySelectorAll(".wc[data-q]").forEach(b=>{const w=WM[b.dataset.w],ok=(!q||b.dataset.q.includes(q))&&(!pickF.g||w.grp===pickF.g)&&(!pickF.nv||!been.has(w.id));b.hidden=!ok;if(ok)pool.push(w);});
+    $("shB").querySelectorAll(".wg").forEach(s=>s.hidden=!s.querySelector(".wc:not([hidden])"));
+    $("shB").querySelectorAll(".fc").forEach(b=>b.setAttribute("aria-pressed",b.dataset.f==="nv"?pickF.nv:pickF.g===b.dataset.f));
+    $("wNone").hidden=!!pool.length;$("wAny").textContent=pool.length===WORLDS.length||!pool.length?"Any Earth, any country":pool.length===1?"The one Earth showing below":"Any of the "+pool.length+" Earths showing below";
+    if(pickW&&!pool.some(w=>w.id===pickW))choose(null);// never be born somewhere you can't see
+  };
+  $("wSearch").oninput=sift;$("shB").querySelectorAll(".fc").forEach(b=>b.onclick=()=>{if(b.dataset.f==="nv")pickF.nv=!pickF.nv;else pickF.g=b.dataset.f;sift();});
+  sift();
+  bind({go:()=>{const nm=$("nName").value.trim();const o={world:pickW||pick(pool.length?pool:WORLDS).id,sex:$("nSex").value||null,country:$("nCountry")?$("nCountry").value:null,city:$("nCity")?$("nCity").value:null};
     const L=newLife(o);if(nm){L.name=nm.slice(0,40);L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+". Your name is "+L.name+".":t);}
     S.cur=L;Q=[];closeSheet();save();render();}});
 }
