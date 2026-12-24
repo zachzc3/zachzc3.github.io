@@ -1034,7 +1034,7 @@ function resolve(s){
 // need: smallest total that counts. lead: how many times the best other studio's total it takes.
 const EMPIRE={from:1961,hold:2,
  eco:{name:'Economic',title:'The Tycoon',lead:3,need:0,desc:'Be worth three times as much as any other studio, even ones you own. Cash, box office, fame, shares and studios all count.'},
- prestige:{name:'Prestige',title:'The Legend',lead:1.5,need:70,desc:'Earn 70 prestige, and 1.5 times as much as any other studio. Trophies are worth 1, grand ambitions 2 and landmark pictures 3. Festivals and honors add more.'},
+ prestige:{name:'Prestige',title:'The Legend',lead:1.35,need:70,desc:'Earn 70 prestige, and 1.35 times as much as any other studio. Trophies are worth 1, grand ambitions 2 and landmark pictures 3. Festivals and honors add more.'},
  culture:{name:'Culture',title:'The Household Name',lead:2.5,need:220,desc:'Win 220 million fans, and 2.5 times as many as any other studio. Hits, toys, parks, fan clubs, TV series and streaming all win fans.'},
  power:{name:'Power',title:'The Raider',desc:'Take over all three rival studios from the boardroom.'}};
 const PATHS=['eco','prestige','culture','power'];
@@ -1045,14 +1045,14 @@ const SEATS=[
  {id:'show',name:'The head of publicity',want:'Backs you once you have 1.25 times this studio’s fans.',ok:(s,i)=>fans(s)>=1.25*fans(s,i)}];
 const FANS={film:{'Smash hit':4,'Box office hit':2.5,'Streaming deal':1.5,'Broke even':1},place:[3.5,2.25,1.25,.5],deal:.4,dealMax:8,up:{euro:.5,tv:1,park:1,world:2,giant:1,stream:3}};
 function empire(s){
- if(s.emp)return s.emp;
+ if(s.emp){s.emp.wins??=s.emp.win?[s.emp.win]:[];return s.emp}
  // Older saves start with fans for the pictures already made.
  const n=s.films.length;
- return s.emp={fans:s.films.reduce((a,f)=>a+(FANS.film[f.verdict]||0),0),rfans:s.rivals.map(r=>(r.crowns||0)*3.5+Math.max(0,n-(r.crowns||0))*1.5),own:[0,0,0],paid:[[],[],[]],bought:[],raid:null,hold:{},tick:n,win:null};
+ return s.emp={fans:s.films.reduce((a,f)=>a+(FANS.film[f.verdict]||0),0),rfans:s.rivals.map(r=>(r.crowns||0)*3.5+Math.max(0,n-(r.crowns||0))*1.5),own:[0,0,0],paid:[[],[],[]],bought:[],raid:null,hold:{},tick:n,win:null,wins:[]};
 }
 const recentGross=l=>{const x=l.slice(-3);return x.length?x.reduce((a,f)=>a+f.gross,0)/x.length:0};
 const business=(s,gross,fame)=>Math.max(K(60,s),gross*4*(.6+fame/100));
-const rivalWorth=(s,i)=>Math.round(business(s,recentGross(s.rivals[i].log||[]),s.rivals[i].fame)*(s.rivals[i].stripped?.4:1));
+const rivalWorth=(s,i)=>Math.round(business(s,recentGross(s.rivals[i].log||[]),s.rivals[i].fame)*(s.rivals[i].stripped?.4:1))+(s.rivals[i].cash||0);
 const worth=s=>Math.round(Math.max(0,s.money)+business(s,recentGross(s.films),s.fame)+s.rivals.reduce((a,r,i)=>a+rivalWorth(s,i)*(r.yours?1:empire(s).own[i]/100),0));
 const prestige=(s,i)=>{const own=o=>Object.values(o||{}).filter(x=>x===(i??'you')).length;return (i==null?(s.trophies||[]).length:s.rivals[i].tro||0)+3*own(s.lm)+2*own(s.goals)+(i==null?empire(s).honors||0:empire(s).rhonors?.[i]||0)};
 const fans=(s,i)=>i==null?empire(s).fans:empire(s).rfans[i];
@@ -1072,19 +1072,55 @@ const contenders=s=>[null,...s.rivals.map((r,i)=>i).filter(i=>!s.rivals[i].yours
 const whoName=(s,i)=>i==null?s.studio:s.rivals[i].name;
 const allMine=s=>s.rivals.every(r=>r.yours);
 const subsidiaries=s=>s.rivals.reduce((a,r)=>a+(r.yours&&!r.stripped?Math.round((r.last?.gross||0)*.1):0),0);
+/* ---------- what each rival wants ---------- */
+// Every rival chases one path. It moves fastest while you leave that path alone, and stalls once you have twice as much as it does.
+const AIMS=[
+ {path:'eco',want:'wants to be the richest chair in town.',trick:'Lure away their accountants',done:'Their accountants walk out with the ledgers. The cash pile shrinks.'},
+ {path:'prestige',want:'wants every trophy and every standing ovation.',trick:'Turn the critics against them',done:'The critics find new darlings. Their name loses its shine.'},
+ {path:'culture',want:'wants to be loved in every living room.',trick:'Upstage their fan convention',done:'Your stars turn up across the street. Their fans follow.'}];
+const AMBITION={from:1950,level:{Matinee:.4,Studio:1,Mogul:.8},cash:1.2,fans:14,odds:.12,pts:2};
+const TRICK={from:1955,cost:35,risk:.25,fame:5,cash:.4,fans:.1,pts:3};
+const pathOf={eco:(s,i)=>i==null?worth(s):rivalWorth(s,i),prestige,culture:(s,i)=>fans(s,i)};
+const pathOpen=(s,i)=>{const f=pathOf[AIMS[i].path];return clamp(2-f(s)/Math.max(1,f(s,i)),0,1)};
+const claimed=(s,p)=>empire(s).wins.find(w=>w.path===p);
+const myWins=s=>empire(s).wins.filter(w=>w.by==='you');
+const wonTitle=s=>{const w=myWins(s);return w.length>1?['Titan of Two Worlds','Emperor of Entertainment','Ruler of the Silver Screen'][w.length-2]:EMPIRE[w[0].path].title};
+const andList=l=>l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]||'';
+function rivalAims(s){
+ if(s.year<AMBITION.from)return;
+ const e=laurels(s);
+ s.rivals.forEach((r,i)=>{
+  if(r.yours||r.stripped)return;
+  const v=AMBITION.level[s.level]*pathOpen(s,i),p=AIMS[i].path;
+  if(p==='eco')r.cash=Math.round((r.cash||0)+(r.last?.gross||0)*AMBITION.cash*v);
+  else if(p==='culture')e.rfans[i]+=AMBITION.fans*v;
+  else if(Math.random()<AMBITION.odds*v)e.rhonors[i]+=AMBITION.pts;
+ });
+}
+function playTrick(s,i){
+ const e=laurels(s),r=s.rivals[i],a=AIMS[i];s.money-=K(TRICK.cost,s);e.trick=s.films.length;
+ if(Math.random()<TRICK.risk){s.fame=clamp(s.fame-TRICK.fame,0,100);e.tnews=`The plot against ${r.name} leaks to the papers. Fame −${TRICK.fame}.`;headline(s,e.tnews);return}
+ if(a.path==='eco')r.cash=Math.round((r.cash||0)*(1-TRICK.cash));
+ else if(a.path==='culture')e.rfans[i]*=1-TRICK.fans;
+ else e.rhonors[i]=Math.max(0,e.rhonors[i]-TRICK.pts);
+ e.tnews=a.done;
+}
 // Runs once after every release: new fans, raids on your shares, and anyone meeting a goal.
 function empireTurn(s){
- const e=empire(s);if(e.tick===s.films.length)return;e.tick=s.films.length;e.bought=[];
+ const e=empire(s);if(e.tick===s.films.length)return;e.tick=s.films.length;e.bought=[];e.tnews='';
  const f=s.films.at(-1),deals=s.films.reduce((a,x)=>a+(x.deals||[]).filter(i=>!reissue(i)).length,0);
  e.fans+=(FANS.film[f.verdict]||0)+Math.min(FANS.dealMax,deals*FANS.deal)+Object.keys(FANS.up).reduce((a,k)=>a+(s.up[k]?FANS.up[k]:0),0)+(s.parkLevel||0)*.5;
  cultureTurn(s);labelTurn(s);
  s.rivals.forEach((r,i)=>e.rfans[i]+=(FANS.place[(r.log?.at(-1)?.place||4)-1]||0)+(s.year>=1950?1:0)+(s.year>=2018?1:0));
- if(e.win||s.forever)return;
- raids(s);if(e.raid?.pct>=50){s.takenBy=e.raid.by;return}
+ rivalAims(s);
+ if(s.forever)return;
+ if(!e.win){raids(s);if(e.raid?.pct>=50){s.takenBy=e.raid.by;return}}else e.raid=null;
  if(s.year<EMPIRE.from)return;
+ let won=false;
  for(const i of contenders(s))for(const p of ['eco','prestige','culture']){
+  if(claimed(s,p))continue;
   const k=p+(i??'you');e.hold[k]=progress(s,p,i)>=1?(e.hold[k]||0)+1:0;
-  if(e.hold[k]>=EMPIRE.hold&&!e.win)e.win={by:i??'you',path:p,year:s.year};
+  if(e.hold[k]>=EMPIRE.hold&&!won){won=true;claim(s,i??'you',p)}
  }
 }
 /* ---------- the culture path: toys, parks abroad and fan clubs ---------- */
@@ -1215,44 +1251,47 @@ function viewAwards(s){
 function raids(s){
  const e=empire(s);if(s.year<BOARD.from||s.level==='Matinee')return;
  const mine=worth(s),pool=s.rivals.map((r,i)=>i).filter(i=>!s.rivals[i].yours);if(!pool.length)return;
- const by=e.raid?.by??pool.sort((a,b)=>rivalWorth(s,b)*(1+e.own[b]/50)-rivalWorth(s,a)*(1+e.own[a]/50))[0];
- const strong=rivalWorth(s,by)>=mine*.8;
+ const by=e.raid?.by??pool.sort((a,b)=>(rivalWorth(s,b)-(s.rivals[b].cash||0))*(1+e.own[b]/50)-(rivalWorth(s,a)-(s.rivals[a].cash||0))*(1+e.own[a]/50))[0];
+ const strong=rivalWorth(s,by)-(s.rivals[by].cash||0)>=mine*.8;
  if(Math.random()<(strong?.16:0)+(e.own[by]>=20?.14:0)){
   e.raid={by,pct:(e.raid?.pct||0)+BOARD.block};
   headline(s,`${s.rivals[by].name} buys up 10% of ${s.studio}. It now holds ${e.raid.pct}%.`);
  }
 }
+function claim(s,by,path){const e=empire(s),w={by,path,year:s.year};e.wins.push(w);e.win??=w}
 function takeOver(s,i){const e=empire(s);s.rivals[i].yours=1;e.own[i]=100;if(e.raid?.by===i)e.raid=null;s.event={id:'takeover',ri:i,result:null};s.phase='event'}
 function holdNote(s,p,i){return (empire(s).hold[p+(i??'you')]||0)===1&&progress(s,p,i)>=1?' Holding this through the next release wins the game.':''}
 function empireLine(s){
- const e=empire(s);if(e.win)return `${e.win.by==='you'?s.studio:s.rivals[e.win.by].name} won the ${EMPIRE[e.win.path].name} path in ${e.win.year}.`;
+ const e=empire(s);
  if(e.raid)return `Warning: ${s.rivals[e.raid.by].name} holds ${e.raid.pct}% of your studio. At 50% it takes over.`;
- const all=contenders(s).flatMap(i=>PATHS.map(p=>({i,p,v:progress(s,p,i)}))),threat=all.filter(x=>x.i!=null&&x.v>=.8).sort((a,b)=>b.v-a.v)[0];
+ const left=PATHS.filter(p=>!claimed(s,p)),mine=myWins(s).length,all=contenders(s).flatMap(i=>left.map(p=>({i,p,v:progress(s,p,i)}))),threat=all.filter(x=>x.i!=null&&x.v>=.8).sort((a,b)=>b.v-a.v)[0];
  if(threat&&s.year>=EMPIRE.from-6)return `Watch out: ${whoName(s,threat.i)} is ${Math.min(100,Math.floor(threat.v*100))}% of the way to winning by ${EMPIRE[threat.p].name}.`;
- const best=all.filter(x=>x.i==null).sort((a,b)=>b.v-a.v)[0];return `Four ways to win. Your closest is ${EMPIRE[best.p].name}, ${Math.min(100,Math.floor(best.v*100))}% there.`;
+ const best=all.filter(x=>x.i==null).sort((a,b)=>b.v-a.v)[0];if(!best)return mine===4?'All four paths are yours.':`Every path is taken. You won ${mine} of 4.`;return `${e.wins.length?`You have won ${mine} of 4 paths.`:'Four ways to win.'} Your closest is ${EMPIRE[best.p].name}, ${Math.min(100,Math.floor(best.v*100))}% there.`;
 }
 function viewEmpire(s){
  const e=empire(s),pct=v=>Math.min(100,Math.floor(v*100)),open=s.year>=BOARD.from,bar=(v,c)=>`<div class="prog" style="height:8px;margin:4px 0 10px" aria-hidden="true"><i style="width:${pct(v)}%${c?';background:'+c:''}"></i></div>`;
  const amounts={eco:i=>money(i==null?worth(s):rivalWorth(s,i)),prestige:i=>prestige(s,i)+' prestige',culture:i=>Math.round(fans(s,i))+'M fans',power:i=>i==null?s.rivals.filter(r=>r.yours).length+' of 3 studios':(e.raid?.by===i?e.raid.pct:0)+'% of your studio'};
- const card=p=>{const rv=contenders(s).filter(i=>i!=null).map(i=>({i,v:progress(s,p,i)})).sort((a,b)=>b.v-a.v)[0],me=progress(s,p);
+ const card=p=>{const c=claimed(s,p);if(c)return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="${c.by==='you'?'good':'bad'}">${c.by==='you'?'Yours':'Won by '+esc(s.rivals[c.by].name)} since ${c.year}.</p>${p==='culture'?'<button id="culture">Toys, parks and fans</button>':p==='prestige'?'<button id="awards">Awards and festivals</button>':''}</div>`;const rv=contenders(s).filter(i=>i!=null).map(i=>({i,v:progress(s,p,i)})).sort((a,b)=>b.v-a.v)[0],me=progress(s,p);
   return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="muted" style="margin-top:4px">${EMPIRE[p].desc}</p><div>You: <b>${pct(me)}%</b> <span class="muted">${amounts[p]()}</span></div>${bar(me)}${rv?`<div>${esc(s.rivals[rv.i].name)}: <b>${pct(rv.v)}%</b> <span class="muted">${amounts[p](rv.i)}</span></div>${bar(rv.v,RIVALS[rv.i].color)}`:''}${p==='culture'?'<button id="culture">Toys, parks and fans</button>':p==='prestige'?'<button id="awards">Awards and festivals</button>':''}${p==='power'?'':`${holdNote(s,p)?`<p class="good">${holdNote(s,p)}</p>`:''}${rv&&holdNote(s,p,rv.i)?`<p class="bad">${esc(s.rivals[rv.i].name)}:${holdNote(s,p,rv.i)}</p>`:''}`}</div>`};
  const room=s.rivals.map((r,i)=>{
   if(r.yours)return `<div class="card"><h3 style="font-size:22px">${esc(r.name)}</h3><p class="good">${r.stripped?'Broken up. Only the name is left.':`Yours. It pays you 10% of its box office with every release: ${money(Math.round((r.last?.gross||0)*.1))} last time.`}</p></div>`;
   const v=votes(s,i),bought=e.bought.includes(i),bc=blockCost(s,i),sc=bribeCost(s,i);
-  return `<div class="card"><h3 style="font-size:22px">${esc(r.name)}</h3><p class="muted" style="margin-top:4px">${RIVALS[i].boss}, chair · Worth ${money(rivalWorth(s,i))}</p><div>Your votes: <b>${v}</b> of ${BOARD.win} <span class="muted">(${e.own[i]} from shares, ${v-e.own[i]} from the board)</span></div>${bar(v/BOARD.win)}
+  return drawer('board'+i,esc(r.name),`${v} of ${BOARD.win} votes`,`<p class="muted" style="margin-top:4px">${RIVALS[i].boss}, chair · Worth ${money(rivalWorth(s,i))}</p><div>Your votes: <b>${v}</b> of ${BOARD.win} <span class="muted">(${e.own[i]} from shares, ${v-e.own[i]} from the board)</span></div>${bar(v/BOARD.win)}
   <ul style="list-style:none;padding:0;margin:0 0 12px">${SEATS.map(x=>{const on=backs(s,i,x);return `<li style="margin:8px 0"><b>${x.name}</b> <span class="${on?'good':'muted'}">${on?'With you · 8 votes':x.want}</span>${on?'':`<br><button data-bribe="${i}" data-seat="${x.id}" ${s.money<sc||!e.own[i]||s.fame<BOARD.bribeFame?'disabled':''}>${e.own[i]?`Buy their vote · ${money(sc)}, −${BOARD.bribeFame} fame`:'Buy shares first to win their vote'}</button>`}</li>`}).join('')}</ul>
-  <div class="row">${v>=BOARD.win&&e.own[i]?`<button class="go" data-take="${i}">Call the vote and take over</button>`:`<button class="go" data-shares="${i}" ${bought||s.money<bc?'disabled':''}>${bought?'Bought this season':`Buy 10% · ${money(bc)}`}</button>`}</div>${e.own[i]>=20?'<p class="muted" style="margin-bottom:0">They know you’re coming, and may start buying your shares.</p>':''}</div>`}).join('');
+  <div class="row">${v>=BOARD.win&&e.own[i]?`<button class="go" data-take="${i}">Call the vote and take over</button>`:`<button class="go" data-shares="${i}" ${bought||s.money<bc?'disabled':''}>${bought?'Bought this season':`Buy 10% · ${money(bc)}`}</button>`}</div>${e.own[i]>=20?'<p class="muted" style="margin-bottom:0">They know you’re coming, and may start buying your shares.</p>':''}`)}).join('');
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Your empire</h2><button id="back">Back to the lot</button></div>
- <p>${e.win?esc(empireLine(s)):s.year<EMPIRE.from?`From ${EMPIRE.from}, the first studio to meet one of these goals and hold it for two releases in a row wins outright. Taking over every rival wins at once.`:'Meet one of these goals and hold it for two releases in a row to win outright. Taking over every rival wins at once.'} If nobody does, legacy points decide the crown.</p>
+ <p>${e.wins.length?`${esc(empireLine(s))} Each path can be won once, so claim the ones that are left before a rival does.`:`${s.year<EMPIRE.from?`From ${EMPIRE.from}, meet`:'Meet'} one of these goals and hold it for two releases in a row to win it. Taking over every rival wins Power at once. The first to win a path wins the game, and you can go on to win the others. If nobody does, legacy points decide the crown.`}</p>
  <div class="grid2">${PATHS.map(card).join('')}</div>
+ <h3 class="sec">What your rivals want</h3><p class="muted">Each rival chases one path, and moves fastest when you leave it alone.${s.year>=TRICK.from?` You can play one dirty trick between pictures. One in four leaks to the papers and costs ${TRICK.fame} fame.`:` Dirty tricks start in ${TRICK.from}.`}</p>${e.tnews?`<p class="card">${esc(e.tnews)}</p>`:''}
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px">${s.rivals.map((r,i)=>{if(r.yours)return '';const a=AIMS[i],c=claimed(s,a.path),v=progress(s,a.path,i),cost=K(TRICK.cost,s),used=e.trick===s.films.length;return `<div class="card"><h3 style="font-size:20px">${esc(r.name)}</h3><p class="muted" style="margin-top:4px">${RIVALS[i].boss} ${a.want}</p>${r.stripped?'<p class="muted">Broken up. It is no threat now.</p>':c?`<p class="${c.by===i?'bad':'muted'}">${c.by===i?'Got it':'Too late'}: ${EMPIRE[a.path].name} was won in ${c.year}.</p>`:`<div>${EMPIRE[a.path].name}: <b>${pct(v)}%</b> <span class="muted">${amounts[a.path](i)}${a.path==='eco'&&r.cash?`, ${money(r.cash)} of it in cash`:''}</span></div>${bar(v,RIVALS[i].color)}${s.year<TRICK.from?'':`<button data-trick="${i}" ${used||s.money<cost?'disabled':''}>${used?'One trick between pictures':`${a.trick} · ${money(cost)}`}</button>`}`}</div>`}).join('')}</div>
  <h3 class="sec">The boardroom</h3>${open?`<p class="muted">You need ${BOARD.win} votes to take a studio over. Each 1% of shares is a vote, and each board member brings ${BOARD.seat}. You can buy one block per studio between pictures, and each block costs more than the last.</p>
  ${e.raid?`<div class="card" style="border:2px solid var(--bad);margin-bottom:12px"><p class="bad" style="margin-top:0"><b>${esc(s.rivals[e.raid.by].name)} holds ${e.raid.pct}% of your studio.</b> At 50% it takes you over and the game ends.</p><button class="go" id="buyback" ${s.money<backCost(s)?'disabled':''}>Buy back 10% · ${money(backCost(s))}</button></div>`:''}
- <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px">${room}</div>`:`<p class="muted">Studios start selling shares in ${BOARD.from}. Then you can buy into your rivals, and they can buy into you.</p>`}</div>`;
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 18px;align-items:start">${room}</div>`:`<p class="muted">Studios start selling shares in ${BOARD.from}. Then you can buy into your rivals, and they can buy into you.</p>`}</div>`;
 }
 function viewCrown(s){
- const w=empire(s).win,you=w.by==='you',n=you?s.studio:s.rivals[w.by].name,line={eco:'is worth more than the rest of the town put together',prestige:'owns the history books',culture:'is in every home, toy box and holiday in the country',power:'owns every studio in town'}[w.path];
- return header(s)+`<div class="wrap" style="max-width:900px"><div class="marquee"><div class="muted">${EMPIRE[w.path].name} victory · ${w.year}</div><h1>${you?EMPIRE[w.path].title:'Outplayed'}</h1><div class="muted">${esc(n)} ${line}.</div></div>
- <div class="card" style="margin-top:14px"><p>${you?'You win! Your media empire is complete.':`${esc(n)} wins the game. You can still finish your story and play for legacy points.`}</p><div class="row"><button class="go" id="crownon">Keep playing</button><button id="again">Start a new studio</button></div></div></div>`;
+ const w=empire(s).wins.at(-1),first=empire(s).wins.length===1,mine=myWins(s).length,you=w.by==='you',n=you?s.studio:s.rivals[w.by].name,line={eco:'is worth more than the rest of the town put together',prestige:'owns the history books',culture:'is in every home, toy box and holiday in the country',power:'owns every studio in town'}[w.path];
+ return header(s)+`<div class="wrap" style="max-width:900px"><div class="marquee"><div class="muted">${EMPIRE[w.path].name} victory · ${w.year}</div><h1>${you?wonTitle(s):'Outplayed'}</h1><div class="muted">${esc(n)} ${line}.</div></div>
+ <div class="card" style="margin-top:14px"><p>${you?(mine===4?'All four paths are yours. Nobody has ever run this town like you.':first?'You win the game!':`That makes ${mine} of 4 paths.`):first?`${esc(n)} wins the game, but you can still win other paths.`:`${esc(n)} takes the ${EMPIRE[w.path].name} path before you.`}${(l=>l.length&&mine<4&&!s.forever?` Still up for grabs: ${andList(l.map(p=>EMPIRE[p].name))}.${you?' Win another for an even grander title.':''}`:'')(PATHS.filter(p=>!claimed(s,p)))}</p><div class="row"><button class="go" id="crownon">Keep playing</button><button id="again">Start a new studio</button></div></div></div>`;
 }
 
 /* ---------- character cards ---------- */
@@ -1401,7 +1440,7 @@ function eraCard(s,e){
 
 function afterPremiere(){
  const s=S;
- {const had=empire(s).win;empireTurn(s);if(s.takenBy!=null){s.phase='end';return}if(!had&&s.emp.win){s.emp.next=1;s.phase='crown';return}}
+ {const had=empire(s).wins.length;empireTurn(s);if(s.takenBy!=null){s.phase='end';return}if(s.emp.wins.length>had){s.emp.next=1;s.phase='crown';return}}
  if(finished(s)){s.phase='end';return} s.year+=3;
  
  newTurn(s);newSeason(s);
@@ -1837,8 +1876,8 @@ function viewBuild(s){
 
 function viewEnd(s){
  const r=rankOf(s);const hits=s.films.filter(f=>f.gross>=f.cost*1.6).length;const best=s.films.slice().sort((a,b)=>b.gross-a.gross)[0];
- const w=s.emp?.win,title=s.takenBy!=null?'Sold from under you':s.bankrupt?'Closed for business':w?.by==='you'?EMPIRE[w.path].title:r.pos===1&&!w?'Movie Mogul':r.pos===1?'Hollywood Heavyweight':r.pos===2?'Hollywood Heavyweight':r.pos===3?'Respected Studio':'Plucky Independent';
- return header(s)+`<div class="wrap" style="max-width:1100px"><div class="marquee"><div class="muted">${s.takenBy!=null?esc(s.rivals[s.takenBy].name)+' takes over in '+s.year:s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+s.year}</div><h1>${title}</h1><div class="muted">${esc(s.studio)} finished #${r.pos} of 4${w?` · ${w.by==='you'?'You':esc(s.rivals[w.by].name)} won by ${EMPIRE[w.path].name} in ${w.year}`:''}</div></div>
+ const w=empire(s).win,mw=myWins(s),title=s.takenBy!=null?'Sold from under you':s.bankrupt?'Closed for business':mw.length?wonTitle(s):r.pos===1&&!w?'Movie Mogul':r.pos===1?'Hollywood Heavyweight':r.pos===2?'Hollywood Heavyweight':r.pos===3?'Respected Studio':'Plucky Independent';
+ return header(s)+`<div class="wrap" style="max-width:1100px"><div class="marquee"><div class="muted">${s.takenBy!=null?esc(s.rivals[s.takenBy].name)+' takes over in '+s.year:s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+s.year}</div><h1>${title}</h1><div class="muted">${esc(s.studio)} finished #${r.pos} of 4${empire(s).wins.map(w=>` · ${w.by==='you'?'You':esc(s.rivals[w.by].name)} won ${EMPIRE[w.path].name} in ${w.year}`).join('')}</div></div>
  <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p><p>Landmarks: <b>${LANDMARKS.filter(l=>lmOwner(s,l)==='you').length}</b> · Trophies: <b>${(s.trophies||[]).length}</b> · Box office crowns: <b>${s.crowns||0}</b> · Ambitions: <b>${Object.values(s.goals||{}).filter(x=>x==='you').length} of ${GOALS.filter(g=>g.era<=era(s)).length}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
  <div class="card"><div class="muted">Final standings</div>${legacyHTML(r.all)}<p class="muted">${s.takenBy!=null||w?'':r.pos===1?'You take the crown!':esc(r.all[0].n)+' takes the crown.'}${s.first?` At the ${END_YEAR} curtain you were #${s.first}.`:''}</p>${!s.bankrupt&&s.takenBy==null&&!s.endless?`<p class="muted">Want more? Modern Hollywood runs to ${MODERN_END}: ${(MODERN_END-END_YEAR)/3} more pictures, three new eras with their own landmarks and ambitions, and a second crown. Prices jump, so bring money.</p>`:''}</div></div>
  <p style="text-align:center;margin:20px 0">${!s.bankrupt&&s.takenBy==null?`<button id="extend">${s.endless?'Keep the cameras rolling':'Continue into modern Hollywood'}</button>`:''}<button class="go" id="again">Start a new studio</button></p>${catalog(s)}</div>`;
@@ -1876,6 +1915,7 @@ function spendOf(s,b){
  if(x.fund)return fundCost(s,(s.schools||{})[x.fund]||0);
  if(x.sign!=null)return K(5,s);
  if(x.right!=null)return deals[x.deal][3]?K(deals[x.deal][2],s):0;
+ if(x.trick!=null)return K(TRICK.cost,s);
  if(x.votes)return K(VOTES[x.votes].cost,s);
  if(b.id==='label')return K(LABEL.cost,s);
  if(x.honor)return K(HONOR.cost,s);
@@ -1946,6 +1986,7 @@ app.addEventListener('click',e=>{
   }return
  }
  if(b.id==='awards'){s.phase='awards';render();return}
+ if(b.dataset.trick){const i=+b.dataset.trick;if(empire(s).trick===s.films.length||s.money<K(TRICK.cost,s))return;playTrick(s,i);stay();return}
  if(b.dataset.votes){const e=laurels(s),k=b.dataset.votes,c=K(VOTES[k].cost,s);if(e.votes||s.money<c)return;s.money-=c;e.votes=k;stay();return}
  if(b.id==='label'){const e=laurels(s),c=K(LABEL.cost,s);if(e.label||s.money<c)return;s.money-=c;e.label='safe';stay();return}
  if(b.dataset.label){laurels(s).label=b.dataset.label;stay();return}
@@ -1999,7 +2040,7 @@ app.addEventListener('click',e=>{
  if(b.id==='topremiere'){s.phase='decision';render();return}
  if(b.id==='next'){s.last.seen=true;afterPremiere();render();return}
  if(b.dataset.o!=null&&s.phase==='event'){const c=currentEvent(s);const o=c.opts[+b.dataset.o];s.event.result=o.go(s);render();return}
- if(b.id==='evdone'){s.event=null;s.phase='lot';if(allMine(s)&&!empire(s).win&&!s.forever){s.emp.win={by:'you',path:'power',year:s.year};s.phase='crown'}render();return}
+ if(b.id==='evdone'){s.event=null;s.phase='lot';if(allMine(s)&&!claimed(s,'power')&&!s.forever){claim(s,'you','power');s.phase='crown'}render();return}
  if(b.id==='again'){S=null;try{localStorage.removeItem(KEY)}catch(e){}render();return}
 });
 app.addEventListener('input',e=>{
