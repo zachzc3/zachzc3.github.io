@@ -92,7 +92,10 @@ details summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:700}
 .btn.pri{background:var(--acc);color:#1d1b22;text-align:center}.btn.wide{width:100%;margin-top:14px}
 .lead{margin:0 0 10px;color:var(--mut)}
 .worlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
-.wc{border:2px solid transparent;background:var(--soft);border-radius:16px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:68px}
+.wc{border:2px solid transparent;background:var(--soft);border-radius:16px;align-self:start}
+.wp{width:100%;background:none;border:0;border-radius:14px;color:inherit;font:inherit;padding:8px 10px 0;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:62px}.rnd .wp{padding-bottom:8px}
+.wk{display:block;margin:-8px 0 0 72px;min-height:36px;padding:0 12px 6px 0;background:none;border:0;color:var(--ink);font:700 13px Nunito,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.wst{padding:0 14px 12px;font-size:15px;line-height:1.45}.wst[hidden]{display:none}.wst p{margin:0 0 6px}.wst a{color:inherit;font-weight:700}
 .wc[hidden],.wg[hidden]{display:none}
 .wc svg{flex:none}.wc span{display:flex;flex-direction:column}
 .wc.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
@@ -3941,23 +3944,86 @@ function deathScreen(){
 
 // ----- new life -----
 let pickW=null,pickSex=null;
+// What each card says, kept short: only what happened. The rest of the story is the world's blurb, shown under "Know more".
+const HAPPENED={
+ "prime": "Nothing changed.",
+ "brass": "Oil was never found.",
+ "reds": "America had a communist revolution.",
+ "rome": "Julius Caesar was never assassinated.",
+ "atomic": "1955 never ended.",
+ "drowned": "The ice caps melted in the 1970s.",
+ "mexica": "Cortés's fleet sank in 1519.",
+ "saurian": "The asteroid missed.",
+ "tsar": "Russia never sold Alaska.",
+ "chrome": "Japan never opened up in 1854.",
+ "arcane": "Magic came back in 1908.",
+ "imperial": "George Washington took a crown.",
+ "union1812": "America won the War of 1812.",
+ "napoleon": "Napoleon won at Waterloo.",
+ "nouvelle": "France won the Seven Years' War.",
+ "many": "America stopped at the Mississippi.",
+ "kalmar": "Scandinavia never split up.",
+ "quake": "California broke off in 1906.",
+ "byzantine": "Constantinople never fell.",
+ "nixon": "Nixon beat Kennedy in 1960.",
+ "soccer": "LA hosted the 1980 Olympics.",
+ "anglo": "America joined Germany in 1916."
+};
+// Mash-ups: [what happened, the rest of the story]
+const STORY={
+ "steamrome": ["Ancient Rome built steam engines.","Hero of Alexandria's little steam toy caught an engineer's eye, and Rome had railways by the time of Christ. Two thousand years later the Empire still stands under a haze of coal smoke. All railways lead to Rome, and Britannia was never conquered."],
+ "cats": ["Cats evolved first.","Cats got clever before the apes did, and they have run things ever since from the Kingdom of Boxes and the Sunbeam Provinces. Humans are their pampered, slightly confused pets, useful mainly for opening tins."],
+ "vinland": ["The Vikings stayed in America.","Leif Erikson's settlement took root instead of packing up. The Norse spread inland and the Great Lakes became a Viking sea, shared with the powerful Haudenosaunee Alliance. A thousand years on there are still jarls, longships and sagas, and hockey is close to a religion."],
+ "khanate": ["The Mongol Empire never split.","Genghis Khan's heirs never fell out, so one Great Khan still rules from Beijing to Budapest. The Silk Road stayed safe, riders carry the post across a continent in days, and the skyscrapers are shaped like yurts."],
+ "disco": ["1977 never ended.","The calendar went on but the culture stayed put. Disco never died, so nothing came along to replace it: no punk, no grunge, no sensible trousers. The whole world is under a mirror ball, and superstars are made on the dance floor."],
+ "spacewest": ["The Wild West moved to Mars.","When the frontier ran out of land, it went up instead. Settlers took rocket-horses and ray guns to Mars and the asteroid belt, and the law followed a long way behind. There are saloons on Phobos, and water is worth more than gold."],
+ "pharaoh": ["Ancient Egypt never ended.","Nobody ever conquered the Nile, so the dynasties simply kept counting, and one of the many Rameses is on the throne today. Five thousand years of practice at pointing large buildings at the sky paid off. The pyramids are launch pads now, and Egypt has a province in orbit."],
+ "pirates": ["The pirates won.","The navies never managed to clear out Nassau. The pirates wrote a constitution, elected their captains and outsailed every empire that came after them. Nassau is now the capital of the world, and Spain is down to a remnant."],
+ "knights": ["The Middle Ages never ended.","There was no Renaissance and no revolution, and kings, castles and the plague all stayed. Somebody invented the smartphone anyway. Knights have sponsors, jousts are streamed, and peasants protest about the castle's data limits."],
+ "deep": ["Humanity moved underground in 1883.","The surface became unlivable in 1883, so everyone who could went down. Their great-grandchildren live in cavern cities lit by lamps, heated by the Earth and fed on mushrooms. Most have never seen the sky, and many think that it's made up."],
+ "snowball": ["The Ice Age never ended.","The glaciers never went back. People crowd round the Equatorial Belt, where four degrees counts as a heatwave, or roam the ice with the Nomad Clans. The mammoths never died out either, so everyone rides one to work."],
+ "britmars": ["Queen Victoria claimed Mars.","In 1888 the Victorians fired themselves at Mars from an enormous cannon and planted the Union Jack where they landed. Mars is a Crown Colony now, with canals, cricket in low gravity and tea that tastes of rust. The Martians were there first and have been very patient."],
+ "bugs": ["Insects never shrank.","Millions of years ago the air was rich in oxygen and insects grew huge. Here the oxygen never dropped, so they kept growing, to the size of horses. People live alongside them: they fly dragonflies, keep the peace with the Hive and stay well clear of the beetles."],
+ "samuraiwest": ["Japan settled California.","Instead of closing its borders in the 1600s, Japan sent ships east and founded Shin-Nihon on the California coast. The samurai became the lawmen and outlaws of the American West, and the Plains Confederacy held its own land beside them. Duels are at noon, with a bow first."],
+ "ming": ["China reached America first.","The Ming emperors never called Zheng He's treasure fleets home. The ships crossed the Pacific in the 1420s, decades before Columbus, and China settled the Americas. Magistrates still sit the exams, tea grows beside tobacco, and the Mexica are trading partners."],
+ "prohibition": ["Prohibition never ended.","America went dry in 1920 and Congress has argued about repeal every year since. Gangsters run half the country, the feds raid the other half, and every town has a door that you knock on three times. Canada has done very well out of it."],
+ "atlantis": ["Atlantis rose in 1950.","In 1950 Atlantis came up in the middle of the Atlantic with its temples, its crystals and its people all intact. It was a superpower within a few years. Its crystal grid lights Lisbon, dolphins carry the post, and it wins every swimming medal."],
+ "olympic": ["Sport replaced war in 1920.","Worn out by the Great War, the world agreed in 1920 to settle every dispute with a match instead. Borders are won on penalties, referees practise international law, and a national team can lose you a province."],
+ "deco": ["The Hindenburg landed safely.","With no disaster in 1937, nobody lost faith in airships, and the jet age never came. Giant zeppelins cross the oceans in style and moor at the tops of skyscrapers. The 1930s look never went away, and neither did swing."],
+ "robots": ["Robots became citizens in 1999.","In 1999 robots won full citizenship, with votes, wages and the right to sue. Now half your coworkers are made of chrome, they have their own free city, and lawyers specialise in firmware. Not everybody has got used to it."],
+ "fungal": ["A fungus woke up in 1800.","The threads under the world's forests joined up until, in 1800, they began to think. The Mycelium runs the forests now. It's polite, patient and everywhere, and its glowcaps light the streets. Only the Free Coast keeps it out."],
+ "dinorome": ["The asteroid missed, and Rome rose.","The dinosaurs never died out, and people came along anyway. When Rome built its empire it did it with what was to hand, so the legions ride triceratops and raptors race in the Circus Maximus. Parades take days."],
+ "redmars": ["The Soviets settled Mars.","Gagarin was only the start. The Soviets kept going past the Moon and raised a red flag on the red planet. Mars is a Soviet republic now, with domed cities, potato quotas and long queues. The Americans got as far as the Moon."],
+ "pocket": ["Humans only grew six inches tall.","Evolution stopped early, so everything else is enormous. A cat is a dragon, a puddle is a lake, and a kingdom fits under a porch. People ride squirrels, fly on sparrows and live in fear of the lawnmower."],
+ "gameshow": ["Game shows replaced government.","The first live vote was such a hit that they never went back to the old way. Every decision is now made on television, every night: budgets, treaties, even who runs NATO. Judges are celebrities, and years are counted in seasons."],
+ "winged": ["Humans evolved wings.","Our ancestors took to the air instead of the ground. Cities go straight up, doors are optional and nobody has any use for stairs. Flock racing draws a billion fans, and the few people born without wings have a league of their own."],
+ "vienna": ["The Ottomans took Vienna in 1529.","The siege of 1529 worked, and the Ottomans brought coffee with them. Coffeehouses spread across Europe and became the place where everything gets decided. Vienna is a pasha's city of waltzes and janissary bands, and across the border the Rhine League quietly drinks tea."],
+ "abyss": ["Humans evolved gills.","Our ancestors went back into the sea and stayed there. Civilization grew up on the sea floor, in trenches, reefs and kelp forests, warmed by vents. Dry land is a frightening rumour, and a few brave explorers go up to look."],
+ "lunarsoviet": ["The Soviets reached the Moon first.","A cosmonaut stepped onto the Moon in 1968, and they never left. The base grew into the Lunar Soviet Republic, with its own city, greenhouses and rather a lot of potatoes. The Americans did land in the end, and were given a guided tour."],
+ "tesla": ["Tesla's free power worked.","Tesla finished his great tower, and it sent electricity through the air to anyone, for free. Edison's company never recovered. Lightning is farmed, power crackles out of thin air, and the pigeon, Tesla's favourite, is a national bird."]
+};
+WORLDS.forEach(w=>{const s=STORY[w.id];if(s){w.short=s[0];w.blurb=s[1];}else if(HAPPENED[w.id])w.short=HAPPENED[w.id];});
 function blurbHtml(w){
   if(!w)return '<div class="blurb"><b>Surprise me</b><p>You will be born on a random Earth, in a random country.</p></div>';
-  return '<div class="blurb"><div class="bh">'+globe(w,54)+'<div><b>'+esc(eN(w))+'</b><small>'+esc(w.name)+'</small></div></div><p>'+esc(w.blurb)+'</p>'+(w.grp==="era"?'<p class="dim">You are born between '+w.born[0]+' and '+w.born[1]+'.</p>':'')+(w.idea?'<p class="dim">Based on idea '+esc(w.idea)+' from the alternate history list.</p>':'')+(w.src?'<p><a href="'+esc(w.src)+'" target="_blank" rel="noopener">Read the original scenario</a></p>':'')+'</div>';
+  return '<div class="blurb"><div class="bh">'+globe(w,54)+'<div><b>'+esc(eN(w))+'</b><small>'+esc(w.name)+'</small></div></div><p>'+esc(w.short)+'</p>'+(w.grp==="era"?'<p class="dim">You are born between '+w.born[0]+' and '+w.born[1]+'.</p>':'')+'</div>';
+}
+function storyHtml(w){
+  return '<p>'+esc(w.blurb)+'</p>'+(w.idea?'<p class="dim">Based on idea '+esc(w.idea)+' from the alternate history list.</p>':'')+(w.src?'<p><a href="'+esc(w.src)+'" target="_blank" rel="noopener">Read the original scenario</a></p>':'');
 }
 function countryHtml(w){return '<label for="nCountry">Country</label><select id="nCountry"><option value="">Random</option>'+(w?w.countries.map(c=>c[0]).sort().map(n=>'<option>'+esc(n)+'</option>').join(""):'')+'</select><label for="nCity">City</label><select id="nCity"><option value="">Random</option></select>';}
 function cityFill(w){const cs=$("nCountry"),ci=$("nCity");if(!cs||!ci)return;const c=w&&w.countries.find(x=>x[0]===cs.value);ci.innerHTML='<option value="">Random</option>'+(c?c[1].map(n=>'<option>'+esc(n)+'</option>').join(""):"");ci.disabled=!c;}
 function bindCountry(w){const cs=$("nCountry");if(cs)cs.onchange=()=>cityFill(w);cityFill(w);}
 function openNew(){
-  const card=w=>'<button class="wc'+(pickW===w.id?' on':'')+'" data-w="'+w.id+'" data-q="'+esc((eN(w)+" "+w.name+" "+w.short).toLowerCase())+'">'+globe(w,52)+'<span><b>'+esc(eN(w))+'</b><small>'+esc(w.short)+'</small></span></button>';
+  const card=w=>'<div class="wc'+(pickW===w.id?' on':'')+'" data-w="'+w.id+'" data-q="'+esc((eN(w)+" "+w.name+" "+w.short+" "+w.blurb).toLowerCase())+'"><button class="wp" aria-pressed="'+(pickW===w.id)+'">'+globe(w,52)+'<span><b>'+esc(eN(w))+'</b><small>'+esc(w.short)+'</small></span></button><button class="wk" aria-expanded="false" aria-label="Know more about '+esc(eN(w))+'">Know more</button><div class="wst" hidden></div></div>';
   let h='<p class="lead">'+WORLDS.length+' Earths. Pick one to be born on, or let the multiverse decide.</p><input id="wSearch" type="search" placeholder="Search Earths: Rome, Mars, pirates..." autocomplete="off" aria-label="Search Earths">'+
-    '<div class="worlds"><button class="wc rnd'+(pickW===null?' on':'')+'" data-w=""><span class="q">?</span><span><b>Surprise me</b><small>Any Earth, any country</small></span></button></div>'+
+    '<div class="worlds"><div class="wc rnd'+(pickW===null?' on':'')+'" data-w=""><button class="wp" aria-pressed="'+(pickW===null)+'"><span class="q">?</span><span><b>Surprise me</b><small>Any Earth, any country</small></span></button></div></div>'+
     [["mash","Mash-ups"],["wild","Strange worlds"],["hist","History turned"],["era","Live through an era"]].map(([g,n])=>'<section class="wg"><h4>'+n+'</h4><div class="worlds">'+WORLDS.filter(w=>w.grp===g).map(card).join("")+'</div></section>').join("");
   h+='<div id="nPick">'+blurbHtml(WM[pickW])+'</div><div class="form"><label for="nName">Name <small>(blank for random)</small></label><input id="nName" maxlength="40" autocomplete="off" placeholder="Random">'+
      '<label for="nSex">Born as</label><select id="nSex"><option value="">Random</option><option value="f">Girl</option><option value="m">Boy</option></select><div id="nCw" class="form">'+countryHtml(WM[pickW])+'</div></div>';
   h+='<div class="pin">'+(S.cur&&S.cur.alive?'<p class="dim center">Starting a new life ends your current one without a record.</p>':'')+'<button class="btn pri wide" data-a="go">Be born</button></div>';
   sheet("New life",h);
-  $("shB").querySelectorAll(".wc").forEach(b=>b.onclick=()=>{pickW=b.dataset.w||null;$("shB").querySelectorAll(".wc").forEach(x=>x.classList.toggle("on",x===b));$("nPick").innerHTML=blurbHtml(WM[pickW]);$("nCw").innerHTML=countryHtml(WM[pickW]);bindCountry(WM[pickW]);$("nPick").scrollIntoView&&$("nPick").scrollIntoView({block:"nearest",behavior:"smooth"});});
+  $("shB").querySelectorAll(".wk").forEach(k=>k.onclick=()=>{const m=k.nextElementSibling,open=m.hidden;if(open&&!m.innerHTML)m.innerHTML=storyHtml(WM[k.parentNode.dataset.w]);m.hidden=!open;k.textContent=open?"Show less":"Know more";k.setAttribute("aria-expanded",open);});
+  $("shB").querySelectorAll(".wc").forEach(b=>b.querySelector(".wp").onclick=()=>{pickW=b.dataset.w||null;$("shB").querySelectorAll(".wc").forEach(x=>{x.classList.toggle("on",x===b);x.querySelector(".wp").setAttribute("aria-pressed",x===b);});$("nPick").innerHTML=blurbHtml(WM[pickW]);$("nCw").innerHTML=countryHtml(WM[pickW]);bindCountry(WM[pickW]);$("nPick").scrollIntoView&&$("nPick").scrollIntoView({block:"nearest",behavior:"smooth"});});
   bindCountry(WM[pickW]);
   $("wSearch").oninput=e=>{const q=e.target.value.trim().toLowerCase();$("shB").querySelectorAll(".wc[data-q]").forEach(b=>b.hidden=!!q&&!b.dataset.q.includes(q));$("shB").querySelectorAll(".wg").forEach(s=>s.hidden=!s.querySelector(".wc:not([hidden])"));};
   bind({go:()=>{const nm=$("nName").value.trim();const o={world:pickW||pick(WORLDS).id,sex:$("nSex").value||null,country:$("nCountry")?$("nCountry").value:null,city:$("nCity")?$("nCity").value:null};
