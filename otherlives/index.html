@@ -1524,7 +1524,7 @@ function ageUp(L){
   if(!L.jail){
     if(L.age===5&&!L.ed.in&&L.ed.lvl===0){L.ed.in="pri";lg(L,"You started at "+w.sch[0]+".");}
     else if(L.age===12&&L.ed.in==="pri"){L.ed.in="sec";lg(L,"You moved up to "+w.sch[1]+".");}
-    else if(L.age===18&&L.ed.in==="sec"){L.ed.in=null;L.ed.lvl=1;lg(L,"You graduated from "+w.sch[1]+".");q.push(SCHOOL_EV);}
+    else if(L.age>=18&&L.ed.in==="sec"){L.ed.in=null;L.ed.lvl=1;lg(L,"You graduated from "+w.sch[1]+".");q.push(SCHOOL_EV);}
     else if(L.ed.in==="uni"||L.ed.in==="trade"){L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in;L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+"!");add(L,"hap",8);}}
     if(L.ed.in==="pri"||L.ed.in==="sec")add(L,"sma",rr(0,2));
   }
@@ -1571,6 +1571,8 @@ function askRaise(L){if(!L.job)return "";if(L.done.includes("raise"))return null
 function study(L,hard){if(L.done.includes("study"))return null;L.done.push("study");if(hard){add(L,"sma",rr(3,6));add(L,"hap",-2);return "You studied hard all year.";}add(L,"sma",-rr(1,3));add(L,"hap",rr(3,6));return "You skipped class and spent the days outdoors.";}
 function dropOut(L){const k=schoolStatus(L);L.ed.in=null;add(L,"hap",4);add(L,"rep",-3);return "You dropped out of "+k+".";}
 
+function backToSchool(L){if(L.done.includes("back"))return null;L.done.push("back");L.ed.in="sec";return "You went back to finish at "+W(L).sch[1]+".";}
+
 function buy(L,kind,it){
   const has=L.assets.find(a=>a.k===kind);
   const down=kind==="home"?Math.round(it[1]*0.2):it[1];
@@ -1587,7 +1589,7 @@ function sell(L,a){const v=Math.round(a.cost*0.8);L.cash+=v;L.assets=L.assets.fi
 function netWorth(L){return L.cash-L.loan+L.assets.reduce((t,a)=>t+a.cost,0);}
 function grave(L){
   return {name:L.name,world:L.world,wname:"Earth-"+W(L).num+", "+W(L).name,country:L.country,age:L.age,cause:L.cause,yr:yearStr(L),net:netWorth(L),netS:fmt(L,netWorth(L)),
-    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,gen:L.gen,married:!!L.flags.married};
+    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married};
 }
 function epitaph(L){
   const g=grave(L);const bits=[];
@@ -1775,15 +1777,15 @@ function mgStart(L,g){
 }
 // -- timing: stop a sliding marker in the green, 3 tries
 function mgTiming(L,g){
-  const risky=g.s[3];let hits=0,tries=0,pos=0,dir=1,raf=0,zone=0,width=0,speed=0;
+  const risky=g.s[3];let hits=0,tries=0,pos=0,dir=1,raf=0,zone=0,width=0,speed=0,last=performance.now();
   const newZone=()=>{width=22-tries*4;zone=rr(10,88-width);speed=0.9+tries*0.45;};
   newZone();
   mgOpen(g.n,'<p class="mgd">'+esc(g.d)+'</p><div class="tb"><i id="tz"></i><b id="tm"></b></div><p class="mgs" id="ts">Try 1 of 3</p><button class="btn pri wide big" id="tgo">Stop!</button>');
   const draw=()=>{$("tz").style.left=zone+"%";$("tz").style.width=width+"%";$("tm").style.left=pos+"%";};
-  const step=()=>{pos+=dir*speed;if(pos>=100){pos=100;dir=-1;}if(pos<=0){pos=0;dir=1;}draw();raf=requestAnimationFrame(step);};
+  const step=()=>{const now=performance.now();pos+=dir*speed*Math.min(50,now-last)*0.06;last=now;/* speed is % per 1/60 s */if(pos>=100){pos=100;dir=-1;}if(pos<=0){pos=0;dir=1;}draw();raf=requestAnimationFrame(step);};
   MG={stop:()=>cancelAnimationFrame(raf),key:()=>$("tgo").click()};
-  $("tgo").onclick=()=>{const hit=pos>=zone&&pos<=zone+width;tries++;if(hit)hits++;$("ts").textContent=(hit?"In the green! ":"Missed. ")+(tries<3?"Try "+(tries+1)+" of 3":"");
-    if(tries>=3){cancelAnimationFrame(raf);const w=W(L);let t;
+  $("tgo").onclick=()=>{if(tries>=3)return;const hit=pos>=zone&&pos<=zone+width;tries++;if(hit)hits++;$("ts").textContent=(hit?"In the green! ":"Missed. ")+(tries<3?"Try "+(tries+1)+" of 3":"");
+    if(tries>=3){cancelAnimationFrame(raf);$("tgo").disabled=true;const w=W(L);let t;
       if(hits===3){const g2=Math.round(w.cost*0.05);L.cash+=g2;add(L,"rep",6);add(L,"hap",8);t=g.n+": a perfect 3 for 3! You won "+fmt(L,g2)+" and some fame.";}
       else if(hits===2){add(L,"hap",5);t=g.n+": 2 out of 3. Respectable.";}
       else if(risky&&hits===0){add(L,"hea",-10);add(L,"hap",-4);t=g.n+": 0 out of 3, and it went wrong. You got hurt.";}
@@ -1851,15 +1853,15 @@ function mgQuiz(L,g){
 function mgCards(L,g){
   const w=W(L);const bet=Math.max(Math.round(w.cost*0.01),Math.round(Math.max(L.cash,0)*0.05));
   if(L.cash<bet){mgOpen(g.n,'<p class="mgr">You need at least '+esc(fmt(L,bet))+' to sit down at this table.</p><button class="btn pri wide" id="mgOk">Done</button>');$("mgOk").onclick=()=>{mgClose();openActs();};return;}
-  L.cash-=bet;let card=rr(2,13),streak=0;const nm=v=>({11:"J",12:"Q",13:"K",14:"A"}[v]||String(v));
+  L.cash-=bet;let card=rr(2,13),streak=0,over=false;const nm=v=>({11:"J",12:"Q",13:"K",14:"A"}[v]||String(v));
   const pay=()=>Math.round(bet*(1+streak*0.6));
   mgOpen(g.n,'<p class="mgd">'+esc(g.d)+' Your stake: '+esc(fmt(L,bet))+'.</p><div class="cd" id="cd"></div><p class="mgs" id="cs"></p><div class="qa"><button class="btn" id="ch">Higher</button><button class="btn" id="cl">Lower</button></div><button class="btn wide" id="cc">Cash out</button>');
   const show=()=>{$("cd").textContent=nm(card);$("cs").textContent=streak?"Streak "+streak+" · cash out for "+fmt(L,pay()):"Will the next card be higher or lower?";$("cc").disabled=!streak;};
-  const guess=hi=>{let n=rr(2,14);while(n===card)n=rr(2,14);const ok=hi?n>card:n<card;card=n;show();
-    if(!ok){add(L,"hap",-4);return setTimeout(()=>mgEnd(L,g.k,g.n+": the "+nm(n)+" sank you. You lost your "+fmt(L,bet)+" stake."),500);}
+  const guess=hi=>{if(over)return;let n=rr(2,14);while(n===card)n=rr(2,14);const ok=hi?n>card:n<card;card=n;show();
+    if(!ok){over=true;["ch","cl","cc"].forEach(i=>$(i).disabled=true);add(L,"hap",-4);return setTimeout(()=>mgEnd(L,g.k,g.n+": the "+nm(n)+" sank you. You lost your "+fmt(L,bet)+" stake."),500);}
     streak++;show();if(streak>=6){L.cash+=pay();add(L,"hap",10);mgEnd(L,g.k,g.n+": six in a row! You walked away with "+fmt(L,pay())+".");}};
   $("ch").onclick=()=>guess(true);$("cl").onclick=()=>guess(false);
-  $("cc").onclick=()=>{if(!streak)return;const p=pay();L.cash+=p;add(L,"hap",5);mgEnd(L,g.k,g.n+": you cashed out with "+fmt(L,p)+" after "+streak+" right.");};
+  $("cc").onclick=()=>{if(!streak||over)return;const p=pay();L.cash+=p;add(L,"hap",5);mgEnd(L,g.k,g.n+": you cashed out with "+fmt(L,p)+" after "+streak+" right.");};
   MG={stop:()=>{}};show();
 }
 
@@ -1964,6 +1966,7 @@ function openCareer(){
     m.hard=()=>after(study(L,true)?(lg(L,"You studied hard all year."),"You studied hard all year."):null,openCareer);
     m.skip=()=>after(study(L,false)?(lg(L,"You skipped a lot of class."),"You skipped class and spent the days outdoors."):null,openCareer);
     m.drop=()=>{const t=dropOut(L);lg(L,t);after(t,openCareer);};}
+  if(!sc&&L.age>=16&&L.ed.lvl<1){const dn=L.done.includes("back");h+=row({a:"back",t:"Go back to "+w.sch[1],d:dn?"You already tried that this year.":L.age<17?"Finish at 18 and earn your diploma.":"One more year to earn your diploma.",off:dn});m.back=()=>{const t=backToSchool(L);if(t)lg(L,t);after(t,openCareer);};}
   if(!sc&&L.age>=18){if(L.ed.lvl>=1&&L.ed.lvl<3)h+=w.colleges?row({a:"apply",t:"Apply to universities",d:L.flags.appliedYear===L.year?"You already applied this year.":"Pick real schools by prestige. Odds depend on your smarts and standing.",off:L.flags.appliedYear===L.year}):row({a:"uni",t:"Enrol at "+w.sch[2],d:"Four years. Opens the best jobs."});m.apply=()=>openApply();if(L.ed.lvl>=1&&L.ed.lvl<2)h+=row({a:"trade",t:"Enrol at "+w.sch[3],d:"Two years. Skilled work."});
     m.uni=()=>{const t=enrol(L,"uni");lg(L,t);after(t,openCareer);};m.trade=()=>{const t=enrol(L,"trade");lg(L,t);after(t,openCareer);};}
   if(L.job){const j=L.job;h+='<div class="card"><small>Your job</small><b>'+esc(j.t)+'</b><p>'+esc(fmt(L,j.pay))+' a year · '+j.yrs+' yr</p><div class="st"><span>Performance</span><i><em class="'+(j.perf<25?"lo":j.perf<50?"md":"hi")+'" style="width:'+j.perf+'%"></em></i><b>'+j.perf+'%</b></div></div>'+
@@ -2008,7 +2011,7 @@ function openPerson(r){
 }
 
 function openRecords(){
-  const g=S.graves.slice().reverse();const ws=new Set();S.graves.forEach(x=>ws.add(x.world));
+  const g=S.graves.slice().reverse();const ws=new Set();S.graves.forEach(x=>(x.seen||[x.world]).forEach(i=>ws.add(i)));
   let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Worlds seen</small><b>'+ws.size+' of '+WORLDS.length+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>';
   h+=g.length?g.map(x=>'<div class="grave"><b>'+esc(x.name)+'</b><small>'+esc(x.wname)+' · '+esc(x.country)+' · gen '+x.gen+'</small><p>Died at '+x.age+' in '+esc(x.yr)+', from '+esc(x.cause)+'.</p><p class="dim">'+esc(x.ep||"")+(x.netS?' · Left '+esc(x.netS):'')+'</p></div>').join(""):'<p class="note">No finished lives yet. Every life you finish is kept here.</p>';
   const lives=[...(S.cur && S.cur.alive ? [{name:S.cur.name,age:S.cur.age,wname:W(S.cur).name,country:S.cur.country}] : []),...g];
