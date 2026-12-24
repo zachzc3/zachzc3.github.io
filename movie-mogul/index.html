@@ -289,8 +289,8 @@ const AWARD_CATS=['Best Picture','Best Performance','Best Effects'];
 // Late-era goals. Each looks only at pictures released in its own era. Miss the deadline and the top rival takes the points.
 const GOAL_PTS=6,isHit=f=>f.gross>=f.cost*1.6;
 const GOALS=[
- {id:'g3a',era:3,name:'Beat the box',desc:'Finish as the season’s top earner twice before television settles in.',need:2,unit:'crowns',n:fs=>fs.filter(f=>f.crown).length},
- {id:'g3b',era:3,name:'Bigger than the small screen',desc:'Release two hits that are Prestige pictures or bigger.',need:2,unit:'big hits',n:fs=>fs.filter(f=>isHit(f)&&['prestige','epic'].includes(f.tier)).length},
+ {id:'g3a',era:3,name:'Beat the box',desc:'Finish among the season’s top two earners twice.',need:2,unit:'top-two finishes',n:fs=>fs.filter(f=>f.crown||f.place<=2).length},
+ {id:'g3b',era:3,name:'Bigger than the small screen',desc:'Release a hit that’s a Prestige picture or bigger.',need:1,unit:'big hits',n:fs=>fs.filter(f=>isHit(f)&&['prestige','epic'].includes(f.tier)).length},
  {id:'g4a',era:4,name:'Break the mold',desc:'Have smash hits in two different genres.',need:2,unit:'genres',n:fs=>new Set(fs.filter(f=>f.verdict==='Smash hit').map(f=>f.genre)).size},
  {id:'g4b',era:4,name:'Critics’ darling',desc:'Release two pictures that average better than four stars.',need:2,unit:'raves',n:fs=>fs.filter(f=>f.stars>12).length},
  {id:'g5a',era:5,name:'Build a franchise',desc:'Have two hit sequels, remakes or spin-offs. Start one from Film library & rights in the Studio archive.',need:2,unit:'franchise hits',n:fs=>fs.filter(f=>isHit(f)&&f.kind).length},
@@ -666,6 +666,8 @@ const deals=[
  ['Television series',1950,35,13],['Toy line',1960,25,10],['Park attraction',1955,140,50],
  ['Anniversary revival',1934,12,0],['VHS edition',1980,18,0],['DVD edition',2000,24,0]
 ];
+// Reissues (deals with no yearly income) pay double at once, but trading on old hits costs fame.
+const REISSUE_FAME=3,reissue=i=>!deals[i][3];
 function eligible(s,f,i){
  return !f.exclusive&&!(i===4&&s.year>=2000)&&!f.deals?.includes(i)&&s.year>=deals[i][1]&&(i!==2||s.up.park)&&(i!==3||s.year-f.year>=9)&&(i!==0||s.up.tv&&!s.flags.sold)
 }
@@ -696,13 +698,13 @@ function catalog(s){
  ${s.films.length?`<details ${lot?'':'open'}><summary>Film library & rights · ${s.films.length} releases · ${money(earnings(s))} per season</summary>
  <p>Box office in gold, cost in blue · oldest to newest</p>
  <div class="graph">${s.films.map(f=>`<div title="${esc(f.title)}"><i style="height:${100*f.gross/mx}%"></i><i style="height:${100*f.cost/mx}%"></i></div>`).join('')}</div>
- <p>Hit films unlock sequels, remakes, spin-offs and licensing. TV requires an unsold library and TV division. Rides require a park. Revivals open after nine years.</p>
+ <p>Hit films unlock sequels, remakes, spin-offs and licensing. TV requires an unsold library and TV division. Rides require a park. Revivals open after nine years. Revivals and home video pay double at once, but each costs ${REISSUE_FAME} fame.</p>
  <div class="shelf">${s.films.map((f,j)=>`<article><div class="oneSheet" style="--h:${j*73}"><small>${f.year} • ${G(f.genre).name}</small><h3>${esc(f.title)}</h3>★ ${esc(f.star||'Ensemble')}</div>
  <p>${f.verdict} · ${money(f.gross)} on ${money(f.cost)}<br>${esc(f.directed)} ${f.producer?' · Executive producer '+esc(f.producer):''}${f.exclusive?' · Streaming exclusive':''} · ${f.kind||'Original'} ${f.root!=null?'from '+esc(s.films[f.root].title):''}</p>
  ${f.memory?`<p>${esc(f.memory)}</p>`:''}
  ${(f.deals||[]).map(i=>deals[i][0]).join(' · ')}
  ${lot&&!f.exclusive&&f.gross>=f.cost*1.6?`<div class="row">${['Sequel','Remake','Spin-off'].map(k=>`<button data-source="${f.root??j}" data-kind="${k}">${k}</button>`).join('')}</div>
- ${deals.map(([label,y,c,a],i)=>eligible(s,f,i)?`<button data-right="${j}" data-deal="${i}" ${s.money<K(c,s)?'disabled':''}>${label} · ${money(K(c,s))} → ${a?money(K(a,s))+'/season':money(K(c*2,s))+' once'}</button>`:'').join('')}`:''}</article>`).reverse().join('')}</div></details>`:''}</section>`
+ ${deals.map(([label,y,c,a],i)=>eligible(s,f,i)?`<button data-right="${j}" data-deal="${i}" ${s.money<K(c,s)||reissue(i)&&s.fame<REISSUE_FAME?'disabled':''}>${label} · ${money(K(c,s))} → ${a?money(K(a,s))+'/season':money(K(c*2,s))+` once, −${REISSUE_FAME} fame`}</button>`:'').join('')}`:''}</article>`).reverse().join('')}</div></details>`:''}</section>`
 }
 function crewPanel(s,d){
  return `<div class="choices">${names(s).map((n,i)=>s.filmmakers[i-1]?.done?'':`<button class="opt ${(d.dir||0)===i?'on':''}" data-dir="${i}" ${i&&unavailable(s.filmmakers[i-1])?"disabled":""}>${esc(n)}<small>${i?(unavailable(s.filmmakers[i-1])?'Unavailable':s.filmmakers[i-1].trait)+' · ':''}${['In house · free','Independent · +1 quality · 10% of gross','Spectacle · +20% sales · 9% of gross','Experimental · −1 to +2 quality'][i]||'Former star · +1.2 quality · 8% of gross'} · ${s.credits[n]||0} films</small></button>`).join('')}</div>
@@ -886,7 +888,7 @@ function resolve(s){
  const upkeep=expansion+Math.round(K(8*(1+.15*nUp),s)*(AFX(s).upkeep||1))+staffSal(s)+(s.crew||[]).length*K(2,s);
  (s.crew||[]).forEach(c=>c.t=Math.min(5,Math.round((c.t+.15)*100)/100));
  s.money+=gross+income-upkeep;s.career+=gross;s.fame=clamp(s.fame+df+(s.up.park?(s.premium?-2:2):0)-Math.floor(s.fame/17),0,100);
- const film={kind:d.kind,root:d.root,directed:names(s)[director],title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null,style:sf?d.style:null,camp:camp?camp.id:null,stars:reviews.reduce((a,x)=>a+x.stars,0),won:awards.filter(a=>a.you).length,crown:!!crown.you};
+ const film={kind:d.kind,root:d.root,directed:names(s)[director],title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null,style:sf?d.style:null,camp:camp?camp.id:null,stars:reviews.reduce((a,x)=>a+x.stars,0),won:awards.filter(a=>a.you).length,crown:!!crown.you,place:season.findIndex(x=>x.you)+1};
  s.films.push(film);const goals=settleGoals(s);
  s.last={film,weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain,goals};
  finishFilm(s,d,film,star,notes);careerUpdate(s,d,film,star);if(lmWon)s.news=`${s.studio} makes history with “${d.title}”: ${lmWon.toLowerCase()}!`;
@@ -1504,7 +1506,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.right!=null){
   const f=s.films[b.dataset.right],i=+b.dataset.deal,c=K(deals[i][2],s);
   if(eligible(s,f,i)&&s.money>=c){
-   s.money+=deals[i][3]?-c:c;(f.deals??=[]).push(i);
+   s.money+=reissue(i)?c:-c;if(reissue(i))s.fame=Math.max(0,s.fame-REISSUE_FAME);(f.deals??=[]).push(i);
    s.news=deals[i][0]+' opens for '+f.title+'.';render()
   }return
  }
