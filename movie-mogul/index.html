@@ -409,6 +409,25 @@ const STAFF=[
  {id:'director',name:'Staff director',year:1934,hire:90,sal:10,desc:'Makes every picture better, and can make the plot, casting and location calls for you.'}
 ];
 const hasStaff=(s,id)=>!!(s.staff&&s.staff[id]);
+// What the studio earns and spends with every release, apart from the picture itself.
+const wingCost=(s,n)=>Math.round(K(8*(1+.15*n),s)*(AFX(s).upkeep||1));
+function seasonBooks(s){
+ let income=earnings(s)+(s.premium?K(70,s):0);Object.keys(INCOME).forEach(k=>{if(s.up[k])income+=K(INCOME[k],s)});
+ const nUp=Object.values(s.up).reduce((a,b)=>a+(b||0),0);
+ const dividend=Math.round(Math.max(0,s.money-K(450,s))*(s.level==='Matinee'?.035:s.level==='Studio'?.12:.16));
+ const buildings=wingCost(s,nUp),people=staffSal(s)+(s.crew||[]).length*K(2,s);
+ return {income,dividend,buildings,people,running:buildings+people,nUp};
+}
+// True if a picture that only breaks even would leave too little for the next one.
+function tightBooks(s){
+ if(s.year>=END_YEAR&&!s.endless)return false;
+ const b=seasonBooks(s);
+ return s.money>=cheapestCost(s)&&b.running>b.income&&s.money+b.income-b.running-b.dividend<cheapestCost({...s,year:s.year+3});
+}
+function booksHTML(s){
+ const b=seasonBooks(s);
+ return `<p class="muted" id="books">Running costs: <b>${money(b.running)}</b> with every release (buildings ${money(b.buildings)}${b.people?', people '+money(b.people):''})${b.income?` · Studio income: <b>${money(b.income)}</b>`:''}</p>${tightBooks(s)?`<p class="bad" id="tight"><b>Money is tight.</b> If your next picture only breaks even, running costs would leave you ${money(Math.max(0,s.money+b.income-b.running-b.dividend))}, too little to make another. ${s.loans?'You’ve used your bank loan, so that could close the studio.':'You’d need the bank’s one-time loan.'}</p>`:''}`;
+}
 const staffSal=s=>STAFF.reduce((a,x)=>a+(hasStaff(s,x.id)?K(x.sal,s):0),0);
 const locCost=(s,l)=>l==='backlot'?0:Math.round(K(LOCS.find(x=>x.id===l).base,s)*(hasStaff(s,'location')?.6:1));
 const locBonus=(s,l,g)=>g==='animation'?0:l==='backlot'?-.2+.35*lvl(s,'lot')+(AFX(s).back||0)+(fam(s,'theo')?.3:0):LOCS.find(x=>x.id===l).fits.includes(g)?1:.1;
@@ -916,16 +935,14 @@ function resolve(s){
   ent.sort((a,b)=>b.sc-a.sc);const w=ent[0];if(w.you)s.trophies.push({year:s.year,cat,title:d.title});else {s.rivals[w.ri].tro=(s.rivals[w.ri].tro||0)+1;s.rivals[w.ri].log.at(-1).won++}return {cat,name:w.name,title:w.title,you:!!w.you}});
  const crown=d.stream?season.find(x=>!x.you):season[0];if(crown.you)s.crowns=(s.crowns||0)+1;else{const ri=s.rivals.findIndex(r=>r.name===crown.name);s.rivals[ri].crowns=(s.rivals[ri].crowns||0)+1}
  // studio income
- let income=earnings(s)+(s.premium?K(70,s):0);Object.keys(INCOME).forEach(k=>{if(s.up[k])income+=K(INCOME[k],s)});
- const nUp=Object.values(s.up).reduce((a,b)=>a+(b||0),0);
- const expansion=Math.round(Math.max(0,s.money-K(450,s))*(s.level==='Matinee'?.035:s.level==='Studio'?.12:.16));
- if(expansion)notes.push('Studio overhead includes '+money(expansion)+' in dividends on excess reserves.');
- const upkeep=expansion+Math.round(K(8*(1+.15*nUp),s)*(AFX(s).upkeep||1))+staffSal(s)+(s.crew||[]).length*K(2,s);
+ const {income,dividend,running}=seasonBooks(s);
+ if(dividend)notes.push('Studio overhead includes '+money(dividend)+' in dividends on excess reserves.');
+ const upkeep=dividend+running;
  (s.crew||[]).forEach(c=>c.t=Math.min(5,Math.round((c.t+.15)*100)/100));
  s.money+=gross+income-upkeep;s.career+=gross;s.fame=clamp(s.fame+df+(s.up.park?(s.premium?-2:2):0)-Math.floor(s.fame/17),0,100);
  const film={kind:d.kind,root:d.root,directed:names(s)[director],title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null,style:sf?d.style:null,camp:camp?camp.id:null,stars:reviews.reduce((a,x)=>a+x.stars,0),won:awards.filter(a=>a.you).length,crown:!!crown.you,place:season.findIndex(x=>x.you)+1};
  s.films.push(film);const goals=settleGoals(s);
- s.last={film,weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain,goals};
+ s.last={film,weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,dividend,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain,goals};
  finishFilm(s,d,film,star,notes);careerUpdate(s,d,film,star);if(lmWon)s.news=`${s.studio} makes history with “${d.title}”: ${lmWon.toLowerCase()}!`;
  s.mods={};
  if(!lmWon)s.news=verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:`“${d.title}” finishes its run.`;
@@ -1312,7 +1329,7 @@ function viewLot(s){
   <label>Playback <select id="pace">${['Normal','Fast','Instant'].map((v,i)=>`<option value="${i}" ${s.speed===i?'selected':''}>${v}</option>`).join('')}</select></label><button id="build">Build and hire${avail?` (${avail} affordable)`:''}</button>
   <button id="research">Research · ${s.kp||0} know-how${TECH.some(t=>techReady(s,t)&&(s.kp||0)>=t.cost)?' (ready)':''}</button>
  </div>
- </div><section class="card row" style="margin:12px 0"><button id="agency">Talent office</button><span>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</span></section>${goalsHTML(s)}${catalog(s)}
+ </div><section class="card row" style="margin:12px 0"><button id="agency">Talent office</button><span>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</span></section>${booksHTML(s)}${goalsHTML(s)}${catalog(s)}
  ${broke?`<p class="bad">You can’t afford even a B-picture (${money(cheapest)}). ${s.loans?'The bank won’t lend again.':'The bank will lend you one lifeline.'}</p>`:''}
  <div class="grid2" style="margin-top:16px"><div class="paper"><div class="mast">The Daily Reel</div><div class="date">${period(s)[0]} · ${s.year}</div>
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
@@ -1387,7 +1404,7 @@ function viewPremiere(s){
   <div style="text-align:center"><span class="stamp ${L.verdict[0]==='Flop'?'sink':'shine'}" style="color:${L.verdict[1]};border-color:${L.verdict[1]}">${L.verdict[0]}</span></div>
   <div class="grid2"><div class="card"><div class="muted">Total gross</div><div style="font-size:30px;font-weight:700">${money(f.gross)}</div>
    <p style="margin:6px 0">Cost ${money(f.cost)} · <span class="${L.profit>=0?'good':'bad'}">${L.profit>=0?'Profit':'Loss'} ${money(Math.abs(L.profit))}</span></p>
-   <p class="muted" style="margin:0">Studio income ${money(L.income)} · upkeep ${money(L.upkeep)} · fame ${L.df>=0?'+':''}${L.df}${L.kpGain?' · know-how +'+L.kpGain:''}</p>
+   <p class="muted" style="margin:0">Studio income ${money(L.income)} · running costs ${money(L.upkeep)}${L.dividend?` (${money(L.dividend)} of it dividends)`:''} · fame ${L.df>=0?'+':''}${L.df}${L.kpGain?' · know-how +'+L.kpGain:''}</p>
    ${L.notes.length?`<ul style="margin:10px 0 0;padding-left:18px">${L.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
   ${L.lmWon?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-bottom:12px"><div class="muted">A landmark picture!</div><h2 style="color:var(--gold);font-size:28px">${esc(L.lmWon.replace(/^./,c=>c.toUpperCase()))}</h2><div class="muted">It’s yours for good. Fame +8.</div></div>`:''}</div>${(L.goals||[]).map(g=>g.you?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-top:12px"><div class="muted">Grand ambition reached!</div><h2 style="color:var(--gold);font-size:28px">${g.name}</h2><div class="muted">${GOAL_PTS} legacy points.</div></div>`:`<p class="bad" style="text-align:center">Time ran out on “${g.name}.” ${esc(g.by)} takes the ${GOAL_PTS} points.</p>`).join('')}<div class="grid2" style="margin-top:12px">${L.awards?`<div class="card"><div class="muted">Golden Reel Awards</div>${L.awards.map(a=>`<div class="row" style="gap:8px;margin:8px 0;flex-wrap:nowrap">${trophySVG(a.you?'#f2c14e':'#9b6b78')}<div><b>${a.cat}</b><br>${a.you?'<span class="good">You won</span> for “'+esc(a.title)+'”':esc(a.name)+' for “'+esc(a.title)+'”'}</div></div>`).join('')}<p style="margin:8px 0 0">Box office crown: ${L.crown.you?'<b class="good">yours</b>':esc(L.crown.name)}</p>${L.lmMiss?`<p class="muted">Not a landmark this time: ${esc(L.lmMiss)}.</p>`:''}${(L.rivalLm||[]).map(x=>`<p class="bad" style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
   <div class="card"><div class="muted">This season’s releases</div><div class="hbars">${L.season.map(x=>`<div class="r"><span>${x.you?'<b>'+esc(x.title)+'</b>':esc(x.title)}<br><span class="muted">${esc(x.name)}</span></span><span class="t"><i style="width:${x.gross/L.season[0].gross*100}%;background:${x.you?'var(--gold)':x.color}"></i></span><span>${money(x.gross)}</span></div>`).join('')}</div></div></div>
@@ -1449,7 +1466,7 @@ function viewEvent(s){
 
 function viewBuild(s){
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Build and hire</h2><button id="back">Back to the lot</button></div>
- <p class="${s.money<featureCost(s)?'bad':'muted'}">A Feature costs about ${money(featureCost(s))} right now. ${s.money<featureCost(s)?'You don’t have enough for one.':`You can spend ${money(s.money-featureCost(s))} and still make one.`}</p>
+ <p class="${s.money<featureCost(s)?'bad':'muted'}">A Feature costs about ${money(featureCost(s))} right now. ${s.money<featureCost(s)?'You don’t have enough for one.':`You can spend ${money(s.money-featureCost(s))} and still make one.`}</p>${booksHTML(s)}<p class="muted">Each new building or upgrade adds about ${money(wingCost(s,1)-wingCost(s,0))} to running costs.</p>
  <h3 class="sec">Film schools</h3><p class="muted" style="margin-top:0">Fund scholarships and each school sends you graduates every season. Sign them cheaply before the rivals snap them up. Your crew gets better with every picture.</p>
  <div class="ups">${SCHOOLS.map(sc=>{const lv=(s.schools||{})[sc.id]||0;const c=fundCost(s,lv);return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${sc.name}</h3><p>${lv===0?'Fund scholarships: one graduate a season.':lv===1?'You fund scholarships. Endow a building for two graduates a season, and better ones.':'Fully endowed. Two strong graduates a season.'}</p>${s.year<sc.year?`<span class="muted">Opens in ${sc.year}</span>`:lv>=2?'<span class="owned">Your name is on the building</span>':`<button class="go" data-fund="${sc.id}" ${c>s.money?'disabled':''}>${lv?'Endow a building':'Fund scholarships'} · ${money(c)}</button>`}</div>`}).join('')}</div>
  ${(s.prospects||[]).length?`<h3 class="sec">This season’s graduates</h3><div class="ups">${s.prospects.map((p,i)=>`<div class="card"><h3 style="font-size:18px">${esc(p.name)}</h3><p style="margin:0">${ROLES[p.role]} from ${p.school}. Talent ${'★'.repeat(Math.round(p.t))}${'☆'.repeat(5-Math.round(p.t))}. A ${ROLES[p.role].toLowerCase()} ${ROLE_FX[p.role]}.</p><button class="go" data-sign="${i}" ${K(5,s)>s.money||(s.crew||[]).length>=6?'disabled':''}>Sign · ${money(K(5,s))}</button></div>`).join('')}</div><p class="muted">Anyone you don’t sign this season joins a rival studio.</p>`:''}
