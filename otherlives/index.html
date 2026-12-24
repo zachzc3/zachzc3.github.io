@@ -39,6 +39,8 @@ header h1 span{color:var(--acc)}
 @media (prefers-color-scheme:light){:root:not([data-theme=dark]) #log h3{color:var(--g)}}
 #log h3 small{font-family:Nunito,sans-serif;color:var(--mut);font-weight:600;font-size:13px;margin-left:6px}
 #log p{margin:2px 0}#log p.hist{font-weight:700;border-left:4px solid var(--acc);padding-left:8px}#log p.news{color:var(--mut);font-style:italic;font-size:15px}
+.chs{display:inline}.chg{display:inline-block;margin-right:8px;font-size:13px;font-weight:700;white-space:nowrap}.up{color:light-dark(#176b61,#63d2c4)}.dn{color:light-dark(#b02a3b,#ff8f9b)}#toast .up{color:light-dark(#63d2c4,#176b61)}#toast .dn{color:light-dark(#ff8f9b,#b02a3b)}
+#log p.ask{color:var(--mut);font-size:15px;margin-top:6px}#log p.ask b{font-family:inherit;font-weight:700}
 #stats{background:var(--panel);border-radius:16px;padding:10px 14px;display:grid;gap:5px}
 .st{display:grid;grid-template-columns:88px minmax(0,1fr) 42px;align-items:center;gap:8px;font-size:14px}
 .st i,.mini{display:block;height:10px;border-radius:6px;background:var(--soft);overflow:hidden}
@@ -1293,6 +1295,7 @@ function yearStr(L){return W(L).yr(L.year);}
 function countryOf(L){return W(L).countries.find(c=>c[0]===L.country)||W(L).countries[0];}
 function nameBank(w,cn){const c=w.countries.find(x=>x[0]===cn);if(c&&c[2])return{m:c[2],f:c[3],l:c[4]};if(w.names)return w.names;const u=WORLDS[0].countries[0];return{m:u[2],f:u[3],l:u[4]};}
 function rndName(w,cn,sex){const b=nameBank(w,cn);return pick(sex==="m"?b.m:b.f)+" "+pick(b.l);}
+function an(t){t=t.toLowerCase();return (/^(?!uni|use|eu|one)[aeiou]/.test(t)?"an ":"a ")+t;}
 function first(n){return n.split(" ")[0]==="Comrade"?n.split(" ").slice(0,2).join(" "):n.split(" ")[0];}
 function moveCountry(L,cn){const c=W(L).countries.find(x=>x[0]===cn)||pick(W(L).countries);L.country=c[0];L.city=pick(c[1]);}
 let RID=1;
@@ -1300,7 +1303,21 @@ function mkRel(L,role,o){const sex=o.sex||(ch(0.5)?"m":"f");const r=Object.assig
 function relOf(L,f){return L.rel.filter(r=>r.alive&&!r.gone&&f(r));}
 function partner(L){return L.rel.find(r=>r.alive&&!r.gone&&(r.role==="Partner"||r.role==="Spouse"||r.role==="Fiancé"||r.role==="Fiancée"));}
 function kids(L){return L.rel.filter(r=>r.role==="Son"||r.role==="Daughter");}
-function lg(L,t){if(!L.log.length||L.log[L.log.length-1].age!==L.age)L.log.push({age:L.age,yr:yearStr(L),lines:[]});L.log[L.log.length-1].lines.push(t);}
+// The log. A line is text plus any changes it caused, split by \u0001. A line starting with \u0002 is the situation and choice behind the next line.
+// SNAP is how the life looked before the current action (set on every click); lg() compares against it. null = don't show changes.
+let SNAP=null,CHANGES=[];
+function snap(L){return {id:L.id,world:L.world,s:Object.assign({},L.s),cash:L.cash,job:L.job&&L.job.t,perf:L.job&&L.job.perf,close:Object.fromEntries(L.rel.map(r=>[r.id,r.close]))};}
+function changes(L,t){
+  const o=SNAP;if(!o||o.id!==L.id)return [];
+  const out=[],put=(d,n)=>{if(d)out.push((d>0?"+":"-")+Math.abs(d)+" "+n);};
+  STATS.forEach(([k,n])=>put(L.s[k]-o.s[k],n));
+  if(L.job&&L.job.t===o.job)put(L.job.perf-o.perf,"Performance");
+  const moved=L.rel.filter(r=>r.id in o.close&&r.close!==o.close[r.id]);if(moved.length===1)put(moved[0].close-o.close[moved[0].id],"Closeness");
+  const d=Math.round(L.cash-o.cash),m=fmt(L,Math.abs(d));if(d&&L.world===o.world&&!t.includes(m))out.push((d>0?"+":"-")+m);
+  return out;
+}
+function logLines(L){if(!L.log.length||L.log[L.log.length-1].age!==L.age)L.log.push({age:L.age,yr:yearStr(L),lines:[]});return L.log[L.log.length-1].lines;}
+function lg(L,t){CHANGES=changes(L,t);logLines(L).push([t].concat(CHANGES).join("\u0001"));if(SNAP)SNAP=snap(L);}
 function hasA(L,k){return L.assets.some(a=>a.k===k);}
 function eduName(L){if(L.ed.lvl===3&&L.ed.college)return L.ed.college+" degree";return ["No diploma",W(L).sch[1]+" diploma",W(L).sch[3]+" certificate",W(L).sch[2]+" degree"][L.ed.lvl];}
 function setJob(L,t){const j=W(L).jobs.find(x=>x[0]===t);if(!j)return;L.job={t:j[0],pay:j[1],perf:60,yrs:0,dg:j[4]||1};L.retired=false;}
@@ -1353,7 +1370,7 @@ const GEN=[
   {id:"g_party",a:[14,19],p:0.15,t:"You're invited to a party at a classmate's house while their parents are away.",c:[
     {l:"Go and have fun",f:L=>{if(ch(0.15)){add(L,"rep",-5);add(L,"hap",-4);return "The authorities broke it up. Your parents heard everything.";} add(L,"hap",10);return "Best night of the year.";}},
     {l:"Stay home and study",f:L=>{add(L,"sma",3);return "You heard all about it on Monday.";}}]},
-  {id:"g_crush",a:[13,19],p:0.14,req:L=>!partner(L),t:L=>{const c=crushes(L);return "Two people from class keep making you blush: "+first(c.f)+" and "+first(c.m)+".";},c:[
+  {id:"g_crush",self:1,a:[13,19],p:0.14,req:L=>!partner(L),t:L=>{const c=crushes(L);return "Two people from class keep making you blush: "+first(c.f)+" and "+first(c.m)+".";},c:[
     {l:L=>"Ask "+first(crushes(L).f)+" out (girl)",f:L=>askOut(L,"f")},
     {l:L=>"Ask "+first(crushes(L).m)+" out (boy)",f:L=>askOut(L,"m")},
     {l:"Keep it secret",f:L=>"You doodled a name in your notebook and told no one."}]},
@@ -1388,7 +1405,7 @@ const GEN=[
     {l:"Say no",f:L=>{const p=partner(L);p.close=clamp(p.close-30);add(L,"hap",-5);return "It was a long, quiet ride home.";}}]},
   {id:"g_cheatp",a:[18,80],p:0.025,req:L=>partner(L),f:L=>{const p=partner(L);p.role="Ex";p.close=10;add(L,"hap",-20);return "You discovered "+first(p.name)+" had been unfaithful. You ended it.";}},
   {id:"g_crisis",a:[40,55],p:0.04,once:1,t:"You wake up one morning and wonder what you've done with your life.",c:[
-    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1]});add(L,"hap",8);return "You bought a "+r[0].toLowerCase()+". It helps, a bit.";}},
+    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1]});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
     {l:"Take up painting",f:L=>{add(L,"hap",6);add(L,"sma",3);return "Your watercolours are bad, but they're yours.";}},
     {l:"Talk to someone about it",f:L=>{add(L,"hap",10);return "Saying it out loud helped more than you expected.";}}]},
   {id:"g_hip",a:[68,100],p:0.07,f:L=>{add(L,"hea",-15);return "You slipped and broke your hip. Recovery was slow.";}},
@@ -1421,7 +1438,7 @@ function addEvents(wid,news,rows){
   const w=WM[wid];w.news=w.news.concat(news);
   w.ev=(w.ev||[]).concat(rows.map(([id,from,to,p,o,x,y])=>{
     const e={id,a:[from,to],p,req:L=>!L.jail&&(!o.need||!!L.flags[o.need])&&(!o.cash||L.cash>=W(L).cost*o.cash)&&(!o.job||(!L.retired&&L.ed.in!=="uni"&&L.ed.in!=="trade"&&(!L.job||L.job.t!==o.job)))};
-    if(!o.again)e.once=1;
+    e.self=1;if(!o.again)e.once=1;
     if(typeof x==="string"){e.t=x;e.c=y.map(optn);}else e.f=L=>fx(L,x,y);
     return e;
   }));
@@ -1688,9 +1705,9 @@ function findLove(L,sex){
 function babyTry(L,p){
   const pt=partner(L);if(!pt)return "You have no partner.";
   const mAge=L.sex==="f"?L.age:pt.age; if(L.sex===pt.sex){ if(ch(0.6)){return adopt(L);} return "The adoption agency put you on a waiting list.";}
-  if(mAge>46)return "It seems that ship has sailed.";
+  if(mAge>46)return "You tried for a baby, but it seems that ship has sailed.";
   if(ch(p*(mAge>38?0.5:1))){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:0,close:rr(80,100),name:first(rndName(W(L),L.country,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",15);L.flags.kids=(L.flags.kids||0)+1;return "You welcomed a baby "+(sx==="m"?"boy":"girl")+", "+first(k.name)+"!";}
-  return "No luck this year. Maybe next year.";
+  return "You tried for a baby. No luck this year. Maybe next year.";
 }
 function adopt(L){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:rr(0,6),close:rr(70,95),name:first(rndName(W(L),L.country,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",14);return "You adopted "+first(k.name)+", age "+k.age+". Welcome home.";}
 
@@ -1703,8 +1720,8 @@ function applyJob(L,j){
   else p=0.35+(L.s.sma-j[3])/120+L.s.loo/500;
   if(L.s.sma<j[3])p-=0.25;
   if(L.ed.lvl===3&&L.ed.tier&&j[2]===3)p+=(4-L.ed.tier)*0.06;
-  if(ch(clamp(p*100,3,92)/100)){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,j[0]);return "You got the job! You're now a "+j[0].toLowerCase()+", earning "+fmt(L,j[1])+" a year.";}
-  return "They went with another candidate.";
+  if(ch(clamp(p*100,3,92)/100)){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,j[0]);return "You got the job! You're now "+an(j[0])+", earning "+fmt(L,j[1])+" a year.";}
+  return "You didn't get the "+j[0].toLowerCase()+" job. They went with another candidate.";
 }
 
 function cross(L,wid){
@@ -1720,7 +1737,7 @@ function cross(L,wid){
 }
 function riftEvent(L){
   const opts=WORLDS.filter(w=>w.id!==L.world&&w.grp!=="era").sort(()=>Math.random()-0.5).slice(0,3);
-  return {id:"rift",t:"The air in front of you splits like torn paper. Through the gap you glimpse other worlds, each pulling at you. Anyone you love would be left behind.",
+  return {id:"rift",self:1,t:"The air in front of you splits like torn paper. Through the gap you glimpse other worlds, each pulling at you. Anyone you love would be left behind.",
     c:opts.map(w=>({l:"Earth-"+w.num+": "+w.short,f:L=>cross(L,w.id)})).concat([{l:"Let it close",f:L=>{add(L,"hap",-2);return "The seam sealed itself with a sound like a sigh.";}}])};
 }
 
@@ -1754,7 +1771,7 @@ function doAct(L,a){
   if(a.once&&L.seen["act_"+a.k+L.world])return "You've already done that.";
   if(cost)L.cash-=(L.age<18?0:cost);
   L.done.push(a.k);if(a.once)L.seen["act_"+a.k+L.world]=1;
-  const r=a.f(L);lg(L,r);return r;
+  const r=tok(L,a.f(L));lg(L,a.n+": "+r);return r;
 }
 
 // relationship actions
@@ -1811,7 +1828,7 @@ function bankruptEvent(L){
     if(ch(p.close/130)){L.cash=Math.round(L.cash*0.4);p.close=clamp(p.close-15);add(L,"hap",5);return first(p.name)+" emptied a savings account to pay off most of your debt. You both cried.";}
     p.close=clamp(p.close-10);add(L,"hap",-5);return first(p.name)+" couldn't help you with your debts. It was a hard conversation.";}});
   if(!forced)c.push({l:"Keep struggling",f:L=>{L.askedY=L.year;add(L,"hap",-5);add(L,"hea",-3);return "You hid the red letters about your debts in a drawer. The drawer is nearly full.";}});
-  return {id:"bankrupt",req:L=>L.cash<0,t:L=>"You owe "+fmt(L,-L.cash)+(L.loan>0?", plus "+fmt(L,L.loan)+" in loans":"")+(forced?". The court has run out of patience and is declaring you bankrupt.":". A lawyer says bankruptcy would clear your debts, but cost you everything you own and your good name."),c};
+  return {id:"bankrupt",self:1,req:L=>L.cash<0,t:L=>"You owe "+fmt(L,-L.cash)+(L.loan>0?", plus "+fmt(L,L.loan)+" in loans":"")+(forced?". The court has run out of patience and is declaring you bankrupt.":". A lawyer says bankruptcy would clear your debts, but cost you everything you own and your good name."),c};
 }
 
 // school
@@ -1825,7 +1842,7 @@ function enrol(L,kind){
   if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}
   L.ed.in=kind;L.ed.yrs=yrs;if(kind==="uni"){L.ed.college=null;L.ed.tier=null;}return msg;
 }
-const SCHOOL_EV={id:"s_grad",t:L=>"You've finished "+W(L).sch[1]+". What's next?",c:[
+const SCHOOL_EV={id:"s_grad",self:1,t:L=>"You've finished "+W(L).sch[1]+". What's next?",c:[
   {l:"Go to university",f:L=>{if(W(L).colleges){L._apply=1;return "You started your college applications.";}return enrol(L,"uni");}},
   {l:"Learn a trade",f:L=>enrol(L,"trade")},
   {l:"Start working",f:L=>"You decided you'd learned enough from books."},
@@ -1842,17 +1859,17 @@ function deathP(L){
 function causeOf(L){
   if(L.s.hea<20&&L.ill)return "complications from "+L.ill;
   if(L.age>=78&&ch(0.6))return pick(["old age, peacefully in your sleep","old age, surrounded by family","a heart that simply got tired"]);
-  if(L.job&&L.job.dg>1.4&&ch(0.5))return "an accident at work as a "+L.job.t.toLowerCase();
+  if(L.job&&L.job.dg>1.4&&ch(0.5))return "an accident at work as "+an(L.job.t);
   return pickYr(L,W(L).deaths,"an accident");
 }
 function die(L,cause){L.alive=false;L.cause=cause;lg(L,"You died at age "+L.age+" from "+cause+".");}
 
 function ageUp(L){
-  const w=W(L);const q=[];
+  const w=W(L);const q=[];SNAP=null;
   L.age++;L.year++;L.done=[];
   // relatives age & mortality
   L.rel.forEach(r=>{if(!r.alive)return;r.age++;r.close=clamp(r.close-rr(0,3));
-    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(ch(Math.min(p,0.5))){r.alive=false;add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");}}
+    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
     else if(r.age>100)r.alive=false;});
   // school
   if(!L.jail){
@@ -1867,7 +1884,7 @@ function ageUp(L){
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
   else if(L.job){income=Math.round(L.job.pay*0.8);L.job.yrs++;L.job.perf=clamp(L.job.perf+rr(-6,6));
     if(L.job.perf>80&&L.job.pay<payCap(L)&&ch(0.35)){raisePay(L,1.1);L.job.perf=65;lg(L,"You were promoted. Your pay is now "+fmt(L,L.job.pay)+".");}
-    else if(L.job.perf<20&&ch(0.5)){lg(L,"You were fired from your job as a "+L.job.t.toLowerCase()+".");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-10);}}
+    else if(L.job.perf<20&&ch(0.5)){lg(L,"You were fired from your job as "+an(L.job.t)+".");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-10);}}
   else if(L.retired&&L.pension){income=L.pension;}
   if(L.age>=18&&!L.jail){yearMoney(L,income);debtTrouble(L,q);}
   else{L.cash+=income;L.fin=null;}
@@ -1885,7 +1902,7 @@ function ageUp(L){
   (w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});
   const pool=GEN.concat(w.ev||[]).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&(!e.req||e.req(L)));
   const hits=[];pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<2&&ch(e.p))hits.push(e);});
-  hits.forEach(e=>{if(e.once)L.seen[e.id]=1;if(e.c)q.push(e);else lg(L,tok(L,e.f(L)));});
+  hits.forEach(e=>{if(e.once)L.seen[e.id]=1;if(e.c)q.push(e);else{SNAP=snap(L);lg(L,tok(L,e.f(L)));SNAP=null;}});
   if(L.age>=10&&ch(0.012))q.push(riftEvent(L));
   // death
   if(L.s.hea<=0||ch(deathP(L))){die(L,L.s.hea<=0&&L.ill?"complications from "+L.ill:causeOf(L));return [];}
@@ -1893,9 +1910,9 @@ function ageUp(L){
   return q;
 }
 function retire(L){if(!L.job)return "You don't have a job to retire from.";L.pension=Math.round(L.job.pay*0.4);L.jobsHeld.push(L.job.t);L.job=null;L.retired=true;add(L,"hap",10);return "You retired with a pension of "+fmt(L,L.pension)+" a year.";}
-function quit(L){if(!L.job)return "";const t=L.job.t;L.jobsHeld.push(t);L.job=null;add(L,"hap",3);return "You quit your job as a "+t.toLowerCase()+".";}
+function quit(L){if(!L.job)return "";const t=L.job.t;L.jobsHeld.push(t);L.job=null;add(L,"hap",3);return "You quit your job as "+an(t)+".";}
 function workHard(L){if(!L.job)return "";if(L.done.includes("work"))return null;L.done.push("work");L.job.perf=clamp(L.job.perf+rr(6,14));add(L,"hap",-2);add(L,"hea",-1);return "You came in early and stayed late all year.";}
-function askRaise(L){if(!L.job)return "";if(L.done.includes("raise"))return null;L.done.push("raise");if(L.job.pay>=payCap(L))return "You're already at the top of the pay scale for this job.";if(ch(L.job.perf/160)){raisePay(L,1.05);return "Your boss agreed to a raise. You now earn "+fmt(L,L.job.pay)+".";} L.job.perf=clamp(L.job.perf-8);return "Your boss laughed. Not a good sign.";}
+function askRaise(L){if(!L.job)return "";if(L.done.includes("raise"))return null;L.done.push("raise");if(L.job.pay>=payCap(L))return "You're already at the top of the pay scale for this job.";if(ch(L.job.perf/160)){raisePay(L,1.05);return "Your boss agreed to a raise. You now earn "+fmt(L,L.job.pay)+".";} L.job.perf=clamp(L.job.perf-8);return "You asked for a raise. Your boss laughed. Not a good sign.";}
 function study(L,hard){if(L.done.includes("study"))return null;L.done.push("study");if(hard){add(L,"sma",rr(3,6));add(L,"hap",-2);return "You studied hard all year.";}add(L,"sma",-rr(1,3));add(L,"hap",rr(3,6));return "You skipped class and spent the days outdoors.";}
 function dropOut(L){const k=schoolStatus(L);L.ed.in=null;add(L,"hap",4);add(L,"rep",-3);return "You dropped out of "+k+".";}
 
@@ -1911,7 +1928,7 @@ function buy(L,kind,it){
   if(has)sellFor(L,has,0.8);
   L.cash-=down;if(kind==="home"&&it[1]>down){L.loan+=it[1]-down;L.loanPay=Math.max(L.loanPay,Math.round(L.loan/20));}
   L.assets.push({k:kind,t:it[0],cost:it[1]});add(L,"hap",kind==="home"?10:6);
-  return "You bought a "+it[0].toLowerCase()+(has?" and sold your old one":"")+".";
+  return "You bought "+an(it[0])+(has?" and sold your old one":"")+".";
 }
 function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+(owed?", and "+fmt(L,owed)+" of that went to your loans":"")+".";}
 
@@ -1923,7 +1940,7 @@ function grave(L){
 function epitaph(L){
   const g=grave(L);const bits=[];
   if(g.worlds>1)bits.push("walked "+g.worlds+" worlds");
-  if(g.job)bits.push("worked as a "+g.job.toLowerCase());
+  if(g.job)bits.push("worked as "+an(g.job));
   if(g.kids)bits.push("raised "+g.kids+" child"+(g.kids>1?"ren":""));
   if(L.flags.crimes>2)bits.push("had a colourful record");
   if(L.flags.lotto)bits.push("won the lottery once");
@@ -2099,7 +2116,7 @@ function mgList(L){
 let MG=null;
 function mgOpen(title,html){$("mgT").textContent=title;$("mgB").innerHTML=html;$("mg").hidden=false;}
 function mgClose(){if(MG&&MG.stop)MG.stop();MG=null;$("mg").hidden=true;}
-function mgEnd(L,key,text){if(MG&&MG.stop)MG.stop();MG=null;lg(L,text);save();render();$("mgB").innerHTML='<p class="mgr">'+esc(text)+'</p><button class="btn pri wide" id="mgOk">Done</button>';$("mgOk").onclick=()=>{mgClose();openActs();};$("mgOk").focus();}
+function mgEnd(L,key,text){if(MG&&MG.stop)MG.stop();MG=null;lg(L,text);save();render();$("mgB").innerHTML='<p class="mgr">'+esc(text)+chips(CHANGES)+'</p><button class="btn pri wide" id="mgOk">Done</button>';$("mgOk").onclick=()=>{mgClose();openActs();};$("mgOk").focus();}
 function mgStart(L,g){
   if(L.done.includes("mg:"+g.k)){toast("You've already played that this year.");return;}
   L.done.push("mg:"+g.k);closeSheet();
@@ -2246,7 +2263,7 @@ function render(){
   $("banner").innerHTML=art(w)+'<div class="bt"><div class="bg">'+globe(w,46)+'</div><div><b>'+esc(eN(w))+' <small>'+esc(w.name)+'</small></b><span>'+esc(L.city)+", "+esc(L.country)+" · "+esc(yearStr(L))+'</span></div></div>';
   $("who").innerHTML='<div class="av">'+face(L)+'</div><div class="wn"><h2>'+esc(L.name)+'</h2><p>'+esc(statusLine(L))+'</p></div><div class="wm"><span>Age</span><b>'+L.age+'</b></div><div class="wm"><span>Bank</span><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div>';
   $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
-  $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(t=>'<p'+(t.startsWith("News:")?' class="news"':t.startsWith("History:")?' class="hist"':'')+'>'+esc(t)+'</p>').join("")+'</section>').join("");
+  $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("");
   const lg_=$("log");lg_.scrollTop=lg_.scrollHeight;
   $("bCareer").querySelector("span").textContent=schoolStatus(L)?"School":"Career";
   $("age").disabled=!L.alive;
@@ -2258,8 +2275,13 @@ function sheet(title,html,back){
   $("shB").scrollTop=0;
 }
 function closeSheet(){if(!S.cur)return;$("sh").hidden=true;}
-function toast(t){if(!t)return;const el=$("toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3800);}
-function after(t,reopen){if(t===null){toast("You've already done that this year.");return;}t=tok(S.cur,t);toast(t);save();render();checkRift();if(reopen)reopen();}
+function chips(a){return a.length?' <span class="chs">'+a.map(c=>'<span class="chg '+(c[0]==="-"?"dn":"up")+'">'+esc(c)+'</span>').join("")+'</span>':"";}
+function logLine(t){
+  if(t[0]==="\u0002"){const [q,a]=t.slice(1).split("\u0001");return '<p class="ask">'+esc(q)+' <b>You chose: '+esc(a)+'</b></p>';}
+  const [x,...c]=t.split("\u0001");return '<p'+(x.startsWith("News:")?' class="news"':x.startsWith("History:")?' class="hist"':'')+'>'+esc(x)+chips(c)+'</p>';
+}
+function toast(t,ch_){if(!t)return;const el=$("toast");el.innerHTML=esc(t)+chips(ch_||[]);el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3800);}
+function after(t,reopen){if(t===null){toast("You've already done that this year.");return;}t=tok(S.cur,t);toast(t,CHANGES);save();render();checkRift();if(reopen)reopen();}
 function row(o){return '<button class="row'+(o.off?' off':'')+'" data-a="'+o.a+'"'+(o.off?' aria-disabled="true"':'')+'><span><b>'+esc(o.t)+'</b>'+(o.d?'<small>'+esc(o.d)+'</small>':'')+'</span>'+(o.r?'<em>'+esc(o.r)+'</em>':'')+'</button>';}
 function bind(map){$("shB").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(b.getAttribute("aria-disabled"))return;const f=map[b.dataset.a];if(f)f();});}
 
@@ -2280,7 +2302,7 @@ function openActs(){
   h+='<h4>Everyday</h4>'+gen.map(r).join("");
   if(!gen.length&&!own.length)h='<p class="note">You are a baby. Your main activity is being adorable.</p>';
   acts.forEach(a=>m[a.k]=()=>{
-    if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=s.f(L);lg(L,t);after(t,openActs);});bind(mm);return;}
+    if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);after(t,openActs);});bind(mm);return;}
     after(doAct(L,a),openActs);});
   sheet("Activities",h);bind(m);
 }
@@ -2362,8 +2384,8 @@ function nextEv(){
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evW").textContent=e.id==="rift"?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
-  $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const r=tok(L,c.f(L));lg(L,r);
-    $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").textContent=r;$("evR").hidden=false;save();render();
+  $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const said=b.textContent,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);lg(L,r);
+    $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").innerHTML=esc(r)+chips(CHANGES);$("evR").hidden=false;save();render();
     if(e.id==="rift")$("evW").textContent=eN(W(L));
     $("evN").onclick=nextEv;$("evN").focus();});
 }
@@ -2440,6 +2462,7 @@ function start(data){
   $("bCareer").onclick=openCareer;$("bAssets").onclick=openAssets;$("bPeople").onclick=openPeople;$("bActs").onclick=openActs;$("age").onclick=ageBtn;
   $("shX").onclick=closeSheet;$("mgX").onclick=()=>{mgClose();openActs();};$("bRec").onclick=openRecords;$("bNew").onclick=()=>{pickW=S.cur?S.cur.world:null;openNew();};
   $("sh").addEventListener("click",e=>{if(e.target.id==="sh"&&S.cur&&S.cur.alive)closeSheet();});
+  document.addEventListener("click",()=>{SNAP=S.cur?snap(S.cur):null;CHANGES=[];},true);
   document.addEventListener("keydown",e=>{if(!$("mg").hidden&&MG){if(e.key===" "||e.key==="Enter"){if(MG.key){e.preventDefault();MG.key();}}else if(e.key==="ArrowLeft"&&MG.left){e.preventDefault();MG.left();}else if(e.key==="ArrowRight"&&MG.right){e.preventDefault();MG.right();}return;}if(e.key==="Escape"&&!$("sh").hidden&&S.cur&&S.cur.alive)closeSheet();if((e.key===" "||e.key==="Enter")&&e.target===document.body&&$("sh").hidden&&$("ev").hidden){e.preventDefault();ageBtn();}});
   if(!S.cur){render();openNew();return;}
   Q=(S.cur.pend||[]).map(id=>findEv(S.cur,id)).filter(Boolean);
