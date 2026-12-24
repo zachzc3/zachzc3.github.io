@@ -1528,13 +1528,14 @@ function kids(L){return L.rel.filter(r=>r.role==="Son"||r.role==="Daughter");}
 // The log. A line is text plus any changes it caused, split by \u0001. A line starting with \u0002 is the situation and choice behind the next line.
 // SNAP is how the life looked before the current action (set on every click); lg() compares against it. null = don't show changes.
 let SNAP=null,CHANGES=[];
-function snap(L){return {id:L.id,world:L.world,s:Object.assign({},L.s),cash:L.cash,fav:favor(L),sc:L.sc&&[L.sc.g,L.sc.st],job:L.job&&L.job.t,perf:L.job&&L.job.perf,close:Object.fromEntries(L.rel.map(r=>[r.id,r.close]))};}
+function snap(L){return {id:L.id,world:L.world,s:Object.assign({},L.s),cash:L.cash,fav:favor(L),sc:L.sc&&[L.sc.g,L.sc.st],shop:L.shop&&L.shop.v,job:L.job&&L.job.t,perf:L.job&&L.job.perf,close:Object.fromEntries(L.rel.map(r=>[r.id,r.close]))};}
 function changes(L,t){
   const o=SNAP;if(!o||o.id!==L.id)return [];
   const out=[],put=(d,n)=>{if(d)out.push((d>0?"+":"-")+Math.abs(d)+" "+n);};
   STATS.forEach(([k,n])=>put(L.s[k]-o.s[k],n));
   if(L.world===o.world&&o.fav!=null&&favor(L)!=null)put(favor(L)-o.fav,W(L).rule.long);
   if(o.sc&&inSchool(L)){put(L.sc.g-o.sc[0],"Grades");put(L.sc.st-o.sc[1],"Stress");}
+  if(o.shop!=null&&L.shop)put(L.shop.v-o.shop,"Trade");
   if(L.job&&L.job.t===o.job)put(L.job.perf-o.perf,"Performance");
   const moved=L.rel.filter(r=>r.id in o.close&&r.close!==o.close[r.id]);if(moved.length===1)put(moved[0].close-o.close[moved[0].id],"Closeness");
   const d=Math.round(L.cash-o.cash),m=fmt(L,Math.abs(d));if(d&&L.world===o.world&&!t.includes(m))out.push((d>0?"+":"-")+m);
@@ -3188,7 +3189,7 @@ function cross(L,wid){
   const from=W(L);const w=WM[wid];
   L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;r.from=from.id;r.then=r.age;}});
   (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
-  L.job=null;L.retired=false;L.assets=[];L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
+  L.job=null;L.retired=false;L.assets=[];L.shop=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
   const kept=Math.max(0,Math.round(L.cash*0.3));
   L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
@@ -3357,7 +3358,7 @@ function debtTrouble(L,q){
 function bankruptEvent(L){
   const forced=L.cash<-W(L).cost*8; // too deep: no more putting it off
   const c=[{l:forced?"Accept the ruling":"Declare bankruptcy",f:L=>{
-    const lost=L.assets.length;L.cash=0;L.loan=0;L.loanPay=0;L.assets=[];L.bankruptY=L.year;L.flags.bankrupt=(L.flags.bankrupt||0)+1;add(L,"rep",-20);add(L,"hap",-8);
+    const lost=L.assets.length+(L.shop?1:0);L.cash=0;L.loan=0;L.loanPay=0;L.assets=[];L.shop=null;L.bankruptY=L.year;L.flags.bankrupt=(L.flags.bankrupt||0)+1;add(L,"rep",-20);add(L,"hap",-8);
     return (forced?"The court declared you bankrupt":"You declared bankruptcy")+". Your debts are gone"+(lost?", and so is everything you owned":"")+". Nobody will give you a home loan for "+BANKRUPT_YRS+" years.";}}];
   const pa=relOf(L,r=>(r.role==="Mother"||r.role==="Father")&&r.close>35).sort((a,b)=>b.close-a.close)[0];
   if(pa&&!forced)c.push({l:"Ask "+first(pa.name)+" for help",f:L=>{
@@ -3716,6 +3717,125 @@ function schoolHtml(L){
 }
 function toggleCommit(L,k){const c=school(L);c.on=c.on.includes(k)?c.on.filter(x=>x!==k):c.on.concat(k).slice(0,3);save();render();openCareer();}
 
+// ===== The family shop: one decision, two generations =====
+// L.shop = {n: whose name is over the door, gen, v: trade 0-100, at: your age when it became yours, who: how you answered the job question,
+// y: what you did when it came back, will}. The relative is a person in L.rel with the plot kS. In the child's life the one who remembers is kM.
+const SHOPS={// what a small shop sells here: [shop, goods]
+prime:["bakery","bread"],brass:["boiler shop","boilers"],reds:["workers' canteen","soup"],rome:["fish sauce shop","fish sauce"],atomic:["milkshake bar","milkshakes"],drowned:["snorkel shop","snorkels"],mexica:["chocolate house","chocolate"],saurian:["saddle shop","dinosaur saddles"],tsar:["samovar shop","samovars"],chrome:["noodle bar","noodles"],arcane:["wand shop","wands"],imperial:["wig shop","wigs"],union1812:["skate shop","skates"],napoleon:["hat shop","hats"],nouvelle:["gumbo kitchen","gumbo"],many:["passport photo booth","passport photos"],kalmar:["herring shop","herring"],quake:["surfboard shop","surfboards"],byzantine:["mosaic shop","mosaics"],nixon:["record shop","records"],soccer:["boot shop","boots"],anglo:["pretzel stand","pretzels"],steamrome:["steam chariot dealership","steam chariots"],cats:["cat furniture shop","velvet thrones"],vinland:["axe shop","axes"],khanate:["bow shop","bows"],disco:["platform shoe shop","platform shoes"],spacewest:["saloon","sarsaparilla"],pharaoh:["amulet shop","amulets"],pirates:["parrot shop","parrots"],knights:["armour and phone repair shop","mended helmets"],deep:["lamp shop","lamps"],snowball:["sock shop","socks"],britmars:["tea room","tea"],bugs:["beetle stables","beetle rides"],samuraiwest:["sword and saddle shop","swords"],ming:["porcelain shop","porcelain"],prohibition:["lemonade parlour","lemonade"],atlantis:["crystal shop","crystals"],olympic:["whistle shop","whistles"],deco:["cocktail bar","cocktails"],robots:["spare parts shop","spare parts"],fungal:["mushroom shop","mushrooms"],dinorome:["egg shop","very large eggs"],redmars:["potato canteen","potatoes"],pocket:["crumb shop","crumbs"],gameshow:["buzzer shop","buzzers"],winged:["perch shop","perches"],vienna:["coffee house","coffee"],abyss:["pearl shop","pearls"],lunarsoviet:["moon boot shop","moon boots"],tesla:["light bulb shop","light bulbs"]};
+const trade=(L,v)=>{if(L.shop)L.shop.v=clamp(L.shop.v+v);},shopN=L=>L.shop.n+"'s "+L.shop.k,shopPrice=L=>Math.round(W(L).cost*(0.2+L.shop.v/100));
+const spend=(L,x)=>{const g=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*x));L.cash-=g;return g;};
+function openShop(L){
+  const w=W(L),[k,g]=SHOPS[w.id],price=Math.round(w.cost*0.5),pay=Math.min(Math.max(L.cash,0),price);
+  L.cash-=pay;if(price>pay){L.loan+=price-pay;L.loanPay=Math.max(L.loanPay,Math.round(L.loan/12));}
+  L.shop={n:first(L.name),k,g,gen:1,v:45,at:L.age};L.flags.shopped=1;add(L,"hap",8);mem();S.mem.shop=1;
+  return "You bought the "+k+" for "+fmt(L,price)+(price>pay?", and borrowed "+fmt(L,price-pay)+" of it":"")+". It says "+shopN(L)+" over the door, in wet paint. You've got some on your sleeve.";
+}
+function sellShop(L){const g=shopPrice(L),n=shopN(L);L.cash+=g;L.shop=null;add(L,"hap",-4);return "You sold "+n+" for "+fmt(L,g)+". The new owners had the name off the door by lunch.";}
+// Runs every birthday. Returns what the shop made.
+function shopYear(L){
+  const s=L.shop;if(!s||L.age<18)return 0;
+  const good=["partner","cover","half","asked"].includes(s.y)||s.with,base=42+L.s.sma/7+(s.who==="hire"&&s.y!=="shut"?10:0)+(good?8:0);
+  s.v=clamp(s.v+(base-s.v)*0.2+rr(-7,7)-(L.jail?8:0));
+  if(s.v<=6){lg(L,"Nobody had come into "+shopN(L)+" since the spring. You turned the sign round and locked the door.");L.shop=null;add(L,"hap",-9);return 0;}
+  s.made=Math.round(W(L).cost*(s.v-28)/100*(s.y==="partner"||s.y==="half"||s.will==="half"?0.75:1));return s.made;
+}
+const kin=(L,k)=>L.rel.find(r=>r.plot===k&&r.alive&&!r.gone);
+// The relative who'll want a job. A brother or sister if you have one, or else a cousin.
+function shopKin(L){
+  if(kin(L,"kS"))return;const b=L.rel.filter(r=>r.alive&&!r.gone&&!r.plot&&/^(Brother|Sister)$/.test(r.role)&&r.age>=16).sort((x,y)=>Math.abs(x.age-L.age)-Math.abs(y.age-L.age))[0];
+  if(b)b.plot="kS";else mkRel(L,"Cousin",{plot:"kS",age:Math.max(16,L.age+rr(-4,3)),close:rr(45,65)});
+}
+function shopStory(L,q){
+  const s=L.shop,go=id=>{L.seen[id]=1;q.push(SHOP_EV.find(e=>e.id===id));};if(L.jail||L.age<18)return;
+  if(!s){if(!L.flags.shopped&&!L.seen.k_start&&!L.ed.in&&L.age>=23&&L.age<=34&&ch(S.mem&&S.mem.shop?0.05:0.4))go("k_start");return;}
+  const yrs=L.age-s.at;
+  if(s.gen===1){
+    if(!s.who&&yrs>=1){shopKin(L);go("k_job");}
+    else if(s.who&&!s.y&&yrs>=6&&kin(L,"kS"))go("k_"+s.who);
+    else if(s.y&&!s.will&&L.age>=56&&yrs>=11&&kin(L,"kS"))go("k_will");
+    else if(yrs>=2&&!L.seen.k_star&&ch(0.2))go("k_star");
+  }else if(s.gen===2&&s.y&&kin(L,"kM")){
+    if(!L.seen.k_keys)go("k_keys");else if(!L.seen.k_note&&yrs>=3)go("k_note");else if(!L.seen.k_sign&&yrs>=8)go("k_sign");
+  }
+}
+const cold=s=>["sack","shut","served"].includes(s.y)&&s.will!=="half"&&!s.with;
+// What the family says about it afterwards. "me" is the one who was there; their child says "my mother" instead.
+const grudge=s=>{const me=s.cuz?"my "+s.ss:"me";return {sack:"'Your "+s.pa+" sacked "+me+" in front of the whole street,",shut:"'Your "+s.pa+" locked up sooner than ask "+me+" for help,",served:"'The roof came down on "+me+", and your "+s.pa+" sold "+s.g+" to the crowd,"}[s.y];};
+const LETTER={sack:"I was wrong about the money. I've been paying the street's bills ever since. I just couldn't say so to your face.",shut:"I stood outside your door twice. I should've knocked. I'd have had to say please.",served:"I made a lot of money that day. I've never spent any of it. It's under the third floorboard, and it's yours.",
+  kept:"I hired somebody better at it than you. You were better company. I've had years to think about which I needed.",cover:"You think I never knew that you knew that I knew. Thank you for never saying.",partner:"The best thing I ever did for this place was let you in. Don't let it go to your head.",asked:"I only ever asked you for help once. I should've done it every year.",saved:"You keep saying that I saved your life. You've got it backwards.",half:"You said that half a shop was too much. It wasn't enough."};
+const SHOP_EV=[
+  {id:"k_start",self:1,t:L=>"The little "+SHOPS[L.world][0]+" on the corner is for sale. The roof leaks and the till sticks, and you've loved it since you were small.",c:[
+    {l:L=>"Buy it ("+fmt(L,Math.round(W(L).cost*0.5))+")",f:openShop},
+    {l:"Walk on past",f:L=>{L.flags.passed=1;return "You walked on past the "+SHOPS[L.world][0]+". You do still slow down by the window.";}}]},
+  {id:"k_job",self:1,t:L=>{const r=kin(L,"kS");return "Your "+r.role.toLowerCase()+" "+first(r.name)+" wants a job at the shop. "+cap1(he(L,"kS")[0])+"'s good with people, terrible with money, and has already told everybody that you said yes.";},c:[
+    {l:L=>"Hire "+mn(L,"kS"),f:L=>{L.shop.who="sib";near(L,"kS",20);trade(L,4);return "You hired "+mn(L,"kS")+", who was late on the first day, and brought half the street along as customers.";}},
+    {l:"Hire a stranger who can add up",f:L=>{const s=L.shop;s.who="hire";s.hand=first(rndName(W(L),L.country,ch(0.5)?"m":"f"));near(L,"kS",-18);trade(L,14);return "You hired "+s.hand+", who can add up, and who reorganised the shelves by noon. "+mn(L,"kS")+" said that it was fine. It was said very quietly.";}},
+    {l:L=>"Lend "+mn(L,"kS")+" the money to open "+he(L,"kS")[2]+" own",f:L=>{L.shop.who="rival";const g=spend(L,0.3);near(L,"kS",10);trade(L,-6);return "You lent "+mn(L,"kS")+" "+(g?fmt(L,g):"your good ladder")+" to open a shop. It opened directly opposite yours. It also sells "+L.shop.g+".";}}]},
+  {id:"k_star",self:1,t:L=>"Your shop has had its first review. One star. 'Lovely "+L.shop.g+". I preferred the box.'",c:[
+    {l:"Start selling the boxes",f:L=>{if(ch(0.6)){trade(L,15);return "You started selling the boxes. You've had to get a second box, to put the money in.";}trade(L,-4);return "You started selling the boxes. The next review says, 'Box was empty.'";}},
+    {l:"Frame it",f:L=>{trade(L,4);add(L,"hap",6);return "You framed the one-star review and hung it over the till. People come in to have their picture taken with it.";}}]},
+  // ----- six years on, the answer comes back -----
+  {id:"k_sib",self:1,t:L=>"The till's been short for a year, and you've found out why. "+mn(L,"kS")+" has been letting half the street have "+L.shop.g+" for nothing, and writing it on the wall behind the coats.",c:[
+    {l:"Pay it off, and say nothing",f:L=>{const g=spend(L,0.25);L.shop.y="cover";near(L,"kS",15);trade(L,6);add(L,"hap",5);return "You paid off the wall"+(g?" with "+fmt(L,g):" a little at a time")+", and painted over it one night. "+mn(L,"kS")+" has never mentioned it. There's a cup of something hot by the till every morning now.";}},
+    {l:L=>"Sack "+mn(L,"kS"),f:L=>{L.shop.y="sack";const r=kin(L,"kS");r.close=Math.min(r.close,8);trade(L,8);add(L,"hap",-9);return "You sacked "+mn(L,"kS")+" at noon on a Saturday, with the shop full. Nobody bought anything for a minute or two. The till's been right ever since.";}},
+    {l:L=>"Make "+mn(L,"kS")+" a partner",f:L=>{L.shop.y="partner";near(L,"kS",30);trade(L,10);add(L,"hap",6);return "You made "+mn(L,"kS")+" a partner. 'It's your money you're giving away now,' you said. The street started paying the next morning. "+cap1(he(L,"kS")[0])+"'d gone round and asked.";}}]},
+  {id:"k_hire",self:1,t:L=>L.shop.hand+" has been offered twice the money across town. "+mn(L,"kS")+" is in the doorway, with an apron on. 'I'm not asking,' "+he(L,"kS")[0]+" says. 'I'm just wearing it.'",c:[
+    {l:L=>"Pay "+L.shop.hand+" whatever it takes",f:L=>{L.shop.y="kept";spend(L,0.3);trade(L,8);near(L,"kS",-12);return "You paid "+L.shop.hand+" whatever it took. "+mn(L,"kS")+" folded the apron, very neatly, and left it on the counter.";}},
+    {l:L=>"Ask "+mn(L,"kS")+" to stay",f:L=>{L.shop.y="asked";near(L,"kS",35);trade(L,4);add(L,"hap",8);return "You asked "+mn(L,"kS")+" for help. It took you about four tries to say it. "+cap1(he(L,"kS")[0])+" pretended not to have heard, so you'd have to do it again.";}},
+    {l:"Say you'll manage alone",f:L=>{L.shop.y="shut";near(L,"kS",-28);trade(L,-14);add(L,"hap",-6);return "You said that you'd manage alone, and locked up early for a month because you couldn't. "+mn(L,"kS")+" walked past every evening. You both saw each other.";}}]},
+  {id:"k_rival",self:1,t:L=>"The roof has fallen in at "+mn(L,"kS")+"'s shop across the way. The whole street has come out to look. A lot of them are holding money, and wondering where to get their "+L.shop.g+".",c:[
+    {l:L=>"Run over and dig "+he(L,"kS")[1]+" out",f:L=>{L.shop.y="saved";add(L,"hea",-9);add(L,"rep",10);near(L,"kS",40);return "You dug "+mn(L,"kS")+" out with your hands. "+cap1(he(L,"kS")[0])+" was under the counter with the cash box, perfectly all right, and burst into tears when it turned out to be you.";}},
+    {l:"Serve the crowd",f:L=>{L.shop.y="served";const r=kin(L,"kS");r.close=Math.min(r.close,6);trade(L,16);add(L,"hap",-8);return "You served the crowd. It was your best day ever: "+cashUp(L,0.6)+". Somebody else dug "+mn(L,"kS")+" out. "+cap1(he(L,"kS")[0])+" stood in the road for a bit, covered in dust, watching the queue.";}},
+    {l:L=>"Give "+mn(L,"kS")+" half of yours",f:L=>{L.shop.y="half";near(L,"kS",30);trade(L,10);add(L,"hap",7);return "You painted a line down the middle of the shop and gave "+mn(L,"kS")+" the side with the window. You're still in competition. You've never sold so much.";}}]},
+  // ----- who gets the keys -----
+  {id:"k_will",self:1,t:L=>{const s=L.shop,n=mn(L,"kS");return "You're writing down who gets the keys. "+({cover:n+" is outside, washing the window without being asked.",partner:n+" says to leave it to the street, since they've paid for most of it.",sack:n+" hasn't set foot in the shop since that Saturday, and crosses the road to avoid it.",kept:"There's still an apron on the hook that nobody's ever worn.",asked:n+" is asleep on the flour sacks, or whatever those sacks are.",shut:n+" still walks past every evening, slower now.",saved:n+" has told the story of the roof so often that you're now nine feet tall in it.",served:"You can see the gap across the way where "+n+"'s shop used to be. You've never planted anything there.",half:"The line down the middle has nearly worn away."}[s.y]);},c:[
+    {l:L=>kids(L).some(k=>k.alive&&!k.gone)?"Leave it all to the children":"Leave it to whoever turns up",f:L=>{L.shop.will="kids";add(L,"hap",4);return "You wrote it down, signed it and put it in the till, which stuck.";}},
+    {l:L=>"Leave half to "+mn(L,"kS"),f:L=>{const bad=cold(L.shop);L.shop.will="half";near(L,"kS",bad?45:20);add(L,"hap",bad?14:8);prize(L,"s_keys");return bad?"You left half to "+mn(L,"kS")+" and took the paper round yourself. "+cap1(he(L,"kS")[0])+" read it on the step, twice. 'You took your time,' "+he(L,"kS")[0]+" said, and put the kettle on.":"You left half to "+mn(L,"kS")+", who said that it was far too much, and then asked which half.";}},
+    {l:L=>"Sell up and enjoy it ("+fmt(L,shopPrice(L))+")",f:sellShop}]},
+  // ----- the child's life -----
+  {id:"k_keys",self:1,t:L=>{const s=L.shop,m=mn(L,"kM"),r=kin(L,"kM").role.toLowerCase();return "The keys to "+shopN(L)+" are yours. Your "+s.pa+" kept them on a bit of string. "+(cold(s)?"Your "+r+" "+m+" is across the road, looking at the sign, and hasn't come in.":s.y==="kept"?"Your "+r+" "+m+" has come to say sorry about your "+s.pa+", and is looking at an apron on a hook.":"Your "+r+" "+m+" is already behind the counter, and has been since six.");},c:[
+    {l:L=>"Ask "+mn(L,"kM")+" to run it with you",f:L=>{const s=L.shop,m=mn(L,"kM"),h=he(L,"kM");
+      if(cold(s)){trade(L,-6);near(L,"kM",-3);return "You asked "+m+" for help. "+grudge(s)+"' "+h[0]+" said. 'It's nothing to do with you. But no.'";}
+      s.with=1;near(L,"kM",18);if(s.y==="kept"){trade(L,8);return "You asked "+m+" to run it with you. "+cap1(h[0])+" took the apron off the hook and put it on. It had been waiting about as long as "+h[0]+" had.";}
+      trade(L,18);add(L,"hap",8);const me=s.cuz?"my "+s.ss:"me";return "You asked "+m+" to run it with you. 'Your "+s.pa+" "+{cover:"once paid off a whole street and never told "+me,partner:"gave "+me+" a share when "+(s.cuz?"anybody else would have called the law":"I'd earned the sack"),asked:"asked "+me+" for help, once, and it nearly killed them both".replace("them both",s.cuz?"them both":"us both"),saved:"dug "+me+" out with bare hands",half:"gave "+me+" the side with the window",sack:"put it right in the end",shut:"put it right in the end",served:"put it right in the end"}[s.y]+",' "+h[0]+" said. 'Of course I will.'";}},
+    {l:"Open up on your own",f:L=>{trade(L,-3);add(L,"hap",4);return "You opened up on your own. The till stuck. You hit it exactly where your "+L.shop.pa+" used to, without thinking, and it opened.";}},
+    {l:L=>"Sell it ("+fmt(L,shopPrice(L))+")",f:sellShop}]},
+  {id:"k_note",self:1,t:L=>"The till has finally come apart. Jammed in the back is an envelope in your "+L.shop.pa+"'s handwriting. It's addressed to "+L.shop.S+", and it was never sent.",c:[
+    {l:L=>L.shop.cuz?"Take it to "+mn(L,"kM"):"Take it to "+mn(L,"kM")+", unopened",f:L=>{const s=L.shop,was=cold(s),m=mn(L,"kM");prize(L,"s_letter");near(L,"kM",40);add(L,"hap",12);s.with=1;trade(L,was?18:8);if(s.y==="served")L.cash+=Math.round(W(L).cost*0.3);
+      return "You took it to "+m+", who read it out. '"+LETTER[s.y]+"' "+(was?m+" was outside the shop at six the next morning, asking where you keep the aprons.":m+" put it away without a word, and had to go and look at some "+s.g+" for a while.");}},
+    {l:"Read it, and put it back",f:L=>{add(L,"hap",-3);add(L,"sma",2);return "You read it. '"+LETTER[L.shop.y]+"' You put it back and had the till mended round it. It's stuck ever since.";}},
+    {l:"Burn it",f:L=>{add(L,"hap",-7);near(L,"kM",-5);return "You burned the letter to "+L.shop.S+". Whatever your "+L.shop.pa+" couldn't say, you've made sure of it.";}}]},
+  {id:"k_sign",self:1,t:L=>"The sign's so faded that people have started calling it '"+L.shop.n.slice(0,3)+"'. The painter's up the ladder, and wants to know whose name to put.",c:[
+    {l:L=>L.shop.n+" and "+L.shop.S,f:L=>{const s=L.shop;prize(L,"s_sign");near(L,"kM",20);add(L,"hap",10);add(L,"rep",6);trade(L,8);s.n=s.n+" and "+s.S;return "You had both names painted over the door. "+mn(L,"kM")+" stood across the road, looking at it until it got dark, and then came over and straightened it.";}},
+    {l:"Yours",f:L=>{L.shop.n=first(L.name);add(L,"hap",6);trade(L,4);return "It says "+shopN(L)+" over the door now. If you stand in the right light, you can still see the old name under yours.";}},
+    {l:"The same as before",f:L=>{add(L,"hap",5);near(L,"kM",3);return "You had the old name painted again, exactly as it was, with the same wobble in the last letter.";}}]}
+];
+// The child who carries on gets the keys, and whoever remembers.
+function passShop(L,N){
+  const s=L.shop;if(!s)return;const m=kin(L,s.gen===1?"kS":"kM"),was=L.rel.find(r=>r.plot===(s.gen===1?"kS":"kM"));
+  const o=N.shop={n:s.n,k:s.k,g:s.g,gen:s.gen+1,v:clamp(s.v-8),at:Math.max(18,N.age),will:s.will};N.flags.shopped=1;
+  if(s.gen>1){if(o.gen===3)prize(N,"s_three");lg(N,shopN(N)+" is yours now. That's "+(o.gen===3?"three":o.gen)+" generations behind the same counter.");return;}
+  if(!s.y||!was)lg(N,"You were left the keys to "+shopN(N)+".");
+  else{
+    Object.assign(o,{y:s.y,pa:L.sex==="f"?"mother":"father",S:first(was.name),ss:was.sex==="f"?"mother":"father"});
+    if(m)mkRel(N,m.role==="Cousin"?"Cousin":m.sex==="f"?"Aunt":"Uncle",{plot:"kM",sex:m.sex,name:m.name,age:m.age,close:clamp(cold(o)?15:m.close*0.8)});
+    else{o.cuz=1;const sex=ch(0.5)?"m":"f",a=Math.max(18,N.age+rr(-3,6));mkRel(N,"Cousin",{plot:"kM",sex,name:first(rndName(W(N),N.country,sex))+" "+was.name.split(" ").slice(-1)[0],age:a,close:cold(o)?15:50});}
+    lg(N,"You were left "+(s.will==="half"?"half of ":"")+shopN(N)+(N.age<18?". It'll be there when you're 18.":"."));
+  }
+}
+function shopHtml(L,m){
+  const s=L.shop,w=W(L);
+  if(!s){if(L.flags.shopped||L.age<18||L.ed.in)return "";const p=Math.round(w.cost*0.5);
+    m.kopen=()=>{const t=openShop(L);lg(L,t);after(t,openCareer);};return row({a:"kopen",t:"Open a "+SHOPS[w.id][0],d:"Yours to run alongside a job, and to leave to your children. You can borrow the money.",r:fmt(L,p)}).replace("Open a a","Open an a").replace("Open a e","Open an e");}
+  const once=(k,f)=>()=>{if(L.done.includes(k)){after(null);return;}L.done.push(k);const t=f();lg(L,t);after(t,openCareer);};
+  m.kwork=once("kwork",()=>{trade(L,rr(4,8));add(L,"hap",-2);return pick(["You worked behind the counter every weekend. You can now wrap "+s.g+" in the dark.","You did every early shift. You know everybody's business, and what they take with it."]);});
+  m.knew=once("knew",()=>{if(ch(0.5)){trade(L,rr(9,16));return pick(["You put the "+s.g+" in the window with a light on. There was a queue.","You gave the first one away free. Nobody has ever only wanted one."]);}trade(L,-rr(5,11));return pick(["You tried selling "+s.g+" by the yard. It didn't catch on.","You hired a man to dress up and shout about "+s.g+". He frightened the regulars."]);});
+  m.ksell=()=>{sheet("Sell the shop?",'<p class="lead">You\'d get '+esc(fmt(L,shopPrice(L)))+' for '+esc(shopN(L))+'. It won\'t be there to leave to anybody.</p><div class="pin"><button class="btn pri wide" data-a="y">Sell it</button><button class="btn wide center" data-a="n">Keep it</button></div>',openCareer);bind({n:openCareer,y:()=>{const t=sellShop(L);lg(L,t);after(t,openCareer);}});};
+  if(L.age<18)return '<div class="card"><small>The family shop</small><b>'+esc(shopN(L))+'</b><p>It\'s yours when you\'re 18.</p></div>';
+  return '<div class="card"><small>'+(s.gen>1?"The family shop":"Your shop")+'</small><b>'+esc(shopN(L))+'</b><p>'+(s.made==null?"Just opened.":s.made<0?"Lost "+esc(fmt(L,-s.made))+" last year.":"Made "+esc(fmt(L,s.made))+" last year.")+'</p><div class="st"><span>Trade</span><i><em class="'+(s.v<28?"lo":s.v<50?"md":"hi")+'" style="width:'+s.v+'%"></em></i><b>'+s.v+'%</b></div></div>'+
+    row({a:"kwork",t:"Work behind the counter",d:"Trade up, happiness down a little."})+row({a:"knew",t:"Try something new",d:"Could go either way."})+row({a:"ksell",t:"Sell the shop",r:fmt(L,shopPrice(L))});
+}
+
 // ===== Age up =====
 function deathP(L){
   const a=L.age;let b=a<1?0.004:a<18?0.0005:a<40?0.0012:a<60?0.003:0.003*Math.exp((a-60)/7.5);
@@ -3749,7 +3869,7 @@ function ageUp(L){
     else if(L.ed.in==="uni"||L.ed.in==="trade"){L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in;L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+"!");add(L,"hap",8);}}
     if(inSchool(L)){add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
-  oldSchool(L,q);
+  oldSchool(L,q);shopStory(L,q);
   // work and money
   let income=0;
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
@@ -3757,6 +3877,7 @@ function ageUp(L){
     if(L.job.perf>80&&L.job.pay<payCap(L)&&ch(0.35)){raisePay(L,1.1);L.job.perf=65;lg(L,"You were promoted. Your pay is now "+fmt(L,L.job.pay)+".");}
     else if(L.job.perf<20&&ch(0.5)){lg(L,"You were fired from your job as "+an(L.job.t)+".");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-10);}}
   else if(L.retired&&L.pension){income=L.pension;}
+  if(L.shop)income+=shopYear(L);
   if(L.age>=18&&!L.jail){yearMoney(L,income);debtTrouble(L,q);}
   else{L.cash+=income;L.fin=null;}
   // stats drift
@@ -3814,6 +3935,7 @@ function epitaph(L){
   const g=grave(L);const bits=[];
   if(g.worlds>1)bits.push("walked "+g.worlds+" worlds");
   if(g.job)bits.push("worked as "+an(g.job));
+  if(L.shop)bits.push("kept "+shopN(L));
   if(g.kids)bits.push("raised "+g.kids+" child"+(g.kids>1?"ren":""));
   if(L.flags.crimes>2)bits.push("had a colourful record");
   if(L.flags.lotto)bits.push("won the lottery once");
@@ -3835,7 +3957,7 @@ function continueAs(L,k){
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
   N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<12)N.ed.in="pri";else if(k.age>=12&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
-  lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");
+  lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");passShop(L,N);
   return N;
 }
 
@@ -4127,7 +4249,7 @@ function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);return GEN.concat(SCHOOL,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);return GEN.concat(SCHOOL,SHOP_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -4253,6 +4375,10 @@ const ACH=[
   ["s_two","Up Until Two","At school: burn an envelope."],
   ["s_truth","Question Four","Stand up at 38 and tell your class about it."],
   ["s_fund","Very Late Suppers","Start a scholarship with somebody who needed one."],
+  ["s_keys","Which Half?","Write a relative into your will."],
+  ["s_letter","Never Sent","Deliver something your parent couldn't."],
+  ["s_sign","Both Names","Put somebody else's name over the door."],
+  ["s_three","Behind the Same Counter","Keep a shop in the family for three generations."],
   ["s_fly","Bright Lights","Bugworld: ride something you raised yourself."]
 ]]];
 const ACHS=ACH.flatMap(g=>g[1]);
@@ -4486,6 +4612,7 @@ function openCareer(){
     row({a:"work",t:"Work harder",d:"Performance up, energy down."})+row({a:"raise",t:"Ask for a raise",d:j.pay>=payCap(L)?"You're at the top of the pay scale for this job.":"Better when performance is high.",off:j.pay>=payCap(L)})+row({a:"quit",t:"Quit"})+(L.age>=60?row({a:"retire",t:"Retire",d:"Pension of 40% of your pay."}):"");
     m.work=()=>{const t=workHard(L);if(t)lg(L,t);after(t,openCareer);};m.raise=()=>{const t=askRaise(L);if(t)lg(L,t);after(t,openCareer);};
     m.quit=()=>{const t=quit(L);lg(L,t);after(t,openCareer);};m.retire=()=>{const t=retire(L);lg(L,t);after(t,openCareer);};}
+  h+=shopHtml(L,m);
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
     h+='<h4>Jobs in '+esc(L.country)+'</h4>';
     w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
@@ -4509,7 +4636,7 @@ function openAssets(){
 
 function openPeople(){
   const L=S.cur;if(!L.alive)return;const m={};let h="";
-  const grp=[["Family",r=>/Mother|Father|Brother|Sister/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Patron",r=>/patron/i.test(r.role)],["School",r=>/^(Classmate|Teacher)$/.test(r.role)],["Friends and exes",r=>/Friend|Ex|^Old /.test(r.role)]];
+  const grp=[["Family",r=>/Mother|Father|Brother|Sister|Uncle|Aunt|Cousin/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Patron",r=>/patron/i.test(r.role)],["School",r=>/^(Classmate|Teacher)$/.test(r.role)],["Friends and exes",r=>/Friend|Ex|^Old /.test(r.role)]];
   const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+(r.double?" (this world's version)":"")+', '+r.age+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
   grp.forEach(([n,f])=>{const l=L.rel.filter(r=>r.alive&&!r.gone&&f(r));if(l.length){h+='<h4>'+n+'</h4>'+l.map(card).join("");l.forEach(r=>m[r.id]=()=>openPerson(r));}});
   const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
@@ -4580,7 +4707,7 @@ function deathScreen(){
   h+='<h4>Stamped in your passport</h4><div class="stps">'+[...new Set(L.visited)].filter(i=>WM[i]).map(i=>stamp(WM[i],{on:1,fresh:(L.fresh||[]).includes(i),note:(L.fresh||[]).includes(i)?"New stamp":"Been before"})).join("")+'</div>';
   if(L.got&&L.got.length)h+='<h4>Achievements this life</h4>'+ACHS.filter(a=>L.got.includes(a[0])).map(a=>'<div class="ach on">'+ico("medal")+'<span><b>'+esc(a[1])+'</b><small>'+esc(a[2])+'</small></span></div>').join("");
   const m={};
-  if(hs.length){h+='<h4>Carry on as your child</h4>';hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
+  if(hs.length){h+='<h4>Carry on as your child</h4>'+(L.shop?'<p class="dim">Whoever you choose gets the keys to '+esc(shopN(L))+(L.shop.y?", and a relative who remembers what you did":"")+'.</p>':'');hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
   h+='<button class="btn wide center" data-a="card">Share this life</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(Object.assign(grave(L),cardInfo(L)),deathScreen);
   sheet("Rest in peace",h);bind(m);
 }
