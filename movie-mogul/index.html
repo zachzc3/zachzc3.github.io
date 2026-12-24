@@ -324,11 +324,11 @@ function settleGoals(s){
  });
  return out;
 }
-// From 1950, the nearest rival mounts a challenge that grows with your lead. One strong challenger can catch
+// From PUSH.from, the nearest rival mounts a challenge that grows with your lead. One strong challenger can catch
 // you; three equal ones just split the prizes, so the others get only a share. Matinee leaves you in peace.
-const PUSH={slack:6,span:30,gross:1,awards:3.6,craft:3,others:.2};
+const PUSH={from:1940,slack:6,span:30,gross:1,awards:3.6,craft:3,others:.2};
 function pushback(s){
- if(s.year<1950||s.level==='Matinee')return 0;
+ if(s.year<PUSH.from||s.level==='Matinee')return 0;
  const t=legacyTable(s);return clamp((t.find(x=>x.you).pts-Math.max(...t.filter(x=>!x.you).map(x=>x.pts))-PUSH.slack)/PUSH.span,0,1);
 }
 function legacyTable(s){
@@ -941,8 +941,12 @@ const EVENTS=[
    {label:'Politely decline',detail:()=>'Nothing changes.',go:()=>'He takes off again, buzzing the commissary on the way out.'}]},
  {id:'gossip',who:'Mabel Quill',role:'Gossip columnist',look:'hat',when:()=>true,
   text:'Mabel has photos of your leading man sneaking out of a speakeasy at dawn. She’ll run them in tomorrow’s column unless you make it worth her while.',
-  opts:[{label:'Pay her off',detail:s=>`Costs ${money(k(15,s))}. The story disappears.`,cost:s=>k(15,s),go:s=>{s.money-=k(15,s);return 'Mabel tucks the envelope in her handbag and winks.'}},
-   {label:'Let it run',detail:()=>'Fame drops a little, but the scandal adds buzz to your next picture.',go:s=>{s.fame=clamp(s.fame-4,0,100);s.mods.hype=(s.mods.hype||0)+.25;return 'The scandal is front-page news. Ticket inquiries double.'}}]},
+  later:{1934:{text:'Mabel has photos of your leading man sneaking out of a nightclub at dawn. She’ll run them in tomorrow’s column unless you make it worth her while.'},
+   1970:{role:'Tabloid columnist',text:'Mabel has photos of your leading man sneaking out of a disco at dawn. They’ll be in every supermarket by Friday unless you make it worth her while.'},
+   1985:{role:'Tabloid columnist',text:'Mabel has photos of your leading man sneaking out of a nightclub at dawn. They’ll be in every supermarket by Friday unless you make it worth her while.'},
+   2003:{role:'Celebrity blogger',text:'Mabel has photos of your leading man sneaking out of a nightclub at dawn. They’ll be all over the internet by breakfast unless you make it worth her while.'}},
+  opts:[{label:'Pay her off',detail:s=>`Costs ${money(k(15,s))}. The story disappears.`,cost:s=>k(15,s),go:s=>{s.money-=k(15,s);return 'The photos vanish. Mabel winks on her way out.'}},
+   {label:'Let it run',detail:()=>'Fame drops a little, but the scandal adds buzz to your next picture.',go:s=>{s.fame=clamp(s.fame-4,0,100);s.mods.hype=(s.mods.hype||0)+.25;return 'It’s all anyone talks about. Ticket inquiries double.'}}]},
  {id:'walkout',who:'',role:'Your leading lady',look:'star',when:()=>true,
   text:'Your star storms off set over billing. She wants her name above the title and a raise, or she’s on the next train to New York.',
   opts:[{label:'Give her top billing',detail:s=>`Costs ${money(k(20,s))}. Everyone is happy again.`,cost:s=>k(20,s),go:s=>{s.money-=k(20,s);s.fame=clamp(s.fame+1,0,100);return 'She returns in a cloud of perfume and forgives everyone.'}},
@@ -961,6 +965,7 @@ const EVENTS=[
    {label:'No thanks',detail:()=>'Nothing changes.',go:()=>'Otis shrugs and lights a cigar.'}]},
  {id:'novel',who:'Penelope Wren',role:'Literary agent',look:'hat',when:()=>true,
   text:'Penelope is auctioning the film rights to the bestseller everyone is reading on the train. Rival studios are already bidding.',
+  later:{2009:{text:'Penelope is auctioning the film rights to the bestseller everyone is posting about. Rival studios are already bidding.'}},
   opts:[{label:'Buy the rights',detail:s=>`Costs ${money(k(30,s))}. Your next picture gets a strong story boost.`,cost:s=>k(30,s),go:s=>{s.money-=k(30,s);s.mods.q=(s.mods.q||0)+1.3;return 'The rights are yours. Your writers are already crying over chapter twelve.'}},
    {label:'Let a rival have it',detail:()=>'A rival studio gets a little more famous.',go:s=>{pick(s.rivals).fame+=3;return 'It goes to a rival. You hear the ending is sad anyway.'}}]},
  {id:'poach',who:'Cornelius Graff',role:'Boss of Paragon Pictures',look:'tophat',when:s=>s.stars.filter(x=>!x.family).length>=3,
@@ -976,19 +981,23 @@ const EVENTS=[
   opts:[{label:'Sign him',detail:s=>`Costs ${money(k(10,s))}. Your next Musical gets a big boost.`,cost:s=>k(10,s),go:s=>{s.money-=k(10,s);s.mods.genreQ=Object.assign({},s.mods.genreQ,{musical:1.6});return 'He croons the contract back to you. Charming.'}},
    {label:'Pass',detail:()=>'Nothing changes.',go:()=>'He signs with Crescent Moon instead.'}]},
  {id:'director',who:'Sammy Kline',role:'Film-school wunderkind',look:'beret',when:s=>era(s)>=3,
-  text:'A 24-year-old with a beard and a beret wants total creative control of your next picture. He says it will change cinema forever.',
+  since:1950,text:'A 24-year-old with a beard and a beret wants total creative control of your next picture. He says it will change cinema forever.',
   opts:[{label:'Give him control',detail:()=>'A gamble: your next picture could be brilliant or a mess. Fame goes up either way.',go:s=>{s.mods.q=(s.mods.q||0)+R(-1.5,2.8);s.fame=clamp(s.fame+3,0,100);return 'He fires half the crew and shoots everything in one take.'}},
    {label:'Keep him on a leash',detail:()=>'Nothing changes.',go:()=>'He storms off to make an art film in a garage.'}]},
  {id:'library',who:'Walt Pemberton',role:'TV network president',look:'tophat',when:s=>era(s)>=3&&s.films.length>=4&&!s.flags.sold,
-  text:'The network wants to show your old pictures on Sunday afternoons. They’ll pay well, but some say it cheapens the studio.',
-  opts:[{label:'Sell the TV rights',detail:s=>`You get ${money(k(12*Math.min(s.films.length,12),s))}, and lose a little fame.`,go:s=>{s.money+=k(12*Math.min(s.films.length,12),s);s.fame=clamp(s.fame-3,0,100);s.flags.sold=1;return 'Your old hits are on every TV set. Kids are discovering them.'}},
+  since:1950,text:'The network wants to show your old pictures on Sunday afternoons. They’ll pay well, but some say it cheapens the studio.',
+  later:{1988:{role:'Cable channel president',text:'The channel wants to run your old pictures day and night. They’ll pay well, but some say it cheapens the studio.'},
+   2012:{role:'Streaming service boss',text:'The service wants your old pictures in its catalog. They’ll pay well, but some say it cheapens the studio.'}},
+  opts:[{label:'Sell the TV rights',detail:s=>`You get ${money(k(12*Math.min(s.films.length,12),s))}, and lose a little fame.`,go:s=>{s.money+=k(12*Math.min(s.films.length,12),s);s.fame=clamp(s.fame-3,0,100);s.flags.sold=1;return 'Your old hits are in every living room. Kids are discovering them.'}},
    {label:'Keep them in the vault',detail:()=>'A little fame for keeping the studio exclusive.',go:s=>{s.fame=clamp(s.fame+2,0,100);return 'The vault stays locked.'}}]},
  {id:'creature',who:'Igor Petrakis',role:'Monster-suit maker',look:'cap',when:()=>true,
   text:'Igor says kids are lining up around the block for creature pictures, and he has a rubber swamp monster suit going cheap.',
+  later:{1991:{text:'Igor says audiences are tired of computer monsters and want the real thing. He has a rubber swamp monster suit going cheap.'}},
   opts:[{label:'Buy the suit',detail:s=>`Costs ${money(k(10,s))}. Horror is the hot trend now, and your next Horror picture gets a boost.`,cost:s=>k(10,s),go:s=>{s.money-=k(10,s);s.trend.hot='horror';if(s.trend.cold==='horror')s.trend.cold='romance';s.mods.genreQ=Object.assign({},s.mods.genreQ,{horror:.9});return 'The suit smells like a wet dog, but it looks terrific on camera.'}},
    {label:'Not interested',detail:()=>'Horror still becomes the hot trend.',go:s=>{s.trend.hot='horror';if(s.trend.cold==='horror')s.trend.cold='romance';return 'Igor sells the suit to Paragon.'}}]},
  {id:'fire',who:'Chief Dooley',role:'Studio fire marshal',look:'cap',when:()=>true,
   text:'A spark from a klieg light set Stage 3 on fire. Nobody was hurt, but half your sets are ash.',
+  later:{1960:{text:'A spark from an overheated light set Stage 3 on fire. Nobody was hurt, but half your sets are ash.'}},
   opts:[{label:'Rebuild right away',detail:s=>`Costs ${money(k(20,s))}.`,cost:s=>k(20,s),go:s=>{s.money-=k(20,s);return 'Carpenters work round the clock. Stage 3 is better than ever.'}},
    {label:'Shoot around it',detail:()=>'Free, but your next picture loses some quality.',go:s=>{s.mods.q=(s.mods.q||0)-.8;return 'The audience will never notice the painted backdrop. Probably.'}}]},
  {id:'overseas',who:'Henri Dubois',role:'European film distributor',look:'beret',when:s=>era(s)>=2&&!s.up.euro,
@@ -1048,10 +1057,15 @@ function afterPremiere(){
  if(Math.random()<.7){const pool=EVENTS.filter(x=>!['poach','walkout'].includes(x.id)&&x.when(s)&&x.id!==s.lastEvent);if(pool.length){const ev=pick(pool);s.lastEvent=ev.id;s.event={id:ev.id,star:ev.id==='walkout'?starName():null,result:null};s.phase='event';return}}
  s.phase='lot';
 }
+// Random events can turn up in any decade: use the wording for the year, and hand the job down every 45 years.
+function dated(s,x){
+ const from=Object.keys(x.later||{}).filter(y=>s.year>=y).pop(),gen=Math.floor((s.year-(x.since||1925))/45);
+ return {...x,...(from?x.later[from]:{}),who:x.who&&x.who+['',' II',' III',' IV'][clamp(gen,0,3)]};
+}
 function currentEvent(s){
  const ev=s.event;if(!ev)return null;
  if(ev.era!=null)return eraCard(s,ev.era);
- const base=EVENTS.find(x=>x.id===ev.id)||CRISES.find(x=>x.id===ev.id);if(!base)return null;
+ const found=EVENTS.find(x=>x.id===ev.id),base=found?dated(s,found):CRISES.find(x=>x.id===ev.id);if(!base)return null;
  const c=Object.assign({},base);if(base.id==='walkout'){c.who=ev.star}
  return c;
 }
