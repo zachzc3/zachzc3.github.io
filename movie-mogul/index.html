@@ -474,16 +474,29 @@ function seasonBooks(s){
  income+=subsidiaries(s);
  return {income,dividend,buildings,people,divisions,running:buildings+people+divisions,nUp};
 }
-// True if a picture that only breaks even would leave too little for the next one.
+// What would be left after a flop: a picture that earns back only half of what it cost.
+const FLOP=.5;
+function afterFlop(s,cost){const b=seasonBooks(s);return Math.round(s.money-cost*(1-FLOP)+b.income-b.running-b.dividend)}
+const nextCheapest=s=>cheapestCost({...s,year:s.year+3});
+// True if one flop, at the price of a Feature, would leave too little for the picture after it.
 function tightBooks(s){
- if(finished(s))return false;
- const b=seasonBooks(s);
- return s.money>=cheapestCost(s)&&b.running>b.income&&s.money+b.income-b.running-b.dividend<cheapestCost({...s,year:s.year+3});
+ if(finished(s)||s.money<cheapestCost(s))return false;
+ return afterFlop(s,Math.min(s.money,featureCost(s)))<nextCheapest(s);
+}
+const loanLine=s=>s.loans?'You’ve used your bank loan, so that could close the studio.':'You’d need the bank’s one-time loan.';
+// A star who costs more than the picture itself.
+const overpaid=(s,d,fee)=>fee>draftCost(s,d).budget;
+// Warn before rolling when a flop would sink the studio and a cheaper picture would be safer.
+function rollWarning(s){
+ const d=s.draft,c=draftCost(s,d);if(c.total>s.money||finished(s)||c.total<=cheapestCost(s)*1.25)return '';
+ const left=afterFlop(s,c.total);if(left>=nextCheapest(s))return '';
+ const save=c.fee-unkFee(s);
+ return `<b>A flop could sink you.</b><br>This picture costs ${money(c.total)}. If it earns back only half, you’d have ${left>0?'about '+money(left):'nothing'} left after running costs, too little to make another. ${loanLine(s)}${overpaid(s,d,c.fee)?` Your star costs more than the film. A cheaper star, or an unknown, would save up to ${money(save)}.`:save>c.budget*.25?` A cheaper star, or an unknown, would save up to ${money(save)}.`:' A cheaper picture would be safer.'}`;
 }
 const incomeNames=s=>{const l=[s.up.radio||s.up.tv?'broadcasting':'',s.up.park?'park':'',s.up.stream?'streaming':'',earnings(s)?'film library':'',cultureIncome(s)?'toys and parks abroad':''].filter(Boolean);return l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]||'rights'};
 function booksHTML(s){
  const b=seasonBooks(s);
- return `<p class="muted" id="books">Running costs: <b>${money(b.running)}</b> with every release (buildings ${money(b.buildings)}${b.people?', people '+money(b.people):''}${b.divisions?', '+incomeNames(s)+' '+money(b.divisions):''})${b.income?` · Studio income: <b>${money(b.income)}</b>`:''}${b.dividend&&era(s)>=6?` · Investors: <b>${money(b.dividend)}</b>, ${Math.round(investors(s).rate*100)}% of your cash above ${money(investors(s).keep)}`:''}</p>${tightBooks(s)?`<p class="bad" id="tight"><b>Money is tight.</b> If your next picture only breaks even, running costs would leave you ${money(Math.max(0,s.money+b.income-b.running-b.dividend))}, too little to make another. ${s.loans?'You’ve used your bank loan, so that could close the studio.':'You’d need the bank’s one-time loan.'}</p>`:''}`;
+ return `<p class="muted" id="books">Running costs: <b>${money(b.running)}</b> with every release (buildings ${money(b.buildings)}${b.people?', people '+money(b.people):''}${b.divisions?', '+incomeNames(s)+' '+money(b.divisions):''})${b.income?` · Studio income: <b>${money(b.income)}</b>`:''}${b.dividend&&era(s)>=6?` · Investors: <b>${money(b.dividend)}</b>, ${Math.round(investors(s).rate*100)}% of your cash above ${money(investors(s).keep)}`:''}</p>${tightBooks(s)?`<p class="bad" id="tight"><b>Money is tight.</b> If your next picture flops, you might not afford another. Keep it cheap, or hold off on spending. ${loanLine(s)}</p>`:''}`;
 }
 const staffSal=s=>STAFF.reduce((a,x)=>a+(hasStaff(s,x.id)?K(x.sal,s):0),0);
 const locCost=(s,l)=>l==='backlot'?0:Math.round(K(LOCS.find(x=>x.id===l).base,s)*(hasStaff(s,'location')?.6:1));
@@ -1758,12 +1771,12 @@ function viewMake(s){
  const free=s.stars.map((st,i)=>({st,i})).filter(x=>!unavailable(x.st)),away=s.stars.filter(st=>unavailable(st)&&!st.done);
  const draw=x=>x.st.power*.3+(x.st.spec===d.genre?.6:0);
  const best=free.slice().sort((a,b)=>draw(b)-draw(a)),shown=allCast?best:best.filter((x,n)=>n<4||d.lead==='s'+x.i);
- const scards=d.unk.map((u,i)=>`<button class="opt ${d.lead==='u'+i?'on':''}" data-l="u${i}"><b>${esc(u.name)}</b><small>Unknown · ${money(unkFee(s,u))}</small><small>${ts?'Raw talent '+talentStars(u)+' of 5':'Raw talent: no idea yet'}</small>${ts&&GEM_FEE[talentStars(u)]?'<span class="tag hot">Rivals want them too</span>':''}</button>`).join('')+shown.map(({st,i})=>`<button class="opt ${d.lead==='s'+i?'on':''}" data-l="s${i}"><b>${esc(st.name)}</b><small>${stars5(st.power)} · ${money(starFee(s,st))}</small><small>${st.trait}${st.found?' · Loyal':''} · age ${s.year-st.born}</small>${st.spec===d.genre?`<span class="tag hot">Best in ${G(st.spec).name.toLowerCase()}</span>`:`<small>Best in ${G(st.spec).name.toLowerCase()}</small>`}</button>`).join('');
+ const scards=d.unk.map((u,i)=>`<button class="opt ${d.lead==='u'+i?'on':''}" data-l="u${i}"><b>${esc(u.name)}</b><small>Unknown · ${money(unkFee(s,u))}</small><small>${ts?'Raw talent '+talentStars(u)+' of 5':'Raw talent: no idea yet'}</small>${ts&&GEM_FEE[talentStars(u)]?'<span class="tag hot">Rivals want them too</span>':''}</button>`).join('')+shown.map(({st,i})=>`<button class="opt ${d.lead==='s'+i?'on':''}" data-l="s${i}"><b>${esc(st.name)}</b><small>${stars5(st.power)} · ${money(starFee(s,st))}</small><small>${st.trait}${st.found?' · Loyal':''} · age ${s.year-st.born}</small>${st.spec===d.genre?`<span class="tag hot">Best in ${G(st.spec).name.toLowerCase()}</span>`:`<small>Best in ${G(st.spec).name.toLowerCase()}</small>`}${overpaid(s,d,starFee(s,st))?'<span class="tag tired">Risky price</span>':''}</button>`).join('');
  const castMore=(best.length>4?`<button id="allcast" style="margin-top:10px">${allCast?'Show fewer':`Show all ${best.length} stars`}</button>`:'')+(away.length?`<p class="muted" style="margin-bottom:0">Not available: ${away.map(st=>esc(st.name)).join(', ')}.</p>`:'');
  const lcards='<div class="choices">'+d.locs.map((l,i)=>{const b=locBonus(s,l,d.genre);const nm=l==='backlot'?'Your own back lot':LOCS.find(x=>x.id===l).name;return `<button class="opt ${d.loc===i?'on':''}" data-loc="${i}"><b>${nm}</b><small>${l==='backlot'?'Free · gets better as your lot grows':money(locCost(s,l))+' to shoot there'}</small>${ls&&l!=='backlot'?`<span class="tag ${b>=1?'hot':'tired'}">${b>=1?'Perfect fit':'Poor fit'}</span>`:''}</button>`}).join('')+'</div>';
  const pickedNames=()=>`<p style="margin:6px 0"><b>Plot:</b> ${esc(d.pitches[d.plot].t)}</p><p style="margin:6px 0"><b>Lead:</b> ${esc(d.lead[0]==='s'?s.stars[+d.lead.slice(1)].name:d.unk[+d.lead.slice(1)].name)}</p>${G(d.genre).id==='animation'?'':`<p style="margin:6px 0"><b>Location:</b> ${d.locs[d.loc]==='backlot'?'Your own back lot':esc(LOCS.find(x=>x.id===d.locs[d.loc]).name)}</p>`}`;
  const auto=dir&&!d.override,anim2=d.genre==='animation';
- const lead=`<div class="sec">Lead</div><p class="muted" style="margin-top:0">Known stars sell more tickets and win more awards, which matters most on bigger pictures. Unknowns are cheap and might become stars, but even the best is only about as good as a three-star name.${ts?'':' Hire a talent scout to see who can really act.'}</p><div class="choices">${scards}</div>${castMore}`;
+ const lead=`<div class="sec">Lead</div><p class="muted" style="margin-top:0">Known stars sell more tickets and win more awards, which matters most on bigger pictures. On a small one, a star who costs more than the film often loses you money. Unknowns are cheap and might become stars, but even the best is only about as good as a three-star name.${ts?'':' Hire a talent scout to see who can really act.'}</p><div class="choices">${scards}</div>${castMore}`;
  const pt=d.pitches[d.plot],loc=d.locs[d.loc];
  const story=fold('story','Story',`${esc(pt.t)} · <span class="muted">${ed?'Story '+stars5(clamp(Math.round((pt.v+.8)/2*4)+1,1,5)):gutWord(pt.gut)}</span>`,`<p class="muted" style="margin-top:0">${ed?'Your story editor rated each pitch.':'You’re reading the pitches yourself, so trust your gut.'}</p><div class="choices">${pcards}</div>`);
  const place=anim2?'':fold('place','Location',loc==='backlot'?'Your own back lot · free':`${LOCS.find(x=>x.id===loc).name} · ${money(locCost(s,loc))}`,`${ls?'':'<p class="muted" style="margin-top:0">You’re picking the spot yourself. A location scout would tell you what fits.</p>'}${lcards}`);
@@ -1783,7 +1796,7 @@ function viewMake(s){
  ${s.year<FESTS[0].year?'':fold('fest','Festival',d.fest?(f=>`${f.name} · <span class="muted">${festWord(s,d,f).split('.')[0]}</span>`)(FESTS.find(f=>f.id===d.fest)):'Skip the festivals',`<p class="muted" style="margin-top:0">Win prestige with a great picture, or get booed with a weak one and lose ${FEST.fame} fame. The jury’s taste matters.</p><div class="choices"><button class="opt ${!d.fest?'on':''}" data-fest=""><b>Skip the festivals</b><small>Free, no risk</small></button>${FESTS.filter(f=>s.year>=f.year).map(f=>`<button class="opt ${d.fest===f.id?'on':''}" data-fest="${f.id}"><b>${f.name}</b><small>${money(K(FEST.cost,s))} · ${festWord(s,d,f)}.</small><small>Loves ${f.loves.map(x=>G(x).name.toLowerCase()).join(', ')}${f.small?', and small budgets':''}</small></button>`).join('')}</div>`)}
  ${(()=>{const cs=TECH.filter(t=>t.b==='media'&&hasTech(s,t.id));if(!cs.length)return '';return fold('camp','Ad campaign',d.camp?(x=>`${x.name} · ${money(K(x.camp,s))}`)(TECH.find(t=>t.id===d.camp)):'No campaign',`<div class="choices"><button class="opt ${!d.camp?'on':''}" data-camp=""><b>No campaign</b><small>Free</small></button>${cs.map(t=>`<button class="opt ${d.camp===t.id?'on':''}" data-camp="${t.id}"><b>${t.name}</b><small>${money(K(t.camp,s))} · ${esc(t.desc)}</small></button>`).join('')}</div>`)})()}
  ${modernChoices(s,d)}
- <div class="total dock"><div><div class="muted bill">Budget ${money(c.budget)}${d.pitches[d.plot].bid?' + rights '+money(d.pitches[d.plot].bid):''}${c.fee?' + cast '+money(c.fee):''}${c.loc?' + location '+money(c.loc):''}${c.camp?' + campaign '+money(c.camp):''}${c.fest?' + festival '+money(c.fest):''}</div><b style="font-size:24px">${money(c.total)}</b> <span class="muted">of ${money(s.money)} in the bank</span></div>
+ <div class="total dock"><div><div class="muted bill">Budget ${money(c.budget)}${d.pitches[d.plot].bid?' + rights '+money(d.pitches[d.plot].bid):''}${c.fee?' + cast '+money(c.fee):''}${c.loc?' + location '+money(c.loc):''}${c.camp?' + campaign '+money(c.camp):''}${c.fest?' + festival '+money(c.fest):''}</div><b style="font-size:24px">${money(c.total)}</b> <span class="muted">of ${money(s.money)} in the bank</span>${d.lead[0]==='s'&&overpaid(s,d,leadFee(s,d))?'<div class="bad" id="overpaid">Your star costs more than the film. That’s a big risk.</div>':''}</div>
  <div class="row"><button id="back">Back to the lot</button><button class="go" id="roll" ${c.total>s.money?'disabled':''}>${c.total>s.money?'Not enough money':'Roll camera!'}</button></div></div></div>`;
 }
 
@@ -1951,8 +1964,8 @@ app.addEventListener('click',e=>{
  if(b.id==='start'){const n=(document.getElementById('sname').value||'').trim()||'Lanternfish Pictures';const go=()=>{S=fresh(n);S.level=document.querySelector('#level').value;render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
  if(b.id==='cont'){S=load();render();return}
  if(!s)return;
- const warn=spendAnyway?'':cashWarning(s,spendOf(s,b));
- if(warn){confirmBox(warn,()=>{spendAnyway=true;try{b.click()}finally{spendAnyway=false}},'Spend it anyway','Keep the cash',true);return}
+ const rolling=b.id==='roll'&&s.phase==='make',warn=spendAnyway?'':rolling?rollWarning(s):cashWarning(s,spendOf(s,b));
+ if(warn){confirmBox(warn,()=>{spendAnyway=true;try{b.click()}finally{spendAnyway=false}},rolling?'Roll anyway':'Spend it anyway',rolling?'Change the picture':'Keep the cash',true);return}
  if(s.phase==='setup'){const st=s.setup;
   if(b.dataset.area){st.area=b.dataset.area;render();return}
   if(b.dataset.origin){st.origin=b.dataset.origin;const mx=ORG(st.origin).seats;st.family=st.family.slice(0,mx);render();return}
