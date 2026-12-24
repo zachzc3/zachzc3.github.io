@@ -75,6 +75,8 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
 .films{width:100%;border-collapse:collapse;font-size:14px}
 .films td,.films th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 .films th{color:var(--mute);font-weight:600}
+@media(max-width:600px){.race{font-size:13px}.race th{font-size:11px;padding:6px 2px;letter-spacing:-.02em}.race td{padding:6px 2px}.race .muted{font-size:12px}}
+.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center;min-height:80vh}
 @media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
 .hero h1{font-size:clamp(44px,8vw,84px);color:var(--gold)}
@@ -189,7 +191,10 @@ const UPS=[
  {id:'radio',name:['Radio division'],base:[70],year:1929,desc:'Steady income from radio plays between pictures.'},
  {id:'euro',name:['Overseas distribution'],base:[150],year:1946,desc:'Your pictures open overseas too: plus 10% on every gross.'},
  {id:'tv',name:['TV division'],base:[200],year:1950,desc:'If you can’t beat television, make shows for it. Big steady income.'},
- {id:'park',name:['Theme park'],base:[900],year:1955,need:'anim',desc:'The mogul’s dream. Huge income every year and a big jump in fame. Needs the Animation wing.'}
+ {id:'park',name:['Theme park'],base:[900],year:1955,need:'anim',desc:'The mogul’s dream. Huge income every year and a big jump in fame. Needs the Animation wing.'},
+ {id:'museum',name:['Film museum'],base:[700],year:1958,pts:3,desc:'Your history under glass. Worth 3 legacy points, and voters lean your way for Best Picture.'},
+ {id:'world',name:['World headquarters'],base:[1300],year:1967,pts:4,desc:'Your name in every capital. Worth 4 legacy points and 8% more on every gross.'},
+ {id:'digital',name:['Digital studio'],base:[2600],year:1979,pts:6,desc:'The future of pictures, a decade early. Worth 6 legacy points and an edge for Best Effects.'}
 ];
 const lvl=(s,id)=>s.up[id]||0;
 const TECH=[
@@ -281,10 +286,38 @@ const LANDMARKS=[
 const lmOwner=(s,l)=>(s.lm||{})[l.id];
 const openLms=s=>LANDMARKS.filter(l=>l.era===era(s)&&lmOwner(s,l)==null);
 const AWARD_CATS=['Best Picture','Best Performance','Best Effects'];
+// Late-era goals. Each looks only at pictures released in its own era. Miss the deadline and the top rival takes the points.
+const GOAL_PTS=6,isHit=f=>f.gross>=f.cost*1.6;
+const GOALS=[
+ {id:'g3a',era:3,name:'Beat the box',desc:'Finish as the season’s top earner twice before television settles in.',need:2,unit:'crowns',n:fs=>fs.filter(f=>f.crown).length},
+ {id:'g3b',era:3,name:'Bigger than the small screen',desc:'Release two hits that are Prestige pictures or bigger.',need:2,unit:'big hits',n:fs=>fs.filter(f=>isHit(f)&&['prestige','epic'].includes(f.tier)).length},
+ {id:'g4a',era:4,name:'Break the mold',desc:'Have smash hits in two different genres.',need:2,unit:'genres',n:fs=>new Set(fs.filter(f=>f.verdict==='Smash hit').map(f=>f.genre)).size},
+ {id:'g4b',era:4,name:'Critics’ darling',desc:'Release two pictures that average better than four stars.',need:2,unit:'raves',n:fs=>fs.filter(f=>f.stars>12).length},
+ {id:'g5a',era:5,name:'Build a franchise',desc:'Have two hit sequels, remakes or spin-offs. Start one from Film library & rights in the Studio archive.',need:2,unit:'franchise hits',n:fs=>fs.filter(f=>isHit(f)&&f.kind).length},
+ {id:'g5b',era:5,name:'Awards dynasty',desc:'Win three Golden Reel trophies.',need:3,unit:'trophies',n:fs=>fs.reduce((a,f)=>a+(f.won||0),0)}
+];
+const goalEnd=g=>(ERAS[g.era+1]?.from||END_YEAR+1);
+const goalCount=(s,g)=>Math.min(g.need,g.n(s.films.filter(f=>f.year>=ERAS[g.era].from&&f.year<goalEnd(g))));
+const monumentPts=s=>UPS.reduce((a,u)=>a+(u.pts&&s.up[u.id]?u.pts:0),0);
+function settleGoals(s){
+ const out=[];s.goals??={};
+ GOALS.filter(g=>g.era===era(s)&&s.year<goalEnd(g)&&s.goals[g.id]==null).forEach(g=>{
+  if(goalCount(s,g)>=g.need){s.goals[g.id]='you';out.push({name:g.name,you:true})}
+  else if(s.year+3>=goalEnd(g)){const n=legacyTable(s).find(x=>!x.you).n,i=s.rivals.findIndex(x=>x.name===n);s.goals[g.id]=i;out.push({name:g.name,by:n})}
+ });
+ return out;
+}
+// From 1950, rivals work harder the further ahead you are. Matinee leaves you in peace.
+const PUSH={slack:6,span:25,gross:.6,awards:1.8};
+function pushback(s){
+ if(s.year<1950||s.level==='Matinee')return 0;
+ const t=legacyTable(s);return clamp((t.find(x=>x.you).pts-Math.max(...t.filter(x=>!x.you).map(x=>x.pts))-PUSH.slack)/PUSH.span,0,1);
+}
 function legacyTable(s){
- const rows=[{n:s.studio,you:1,lm:Object.values(s.lm||{}).filter(x=>x==='you').length,tro:(s.trophies||[]).length,cr:s.crowns||0,t:s.career},...s.rivals.map((r,i)=>({n:r.name,lm:Object.values(s.lm||{}).filter(x=>x===i).length,tro:r.tro||0,cr:r.crowns||0,t:r.total}))];
+ const goalPts=who=>Object.values(s.goals||{}).filter(x=>x===who).length*GOAL_PTS;
+ const rows=[{n:s.studio,you:1,lm:Object.values(s.lm||{}).filter(x=>x==='you').length,tro:(s.trophies||[]).length,cr:s.crowns||0,go:goalPts('you')+monumentPts(s),t:s.career},...s.rivals.map((r,i)=>({n:r.name,lm:Object.values(s.lm||{}).filter(x=>x===i).length,tro:r.tro||0,cr:r.crowns||0,go:goalPts(i),t:r.total}))];
  rows.slice().sort((a,b)=>b.t-a.t).forEach((r,i)=>r.bo=r.t>0?[6,4,2,0][i]:0);
- rows.forEach(r=>r.pts=r.lm*3+r.tro*2+r.cr*3+r.bo);
+ rows.forEach(r=>r.pts=r.lm*3+r.tro*2+r.cr*3+r.bo+r.go);
  return rows.sort((a,b)=>b.pts-a.pts||b.t-a.t);
 }
 const ORIGINS=[
@@ -733,13 +766,13 @@ function trade(s){
 // BIG: Prestige and Super-production sales multiplier, and their review bonus (a Feature gets .35).
 // RIVALS: grosses follow yours, so trimming your sales alone barely changes who wins; these set the race itself.
 const BIG={sales:[.88,.78],quality:[.35,.35]};
-const RIVALS_EDGE={Matinee:{gross:.8,awards:-1.8},Studio:{gross:1.1,awards:-1.9},Mogul:{gross:1.1,awards:-1.3}};
+const RIVALS_EDGE={Matinee:{gross:.8,awards:-1.8},Studio:{gross:1.13,awards:-1.75},Mogul:{gross:1.05,awards:-1.5}};
 // Critics: past a decent picture, each extra bit of quality counts for less, so five stars stay special.
 const CRITICS_CURVE={top:5,ease:5.5,luck:1.2};
 const critics=q=>q<=5?q:5+CRITICS_CURVE.top*(1-Math.exp(-(q-5)/CRITICS_CURVE.ease));
 const PAR=4.2; // the quality at which ticket sales are neither helped nor hurt
 function resolve(s){
- const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier),big=ti>1&&s.level!=='Matinee',edge=RIVALS_EDGE[s.level]||RIVALS_EDGE.Studio;
+ const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier),big=ti>1&&s.level!=='Matinee',base=RIVALS_EDGE[s.level]||RIVALS_EDGE.Studio,push=pushback(s),edge={gross:base.gross*(1+PUSH.gross*push),awards:base.awards+PUSH.awards*push};
  const c=draftCost(s,d);const star=d.lead&&d.lead[0]==='s'?s.stars[+d.lead.slice(1)]:null;const unk=d.lead&&d.lead[0]==='u'?d.unk[+d.lead.slice(1)]:null;const pitch=d.pitches?d.pitches[d.plot]:null;const locId=d.locs?d.locs[d.loc]:'backlot';const notes=[];
  if(!pitch.bid&&d.pitches.some(x=>x.bid)){
  const buyer=s.rivals.find(r=>r.plan.genre===d.genre);
@@ -789,7 +822,7 @@ function resolve(s){
  let clash=1;const clashers=[];
  s.rivals.forEach(r=>{if(r.plan.win===d.win){clash*=.88;if(r.plan.genre===g.id){clash*=.82;clashers.push(r.name)}}});
  if(clashers.length)notes.push(clashers.join(' and ')+' opened '+an(g.name.toLowerCase())+' the same week.');
- let extra=(AFX(s).gross||1)*(fam(s,'mae')?1.05:1)*(s.up.euro?1.1:1)*(s.flags.merch&&['adventure','scifi','animation'].includes(g.id)?1.15:1);
+ let extra=(AFX(s).gross||1)*(fam(s,'mae')?1.05:1)*(s.up.euro?1.1:1)*(s.up.world?1.08:1)*(s.flags.merch&&['adventure','scifi','animation'].includes(g.id)?1.15:1);
  let gross=c.budget*Math.pow(q/PAR,1.7)*ap*hype*fameF*winMult(s,d.win,g.id)*clash*extra*R(.85,1.15);
  if(m.cut){gross*=1-m.cut;notes.push('The theater chain took its cut.')}
  if(e===3&&ti<2){gross*=hasTech(s,'wide')?.925:.85;notes.push('Small pictures struggled to pull families away from their TV sets.')}
@@ -841,7 +874,7 @@ function resolve(s){
  season.sort((a,b)=>b.gross-a.gross);
  // awards night and box office crown
  const lv=d.lead?leadVal(s,d,d.lead):0;const awards=AWARD_CATS.map((cat,ci)=>{
-  const ent=[{name:s.studio,title:d.title,you:1,sc:ci===0?q+s.prestige/200+R(-.6,.6):ci===1?lv*2.5+q*.35+R(-.8,.8):q*.35+d.fx/25+lvl(s,'fx')*.6+(fam(s,'felix')?.5:0)+R(-.8,.8)}];
+  const ent=[{name:s.studio,title:d.title,you:1,sc:ci===0?q+s.prestige/200+(s.up.museum?.3:0)+R(-.6,.6):ci===1?lv*2.5+q*.35+R(-.8,.8):q*.35+d.fx/25+lvl(s,'fx')*.6+(fam(s,'felix')?.5:0)+(s.up.digital?.5:0)+R(-.8,.8)}];
   s.rivals.forEach((r,i)=>ent.push({name:r.name,title:r.plan.title,ri:i,sc:ci===0?r.q+R(-.6,.6):r.q*.35+R(.5,4.5)+(ci===2?e*.1:0)}));
   ent.sort((a,b)=>b.sc-a.sc);const w=ent[0];if(w.you)s.trophies.push({year:s.year,cat,title:d.title});else s.rivals[w.ri].tro=(s.rivals[w.ri].tro||0)+1;return {cat,name:w.name,title:w.title,you:!!w.you}});
  const crown=d.stream?season.find(x=>!x.you):season[0];if(crown.you)s.crowns=(s.crowns||0)+1;else{const ri=s.rivals.findIndex(r=>r.name===crown.name);s.rivals[ri].crowns=(s.rivals[ri].crowns||0)+1}
@@ -853,12 +886,13 @@ function resolve(s){
  const upkeep=expansion+Math.round(K(8*(1+.15*nUp),s)*(AFX(s).upkeep||1))+staffSal(s)+(s.crew||[]).length*K(2,s);
  (s.crew||[]).forEach(c=>c.t=Math.min(5,Math.round((c.t+.15)*100)/100));
  s.money+=gross+income-upkeep;s.career+=gross;s.fame=clamp(s.fame+df+(s.up.park?(s.premium?-2:2):0)-Math.floor(s.fame/17),0,100);
- const film={kind:d.kind,root:d.root,directed:names(s)[director],title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null,style:sf?d.style:null,camp:camp?camp.id:null};
- s.films.push(film);
- s.last={film,weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain};
+ const film={kind:d.kind,root:d.root,directed:names(s)[director],title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null,style:sf?d.style:null,camp:camp?camp.id:null,stars:reviews.reduce((a,x)=>a+x.stars,0),won:awards.filter(a=>a.you).length,crown:!!crown.you};
+ s.films.push(film);const goals=settleGoals(s);
+ s.last={film,weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain,goals};
  finishFilm(s,d,film,star,notes);careerUpdate(s,d,film,star);if(lmWon)s.news=`${s.studio} makes history with “${d.title}”: ${lmWon.toLowerCase()}!`;
  s.mods={};
  if(!lmWon)s.news=verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:`“${d.title}” finishes its run.`;
+ const won=goals.find(g=>g.you);if(won)s.news=`${s.studio} reaches a grand ambition: ${won.name.toLowerCase()}.`;
 }
 
 /* ---------- character cards ---------- */
@@ -1113,8 +1147,28 @@ const ROOMS={
   const [cx,cy]=iso(2,7.4,0);o+=`<ellipse cx="${cx}" cy="${cy}" rx="44" ry="20" fill="#c94c5a"/><rect x="${cx-44}" y="${cy-30}" width="88" height="30" fill="#f6f0e0"/><ellipse cx="${cx}" cy="${cy-30}" rx="44" ry="20" fill="#f2c14e"/><path d="M${cx-46} ${cy-30} L${cx} ${cy-62} L${cx+46} ${cy-30}Z" fill="#e05a8a"/>${[-30,-10,10,30].map(dx=>`<rect x="${cx+dx-3}" y="${cy-28}" width="6" height="20" fill="${pick2(['#46b8e0','#9b6bd9','#46e0a0','#ff6b6b'],dx/10+3)}"/>`).join('')}`;
   o+=person(.8,8.4,'#ff6b6b',{})+plant(3.3,8.4);return o}
 };
-const SLOTS=[['office',0,0],['sound',1,0],['color',2,0],['fx',3,0],['school',0,1],['anim',1,1],['radio',2,1],['tv',3,1],['lot',0,2],['park',4,0]];
-const ROOM_NAME={office:'Front office',sound:'Sound stage',color:'Color lab',fx:'Effects shop',school:'Talent school',anim:'Animation wing',radio:'Radio division',tv:'TV division',lot:'Back lot',park:'Theme park'};
+Object.assign(ROOMS,{
+ museum:()=>{let o=wallsFor('#f4eee2','#e2d6c4');
+  o+=flat(1.5,.5,1,3.5,'#b23a48',.01);
+  o+=[.35,1.3,2.5,3.4].map(x=>box(x,.05,0,.25,.25,2.3,'#fffaf0')).join('')+onY(1.65,2.4,.8,2,.02,'#5e1628')+onY(1.75,2.3,.9,1.9,.03,'#f2c14e');
+  o+=poster(0,.7,1.5,.9,2,true,1)+poster(0,1.8,2.6,.9,2,true,3)+poster(0,2.9,3.6,.9,2,true,4);
+  const [tx,ty]=iso(3.1,1.7,.8);o+=box(2.8,1.4,0,.6,.6,.8,'#8a6f5a')+`<rect x="${tx-3}" y="${ty-14}" width="6" height="13" fill="#f2c14e"/><circle cx="${tx}" cy="${ty-18}" r="5" fill="#f2c14e"/><rect x="${tx-11}" y="${ty-27}" width="22" height="30" fill="#bfe6ff" opacity=".35" stroke="#fff"/>`;
+  o+=person(1.2,2.4,'#46b8e0',{})+person(2.1,3.2,'#e05a8a',{});return o},
+ world:()=>{let o=wallsFor('#e7edf2','#c9b48f');
+  o+=onY(.3,3.7,.6,2.1,0,'#2b4c7e')+[[.6,1.2,1.3,1.8],[1.1,1.4,.8,1.3],[1.9,2.4,1.3,1.9],[2,2.3,.8,1.3],[2.5,3.3,1.3,1.9],[3,3.4,.8,1.05]].map(([a,b,c,d])=>onY(a,b,c,d,.01,'#7ec48a')).join('');
+  o+=[[.9,1.5],[2.1,1.6],[3,1.6],[3.2,.95]].map(([x,z])=>{const [a,b]=iso(x,.02,z);return `<circle cx="${a}" cy="${b}" r="2.5" fill="#f2c14e" class="blink"/>`}).join('');
+  o+=box(1.1,1.5,0,2,1.1,.75,'#6b3e1f')+box(1.2,1.6,.75,1.8,.9,.04,'#8a5a33');
+  o+=person(1,1.2,'#2b2b3d',{tie:'#f2c14e'})+person(2.4,1.2,'#c94c5a',{})+person(3.4,2.3,'#3e8e5c',{tie:'#fff'});
+  const [gx,gy]=iso(.8,3.1,1);o+=box(.6,2.9,0,.4,.4,.5,'#6b3e1f')+`<circle cx="${gx}" cy="${gy}" r="13" fill="#46b8e0"/><path d="M${gx-9} ${gy-6} q6 -7 11 -2 q-2 6 -8 6Z M${gx-1} ${gy+3} q7 -3 9 1 q-3 6 -7 6Z" fill="#4fb768"/>`;return o},
+ digital:()=>{let o=wallsFor('#d8dde6','#aeb6c4');
+  o+=onY(.2,3.8,.1,2.3,0,'#4fc46a')+flat(.2,.2,3.6,1.7,'#5fd07a',.01);
+  o+=onX(2.2,3.6,.9,1.9,0,'#1d2433')+[0,1,2].map(i=>onX(2.3+i*.42,2.62+i*.42,1.05,1.75,.01,pick2(['#46b8e0','#9b6bd9','#46e0a0'],i),'class="blink"')).join('');
+  const [px,py]=iso(2,1,0);o+=person(2,1,'#26262e',{pants:'#26262e'})+[[-5,-20],[5,-20],[0,-14],[-3,-5],[3,-5]].map(([a,b])=>`<circle cx="${px+a}" cy="${py+b}" r="1.7" fill="#fff"/>`).join('');
+  o+=box(1.1,2.5,0,1.9,.7,.8,'#5a6478')+[0,1].map(i=>box(1.3+i*.85,2.6,.8,.6,.12,.5,'#1d2433')+onY(1.36+i*.85,1.84+i*.85,.88,1.22,2.73,'#46e0c8')).join('');
+  o+=person(3.3,3.1,'#e07b39',{})+camera(3.3,1.9);return o}
+});
+const SLOTS=[['office',0,0],['sound',1,0],['color',2,0],['fx',3,0],['school',0,1],['anim',1,1],['radio',2,1],['tv',3,1],['lot',0,2],['park',4,0],['museum',1,2,1955],['world',2,2,1964],['digital',3,2,1976]];
+const ROOM_NAME={office:'Front office',sound:'Sound stage',color:'Color lab',fx:'Effects shop',school:'Talent school',anim:'Animation wing',radio:'Radio division',tv:'TV division',lot:'Back lot',park:'Theme park',museum:'Film museum',world:'World HQ',digital:'Digital studio'};
 const owns=(s,id)=>id==='office'||!!s.up[id];
 function roomCenter(id){const sl=SLOTS.find(x=>x[0]===id)||SLOTS[0];const ox=sl[1]*5,oy=sl[2]*5;return iso(ox+2,oy+2,1.4)}
 // Backdrops run far past the viewBox so wide screens never show an edge. Scenery stands on the horizon.
@@ -1134,7 +1188,8 @@ function backdrop(a){
 }
 function studioSVG(s,o={}){
  bobN=0;let out='',labels='';
- SLOTS.slice().sort((a,b)=>(a[1]+a[2])-(b[1]+b[2])).forEach(([id,gx,gy])=>{
+ SLOTS.slice().sort((a,b)=>(a[1]+a[2])-(b[1]+b[2])).forEach(([id,gx,gy,from])=>{
+  if(from&&s.year<from&&!owns(s,id))return;
   const ox=gx*5,oy=gy*5,w=4,dp=id==='park'?9:4;const has=owns(s,id);
   const lab=ROOM_NAME[id];const [lx,ly]=iso(ox+w,oy+dp,0);
   let inner;
@@ -1164,7 +1219,7 @@ function viewTitle(){
  ${saved?`<p style="margin-top:14px"><button id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p>`:''}
  <div class="card" style="margin-top:20px"><h3 style="color:var(--gold);font-size:20px">How it plays</h3>
  <p class="muted" style="margin:6px 0 0">Pick a genre and read the trend. Split the budget: star-driven genres want stars, effects-driven ones want effects. Marketing fills seats on opening weekend. Dodge rival releases, answer the oddballs who knock on your door, and spend your profits to grow the lot.</p></div>
- </div><div><div class="scenebox">${studioSVG({studio:'Starlight Pictures',year:1980,films:new Array(9).fill({}),up:{sound:1,color:1,fx:3,lot:2,anim:1,radio:1,park:1,school:1,tv:1,euro:1}},{labels:false})}</div></div></div></div>`;
+ </div><div><div class="scenebox">${studioSVG({studio:'Starlight Pictures',year:1980,films:new Array(9).fill({}),up:{sound:1,color:1,fx:3,lot:2,anim:1,radio:1,park:1,school:1,tv:1,euro:1,museum:1,world:1,digital:1}},{labels:false})}</div></div></div></div>`;
 }
 
 function viewSetup(s){
@@ -1180,7 +1235,12 @@ function viewSetup(s){
  <div class="total"><div><div class="muted">${o&&o.trip?'Trip '+money(o.trip*1000)+' · ':''}${a?'Land '+money(landP(a))+' · ':''}${st.family.length} of ${seats} seats taken</div><b style="font-size:24px">${money(left)}</b> <span class="muted">left to make pictures</span></div>
  <button class="go" id="headwest" ${a&&o?'':'disabled'}>${!o?'Pick where you’re from':!a?'Pick a place first':'Head west!'}</button></div></div>`;
 }
-function legacyHTML(all){return `<div class="scroll"><table class="films"><thead><tr><th>Studio</th><th>Landmarks</th><th>Trophies</th><th>Crowns</th><th>Points</th></tr></thead><tbody>${all.map(a=>`<tr><td>${a.you?'<b>'+esc(a.n)+'</b>':esc(a.n)}<br><span class="muted">${money(a.t)} box office</span></td><td>${a.lm}</td><td>${a.tro}</td><td>${a.cr}</td><td><b>${a.pts}</b></td></tr>`).join('')}</tbody></table></div>`}
+function legacyHTML(all){return `<div class="scroll"><table class="films race"><thead><tr><th>Studio</th><th>Landmarks</th><th>Trophies</th><th>Crowns</th>${all.some(a=>a.go)?'<th>Goals</th>':''}<th>Points</th></tr></thead><tbody>${all.map(a=>`<tr><td>${a.you?'<b>'+esc(a.n)+'</b>':esc(a.n)}<br><span class="muted">${money(a.t)} box office</span></td><td>${a.lm}</td><td>${a.tro}</td><td>${a.cr}</td>${all.some(a=>a.go)?`<td>${a.go}</td>`:''}<td><b>${a.pts}</b></td></tr>`).join('')}</tbody></table></div>`}
+function goalsHTML(s){
+ const gs=GOALS.filter(g=>g.era===era(s));if(!gs.length||s.year>END_YEAR)return '';
+ const left=Math.ceil((goalEnd(gs[0])-s.year)/3);
+ return `<section class="card" style="margin:12px 0"><h3 class="sec" style="margin-top:0">Grand ambitions</h3><p class="muted" style="margin-top:0">${GOAL_PTS} legacy points each. ${left===1?'This is your last picture':`You have ${left} pictures`} to finish them. Miss one and the top rival takes the points.</p>
+ <div class="goals">${gs.map(g=>{const o=(s.goals||{})[g.id],n=goalCount(s,g);return `<div><b>${g.name}</b> <span class="${o==='you'?'good':o!=null?'bad':'muted'}">${o==='you'?'Done!':o!=null?'Lost to '+esc(s.rivals[o].name):`${n} of ${g.need} ${g.unit}`}</span><div class="prog" style="height:8px;margin:6px 0" aria-hidden="true"><i style="width:${100*n/g.need}%"></i></div><span class="muted">${g.desc}</span></div>`}).join('')}</div></section>`}
 function lmHTML(s){const cur=LANDMARKS.filter(l=>l.era===era(s));return cur.map(l=>{const o=lmOwner(s,l);return `<div style="display:flex;gap:10px;align-items:flex-start;margin:10px 0"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 3 L30 10 V24 L17 31 L4 24 V10Z" fill="${o==null?'#5e1628':o==='you'?'#f2c14e':RIVALS[o].color}" stroke="#f2c14e" stroke-width="2"/></svg><div><b>${l.name.replace(/^./,c=>c.toUpperCase())}</b><br><span class="muted">${o==null?`${an(G(l.genre).name.toLowerCase()).replace(/^a/,'A')}, ${TIERS[l.tier].name.toLowerCase()} or bigger, with rave reviews${l.win?', opening in the '+l.win:''}. Still up for grabs.`:o==='you'?'Yours!':'Claimed by '+esc(s.rivals[o].name)+'.'}</span></div></div>`}).join('')+`<p class="muted">Your landmarks so far: ${LANDMARKS.filter(l=>lmOwner(s,l)==='you').map(l=>l.name).join(', ')||'none yet'}.</p>`}
 function trophySVG(c){return `<svg width="34" height="52" viewBox="0 0 34 52" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="${c}"/><path d="M11 14 h12 l-2 22 h-8Z" fill="${c}"/><rect x="7" y="36" width="20" height="5" fill="${c}"/><rect x="4" y="41" width="26" height="8" rx="2" fill="#5e1628"/></svg>`}
 function shelfHTML(s){const t=s.trophies||[];return (t.length?`<div class="row" style="gap:4px">${t.map(x=>`<span title="${esc(x.cat+', '+x.year)}">${trophySVG('#f2c14e')}</span>`).join('')}</div><ul style="margin:8px 0 0;padding-left:18px">${t.slice(-3).reverse().map(x=>`<li>${esc(x.cat)}, ${x.year}: “${esc(x.title)}”</li>`).join('')}</ul>`:'<p class="muted">No Golden Reel trophies yet. Every release is up for Best Picture, Best Performance and Best Effects.</p>')+`<p class="muted">Box office crowns: <b>${s.crowns||0}</b> (top earner of the season)</p>`}
@@ -1201,7 +1261,7 @@ function viewLot(s){
   <label>Playback <select id="pace">${['Normal','Fast','Instant'].map((v,i)=>`<option value="${i}" ${s.speed===i?'selected':''}>${v}</option>`).join('')}</select></label><button id="build">Build and hire${avail?` (${avail} affordable)`:''}</button>
   <button id="research">Research · ${s.kp||0} know-how${TECH.some(t=>techReady(s,t)&&(s.kp||0)>=t.cost)?' (ready)':''}</button>
  </div>
- </div><section class="card row" style="margin:12px 0"><button id="agency">Talent office</button><span>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</span></section>${catalog(s)}
+ </div><section class="card row" style="margin:12px 0"><button id="agency">Talent office</button><span>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</span></section>${goalsHTML(s)}${catalog(s)}
  ${broke?`<p class="bad">You can’t afford even a B-picture (${money(cheapest)}). ${s.loans?'The bank won’t lend again.':'The bank will lend you one lifeline.'}</p>`:''}
  <div class="grid2" style="margin-top:16px"><div class="paper"><div class="mast">The Daily Reel</div><div class="date">${period(s)[0]} · ${s.year}</div>
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
@@ -1211,7 +1271,7 @@ function viewLot(s){
   <p style="margin-top:10px;font-style:italic">${esc(s.news||'')}</p>
  </div>
 <div class="card">${s.area?`<p class="muted" style="margin-top:0">Home: ${AREAS.find(x=>x.id===s.area).name}${s.family&&s.family.length?' · Family: '+s.family.map(id=>FAMILY.find(x=>x.id===id).name).join(', '):''}</p>`:''}<h3 class="sec" style="margin-top:0">The race for the crown</h3>${legacyHTML(r.all)}
- <p class="muted">Legacy points: 3 per landmark, 2 per trophy, 3 per box office crown, and up to 6 for career box office. ${s.endless?'Endless exhibition season.':`The crown goes to the leader after your ${END_YEAR} release, ${Math.max(0,Math.floor((END_YEAR-s.year)/3)+1)} pictures from now.`}</p></div></div>
+ <p class="muted">Legacy points: 3 per landmark, 2 per trophy, 3 per box office crown, and up to 6 for career box office.${s.year>=1950?` Grand ambitions are worth ${GOAL_PTS} each, and the grandest buildings add more.`:''} ${s.endless?'Endless exhibition season.':`The crown goes to the leader after your ${END_YEAR} release, ${Math.max(0,Math.floor((END_YEAR-s.year)/3)+1)} pictures from now.`}</p>${pushback(s)>0?`<p class="bad" style="margin-bottom:0">You’re well ahead, so rivals are pushing harder: about ${Math.max(1,Math.round(PUSH.gross*pushback(s)*100))}% more box office and stronger award contenders.</p>`:''}</div></div>
  <div class="grid2" style="margin-top:16px"><div class="card"><h3 class="sec" style="margin-top:0">Landmark pictures</h3><p class="muted" style="margin-top:0">Legendary projects of ${ERAS[era(s)].name.replace('The ','the ')}. The first studio to make one claims it for good.</p>${lmHTML(s)}</div>
  <div class="card"><h3 class="sec" style="margin-top:0">Trophy shelf</h3>${shelfHTML(s)}</div></div>
  <div class="card" style="margin-top:16px"><h3 class="sec" style="margin-top:0">Filmography</h3>
@@ -1279,7 +1339,7 @@ function viewPremiere(s){
    <p style="margin:6px 0">Cost ${money(f.cost)} · <span class="${L.profit>=0?'good':'bad'}">${L.profit>=0?'Profit':'Loss'} ${money(Math.abs(L.profit))}</span></p>
    <p class="muted" style="margin:0">Studio income ${money(L.income)} · upkeep ${money(L.upkeep)} · fame ${L.df>=0?'+':''}${L.df}${L.kpGain?' · know-how +'+L.kpGain:''}</p>
    ${L.notes.length?`<ul style="margin:10px 0 0;padding-left:18px">${L.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
-  ${L.lmWon?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-bottom:12px"><div class="muted">A landmark picture!</div><h2 style="color:var(--gold);font-size:28px">${esc(L.lmWon.replace(/^./,c=>c.toUpperCase()))}</h2><div class="muted">It’s yours for good. Fame +8.</div></div>`:''}</div><div class="grid2" style="margin-top:12px">${L.awards?`<div class="card"><div class="muted">Golden Reel Awards</div>${L.awards.map(a=>`<div class="row" style="gap:8px;margin:8px 0;flex-wrap:nowrap">${trophySVG(a.you?'#f2c14e':'#9b6b78')}<div><b>${a.cat}</b><br>${a.you?'<span class="good">You won</span> for “'+esc(a.title)+'”':esc(a.name)+' for “'+esc(a.title)+'”'}</div></div>`).join('')}<p style="margin:8px 0 0">Box office crown: ${L.crown.you?'<b class="good">yours</b>':esc(L.crown.name)}</p>${L.lmMiss?`<p class="muted">Not a landmark this time: ${esc(L.lmMiss)}.</p>`:''}${(L.rivalLm||[]).map(x=>`<p class="bad" style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
+  ${L.lmWon?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-bottom:12px"><div class="muted">A landmark picture!</div><h2 style="color:var(--gold);font-size:28px">${esc(L.lmWon.replace(/^./,c=>c.toUpperCase()))}</h2><div class="muted">It’s yours for good. Fame +8.</div></div>`:''}</div>${(L.goals||[]).map(g=>g.you?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-top:12px"><div class="muted">Grand ambition reached!</div><h2 style="color:var(--gold);font-size:28px">${g.name}</h2><div class="muted">${GOAL_PTS} legacy points.</div></div>`:`<p class="bad" style="text-align:center">Time ran out on “${g.name}.” ${esc(g.by)} takes the ${GOAL_PTS} points.</p>`).join('')}<div class="grid2" style="margin-top:12px">${L.awards?`<div class="card"><div class="muted">Golden Reel Awards</div>${L.awards.map(a=>`<div class="row" style="gap:8px;margin:8px 0;flex-wrap:nowrap">${trophySVG(a.you?'#f2c14e':'#9b6b78')}<div><b>${a.cat}</b><br>${a.you?'<span class="good">You won</span> for “'+esc(a.title)+'”':esc(a.name)+' for “'+esc(a.title)+'”'}</div></div>`).join('')}<p style="margin:8px 0 0">Box office crown: ${L.crown.you?'<b class="good">yours</b>':esc(L.crown.name)}</p>${L.lmMiss?`<p class="muted">Not a landmark this time: ${esc(L.lmMiss)}.</p>`:''}${(L.rivalLm||[]).map(x=>`<p class="bad" style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
   <div class="card"><div class="muted">This season’s releases</div><div class="hbars">${L.season.map(x=>`<div class="r"><span>${x.you?'<b>'+esc(x.title)+'</b>':esc(x.title)}<br><span class="muted">${esc(x.name)}</span></span><span class="t"><i style="width:${x.gross/L.season[0].gross*100}%;background:${x.you?'var(--gold)':x.color}"></i></span><span>${money(x.gross)}</span></div>`).join('')}</div></div></div>
  </div>
  <div class="row" style="justify-content:center;margin:18px 0"><button id="skip">Skip ahead</button><button class="go" id="next" style="display:none">Back to the lot</button></div></div>`;
@@ -1356,7 +1416,7 @@ function viewEnd(s){
  const r=rankOf(s);const hits=s.films.filter(f=>f.gross>=f.cost*1.6).length;const best=s.films.slice().sort((a,b)=>b.gross-a.gross)[0];
  const title=s.bankrupt?'Closed for business':r.pos===1?'Movie Mogul':r.pos===2?'Hollywood Heavyweight':r.pos===3?'Respected Studio':'Plucky Independent';
  return header(s)+`<div class="wrap" style="max-width:900px"><div class="marquee"><div class="muted">${s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+END_YEAR}</div><h1>${title}</h1><div class="muted">${esc(s.studio)} finished #${r.pos} of 4</div></div>
- <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p><p>Landmarks: <b>${LANDMARKS.filter(l=>lmOwner(s,l)==='you').length}</b> · Trophies: <b>${(s.trophies||[]).length}</b> · Box office crowns: <b>${s.crowns||0}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
+ <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p><p>Landmarks: <b>${LANDMARKS.filter(l=>lmOwner(s,l)==='you').length}</b> · Trophies: <b>${(s.trophies||[]).length}</b> · Box office crowns: <b>${s.crowns||0}</b> · Ambitions: <b>${Object.values(s.goals||{}).filter(x=>x==='you').length} of ${GOALS.length}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
  <div class="card"><div class="muted">Final standings</div>${legacyHTML(r.all)}<p class="muted">${r.pos===1?'You take the crown!':esc(r.all[0].n)+' takes the crown.'}</p></div></div>
  <p style="text-align:center;margin:20px 0">${!s.bankrupt?'<button id="extend">Continue into modern Hollywood</button>':''}<button class="go" id="again">Start a new studio</button></p>${catalog(s)}</div>`;
 }
