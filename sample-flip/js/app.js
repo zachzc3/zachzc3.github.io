@@ -32,7 +32,8 @@ function clean(o) {
       on: Array.from({ length: bars }, (_, i) => !!(l.on || [])[i])
     };
   });
-  return { name: str(o.name, "Untitled"), bpm: num(o.bpm, 100, 40, 220), swing: num(o.swing, 0, 0, 100), bars, samples, layers };
+  const finds = (o.finds || []).filter(f => /^[\w-]{11}$/.test(f.vid)).slice(0, 200).map(f => { const s = num(f.s, 0, 0, 1e5); return { id: str(f.id, uid()), vid: f.vid, name: str(f.name, "YouTube loop"), s, e: Math.max(s + 0.1, num(f.e, s + 8, 0, 1e5)), beats: [1, 2, 4, 8, 16].includes(f.beats) ? f.beats : 0 }; });
+  return { finds, name: str(o.name, "Untitled"), bpm: num(o.bpm, 100, 40, 220), swing: num(o.swing, 0, 0, 100), bars, samples, layers };
 }
 
 /* ---- saving and undo ---- */
@@ -76,17 +77,23 @@ async function addSample(name, buf) {
   ENGINE.audio[id] = a; files[id] = keep;
   STORE.putFile(id, keep).catch(() => say("Added, but this browser will not keep it after you close the page. Save a song file.", true));
   const s = { id, name: name.replace(/\.[a-z0-9]{2,4}$/i, "").slice(0, 120), credit: "" };
-  edit(() => P.samples.push(s)); addLayer(s);
+  edit(() => P.samples.push(s)); if (!FINDER.take(s)) addLayer(s);
 }
-function addLayer(s) {
+function addLayer(s, loop) {
   const a = ENGINE.audio[s.id]; if (!a) return;
   const d = a.ch[0].length / a.sr, bpm = DSP.tempo(a), used = P.layers.map(l => l.color);
   const l = {
     id: uid(), name: s.name, sid: s.id, color: [0, 1, 2, 3, 4, 5, 6, 7].find(c => !used.includes(c)) ?? P.layers.length % 8, vol: 0.8, pan: 0, mute: false, solo: false,
     overlap: false, rev: false, mode: "tape", srcBpm: bpm || 100, pitch: 0, tone: 1, space: 0, plen: 2, chops: autoChops(a, 0, Math.min(d, 8), "hits"), steps: Array(32).fill(null), on: Array(P.bars).fill(true)
   };
+  if (loop) {
+    l.chops = [{ id: uid(), s: loop.s, e: loop.e, p: 0 }];
+    if (loop.beats) { l.mode = "match"; l.srcBpm = clamp(loop.beats * 60 / (loop.e - loop.s), 20, 400); l.plen = { 8: 2, 16: 4 }[loop.beats] || 1; l.steps = Array(l.plen * 16).fill(null); }
+    for (let i = 0; loop.beats && i < l.steps.length; i += loop.beats * 4) l.steps[i] = l.chops[0].id;
+  }
   l.steps[0] = l.chops[0].id;
   edit(() => P.layers.push(l)); select(l.id);
+  if (loop) { const w = Math.min(d, Math.max(4, (loop.e - loop.s) * 2)), v = clamp((loop.s + loop.e - w) / 2, 0, d - w); view = [v, v + w]; drawEditor(); return; }
   say(`${s.name}: cut into ${l.chops.length} ${l.chops.length === 1 ? "chop" : "chops"}. Tap them, then place them in the pattern.`);
 }
 function autoChops(a, s, e, how) {
@@ -121,7 +128,7 @@ async function mic() {
 function render() {
   $("#songName").value = P.name; $("#bpm").value = +P.bpm.toFixed(1); $("#swing").value = P.swing; $("#undo").disabled = !undoStack.length;
   $("#barCount").textContent = `${P.bars} bars, ${clock(P.bars * 16 * ENGINE.stepLen(P)).split(".")[0]}`;
-  drawCrate(); drawTimeline(); drawEditor(); drawPlay();
+  drawCrate(); drawTimeline(); drawEditor(); drawPlay(); FINDER.draw();
 }
 function drawCrate() {
   $("#crate").innerHTML = P.samples.map(s => `<li data-sid="${esc(s.id)}">
@@ -162,6 +169,7 @@ function drawEditor() {
   ${c ? `<div class="sub"><strong>Chop ${i + 1}</strong>
     <label>Start <input type="number" data-chop="s" step="0.01" min="0" value="${c.s.toFixed(3)}"></label><label>End <input type="number" data-chop="e" step="0.01" min="0" value="${c.e.toFixed(3)}"></label>
     <label>Pitch <input type="number" data-chop="p" step="1" min="-24" max="24" value="${c.p}"></label>
+    <span class="sub">Move ${[["-1", "−1s"], ["-0.02", "−0.02"], ["0.02", "+0.02"], ["1", "+1s"]].map(([v, t]) => `<button data-act="move" data-by="${v}" aria-label="Move chop ${v} seconds">${t}</button>`).join("")}</span>
     <button data-act="copyChop" ${l.chops.length >= MAX_CHOPS ? "disabled" : ""}>Duplicate chop</button><button data-act="delChop">Delete chop</button></div>` : ""}
   <div class="sub"><h3>2. Replay the chops</h3><span class="hint">Columns are 16th notes. One chop per column.</span><span class="push"></span>
     <button data-act="loopLayer" id="loopLayer">Play this layer</button><button data-act="arm" aria-pressed="${arm}">Record taps</button>
@@ -276,7 +284,7 @@ async function swap(song) {
 }
 let taps = [];
 const ACT = {
-  undo, addFiles: () => $("#fileAudio").click(), mic, openFile: () => $("#fileSong").click(), saveFile,
+  undo, addFiles: () => { FINDER.forget(); $("#fileAudio").click(); }, mic, openFile: () => $("#fileSong").click(), saveFile,
   play: () => ENGINE.T.playing && !ENGINE.T.only ? ENGINE.stop() : P.layers.length ? ENGINE.start(P) : say("Add a sample first."),
   from: b => ENGINE.start(P, { from: b.dataset.bar * 16 }),
   loopLayer: () => ENGINE.T.only ? ENGINE.stop() : ENGINE.start(P, { only: sel }),
@@ -306,6 +314,11 @@ const ACT = {
   delLayer: () => { const i = P.layers.indexOf(layer()); edit(() => P.layers.splice(i, 1)); select((P.layers[i] || P.layers[i - 1])?.id); say("Layer deleted. Undo brings it back."); },
   zoomIn: () => zoom(0.5), zoomOut: () => zoom(2),
   copyChop: () => { const l = layer(), i = l.chops.findIndex(c => c.id === chopSel), c = { ...l.chops[i], id: uid() }; edit(() => l.chops.splice(i + 1, 0, c)); chopSel = c.id; drawEditor(); },
+  move: b => {
+    const l = layer(), c = l.chops.find(c => c.id === chopSel), d = dur(l), by = clamp(+b.dataset.by, -c.s, Math.max(0, d - c.e)); if (!by) return;
+    edit(() => { c.s += by; c.e += by; }, "move"); const w = view[1] - view[0]; if (c.s < view[0] || c.e > view[1]) { const s = clamp((c.s + c.e - w) / 2, 0, d - w); view = [s, s + w]; }
+    drawEditor(); document.querySelector(`[data-act=move][data-by="${b.dataset.by}"]`).focus({ preventScroll: true }); playPad(c.id);
+  },
   delChop: () => { const l = layer(), i = l.chops.findIndex(c => c.id === chopSel); edit(() => { const [c] = l.chops.splice(i, 1); l.steps = l.steps.map(s => s === c.id ? null : s); }); chopSel = (l.chops[i] || l.chops[i - 1])?.id || null; drawEditor(); },
   clearPat: () => { const l = layer(); edit(() => l.steps.fill(null)); syncSteps(l); },
   detect: () => { const l = layer(), b = DSP.tempo(ENGINE.audio[l.sid], view[0], view[1]); if (!b) return say("Too short to detect a tempo. Set how many beats a chop lasts instead."); edit(() => l.srcBpm = b); drawEditor(); say(`Sounds like ${b.toFixed(1)} BPM. If it drags or races, try half or double.`); }
