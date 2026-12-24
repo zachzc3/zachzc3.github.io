@@ -114,6 +114,7 @@ details summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:700}
 .form{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-top:12px}
 .form label{font-weight:700;font-size:14px;margin-top:6px}.form label small{color:var(--mut);font-weight:400}
 input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);min-height:46px}
+.bx{font-weight:700;margin-left:6px;padding:2px 9px;border-radius:10px;background:var(--soft)}.bx.full{background:#ffd166;color:#1d1b22}
 .ob p{margin:4px 0 8px;color:var(--ink)}.ob .gc{margin:0;background:var(--panel)}
 .rip{text-align:center;padding:8px 0}.rip svg{width:80px;height:80px;filter:grayscale(.6)}.rip h2{margin:6px 0 0}.rip p{margin:4px 0;color:var(--mut)}.rip .big{color:var(--ink);font-weight:700}
 .grave{border-bottom:1px solid var(--line);padding:10px 0}.grave b{font-size:17px}.grave small{display:block;color:var(--mut)}.grave p{margin:2px 0}
@@ -3227,13 +3228,13 @@ function cross(L,wid){
   L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;r.from=from.id;r.then=r.age;}});
   (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
   L.job=null;L.retired=false;L.assets=[];L.shop=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
-  const kept=Math.max(0,Math.round(L.cash*0.3));
+  const kept=Math.max(0,Math.round(L.cash*0.3)),pocket=pocketBox(L);
   L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
   if(L.year<w.born[0]&&w.grp!=="era"){const ny=Math.max(L.year,w.born[0]+L.age);jump=" The seam also flung you forward in time: it is now "+w.yr(ny)+".";L.year=ny;}
   if(!L.visited.includes(w.id))L.visited.push(w.id);
-  if(back)return "You stepped through the seam and back into "+L.city+", "+L.country+"."+reunite(L,w.id)+" Your money became "+fmt(L,kept)+"."+jump;
-  return "You stepped through the seam and out into "+L.city+", "+L.country+". This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:"")+" Your money became "+fmt(L,kept)+" in the local currency."+jump;
+  if(back)return "You stepped through the seam and back into "+L.city+", "+L.country+"."+reunite(L,w.id)+" Your money became "+fmt(L,kept)+"."+pocket+jump;
+  return "You stepped through the seam and out into "+L.city+", "+L.country+". This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:"")+" Your money became "+fmt(L,kept)+" in the local currency."+pocket+jump;
 }
 const SHUTS=3;// let this many gaps close, across all your lives, and Lost Property opens
 function riftEvent(L){
@@ -4072,6 +4073,127 @@ function workStory(L,q){
   const id=pick(o);if(id==="w_train")mkRel(L,"Trainee",{plot:"jP",age:rr(17,20),close:45});go(id);
 }
 
+// ===== The stuff box =====
+// L.box = {lv, items:[{t,p,l,o,a,...}], out:[...], heir, now}. An item: t name, p price and l what it might one day be worth (both in years of living costs),
+// o how many years you've had it, a your age when you got it, f who gave it to you, was who had it before you, g how many people that is.
+// Things you've let go keep going in box.out, with how (sold, gave, bin, bury) and at (your age then), because some of them come back.
+const THINGS=["jar of buttons","very good stick","stone with a hole in it","tin soldier with one arm","bag of marbles","wooden duck on a string","key that doesn't fit anything","book with the last page missing","bell that won't ring","music box that plays half a tune","enormous snail shell","coin with the face scratched off","map with no names on it","kite with a patch","spoon with a crest on it","very small chair","whistle only dogs like","painting of nobody in particular"];
+const ODD={prime:["snow globe of somewhere hot","one-eyed teddy bear"],brass:["clockwork beetle","brass ear trumpet"],reds:["badge for Excellent Turnips","chess set with two red sides"],rome:["bust of a minor emperor","gladiator's left sandal"],atomic:["ray gun that only hums","glow-in-the-dark spoon"],drowned:["doorknob from the old city","message in a bottle, unread"],mexica:["obsidian mirror","rubber ball that's older than you"],saurian:["dinosaur tooth","egg that's probably a stone"],tsar:["nesting doll with one missing","fur hat for a doll"],chrome:["paper fan with a login screen","cat that waves in binary"],arcane:["wand that only does Tuesdays","crystal ball with a crack in it"],imperial:["wig for a very small duke","teacup from a treaty"],union1812:["puck signed by a moose","maple leaf in a frame"],napoleon:["hat that's too wide for doors","toy cannon"],nouvelle:["beaver-shaped candle","paddle with a love letter on it"],many:["passport for a country that's gone","single spur"],kalmar:["troll made of felt","chair leg with instructions"],quake:["compass that shivers","jar of the last dry street"],byzantine:["purple thread on a card","mosaic with a tile missing"],nixon:["roll of tape marked 'nothing'","lava lamp"],soccer:["deflated match ball","yellow card in a frame"],anglo:["gas mask for a dog","biscuit tin with a king on it"],steamrome:["toga pin with a whistle","model aqueduct that leaks"],cats:["ball of wool with a history","laser pointer with a warning on it"],vinland:["horn with a chip in it","small wooden longship"],khanate:["bow for a very short archer","felt camel"],disco:["mirror ball tile","platform shoe, left"],spacewest:["horseshoe from orbit","sheriff's badge with a bullet hole"],pharaoh:["scarab with batteries","very small sarcophagus"],pirates:["parrot feather","map with the X rubbed out"],knights:["helmet with a phone holder","squeaky gauntlet"],deep:["postcard of the sun","pet rock on a lead"],snowball:["mammoth-hair pillow","jar of summer"],britmars:["red sandcastle in a jar","Martian tea strainer"],bugs:["beetle saddle","wing in a frame"],samuraiwest:["paper crane made from a wanted poster","sword for cutting cake"],ming:["porcelain frog","firework that didn't"],prohibition:["violin case with no violin","hollow book"],atlantis:["trident for forks","conch that gives directions"],olympic:["bronze medal for diplomacy","torch that won't go out"],deco:["chrome swan","cocktail umbrella from a storm"],robots:["hand that waves back","kettle with opinions"],fungal:["mushroom that hums","lantern that needs watering"],dinorome:["raptor collar with a name on it","toga with a bite out of it"],redmars:["medal for the best potato","jar of red dust"],pocket:["thimble helmet","whole raisin"],gameshow:["buzzer","giant cheque for nothing"],winged:["feather nobody's claimed","pair of boots, unworn"],vienna:["cup from the last siege","violin with a crescent on it"],abyss:["umbrella (nobody knows why)","pearl with a dent"],lunarsoviet:["moon rock with a sticker on it","slow yo-yo"],tesla:["bulb that's never been off","pigeon-shaped lamp"],lostfound:["ticket with no thing","thing with no ticket"],reunion:["photograph of the back of your head","diary with your handwriting in it"]};
+const ROOM=[["shoebox",4],["space under your bed",6],["garage",9],["lock-up",12]];
+const mix=(L,k)=>{let n=2166136261;for(const c of L.id+"|"+k)n=Math.imul(n^c.charCodeAt(0),16777619);n^=n>>>15;n=Math.imul(n,2246822507);return ((n^n>>>13)>>>0)/4294967296;};// the same answer every time you look
+const aA=t=>(an(t).startsWith("an ")?"an ":"a ")+t;// an() with the capitals left alone
+const box_=L=>L.box||(L.box={lv:0,items:[],out:[]}),room=L=>ROOM[box_(L).lv],over=L=>box_(L).items.length>room(L)[1];
+const thing=(L,t,more)=>Object.assign({t,p:[0.003,0.005,0.009][Math.floor(mix(L,"p"+t)*3)],l:mix(L,"l"+t)<0.25?+(0.12+mix(L,"v"+t)*0.3).toFixed(2):0,o:0,a:L.age},more);
+const worth=x=>x.l&&x.o>=12?x.l:x.p*0.5,money=(L,x)=>Math.max(1,Math.round(W(L).cost*x)),price=(L,x)=>fmt(L,money(L,x));
+const hadIt=(L,t)=>{const b=box_(L);return b.items.concat(b.out).some(x=>x.t===t);};
+function onSale(L){// one thing from this Earth and two from anywhere, and the same three all year
+  const own=(ODD[L.world]||[]).filter(t=>!hadIt(L,t)),any=THINGS.filter(t=>!hadIt(L,t)),o=[];
+  if(own.length)o.push(own[Math.floor(mix(L,L.year+"o")*own.length)]);
+  for(let i=0;i<2&&any.length;i++)o.push(any.splice(Math.floor(mix(L,L.year+"a"+i)*any.length),1)[0]);
+  return o;
+}
+const wontShut=L=>over(L)?" "+["Your shoebox won't shut.","There's no more space under your bed.","The garage door won't close.","The lock-up is full."][box_(L).lv]+" Something has to go.":"";
+function getThing(L,x){box_(L).items.push(x);return wontShut(L);}
+function letGo(L,x,how,more){const b=box_(L);b.items.splice(b.items.indexOf(x),1);b.out.push(Object.assign(x,{how,at:L.age,w:L.world,o:how==="bin"||how==="sold"?x.o:0},more));if(b.out.length>40)b.out.shift();}
+function sellThing(L,x){const v=money(L,worth(x));L.cash+=v;letGo(L,x,"sold",{got:v});return "You sold your "+x.t+" for "+fmt(L,v)+"."+(x.l&&x.o>=12?" The buyer counted it out twice, to be sure, and then ran.":"");}
+function giveThing(L,x,r){r.close=clamp(r.close+12);add(L,"hap",2);letGo(L,x,"gave",{who:r.id});return "You gave your "+x.t+" to "+yourP(r)+", who said that you shouldn't have, and put it somewhere safe.";}
+function buryThing(L,x){add(L,"hap",4);letGo(L,x,"bury");return "You buried your "+x.t+" in the garden, and counted the steps back to the house.";}
+function binThing(L,x){letGo(L,x,"bin");return "You put your "+x.t+" out with the bins. It looked at you.";}
+function boxYear(L){
+  const b=box_(L);b.items.concat(b.out).forEach(x=>x.o++);
+  if(L.age>=6&&L.age<18&&!L.jail&&L.rel.some(r=>r.alive&&!r.gone&&/Mother|Father/.test(r.role))){L.cash+=money(L,0.008);if(!b.pm){b.pm=1;lg(L,"You're old enough for pocket money. You've also been given a shoebox, for treasures. Look under Assets.");}}
+  if(b.lv===2&&!hasA(L,"home")){b.lv=1;lg(L,"The garage went with the house, so everything in it is under your bed.");}
+  if(b.lv===3){const c=money(L,0.02);if(L.cash>=c)L.cash-=c;else{b.lv=hasA(L,"home")?2:1;lg(L,"You couldn't pay for the lock-up, and they've changed the lock.");}}
+  while(over(L)){// leave it too long, and somebody else decides
+    const x=pick(b.items),ma=L.age<18&&L.rel.find(r=>r.alive&&!r.gone&&/Mother|Father/.test(r.role));letGo(L,x,"bin");
+    lg(L,ma?cap1(yourP(ma))+" had a tidy-up. Your "+x.t+" went out with the bins.":"You never did decide what to get rid of, so the damp did. It chose your "+x.t+".");}
+}
+const now=L=>box_(L).now||{t:"box"},boxFx=(L,o)=>{for(const k in o)add(L,k,o[k]);},boxWho=L=>L.rel.find(r=>r.id===now(L).who)||{role:"Friend",name:"Somebody",close:50};
+const BOX_EV=[
+  {id:"b_find",t:L=>"There's "+aA(now(L).t)+" sticking out of somebody's bin, and nobody's looking.",c:[
+    {l:"Take it",f:L=>{boxFx(L,{hap:6});const x=now(L);return "You took the "+x.t+" out of the bin. Every great collection starts in one."+getThing(L,thing(L,x.t));}},
+    {l:"Leave it there",f:L=>{boxFx(L,{rep:3});return "You left the "+now(L).t+" in the bin. You've thought about it every day since.";}}]},
+  {id:"b_gift",t:L=>cap1(yourP(boxWho(L)))+" has given you "+aA(now(L).t)+". It isn't what you asked for. "+first(boxWho(L).name)+" is watching your face.",c:[
+    {l:"Love it, out loud",f:L=>{const r=boxWho(L);r.close=clamp(r.close+14);boxFx(L,{hap:4});return "You loved the "+now(L).t+" as loudly as you could. By bedtime, you'd started to mean it."+getThing(L,thing(L,now(L).t,{f:first(r.name)}));}},
+    {l:"Ask what it does",f:L=>{const r=boxWho(L);r.close=clamp(r.close+5);boxFx(L,{sma:4,hap:3});return "You asked what the "+now(L).t+" does. "+first(r.name)+" thought about it for a long time. 'It was mine,' "+first(r.name)+" said."+getThing(L,thing(L,now(L).t,{f:first(r.name)}));}}]},
+  {id:"b_swap",t:L=>now(L).kid+" from next door will swap you "+aA(now(L).t)+" for your "+now(L).mine+". The offer ends when "+now(L).kid+" is called in for tea.",c:[
+    {l:"Swap",f:L=>{const n=now(L),x=box_(L).items.find(i=>i.t===n.mine);if(x)letGo(L,x,"sold",{got:0});boxFx(L,{hap:6});return "You swapped your "+n.mine+" for "+n.kid+"'s "+n.t+". You both ran home before the other one could think about it."+getThing(L,thing(L,n.t,{f:n.kid}));}},
+    {l:"Not for anything",f:L=>{boxFx(L,{hap:3,rep:2});return "You told "+now(L).kid+" that your "+now(L).mine+" wasn't for swapping. You hadn't known that until you said it.";}}]},
+  // ----- years later -----
+  {id:"b_back",t:L=>cap1(yourP(boxWho(L)))+" still has the "+now(L).t+" you gave away when you were "+now(L).at+". It's on the mantelpiece, next to the good clock.",c:[
+    {l:"Ask why it's still there",f:L=>{const r=boxWho(L);r.close=clamp(r.close+15);boxFx(L,{hap:13});prize(L,"s_shelf");return "You asked "+first(r.name)+" why the "+now(L).t+" was still there. 'You gave it to me,' "+first(r.name)+" said, as if that was the whole answer. It was.";}},
+    {l:"Ask for it back",f:L=>{const r=boxWho(L),n=now(L);r.close=clamp(r.close-10);boxFx(L,{hap:-3});return "You asked "+first(r.name)+" for the "+n.t+" back, and got it, wrapped. There's a clean patch on the mantelpiece where it used to be."+getThing(L,takeBack(L,n));}}]},
+  {id:"b_gone",t:L=>{const n=now(L);return cap1(aA(n.t))+" exactly like yours has just been sold for "+price(L,n.l)+". You "+(n.how==="bin"?"put yours out with the bins":n.got?"sold yours for "+fmt(L,n.got):"swapped yours")+" when you were "+n.at+".";},c:[
+    {l:L=>now(L).how==="bin"?"Go and look in the bins":"Go and find the buyer",f:L=>{const n=now(L),bin=n.how==="bin",y=L.age-n.at;if(ch(0.2)){const v=money(L,n.l);L.cash+=v;boxFx(L,{hap:12});return bin?"You went to look for your "+n.t+", "+y+" years late. It was still there, under a mattress. You sold it for "+fmt(L,v)+" and bought the bin man a hat.":"You found whoever had your "+n.t+". They'd been using it as a doorstop. You swapped it for a much better doorstop, and sold it for "+fmt(L,v)+".";}boxFx(L,{hap:5});return bin?"You went to look for your "+n.t+", "+y+" years late. You didn't find it. You did find a very good stick.":"You found whoever had your "+n.t+". It had just been sold for "+price(L,n.l)+". They bought you lunch.";}},
+    {l:"Laugh about it",f:L=>{boxFx(L,{hap:8});return "You laughed about the "+now(L).t+" until you had to sit down, and then for a while you just sat.";}}]},
+  {id:"b_dig",t:L=>"You're back in the garden where you buried your "+now(L).t+", "+(L.age-now(L).at)+" years ago. There's a bench there now. You've brought a spoon.",c:[
+    {l:"Dig",f:L=>{const n=now(L);boxFx(L,{hap:13});prize(L,"s_spoon");return "You dug with the spoon until dark, and there was your "+n.t+". Under it was somebody else's box, from long before yours. You put that one back."+getThing(L,takeBack(L,n));}},
+    {l:"Sit on the bench",f:L=>{boxFx(L,{hap:10});return "You sat on the bench and left your "+now(L).t+" where it was. You did tell a small child exactly where not to dig.";}}]},
+  {id:"b_worth",t:L=>"Somebody in a very good coat has seen your "+now(L).t+" through the window. They'll give you "+price(L,now(L).l)+" for it, today.",c:[
+    {l:"Sell it",f:L=>{const x=box_(L).items.find(i=>i.t===now(L).t);const v=money(L,now(L).l);L.cash+=v;boxFx(L,{hap:-3});if(x)letGo(L,x,"sold",{got:v});return "You sold your "+now(L).t+" for "+fmt(L,v)+". The coat carried it out in both hands. There's a gap there now that you keep putting things in.";}},
+    {l:"It's not for sale",f:L=>{boxFx(L,{hap:13,rep:4});prize(L,"s_keep");return "You said that your "+now(L).t+" wasn't for sale. 'No,' said the coat, quite kindly. 'I never sold mine, either.'";}}]},
+  {id:"b_clear",t:L=>{const h=box_(L).heir;return first(h.n)+"'s things need clearing out, and it's up to you. "+cap1(listOf(h.items.slice(0,3).map(x=>aA(x.t)).concat(h.items.length>3?[h.items.length>4?(h.items.length-3)+" other things":"one other thing"]:[])))+". You've got room for one.";},c:[0,1,2].map(i=>({i,l:L=>"Keep the "+box_(L).heir.items[i].t,f:L=>{
+      const h=box_(L).heir,x=h.items[i],rest=h.items.filter(y=>y!==x),v=rest.length?money(L,rest.reduce((n,y)=>n+worth(y),0)):0;L.cash+=v;boxFx(L,{hap:10});const g=(x.g||0)+1;if(g>=2)prize(L,"s_heir");delete box_(L).heir;
+      return "You kept "+first(h.n)+"'s "+x.t+(v?", and let the rest go for "+fmt(L,v):"")+". "+(x.was?"It was "+x.was+"'s before that. It's never been any use to anybody.":"You've no idea why "+first(h.n)+" had it. You're not getting rid of it.")+getThing(L,{t:x.t,p:x.p,l:x.l,o:x.o,a:L.age,was:first(h.n),g});}})).concat([{l:"Sell the lot",f:L=>{
+      const h=box_(L).heir,v=money(L,h.items.reduce((n,y)=>n+worth(y),0));L.cash+=v;boxFx(L,{hap:-6});delete box_(L).heir;return "You sold all of "+first(h.n)+"'s things for "+fmt(L,v)+". The van was gone in ten minutes. You still look for the "+h.items[0].t+" in shop windows.";}}])}
+].map(e=>Object.assign(e,{self:1}));
+const listOf=a=>a.length>1?a.slice(0,-1).join(", ")+" and "+a[a.length-1]:a[0]||"nothing much";
+function takeBack(L,n){const b=box_(L),i=b.out.findIndex(x=>x.t===n.t);const x=i>=0?b.out.splice(i,1)[0]:thing(L,n.t);["how","at","who","got","w"].forEach(k=>delete x[k]);return x;}
+// An event's choices can't be more than the things there are, so findEv and boxStory both come through here.
+function boxEv(L,id){const e=BOX_EV.find(e=>e.id===id);if(!e||id!=="b_clear")return e;const n=((box_(L).heir||{}).items||[]).length;return Object.assign({},e,{c:e.c.filter(c=>c.i==null||c.i<n)});}
+function boxStory(L,q){
+  const b=box_(L);if(L.jail||L.age<6)return;const go=(id,x)=>{L.seen[id]=1;if(x)b.now=Object.assign({},x);q.push(boxEv(L,id));},no=id=>!L.seen[id];
+  if(b.heir){if(L.age>=8){if(no("b_clear"))go("b_clear");}return;}
+  const here=id=>L.rel.find(r=>r.id===id&&r.alive&&!r.gone),o=[];
+  if(L.age>=18){
+    let x;const out=b.out.filter(x=>x.w===L.world);if(no("b_back")&&(x=out.find(x=>x.how==="gave"&&x.o>=8&&here(x.who))))o.push(["b_back",x]);
+    if(no("b_gone")&&(x=out.find(x=>(x.how==="bin"||x.how==="sold"&&(x.got||0)<money(L,0.05))&&x.l&&L.age-x.at>=10)))o.push(["b_gone",x]);
+    if(no("b_dig")&&(x=out.find(x=>x.how==="bury"&&x.o>=12)))o.push(["b_dig",x]);
+    if(no("b_worth")&&(x=b.items.find(x=>x.l&&x.o>=14)))o.push(["b_worth",x]);
+    if(o.length&&ch(0.2))go(...pick(o));return;
+  }
+  if(L.age>15||!ch(0.3))return;
+  const t=pick(THINGS.concat(ODD[L.world]||[]).filter(t=>!hadIt(L,t))),r=pick(relOf(L,r=>/Mother|Father|Brother|Sister/.test(r.role)&&r.age>=8));if(!t)return;
+  if(no("b_find"))o.push(["b_find",{t}]);if(no("b_gift")&&r)o.push(["b_gift",{t,who:r.id}]);
+  if(no("b_swap")&&b.items.length)o.push(["b_swap",{t,mine:pick(b.items).t,kid:first(rndName(W(L),L.country,ch(0.5)?"m":"f"))}]);
+  if(o.length)go(...pick(o));
+}
+// What a child finds in the garage: the three things most worth keeping come first.
+function passBox(L,N){
+  const it=box_(L).items.slice(),top=[];if(!it.length)return;
+  [(a,b)=>(b.g||0)-(a.g||0)||b.o-a.o,(a,b)=>worth(b)-worth(a),(a,b)=>b.o-a.o].forEach(f=>{it.sort(f);if(it.length)top.push(it.shift());});
+  box_(N).heir={n:L.name,items:top.concat(it)};
+}
+// You can only take one thing through a gap: whatever's been in the family, or with you, the longest.
+function pocketBox(L){
+  const b=box_(L),x=b.items.slice().sort((a,c)=>(c.g||0)-(a.g||0)||c.o-a.o)[0];b.items=x?[x]:[];b.lv=0;return x?" You had your "+x.t+" in your pocket. Everything else you'd kept stayed behind.":"";
+}
+function boxHtml(L,m){
+  if(L.age<6)return '<h4>Your things</h4><p class="note">You own a blanket. It\'s enough. You\'ll get a shoebox when you\'re 6.</p>';
+  const b=box_(L),[n,cap]=room(L),again=t=>{lg(L,t);after(t,openAssets);};
+  let h='<h4>Your '+n+' <span class="bx'+(over(L)?" full":"")+'">'+b.items.length+' of '+cap+'</span></h4>'+(over(L)?'<p class="note">Something has to go before next year, or it\'ll be decided for you.</p>':b.items.length?'':'<p class="note">Nothing in it yet. Things you keep, give away or bury might turn up again years from now.</p>');
+  b.items.forEach((x,i)=>{h+=row({a:"bx"+i,t:cap1(x.t),d:(x.was?"It was "+x.was+"'s":x.f?"From "+x.f:"Yours since you were "+x.a),r:"Decide"});m["bx"+i]=()=>openThing(x);});
+  if(L.jail)return h;
+  const up=ROOM[b.lv+1],cost=[0,0.02,0.1,0.15][b.lv+1];
+  if(up){const why=b.lv===0&&L.age<9?"When you're 9":b.lv===1&&!hasA(L,"home")?"Needs a house of your own":b.lv===2&&L.age<18?"When you're 18":"";
+    h+=row({a:"bup",t:"More room: "+up[0],d:why||"Holds "+up[1]+(b.lv===2?". Costs "+price(L,0.02)+" a year to keep.":"."),r:fmt(L,money(L,cost)),off:!!why});
+    m.bup=()=>{const c=money(L,cost);if(L.cash<c)return toast("You can't afford that right now.");L.cash-=c;b.lv++;again(["","You cleared out the space under your bed. There was already somebody else's sock there.","You cleared out the garage. The car lives outside now, and won't look at you.","You rented a lock-up. It's the first place that's ever been only yours, and it smells of paint."][b.lv]);};}
+  if(L.age<18){h+=row({a:"bch",t:"Do odd jobs",d:"A bit of money for a bit of misery. Once a year.",r:L.done.includes("bch")?"Done":"+"+price(L,0.006),off:L.done.includes("bch")});
+    m.bch=()=>{if(L.done.includes("bch"))return;L.done.push("bch");const v=money(L,0.006);L.cash+=v;add(L,"hap",-2);again("You "+pick(["washed something that didn't want to be washed","dug a hole, and were paid extra to fill it in","delivered papers to a dog","sold drinks at the gate, mostly to yourself"])+", and made "+fmt(L,v)+".");};}
+  h+='<h4>For sale this year</h4>';
+  onSale(L).forEach((t,i)=>{const x=thing(L,t),c=money(L,x.p);h+=row({a:"bb"+i,t:cap1(t),d:"",r:fmt(L,c)});m["bb"+i]=()=>{if(over(L))return toast("Something has to go first.");if(L.cash<c)return toast("You can't afford that right now.");L.cash-=c;add(L,"hap",1);again("You bought "+aA(t)+" for "+fmt(L,c)+"."+getThing(L,x));};});
+  return h;
+}
+function openThing(x){
+  const L=S.cur,m={},done=t=>{lg(L,t);after(t,openAssets);};
+  const ps=relOf(L,r=>/Mother|Father|Brother|Sister|Son|Daughter|Spouse|Partner|Fianc|Friend|Uncle|Aunt|Cousin/.test(r.role)&&r.age>=3).sort((a,b)=>b.close-a.close).slice(0,5);
+  let h='<p class="lead">'+(x.was?"It was "+esc(x.was)+"'s, and then it was yours.":x.f?esc(x.f)+" gave it to you when you were "+x.a+".":"You've had it since you were "+x.a+".")+'</p>'+
+    row({a:"sell",t:"Sell it",d:"It'd be somebody else's",r:price(L,worth(x))})+row({a:"bury",t:"Bury it in the garden",d:"You'd have to remember where"})+row({a:"bin",t:"Put it out with the bins",d:"It's only a thing"});
+  if(ps.length)h+='<h4>Give it to somebody</h4>'+ps.map((r,i)=>row({a:"g"+i,t:first(r.name),d:"Your "+r.role.toLowerCase()})).join("");
+  ps.forEach((r,i)=>m["g"+i]=()=>done(giveThing(L,x,r)));m.sell=()=>done(sellThing(L,x));m.bury=()=>done(buryThing(L,x));m.bin=()=>done(binThing(L,x));
+  sheet(cap1(x.t),h,openAssets);bind(m);
+}
+
 // ===== Age up =====
 function deathP(L){
   const a=L.age;let b=a<1?0.004:a<18?0.0005:a<40?0.0012:a<60?0.003:0.003*Math.exp((a-60)/7.5);
@@ -4090,7 +4212,7 @@ function die(L,cause){L.alive=false;L.cause=cause;lg(L,"You died at age "+L.age+
 
 function ageUp(L){
   const w=W(L);const q=[];SNAP=null;
-  L.age++;L.year++;L.done=[];
+  L.age++;L.year++;L.done=[];boxYear(L);
   ruleYear(L);
   // relatives age & mortality
   L.rel.forEach(r=>{if(!r.alive)return;r.age++;r.close=clamp(r.close-rr(0,3));
@@ -4105,7 +4227,7 @@ function ageUp(L){
     else if(L.ed.in==="uni"||L.ed.in==="trade"){L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in;L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+"!");add(L,"hap",8);}}
     if(inSchool(L)){add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
-  oldSchool(L,q);shopStory(L,q);if(!q.length)workStory(L,q);
+  oldSchool(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(!q.length)boxStory(L,q);
   // work and money
   let income=0;
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
@@ -4129,7 +4251,7 @@ function ageUp(L){
   // events
   (w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});
   const pool=GEN.concat(w.ev||[]).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&(!e.req||e.req(L)));
-  const hits=[];pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<2&&ch(e.p))hits.push(e);});
+  const hits=[];pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<(L.age<18&&q.length?1:2)&&ch(e.p))hits.push(e);});
   hits.forEach(e=>{if(e.once)L.seen[e.id]=1;if(e.c)q.push(e);else{SNAP=snap(L);lg(L,tok(L,e.f(L)));SNAP=null;}});
   if(L.age>=10&&ch(0.012))q.push(riftEvent(L));
   // death
@@ -4193,7 +4315,7 @@ function continueAs(L,k){
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
   N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<12)N.ed.in="pri";else if(k.age>=12&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
-  lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");passShop(L,N);
+  lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");passShop(L,N);passBox(L,N);
   return N;
 }
 
@@ -4491,7 +4613,7 @@ function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -4626,6 +4748,10 @@ const ACH=[
   ["s_letter","Never Sent","Deliver something your parent couldn't."],
   ["s_sign","Both Names","Put somebody else's name over the door."],
   ["s_three","Behind the Same Counter","Keep a shop in the family for three generations."],
+  ["s_shelf","Next to the Good Clock","Find out what became of something you gave away."],
+  ["s_spoon","Counted the Steps","Dig up something you buried as a child, or long after."],
+  ["s_keep","Not for Sale","Turn down a lot of money for something of yours."],
+  ["s_heir","No Use to Anybody","Keep a thing that belonged to two people before you."],
   ["s_cake","You Won't Remember Me","As a healer: go to the one who can't pay you back."],
   ["s_thief","A Chair of Your Own","As a guard: speak up for a thief."],
   ["s_poster","Two of Us","As a performer: find your name on an old poster."],
@@ -4736,7 +4862,7 @@ async function copyText(t){
 
 // ===== Obituary: one proud moment and one regret, from choices you really made =====
 // Every answer to an event is weighed as it happens, and the strongest few are kept in L.picks = {p: proud, r: regrets}, each {t, a: age, v: weight}.
-const BIG_STORY=/^(s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|k_|rm_|mz_|cf_)/;
+const BIG_STORY=/^(s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
 const NOBLE=["shield","shared","gave","cover","partner","asked","saved","half"],SHABBY=["blamed","denied","caught","silent","kept","sack","shut","served"];
 function weigh(L,e,t,was,won){
   if(!e.self||!was||was.id!==L.id||t.length>260||/^(rift|bankrupt|s_grad|s_meet)$/.test(e.id))return;
@@ -4929,9 +5055,10 @@ function openAssets(){
   if(L.fin){const f=L.fin;h+='<p class="note">Last year you took home '+esc(fmt(L,f.inc))+' and spent '+esc(fmt(L,f.liv))+' on living'+(f.loan?', '+esc(fmt(L,f.loan))+' on loans':'')+(f.int?', '+esc(fmt(L,f.int))+' on interest':'')+'. The more you earn, the more you spend.</p>';}
   if(bankruptLeft(L))h+='<p class="note">You went bankrupt. No home loans for another '+bankruptLeft(L)+' year'+(bankruptLeft(L)>1?'s':'')+'.</p>';
   if(L.assets.length){h+='<h4>You own</h4>';L.assets.forEach((a,i)=>{h+=row({a:"s"+i,t:a.t,d:"Sell for "+fmt(L,a.cost*0.8),r:"Sell"});m["s"+i]=()=>{const t=sell(L,a);lg(L,t);after(t,openAssets);};});}
+  if(L.age<18||over(L))h=h.replace(/$/,()=>boxHtml(L,m));
+  if(L.age<18){sheet("Assets",h+'<p class="note">Homes and rides can wait until you\'re 18.</p>');bind(m);return;}
   const shop=(kind,list,label)=>{h+='<h4>'+label+'</h4>';list.forEach((it,i)=>{if(!itemOk(L,it))return;const own=L.assets.some(a=>a.t===it[0]);const down=kind==="home"?Math.round(it[1]*0.2):it[1];h+=row({a:kind+i,t:it[0],d:kind==="home"?"Down payment "+fmt(L,down)+", the rest on a loan":"",r:own?"Owned":fmt(L,it[1]),off:own||L.age<18});m[kind+i]=()=>{const t=buy(L,kind,it);if(t.startsWith("You bought"))lg(L,t);after(t,openAssets);};});};
-  shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");
-  if(L.age<18)h+='<p class="note">You can buy things once you turn 18.</p>';
+  shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");if(!over(L))h+=boxHtml(L,m);
   sheet("Assets",h);bind(m);
 }
 
@@ -4983,7 +5110,7 @@ function openRecords(){
 function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
-  if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}return;}
+  if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
