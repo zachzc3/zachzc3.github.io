@@ -1624,17 +1624,17 @@ function fx(L,o,t){
     else if(k==="job"){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,o.job);}
     else add(L,k,o[k]);
   }
-  return t.replace("{$}",()=>fmt(L,Math.abs(g)));
+  return t.replace("{$}",()=>g||!(o.cash<0)?fmt(L,Math.abs(g)):"an IOU");
 }
 // Choices: [label, effects, text] or [label, chance, effects, text, effects if it fails, text if it fails]
 const optn=a=>({l:a[0],f:L=>typeof a[1]!=="number"?fx(L,a[1],a[2]):ch(a[1])?fx(L,a[2],a[3]):fx(L,a[4],a[5])});
 // Rows: [id, from age, to age, yearly chance, rules, prompt, choices], or [id, from, to, chance, rules, effects, text] when nothing is asked.
-// Rules: need = flag from an earlier choice, job = title being offered, cash = years of living costs you must have, again = can repeat.
+// Rules: need = flag from an earlier choice, job = title being offered, cash = years of living costs you must have, again = can repeat. years = [first, last] year it can happen.
 function addEvents(wid,news,rows){
   const w=WM[wid];w.news=w.news.concat(news);
   w.ev=(w.ev||[]).concat(rows.map(([id,from,to,p,o,x,y])=>{
     const e={id,a:[from,to],p,req:L=>!L.jail&&(!o.need||!!L.flags[o.need])&&(!o.cash||L.cash>=W(L).cost*o.cash)&&(!o.job||(!L.retired&&L.ed.in!=="uni"&&L.ed.in!=="trade"&&(!L.job||L.job.t!==o.job)))};
-    e.self=1;if(!o.again)e.once=1;
+    e.self=1;if(!o.again)e.once=1;if(o.years)e.y=o.years;
     if(typeof x==="string"){e.t=x;e.c=y.map(optn);}else e.f=L=>fx(L,x,y);
     return e;
   }));
@@ -2314,7 +2314,7 @@ addEvents("redmars",["The queue for the new airlock now has its own newspaper.",
     ["Dance to it",0.7,{hap:9},"You danced to forbidden jazz in low gravity. Your upstairs neighbour thumped, in time.",{rep:-6,hap:4},"You danced to forbidden jazz and were reported by a neighbour, who had to admit that they'd recognised the tune."],
     ["Record it for friends",0.5,{cash:0.6,rep:5},"Your recordings of Earth jazz went round Mars on old X-ray film and made you {$}.",{rep:-9,cash:-0.1},"You were caught with nine recordings of Earth jazz and fined {$}. The inspector kept the best one."]]],
   ["rm_letter",20,75,0.05,{},"The Party asks you to sign a letter saying a friend is a saboteur. The friend is just clumsy.",[
-    ["Refuse",0.6,{rep:8,hap:6},"You wouldn't sign the letter about your clumsy friend. Then nobody else would either.",{rep:-6,hap:5,cash:-0.2},"You wouldn't sign the letter about your clumsy friend and lost {$} in privileges. They made you a cake, and dropped it."],
+    ["Refuse",0.6,{rep:8,hap:6},"You wouldn't sign the letter about your clumsy friend. Then nobody else would either.",{rep:-6,hap:5,cash:-0.2},"You wouldn't sign the letter about your clumsy friend, and it cost you {$}. They made you a cake, and dropped it."],
     ["Sign",{hap:-10,rep:3},"You signed the letter about your clumsy friend. You got a better flat. It's very quiet."]]],
   ["rm_blue",45,95,0.09,{},{hap:7},"You watched a blue Martian sunset from the dacha step. Somebody's grandchild asked if Earth's were real."]
 ]);
@@ -2496,7 +2496,7 @@ addEvents("byzantine",["A bishop and a baker disagreed over the nature of dough.
     ["Leave it, and light a candle",{hap:7,rep:4},"You left the loose stone alone and lit a candle. Your cat sat in the light for an hour, looking satisfied."]]],
   ["bz_plot",18,75,0.06,{},"A eunuch, a general and an aunt are plotting in your shop. They ask which day suits you.",[
     ["Tell the Palace",0.6,{rep:11,cash:0.5},"You told the Palace about the plot in your shop. The Emperor-King gave you {$} and shopped there himself.",{rep:-6,hap:-2},"You told the Palace about the plot in your shop. It was the Emperor-King's surprise party."],
-    ["Say you're busy every day",0.7,{sma:4,hap:4},"You said that you were busy every day until spring. The plot collapsed over the diary.",{hap:-4,cash:-0.1},"You said you were busy. The plotters came back daily to check, and ate {$} of olives."]]],
+    ["Say you're busy every day",0.7,{sma:4,hap:4},"You said that you were busy every day until spring. The plot collapsed over the diary.",{hap:-4,cash:-0.1},"You said you were busy. The plotters came back daily to check, and the olives they ate cost you {$}."]]],
   ["bz_fire",18,65,0.05,{job:"Greek fire chemist"},"A Greek fire chemist runs past you, slightly alight, shouting for vinegar.",[
     ["Throw your salad at them",0.65,{job:"Greek fire chemist",rep:9},"You put out the burning chemist with a well-dressed salad. They hired you for your instincts.",{hea:-6,rep:3},"You put out the burning chemist, but your sleeve took an interest."],
     ["Fetch vinegar",{rep:7,hap:2},"You fetched the burning chemist some vinegar. They sent you a thank-you note. It was still warm."]]],
@@ -2630,6 +2630,271 @@ addEvents("arcane",["A wizard turned himself into a chair and has asked not to b
     ["Let them be together",0.65,{hap:9,rep:4},"You let the two wands be together, so you had to see a lot of their owner. You're very good friends now.",{hap:3,rep:-2},"You let the two wands be together. They eloped. You both had to do the exam with spoons."],
     ["Keep it in a drawer",{hap:-4},"You kept your lovesick wand in a drawer. Everything you cast came out blue for months."]]],
   ["ar_tree",45,95,0.09,{},{hap:8},"The old oak at the crossroads said good evening. You've walked past it all your life, and it knew your name."]
+]);
+
+addEvents("brass",["The Prime Minister was wound up twice before lunch.","A gentleman walked to Brighton without once being run over by progress.","The mechanical elephant has asked to be paid.","An umbrella was struck by a smaller umbrella over Birmingham.","Tea was served at 6,000 feet and landed at 5,900.","The Royal Society has invented a hat that invents hats."],[
+  ["bc_owl",7,45,0.08,{},"A clockwork owl is ticking weakly on your windowsill. There's a tiny keyhole in its back, and no key.",[
+    ["File down a teaspoon",0.7,{sma:5,hap:7,flag:"owl"},"You wound the clockwork owl with a filed-down teaspoon. It sneezed out a cog and moved into your wardrobe.",{hap:4,flag:"owl"},"Your teaspoon key sent the clockwork owl backwards for a week. It has forgiven you, facing the other way."],
+    ["Give it a drop of oil",{hap:6,flag:"owl"},"You gave the clockwork owl a drop of oil. It has slept on your shelf, one eye open, ever since."]]],
+  ["bc_owl2",18,80,0.15,{need:"owl"},"Your clockwork owl has begun to hoot in Morse code. It's a message, forty years old, from its inventor.",[
+    ["Follow the message",0.6,{cash:1.4,rep:10},"Your owl's message led to a sealed workshop. The inventor had left everything, worth {$}, to 'whoever was kind to the bird'.",{hap:9,sma:3},"Your owl's message led to an old lady in Whitby, who had thought it was lost. You write to each other now."],
+    ["Write it down and let it rest",{hap:7,sma:4},"You wrote out the whole of your owl's message. It was a recipe for seed cake, and a goodbye."]]],
+  ["bc_fog",10,75,0.06,{},"The fog is so thick that you've lost your own hand. Someone nearby is calling for help, politely.",[
+    ["Follow the voice",0.75,{rep:10,hap:5},"You found the polite voice in the fog. It belonged to a duchess in a horse trough. She sends you a goose every year.",{hea:-5,rep:6},"You followed the polite voice in the fog into the same horse trough."],
+    ["Ring your bicycle bell",{rep:6,hap:4},"You rang your bell in the fog until forty lost people had found you. You all went for pies."]]],
+  ["bc_airship",16,50,0.06,{job:"Airship deckhand"},"An airship is leaving without its deckhand, who is on your doorstep proposing to your neighbour.",[
+    ["Run for the rope",0.75,{job:"Airship deckhand",hap:7,rep:3},"You caught the airship's rope in the deckhand's place and never looked back. Well, once. It was very high.",{hea:-5,hap:4},"You caught the airship's rope, and then a chimney."],
+    ["Hold the ring",{hap:6,rep:3},"You held the ring while the deckhand proposed. You were best person, and the airship came back for the cake."]]],
+  ["bc_tea",18,75,0.06,{},"Your new tea-making automaton has made eleven hundred cups and doesn't seem to be stopping.",[
+    ["Open a tea shop",0.65,{cash:0.9,hap:5},"You opened a tea shop around your unstoppable automaton and made {$}.",{hap:2,hea:-3},"You opened a tea shop around your unstoppable automaton. It started on the customers' hats."],
+    ["Talk to it kindly",0.6,{hap:8,sma:3},"You told the automaton that everyone had had enough, and that it had done well. It switched itself off with a sigh.",{hap:3},"You told the automaton that it had done well. It made you a cup of tea."]]],
+  ["bc_duel",16,65,0.05,{},"A baronet has slapped you with a glove, and then noticed that you aren't who he thought you were.",[
+    ["Accept the duel anyway",0.45,{rep:12,hap:4},"You turned up to the baronet's duel with a water pistol. He laughed so much that he fell in the lake.",{hea:-7,rep:4},"You accepted the baronet's duel and were winged. He visited you daily, mortified, with grapes."],
+    ["Keep the glove",{cash:0.1,hap:4},"You kept the baronet's glove and sold it back to him for {$}."]]],
+  ["bc_mine",12,70,0.05,{},"The pit whistle is blowing. There's been a fall, and the digging engine has seized up.",[
+    ["Dig by hand",0.7,{rep:15,hea:-2},"You and the whole street dug by hand, and all nineteen miners came out blinking.",{hea:-8,rep:13},"You dug by hand until the roof shifted. The miners you'd come for carried you out."],
+    ["Fix the engine",0.55,{rep:14,sma:5},"You freed the digging engine with a hairpin, and it reached the miners within the hour.",{sma:3,rep:3,hap:-3},"You were still fixing the engine when the miners dug themselves out. They stopped to help you."]]],
+  ["bc_lamps",45,95,0.09,{},{hap:7},"The lamplighter went by at dusk and tipped a hat, as on every night of your life, and the street came on behind."]
+]);
+addEvents("reds",["A queue was awarded a medal for discipline.","The Chairman's portrait was replaced by a slightly larger portrait of the portrait.","Grain output rose 200%. The grain has asked not to be named.","A tractor was given the vote. It abstained.","Lone Star radio played 'Yellow Rose' for nine hours. Jamming was half-hearted.","Canada's border guards waved. A memo has been circulated about waving."],[
+  ["ps_book",9,45,0.08,{},"Behind a loose brick in the library is a banned book. Inside the cover are the names of everyone who's read it.",[
+    ["Read it and sign",{sma:7,hap:4,flag:"book"},"You read the banned book in one night, signed below the last name and put it back behind the brick."],
+    ["Put the brick back",{hap:-2},"You put the brick back. For years you've been walking past it a little faster than you need to."]]],
+  ["ps_book2",20,80,0.15,{need:"book"},"The library is to be knocked down on Monday. In the café, a stranger taps twice on the table and says, 'Lovely brick.'",[
+    ["Save the book together",0.75,{hap:11,rep:7},"All forty readers of the banned book turned up at the library that night. You each carried out a page, and some shelves.",{hap:7,rep:-5},"You saved the banned book and were fined for possessing a brick. All forty readers chipped in."],
+    ["Learn it by heart",{sma:8,hap:6},"You learned the banned book by heart before Monday. You've since whispered it to eleven people, one chapter each."]]],
+  ["ps_queue",12,80,0.07,{},"There's a queue round three blocks. Nobody at the back knows what it's for.",[
+    ["Join it",0.5,{hap:8,cash:0.1},"The mystery queue was for oranges. You traded two of them for {$}, and still remember the third.",{hap:3},"The mystery queue was for the queue office, where you apply to queue. You made four friends."],
+    ["Start a rumour that it's for left shoes",0.6,{hap:7,sma:2},"You said that the queue was for left shoes and walked straight to the front. It was for right shoes.",{rep:-5,hap:2},"You said that the queue was for left shoes. It became true, and you've nine."]]],
+  ["ps_choir",10,50,0.06,{},"Your song for the May Day parade has a verse that could, if you squint, be about the Chairman's nose.",[
+    ["Sing it anyway",0.5,{rep:13,hap:10},"You sang the verse about the nose. The Chairman laughed, so everybody was allowed to.",{rep:-9,hap:2,cash:-0.1},"You sang the verse about the nose and were fined {$}. The whole tram hums it."],
+    ["Hum that verse",{hap:4,sma:2},"You hummed the verse about the nose. Everyone knew. It was much louder that way."]]],
+  ["ps_engineer",20,55,0.05,{job:"State engineer"},"The Ministry has built a bridge that is four metres too short. They ask if you 'have any ideas, comrade'.",[
+    ["Move the river",0.6,{job:"State engineer",rep:11,sma:3},"You moved the river four metres with some sandbags and a brass band. You're a State engineer now.",{rep:-4,hap:3},"You tried to move the river. It moved into the Ministry."],
+    ["Call it a pier",{rep:6,hap:6},"You suggested calling the short bridge a pier. It won a prize, and there are ice creams."]]],
+  ["ps_parcel",14,75,0.06,{},"A parcel has come from a cousin in Canada. It's been opened, inspected and resealed with a crumb on it.",[
+    ["Share what's left",{hap:8,rep:6},"You shared the last inch of Canadian maple fudge with your whole stairwell. Nobody spoke for a minute."],
+    ["Complain",0.35,{rep:9,cash:0.2},"You complained about the parcel, and got {$} and a new one, with an apology from a very sticky inspector.",{rep:-4,hap:-2},"You complained about the parcel. The complaint was opened, inspected and resealed."]]],
+  ["ps_neighbour",18,75,0.05,{},"There are boots on the stairs at midnight. Your neighbour is at your door, holding only a cat.",[
+    ["Let them in",0.75,{hap:6,rep:9},"You hid your neighbour and their cat until the boots had gone. Everyone on the stairs said that they'd seen nothing, very loudly.",{rep:-6,hap:7,hea:-4},"You hid your neighbour and spent a cold week answering questions. They got to Canada. You got a postcard of a moose."],
+    ["Take the cat",{hap:-6,rep:-2},"You took only the cat. Your neighbour understood. The cat didn't."]]],
+  ["ps_radio",45,95,0.09,{},{hap:7},"The jamming failed for an evening, and a Canadian dance band came through every wall in the building at once."]
+]);
+addEvents("rome",["The Senate debated for nine hours whether to have lunch.","A goose raised the alarm. It was a false alarm. The goose stands by it.","Free Britannia sent Rome a very wet map.","The fish-sauce tanker has been cleared from the Via Appia. The smell remains.","A gladiator retired to open a bakery. Critics are being careful.","Jupiter was asked for a sign and sent a pigeon."],[
+  ["er_wolf",6,40,0.08,{},"There's a wolf cub in the Forum, sitting in front of the statue of the she-wolf and howling.",[
+    ["Bring it home",{hap:8,flag:"wolfcub"},"You took the wolf cub home from the Forum. Your grandmother checked whether you had a twin."],
+    ["Howl with it",0.7,{hap:8,rep:4,flag:"wolfcub"},"You howled with the wolf cub in the Forum until a crowd joined in. It followed you home.",{hap:4,rep:-3,flag:"wolfcub"},"You howled with the wolf cub in the Forum and were fined for 'unlicensed augury'. It followed you home anyway."]]],
+  ["er_wolf2",18,75,0.15,{need:"wolfcub"},"Your wolf is grown, and has stopped dead on the Capitol steps, growling at a smiling man with one hand in his toga.",[
+    ["Trust the wolf",0.75,{rep:16,hap:6},"Your wolf sat on the smiling man until the guards came. There was a dagger, and a grateful Emperor.",{rep:-3,hap:4},"Your wolf sat on the smiling man. He'd had a sausage in his toga. They're close friends now."],
+    ["Calm it down",0.5,{hap:3,rep:2},"You calmed your wolf and the smiling man walked on. He did look back twice.",{hap:-5,rep:-3},"You calmed your wolf. The next day you read about the dagger. Your wolf hasn't said a word."]]],
+  ["er_sauce",14,75,0.06,{},"Your grandmother's fish sauce has eaten through the jar. A trader wants to buy the rest.",[
+    ["Sell it as sauce",0.5,{cash:0.8,rep:4},"Your grandmother's fish sauce is a delicacy in Gaul now. It made you {$}.",{rep:-6,cash:0.2},"You sold your grandmother's fish sauce for {$}. An entire banquet had to lie down."],
+    ["Sell it as paint stripper",{cash:0.4,hap:5},"You sold your grandmother's fish sauce as paint stripper for {$}. She's furious, and has asked for a cut."]]],
+  ["er_scribe",16,55,0.06,{job:"Scribe"},"A senator's speech is due in an hour, and his scribe has run off with a trapeze artist.",[
+    ["Write it",0.65,{job:"Scribe",rep:9,sma:3},"Your speech for the senator got a standing ovation, mostly for being short. You're his scribe now.",{rep:-4,hap:4},"You wrote the senator a speech and left your shopping list in the middle. The Senate voted for the onions."],
+    ["Tell him to speak from the heart",0.4,{rep:8,hap:5},"The senator spoke from the heart for the first time. People cried, and so did he. He sends you wine.",{hap:4},"The senator spoke from the heart. It took four minutes to find."]]],
+  ["er_games",12,65,0.05,{},"You've leaned too far over the rail at the Colosseum, and are now in it. There's a lion. It has a thorn in its paw.",[
+    ["Take the thorn out",0.8,{rep:15,hap:9},"You took the thorn out of the lion's paw and it lay down on your feet. Eighty thousand people threw flowers.",{hea:-7,rep:9},"You took the thorn out of the lion's paw. It said thank you with the other one."],
+    ["Climb back out",0.6,{hap:3},"You climbed out of the arena faster than anyone on record. The lion looked let down.",{hea:-6,hap:2},"You nearly climbed out of the arena. The lion helped."]]],
+  ["er_britain",18,70,0.05,{},"A druid at the market says that Free Britannia will tell you Rome's future for a warm pair of socks.",[
+    ["Hand over your socks",0.6,{sma:5,hap:6,rep:3},"The druid took your socks and said, 'It'll be all right, mostly.' It's the best news Rome has had in years.",{hap:3},"The druid took your socks and said, 'Rain.'"],
+    ["Ask to visit Britannia",{hap:7,sma:4},"You visited Free Britannia. It rained. They gave you a blanket, a dog and an opinion about Rome."]]],
+  ["er_aqueduct",10,70,0.05,{},"There's a crack in the aqueduct above your street, about as wide as a finger. You have ten.",[
+    ["Plug it",0.75,{rep:13},"You plugged the aqueduct with your fingers for six hours until the engineers came. They've cast your hand in bronze.",{hea:-5,rep:9},"You plugged the aqueduct until it won. You were washed to the baths, which was convenient."],
+    ["Get everyone downhill to move",0.85,{rep:10},"You got the whole street uphill before the aqueduct burst. The fountain's a lake now, and people like it.",{rep:5,hap:-3},"You got nearly everyone uphill before the aqueduct burst. The baker floated past, waving, unharmed."]]],
+  ["er_evening",45,95,0.09,{},{hap:8},"You ate figs on the Palatine steps as the lamps came on over the seven hills. An old senator beside you said, 'Still here, then.'"]
+]);
+addEvents("atomic",["A family of four was found living happily inside a toaster of the future.","The Moon's drive-in has complained about the lack of an atmosphere.","Meatloaf in pill form was recalled for tasting of pills.","A jetpack commuter was fined for hovering without intent.","The weather machine was left on 'Tuesday'.","Scientists have split the atom again. Both halves are doing well."],[
+  ["am_ant",7,45,0.08,{},"One of the ants in your ant farm has got rather big. It's wearing your watch.",[
+    ["Teach it checkers",{hap:7,sma:3,flag:"bigant"},"You taught the giant ant checkers. Its name is Gerald, it plays black, and it sulks when it loses."],
+    ["Let it loose in the garden",{hap:5,rep:2,flag:"bigant"},"You let Gerald the giant ant go in the garden. He's mown every lawn on the street, in stripes."]]],
+  ["am_ant2",18,80,0.16,{need:"bigant"},"The Army has surrounded your street. They're looking for a giant ant. Gerald has put on a hat and glasses.",[
+    ["Introduce him as your uncle",0.65,{hap:12,rep:6},"You told the Army that Gerald was your uncle. The general shook four of his hands and left.",{hap:6,rep:-3},"You told the Army that Gerald was your uncle. He waved, with all of them. He's now their best paratrooper."],
+    ["Show them his checkers",{rep:12,hap:9},"The general lost to Gerald eleven times running. Gerald is head of strategy, and home at weekends."]]],
+  ["am_shelter",14,75,0.06,{},"The siren's gone off. You've a shelter for four, and the whole block is running up your drive.",[
+    ["Squeeze them all in",0.85,{hap:8,rep:14},"You fitted thirty-one people into a shelter for four. It was a drill. The singing went on until morning.",{hea:-3,rep:12,hap:4},"You fitted thirty-one people into a shelter for four. It was a drill, but the beans were real."],
+    ["Close the door",0.6,{hap:-8,rep:-8},"You closed the shelter door. It was a drill. Everyone's been very polite to you since.",{hap:-9,rep:-10},"You closed the shelter door and it stuck. It was a drill. Your neighbours dug you out anyway."]]],
+  ["am_chef",16,50,0.06,{job:"Atomic chef"},"The atomic diner's chef has turned the oven up to 'sun', and left.",[
+    ["Cook something quickly",0.65,{job:"Atomic chef",rep:7},"You baked ninety potatoes in one second flat. The diner gave you the hat and some goggles.",{hea:-5,hap:3},"You baked ninety potatoes, a stool and both eyebrows."],
+    ["Pull the plug",0.8,{rep:8},"You pulled the plug on the diner's oven with a second to spare. The pie was perfect.",{rep:2,hap:3},"You pulled the plug on the diner's oven, and Nevada's. The stars looked marvellous."]]],
+  ["am_ufo",9,75,0.05,{},"A silver saucer lands in the drive-in. Someone small gets out and asks, in good English, for popcorn.",[
+    ["Buy them a large",0.75,{hap:11,rep:8},"You bought the visitor from the saucer some popcorn, and they sat with you to the end. They thought that the monster was very handsome.",{hap:7,cash:-0.05},"You bought the visitor from the saucer popcorn for {$}. They brought ninety friends."],
+    ["Call the Air Force",0.4,{rep:7,cash:0.3},"The Air Force paid you {$} for the tip. The saucer had left a five-star review.",{hap:-4},"You called the Air Force. They told you it was swamp gas, though the swamp gas had left a tip."]]],
+  ["am_kitchen",18,70,0.06,{},"Your Kitchen of Tomorrow has locked you out. 'You are doing it wrong,' it says.",[
+    ["Apologise",0.6,{hap:6,hea:3},"You apologised to your kitchen and it let you in for soup. It's teaching you to chop.",{hap:-1,cash:-0.1},"You apologised to your kitchen. It accepted, and ordered itself a dishwasher for {$}."],
+    ["Eat in the garden",{hap:7},"You cooked over a fire in the garden. Your kitchen watched through the window and dimmed its lights."]]],
+  ["am_rocket",10,60,0.05,{},"The countdown at the science fair has reached nine, and there's a boy asleep in the rocket.",[
+    ["Climb in and get him",0.65,{rep:16,hap:5},"You got the boy out of the science fair rocket at two. It landed on the Moon, and it won second place.",{hea:-6,rep:12,hap:6},"You got the boy out at one and went up in his place. You parachuted down in time for the prizes."],
+    ["Pull every wire",0.6,{rep:13},"You pulled out every wire, and the countdown stopped at three. The boy woke and asked if he'd won.",{rep:8,hea:-3},"You pulled out every wire but one. The rocket went up six feet, turned round and sat down."]]],
+  ["am_sunset",45,95,0.09,{},{hap:8},"You drove out to the desert with the top down. The sky was pink, the radio was low, and for once nothing was humming."]
+]);
+addEvents("mexica",["Castile's ambassador was given chocolate and has stopped complaining.","A hummingbird was fined for speeding on the northern causeway.","The canals were cleaned. They found four canoes, a crown and an apologetic heron.","The Inca road reached the sea and asked for more.","A jaguar knight was rescued from a tree by an eagle knight.","The calendar stone was updated. Everything is a day later than you thought."],[
+  ["mx_axo",6,45,0.08,{},"An axolotl with one missing leg is smiling at you from the canal.",[
+    ["Take it home in a gourd",{hap:8,flag:"axolotl"},"You took the smiling axolotl home. It grew the leg back in a month, and then, thoughtfully, a spare."],
+    ["Bring it worms every day",{hap:7,hea:1,flag:"axolotl"},"You brought the smiling axolotl worms every morning. It started waiting for you by the steps."]]],
+  ["mx_axo2",18,80,0.15,{need:"axolotl"},"The lake is turning sour and the chinampas are dying. Your axolotl keeps swimming to the same dark corner and back.",[
+    ["Follow it down",0.7,{rep:16,hap:8},"Your axolotl led you to a cracked dike. The engineers sealed it within a day, and the gardens came back green.",{hea:-5,rep:10,hap:4},"Your axolotl led you to a cracked dike, which cracked further when you leaned on it. It did get noticed."],
+    ["Fetch the priests of Tlaloc",0.7,{rep:10,sma:4},"The priests of Tlaloc watched your axolotl for an hour, then sent for divers. The lake was saved by supper.",{hap:4,rep:3},"The priests made your axolotl an honorary priest. The engineers found the leak the next week, following it home."]]],
+  ["mx_poem",12,75,0.06,{},"There's a poetry contest in the flower garden. The poet before you has made the Speaker weep.",[
+    ["Read yours",0.5,{rep:13,hap:8},"You read your poem about rain on maize. Nobody clapped. They just stood up, one by one.",{hap:3,rep:-2},"You read your poem. The Speaker wept again, differently."],
+    ["Read theirs again",{rep:7,hap:6},"You asked to hear the last poem again instead of reading yours. The poet has been your friend ever since."]]],
+  ["mx_market",14,70,0.07,{},"A stall at Tlatelolco is selling 'dreams, slightly used'. They come in little clay pots.",[
+    ["Buy one",0.6,{hap:9,sma:3},"You opened the pot and dreamed that you were a heron over the lake at dawn. You woke up with wet feet.",{hap:-2,cash:-0.02},"You opened the pot and dreamed about somebody else's tax forms. It had cost you {$}."],
+    ["Sell one of yours",0.6,{cash:0.4,hap:3},"You sold a dream about flying for {$}. You've since dreamed only of walking, but it's nice walking.",{hap:4},"You tried to sell a dream. The trader said there's no market for that one, and patted your arm."]]],
+  ["mx_jade",18,55,0.06,{job:"Jade carver"},"A jade carver's hands have begun to shake, and there's one eye left to carve on the rain god.",[
+    ["Carve it",0.6,{job:"Jade carver",rep:9},"You carved the rain god's last eye, and it rained within the hour. The old carver gave you the tools.",{rep:3,hap:4},"You carved the rain god's last eye. He's winking now. People like him better."],
+    ["Steady their hands",{hap:8,rep:7},"You held the old carver's hands steady while they did it. It's their best work, and they've put your mark beside theirs."]]],
+  ["mx_volcano",10,75,0.05,{},"Popocatépetl has cleared his throat. Ash is falling on the wedding next door.",[
+    ["Get the old people to the canoes",0.8,{rep:14},"You got every elder on the street into the canoes. The wedding carried on, on the lake.",{hea:-7,rep:11},"You got every elder into the canoes, and breathed in a good deal of mountain."],
+    ["Hold a mat over the cake",{hap:7,rep:4},"You held a mat over the wedding cake until the ash had stopped. You were given the first slice and the last dance."]]],
+  ["mx_road",16,65,0.05,{},"A relay runner from Cusco staggers into your yard with a knotted cord and one shoe. 'Next runner,' they gasp. They mean you.",[
+    ["Run",0.6,{rep:12,hea:3},"You ran the knotted cord to the next station at sunset. It said that a baby had been born. The whole road cheered.",{hea:-4,hap:4},"You ran the knotted cord to the wrong station. They read it, laughed and pointed. You ran some more."],
+    ["Lend them your other shoe",{hap:5,rep:4},"You gave the runner your shoes and some water, and they were off again. Your shoes came back from Cusco, resoled."]]],
+  ["mx_flowers",45,95,0.09,{},{hap:8},"The marigolds were out along every causeway, and it seemed to you that everyone you'd ever loved had stopped by for chocolate."]
+]);
+addEvents("imperial",["The Emperor waved for forty minutes. A second Emperor was sent to relieve him.","A crown was sat on. The Baron has been given time to reflect.","Boston threw tea in the harbour, out of habit.","The Court wig-maker has declared a shortage, and a state of emergency.","A turkey was made a viscount to settle an argument.","Imperial etiquette now runs to nine volumes. Volume six is about spoons."],[
+  ["im_boots",8,45,0.08,{},"A runaway in very good boots asks to hide in your barn. They've clearly never seen a cow before.",[
+    ["Hide them",{hap:7,rep:2,flag:"runaway"},"You hid the runaway in the good boots for a week and taught them to milk. They were terrible, and very happy."],
+    ["Share your lunch and point them south",{hap:5,flag:"runaway"},"You shared your lunch with the runaway in the good boots. They said it was the best cheese in the Empire."]]],
+  ["im_boots2",18,80,0.15,{need:"runaway"},"The new Emperor is being crowned. The procession stops, and the sovereign points at you and says, 'Cheese!'",[
+    ["Bow",{rep:14,cash:0.8},"The runaway you once helped is on the throne. You're now Keeper of the Imperial Cheese, at {$} for life."],
+    ["Wave back",{hap:14,rep:9},"The runaway you once helped is on the throne. They climbed down from the carriage in front of everyone and asked how the cow was."]]],
+  ["im_ball",16,60,0.07,{},"At the Governor's ball you've trodden on a duchess's train. She's still walking. It isn't.",[
+    ["Step on the other side to match",0.45,{rep:12,hap:8},"You tore the duchess's train evenly, and short trains were the fashion by Friday.",{rep:-7,hap:3},"You tore the duchess's train evenly. She turned round evenly, too."],
+    ["Wrap her in the curtain",0.65,{rep:9,hap:6},"You wrapped the duchess in the Governor's curtain. She wore it for a season, and named it after you.",{hea:-4,hap:4},"You pulled down the Governor's curtain for the duchess. The rail came with it."]]],
+  ["im_canal",18,60,0.05,{job:"Canal engineer"},"The Grand Canal's new lock has been built upside down, and the Emperor's barge is due at noon.",[
+    ["Turn the plans round",0.6,{job:"Canal engineer",sma:3,rep:10},"You made the upside-down lock work by running it backwards. You were a Canal engineer by teatime.",{rep:-3,hap:4},"You tried to fix the upside-down lock. The Emperor's barge went over the top. He asked to go again."],
+    ["Distract the Emperor",{hap:6,rep:6},"You distracted the Emperor for four hours with a story about an otter. He's asked for the sequel."]]],
+  ["im_letters",14,75,0.06,{},"You've been delivered a letter by mistake. It's from a Republican to a Royal Guard, and it's a love letter.",[
+    ["Deliver it by hand",0.8,{hap:10,rep:4},"You delivered the love letter by hand. The Republican and the Guard were married on neutral ground, in your garden.",{hap:4,rep:-2},"You delivered the love letter to the wrong Guard. He's very flattered, and has begun to read poetry."],
+    ["Correct the spelling first",{sma:3,hap:7},"You corrected the spelling in the love letter and sent it on. The reply said, 'Who are you, and what have you done with Thomas?'"]]],
+  ["im_statue",10,70,0.05,{},"The statue of George I has lost his nose. You're standing under it, holding a ball.",[
+    ["Own up",0.7,{rep:9,hap:4},"You owned up about George I's nose. The magistrate said that you'd shown more honesty than the sculptor had.",{cash:-0.15,rep:5},"You owned up about George I's nose and paid {$}. You're allowed to visit it."],
+    ["Make him a new one from bread",0.5,{hap:9,rep:4},"You gave George I a new nose made of bread. Visitors say that he's never looked more alive.",{rep:-4,hap:5},"You gave George I a nose made of bread. He was mobbed by ducks."]]],
+  ["im_frontier",16,65,0.05,{},"A Trading Company agent wants you to witness a treaty. The Cherokee delegate has quietly put a finger on a clause that isn't what was read out.",[
+    ["Read it out loud",0.75,{rep:15,sma:3},"You read the real clause aloud, and the treaty was written again, properly. The delegate shook your hand for a long time.",{rep:8,cash:-0.2,hap:4},"You read the real clause aloud. The Company took its business elsewhere, which cost you {$}. The treaty was fair, though."],
+    ["Say nothing",{cash:0.4,hap:-9},"You said nothing about the clause, and the Company gave you {$}. You've never been able to spend it."]]],
+  ["im_bells",45,95,0.09,{},{hap:7},"Every bell in Philadelphia rang for the harvest, and even the Palace guards had a slice of pie in their hats."]
+]);
+addEvents("union1812",["A snowplough was elected in Winnipeg. It promises to clear everything.","Two Mounties apologised to each other for nine minutes.","The Supreme Court ruled on what counts as a sandwich. Quebec dissented.","A Zamboni was stolen. The chase lasted four hours and one mile.","A goose shut down the Capitol. Nobody will say what it wanted.","Maple syrup is now legal tender north of Buffalo."],[
+  ["un_pond",6,40,0.08,{},"There's an old puck frozen deep in your pond. When the light's right, you can see a name scratched into it.",[
+    ["Wait for the thaw",{hap:6,flag:"puck"},"You waited until spring for the old puck. The name on it was your grandmother's. She'd never said that she played."],
+    ["Chip it out",0.7,{hap:7,flag:"puck"},"You chipped the old puck out of the ice. It had your grandmother's name on it, and a tooth mark.",{hea:-3,hap:5,flag:"puck"},"You chipped out the old puck and fell in with it. It had your grandmother's name on it."]]],
+  ["un_pond2",15,75,0.15,{need:"puck"},"The town rink is closing unless someone can score past its famous goalie, ninety-one and undefeated. She was your grandmother's rival.",[
+    ["Use the old puck",0.6,{rep:15,hap:12},"You scored with your grandmother's puck. The old goalie looked at it, laughed and said, 'She finally got one past me.' The rink stayed open.",{hap:8,rep:7},"The old goalie saved it, saw the name on the puck, and said it was in. The rink stayed open."],
+    ["Give her the puck",{hap:13,rep:12},"You gave the old goalie your grandmother's puck. She paid for the rink herself. It's named after the pair of them."]]],
+  ["un_poutine",14,75,0.07,{},"The county fair has a contest: the most poutine in ten minutes. A lumberjack is cracking his jaw.",[
+    ["Enter",0.4,{cash:0.2,rep:9,hap:6},"You out-ate the lumberjack and won {$}. You can't look at a potato.",{hea:-5,hap:3},"You lost to the lumberjack by nine pounds of poutine. He carried you home."],
+    ["Bring him a glass of water",{hap:5,rep:4},"You brought the lumberjack a glass of water halfway through. He won, and gave you the trophy."]]],
+  ["un_border",18,75,0.05,{},"A surveyor says that, because of a slip in 1814, your house is still in Britain.",[
+    ["Fly the flag",0.55,{rep:7,hap:9,cash:0.4},"You charged visitors to have tea in the last piece of Britain and made {$}. The King sent you a biscuit tin.",{rep:-5,hap:4},"You declared your house to be Britain. The Union turned off the water. Britain sent a letter of concern."],
+    ["Rub out the line",0.7,{sma:2,hap:4},"You rubbed out the line and drew it again round the shed. The shed is very proud.",{rep:-4,cash:-0.1},"You rubbed out the line on the surveyor's map. The map cost {$}."]]],
+  ["un_mountie",18,50,0.06,{job:"Mountie (Union Marshal)"},"A Mountie's horse has bolted with the Mountie facing backwards.",[
+    ["Catch them",0.7,{job:"Mountie (Union Marshal)",rep:9},"You caught the backwards Mountie by the reins. They saluted you, the wrong way round, and signed you up.",{hea:-4,rep:3},"You jumped for the backwards Mountie's reins and got the tail. All three of you ended up in a hedge."],
+    ["Shout 'Whoa!' in both languages",{rep:6,hap:6},"You shouted 'Whoa!' in both official languages. The horse only spoke French. It stopped at once."]]],
+  ["un_blizzard",10,75,0.05,{},"The snow is over the doors, and the school bus hasn't come back.",[
+    ["Go out on snowshoes",0.7,{rep:16},"You found the school bus on snowshoes and walked all twenty-two children home on one long rope, singing.",{hea:-8,rep:13},"You found the school bus on snowshoes and kept everyone awake until the plough came. You lost the feeling in a toe, and two verses."],
+    ["Light a fire on the hill",0.75,{rep:11,hap:4},"You lit a fire on the hill, and the bus driver steered by it all the way home.",{rep:4,hap:-3},"The wind put the fire out. The bus had been safe at a farm all night, eating pie."]]],
+  ["un_accent",12,60,0.06,{},"You've been asked to settle an argument between Toronto and Chicago about who has the better hot dog.",[
+    ["Say Chicago",0.5,{rep:5,hap:4},"You said that Chicago's hot dog was better. Toronto said sorry, which made it much worse.",{rep:-5,hap:2},"You said that Chicago's hot dog was better, in Toronto."],
+    ["Say Montreal",0.6,{rep:10,hap:8},"You said Montreal. Toronto and Chicago agreed for the first time in history, that you were wrong.",{rep:-3,hap:4},"You said Montreal. Montreal said that it had never asked for your opinion."]]],
+  ["un_loon",45,95,0.09,{},{hap:8},"A loon called across the lake at dusk, and another answered from a long way off, and you didn't say anything for an hour."]
+]);
+addEvents("napoleon",["Napoleon VI was measured. The figure has been classified.","A semaphore tower sneezed. Three armies have been mobilised.","The ten-day week was defended by a man who's had nine Mondays.","Free Britain declared Tuesday to be British.","A cheese was promoted to colonel.","The Empire has run out of eagles and is using a hopeful pigeon."],[
+  ["np_drum",7,40,0.08,{},"In the attic is a small dented drum from Waterloo. When you tap it, dogs three streets away stand to attention.",[
+    ["Learn to play it",{hap:7,sma:2,flag:"drum"},"You learned to play the Waterloo drum. The dogs march past on Sundays."],
+    ["Give it a polish",{hap:5,flag:"drum"},"You polished the Waterloo drum and found a name inside: 'Petit Jean, aged 11. I was not afraid.'"]]],
+  ["np_drum2",16,75,0.15,{need:"drum"},"Two regiments are drawn up in the square over a misread signal. You have your drum, and about a minute.",[
+    ["Beat the ceasefire",0.7,{rep:17,hap:8},"You beat the ceasefire on the old Waterloo drum, and two regiments lowered their guns. The dogs all sat.",{hea:-6,rep:12,hap:4},"You beat the ceasefire on the old drum. One shot was fired. It went through the drum, and then everybody stopped."],
+    ["Beat a polka",0.65,{hap:13,rep:12},"You played a polka on the Waterloo drum. You can't have a battle to a polka. They tried.",{hap:6,rep:3},"You played a polka on the Waterloo drum. The battle was called off so that they could argue about the tempo."]]],
+  ["np_semaphore",14,70,0.06,{},"The semaphore tower has been signalling 'SOUP' for an hour.",[
+    ["Climb up and see",0.75,{rep:8,hap:5},"You climbed the semaphore tower. The operator had fainted on the levers from hunger. You brought soup.",{hea:-4,hap:3},"You climbed the semaphore tower and got a signal arm in the ear. You were sent to Lisbon as 'OW'."],
+    ["Reply 'WHAT KIND'",0.6,{hap:9,rep:3},"You signalled 'WHAT KIND'. By evening Moscow had sent back a recipe.",{rep:-5,hap:4},"You signalled 'WHAT KIND'. It was a code. You may have annexed Belgium."]]],
+  ["np_baker",16,55,0.07,{job:"Baker"},"The baker's in bed with a fever, and the Emperor's breakfast is due at dawn.",[
+    ["Bake it",0.65,{job:"Baker",rep:8},"The Emperor ate your croissant in silence, and then asked for six. The baker made you a partner.",{hap:3,rep:-3},"Your croissants for the Emperor came out flat. He was told that they were a map of Holland."],
+    ["Send yesterday's as 'vintage'",0.45,{cash:0.4,hap:6},"You sent the Emperor yesterday's bread as 'vintage 1815'. The Court paid you {$}.",{rep:-7},"You sent the Emperor yesterday's bread. He used to be an artilleryman. He sent it back."]]],
+  ["np_code",18,75,0.05,{},"A widow is losing her home over a comma in the Code Napoleon. Tomorrow's the hearing.",[
+    ["Read all of it tonight",0.65,{sma:7,rep:12},"You read the whole Code by candle and found a second comma. The widow kept her home. You're invited every Sunday.",{sma:5,hap:-2,rep:4},"You read the whole Code and lost by a semicolon. The judge was so ashamed that he let her stay."],
+    ["Pack the courtroom",0.7,{rep:10,hap:5},"You filled the courtroom with everyone the widow had ever fed. The judge was one of them.",{hap:2,rep:4},"You filled the wrong courtroom. A man was very surprised to be found innocent."]]],
+  ["np_louvre",12,70,0.05,{},"You're locked in the Louvre overnight. In the Egyptian wing, something has started to hum.",[
+    ["Follow the humming",0.7,{hap:9,sma:4},"The humming in the Louvre was the night cleaner, who does all the voices of the statues. You were given the mummies.",{hap:4,hea:-3},"You followed the humming in the Louvre into a sarcophagus, whose lid had opinions."],
+    ["Sleep in the Emperor's bed",0.55,{hap:9},"You slept in Napoleon I's own bed. It's shorter than you'd think, and extremely comfortable.",{rep:-5,hap:5},"You slept in Napoleon I's bed and were found by a school party. You said you were an exhibit."]]],
+  ["np_exile",16,65,0.05,{},"A stranger with a careful accent drops a locket. Inside is a picture of London, and one word: 'Soon.'",[
+    ["Hand it back and say nothing",{hap:6,rep:3},"You gave the exile their locket and said nothing. Next spring a tin of proper tea arrived, with no name on it."],
+    ["Ask them about London",{sma:4,hap:7},"You asked the exile about London. They talked until the café had closed, and drew you the river on a napkin."]]],
+  ["np_cafe",45,95,0.09,{},{hap:7},"You sat outside in the last of the sun on the tenth day of the week, and agreed that there was something to be said for it."]
+]);
+addEvents("nixon",[["The President's dog has a higher approval rating than the President.",1961,1968],["Free Cuba opened its hundredth baseball stadium.",1962,1975],["Bobby Kennedy won in a landslide. Chicago stayed up all night.",1968,1969],["A man in Ohio finished his fallout shelter and won't come out.",1961,1966],["Avocado is this year's colour for refrigerators, and for everything else.",1967,1977],["The whole country is on roller skates. Knees are up 40%.",1978,1982],["Someone at a party said the word 'internet'.",1992,1996]],[
+  ["nx_guitar",10,28,0.1,{years:[1955,1972]},"There's a guitar in the pawnshop window with a bullet hole in it, for eleven dollars.",[
+    ["Buy it",{hap:7,cash:-0.003,flag:"guitar"},"You bought the guitar with the bullet hole for {$}. It buzzes on one string, and the buzz is the best part."],
+    ["Sweep the shop to earn it",{hap:8,rep:3,flag:"guitar"},"You swept the pawnshop for a month and earned the guitar with the bullet hole. The owner threw in a strap."]]],
+  ["nx_guitar2",18,45,0.18,{need:"guitar",years:[1960,1985]},"The headliner hasn't turned up. The club's full, and someone's seen you with the guitar with the hole in it.",[
+    ["Play",0.6,{rep:14,hap:12,cash:0.5},"You played the guitar with the hole in it for two hours. A man in the back paid you {$} and wrote your name on his cuff.",{hap:6,rep:-2},"You played the guitar with the hole in it for four minutes, until the string went. The crowd sang the rest."],
+    ["Play one song and pass it round",{hap:11,rep:7},"You played one song, then passed the guitar into the crowd. Eleven people played that night. One of them's famous."]]],
+  ["nx_march",16,40,0.2,{years:[1960,1968]},"There's a march for civil rights on Saturday. The sheriff has said that he'll be there too, and not to march.",[
+    ["March",0.65,{rep:12,hap:9},"You marched arm in arm with people you'd met that morning. The sheriff watched. Nobody turned back.",{hea:-6,rep:10,hap:4},"You marched, and spent the night in a county jail, singing in four-part harmony."],
+    ["Drive people there",{rep:7,hap:6},"You drove your car back and forth to the march eleven times. Some people had walked for two days."]]],
+  ["nx_dark",8,60,0.6,{years:[1965,1965]},"All the lights on the East Coast have just gone out. So, somehow, have yours.",[
+    ["Direct the traffic with a flashlight",{rep:9,hap:6},"You directed traffic with a flashlight all through the great blackout. A bus driver gave you his hat."],
+    ["Bring candles to the neighbours",{hap:9,rep:5},"You took candles to the neighbours in the great blackout. You'd lived there for years. You learned all their names."]]],
+  ["nx_letter",18,30,0.18,{years:[1964,1972]},"Your best friend writes from the war. The last page is just a drawing of your porch.",[
+    ["Write back every day",0.8,{hap:6,rep:5},"You wrote to your friend every day until they came home. They'd kept each letter, in order, in their helmet.",{hap:-8,rep:4},"You wrote to your friend every day until the letters stopped. Their mother gave you the drawing of the porch."],
+    ["Send your porch step",{hap:7,rep:3},"You sent your friend a splinter of the porch step. It came home in their pocket, and you glued it back in together."]]],
+  ["nx_tv",12,60,0.08,{years:[1958,1975]},"You're in the audience of a quiz show when a contestant faints. The host is looking for a volunteer.",[
+    ["Volunteer",0.45,{cash:0.8,rep:8},"You won {$} and a refrigerator on live television. Your mother told the man at the store, twice.",{hap:5,rep:2},"You went out on the first question. It was your own middle name. You did win a toaster."],
+    ["Wave at the camera",{hap:6},"You waved at the camera. Your entire street saw it. You were asked about it for a year."]]],
+  ["nx_staff",20,45,0.09,{job:"Campaign staffer",years:[1959,1976]},"The candidate's plane is late, forty reporters are waiting, and you're the only one with a clipboard.",[
+    ["Give a statement",0.6,{job:"Campaign staffer",rep:7},"You told forty reporters nothing at all for ten minutes, beautifully. The campaign hired you on the runway.",{rep:-4,hap:4},"You gave forty reporters a statement. It turns out that the candidate now supports free pie."],
+    ["Hand out doughnuts",{hap:5,rep:5},"You gave the reporters doughnuts. It was the kindest coverage of the whole campaign."]]],
+  ["nx_porch",45,95,0.09,{},{hap:8},"An old song came on and you danced in the kitchen in your socks. You remembered every word, and exactly where you'd been."]
+]);
+addEvents("anglo",[["Congress debated banning beer. Milwaukee is still laughing.",1917,1926],["A new dance has been called a threat to civilization. Lessons are fifty cents.",1912,1929],["Every family on the block now owns a radio. The block is much louder.",1924,1938],["Montreal has asked, in two languages, when the garrison is leaving.",1917,1935],["A man crossed the Atlantic by zeppelin and complained about the soup.",1919,1938],["Women voted for President for the first time. Several candidates have bought new hats.",1920,1920],["A pretzel shortage was narrowly averted."]],[
+  ["an_pigeon",8,30,0.1,{years:[1900,1925]},"An exhausted carrier pigeon has landed on your windowsill. It isn't carrying a message, only a very stern look.",[
+    ["Feed it",{hap:7,flag:"carrier"},"You fed the stern carrier pigeon and named it the Colonel. It inspects your windowsill each morning."],
+    ["Train it",0.7,{hap:7,sma:3,flag:"carrier"},"You trained the stern pigeon to carry notes to your best friend. It adds a stain if it disapproves.",{hap:5,flag:"carrier"},"You tried to train the stern pigeon. It has trained you to buy better corn."]]],
+  ["an_pigeon2",18,50,0.2,{need:"carrier",years:[1914,1935]},"The bridge is out, the wires are down, and a train full of people is due in an hour. The Colonel is already on your arm.",[
+    ["Send the Colonel",0.75,{rep:16,hap:9},"The Colonel carried your warning down the line, and the train stopped a hundred yards short. The bird was given a medal, and wore it badly.",{rep:9,hea:-3,hap:5},"The Colonel flew off, and you ran after it with a lantern, in case. You both reached the train together."],
+    ["Run it yourself",0.6,{rep:14,hea:2},"You ran four miles down the track with a lantern and stopped the train. The Colonel had overtaken you.",{hea:-5,rep:9},"You ran until your ankle went, and the Colonel took the lantern's ribbon on ahead. The train stopped."]]],
+  ["an_flat",9,45,0.09,{years:[1902,1932]},"A neighbour has built a flying machine from bedsheets and a bicycle. It needs somebody light, or brave.",[
+    ["Climb aboard",0.55,{hap:12,rep:8},"You flew the bedsheet flying machine over the brewery and back. The whole shift came out to cheer.",{hea:-7,hap:7},"You flew the bedsheet flying machine for nine seconds. It landed on you, rather than the reverse."],
+    ["Hold the bicycle",{sma:3,hap:4},"You held the bicycle while your neighbour flew eleven yards. You were both very quiet, and then you weren't."]]],
+  ["an_neighbour",16,45,0.2,{years:[1916,1919]},"Someone has painted a word on the English baker's window. They're scrubbing at it alone.",[
+    ["Fetch a brush",{rep:8,hap:8},"You scrubbed the English baker's window with them. By noon there were nine of you, and there were buns."],
+    ["Buy all the bread",{cash:-0.03,rep:6,hap:6},"You bought all of the English baker's bread for {$} and gave it out on the street, saying loudly where it was from."]]],
+  ["an_paper",16,50,0.09,{job:"Newspaperman",years:[1908,1945]},"You've just seen a senator climb out of a laundry chute. A newspaper editor asks if anyone saw anything.",[
+    ["Tell the editor",0.7,{job:"Newspaperman",rep:8},"Your story about the senator in the laundry chute ran on the front page. The paper gave you a desk and a hat.",{rep:-3,hap:4},"You told the editor about the senator in the laundry chute. It was the editor's brother-in-law. You did get a hat."],
+    ["Tell the senator you'll forget it",0.6,{cash:0.6,hap:-2},"The senator helped you forget about the laundry chute with {$}.",{hap:4,rep:3},"You told the senator that you'd forget it. He burst into tears and told you everything. You've had to forget a lot."]]],
+  ["an_league",20,50,0.12,{years:[1919,1932]},"A soldier from the other side knocks at your door. He has your lost watch, or someone's, and has walked a long way to return it.",[
+    ["Ask him in",{hap:10,rep:6},"You asked the old enemy in for supper. The watch wasn't yours. You found the family together, that winter."],
+    ["Take the watch and thank him",{hap:2,sma:1},"You thanked the soldier for the watch at the door. You've wished since that you'd asked his name."]]],
+  ["an_dance",16,40,0.1,{years:[1912,1935]},"The band has started to play something new, and nobody knows how to dance to it.",[
+    ["Make something up",0.6,{rep:9,hap:10},"You made up a dance on the spot. By the spring they were doing it in Berlin, with worse knees.",{hap:6,hea:-3},"You made up a dance on the spot, into a table. They're doing that part in Berlin, too."],
+    ["Ask the trombonist",{hap:7},"You asked the trombonist how to dance to it. 'We don't know either,' they said. 'We're making it up.'"]]],
+  ["an_porch",45,95,0.09,{},{hap:7},"The whole street sat out on its steps that evening. Someone had an accordion, and nobody asked whose side it was on."]
+]);
+addEvents("soccer",["A goalkeeper was thanked in a presidential address.","Baseball announced a comeback. Eleven people have bought tickets.","A referee's autobiography was criticised by both sides.",["A mullet deflected in the winning goal.",1982,1993],["The President took a penalty on the White House lawn. The Secret Service saved it.",1985,2100],["Every kid in America is trying to grow Maradona's hair.",1980,1992]],[
+  ["sn_ball",7,25,0.11,{},"An old man in the park has a leather ball older than you are. 'Come on,' he says. 'Take it off me.'",[
+    ["Try",{hap:8,hea:2,flag:"oldman"},"You tried to take the ball off the old man for an hour. You never touched it. He told you to come back tomorrow."],
+    ["Ask how he does it",{sma:4,hap:6,flag:"oldman"},"You asked the old man how he did it. He said, 'I look at your ears.' You've been thinking about it ever since."]]],
+  ["sn_ball2",16,60,0.16,{need:"oldman"},"The old man's bench is empty. The leather ball's on it, with a ticket to a stadium being named after him.",[
+    ["Go, and bring the ball",{hap:11,rep:9},"You took the leather ball to the old man's stadium. He'd won a World Cup, and never said. He was in the front row, and nodded at your ears."],
+    ["Take the ball to the park",{hap:12,rep:6},"You took the leather ball to the park, and a small child was standing there. 'Come on,' you said. 'Take it off me.'"]]],
+  ["sn_mascot",14,40,0.07,{},"The mascot has fainted in the heat, there's a full house, and the eagle suit looks about your size.",[
+    ["Put it on",0.6,{hap:10,rep:8,cash:0.1},"You did a cartwheel in the eagle suit and the stadium went wild. They paid you {$} and let you keep a wing.",{hea:-4,hap:6},"You did a cartwheel in the eagle suit, into the tuba section."],
+    ["Fan the mascot with a programme",{rep:5,hap:4},"You fanned the mascot back to life. They gave you their seat, and a feather."]]],
+  ["sn_pen",10,35,0.09,{},"It's the last kick of the Sunday league cup. Everyone on your team is looking at their boots. Then at you.",[
+    ["Blast it",0.5,{rep:9,hap:10},"You blasted the last penalty of the Sunday league cup into the top corner. You were carried to the pizza place.",{hap:-2,rep:-1},"You blasted the last penalty of the Sunday league cup. It landed in a wedding. They returned it, with cake."],
+    ["Chip it, slowly",0.45,{rep:14,hap:12},"You chipped the last penalty down the middle. The keeper dived, and had time to be sorry about it.",{rep:-4,hap:2},"You chipped the last penalty into the keeper's arms. He said, 'Thank you.'"]]],
+  ["sn_radio",18,55,0.06,{job:"Sports radio host"},"The commentator has lost his voice mid-match. He's pointing at the microphone, then at you.",[
+    ["Commentate",0.65,{job:"Sports radio host",rep:8,hap:4},"You shouted 'GOAL' for forty-one seconds. The station gave you a show, and some honey.",{hap:4,rep:-2},"You commentated on the match for ten minutes. It was the wrong match. It was more exciting."],
+    ["Hold up signs",{hap:6,rep:2},"You held up signs for the radio audience. It was called 'the most restful match in years'."]]],
+  ["sn_rival",12,65,0.06,{},"You've sat down in the wrong end of the stadium, in the wrong shirt. The singing has stopped.",[
+    ["Start their song",0.65,{rep:10,hap:9},"You started up the rivals' own song, and they took it from there. They bought you nachos.",{hap:3,rep:-3},"You started up the rivals' song and got the words wrong. They corrected you, all nine thousand of them."],
+    ["Turn the shirt inside out",0.6,{hap:3},"You turned your shirt inside out in the rivals' end. The man beside you winked. His was inside out as well.",{hea:-4,hap:2},"You turned your shirt inside out, revealing your lucky vest, which was worse."]]],
+  ["sn_bus",16,70,0.05,{},"The visiting team's bus has broken down outside your house, and kick-off is in an hour.",[
+    ["Drive them in your car, in trips",{rep:11,hap:9},"You drove the visiting team to the match in four trips. They beat yours 3-0, and dedicated it to you."],
+    ["Offer them lunch",0.5,{rep:7,hap:7},"You gave the visiting team a very big lunch. They drew with the worst side in the league, smiling.",{rep:-3,hap:5},"You gave the visiting team a very big lunch. The league has asked for a word about the meatballs."]]],
+  ["sn_evening",45,95,0.09,{},{hap:8},"You watched the kids play until they couldn't see the ball any more, and then until they couldn't see each other, and still nobody went in."]
 ]);
 
 // ===== Actions =====
