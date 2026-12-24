@@ -1332,6 +1332,7 @@ function viewEvent(s){
 
 function viewBuild(s){
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Build and hire</h2><button id="back">Back to the lot</button></div>
+ <p class="${s.money<featureCost(s)?'bad':'muted'}">A Feature costs about ${money(featureCost(s))} right now. ${s.money<featureCost(s)?'You don’t have enough for one.':`You can spend ${money(s.money-featureCost(s))} and still make one.`}</p>
  <h3 class="sec">Film schools</h3><p class="muted" style="margin-top:0">Fund scholarships and each school sends you graduates every season. Sign them cheaply before the rivals snap them up. Your crew gets better with every picture.</p>
  <div class="ups">${SCHOOLS.map(sc=>{const lv=(s.schools||{})[sc.id]||0;const c=fundCost(s,lv);return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${sc.name}</h3><p>${lv===0?'Fund scholarships: one graduate a season.':lv===1?'You fund scholarships. Endow a building for two graduates a season, and better ones.':'Fully endowed. Two strong graduates a season.'}</p>${s.year<sc.year?`<span class="muted">Opens in ${sc.year}</span>`:lv>=2?'<span class="owned">Your name is on the building</span>':`<button class="go" data-fund="${sc.id}" ${c>s.money?'disabled':''}>${lv?'Endow a building':'Fund scholarships'} · ${money(c)}</button>`}</div>`}).join('')}</div>
  ${(s.prospects||[]).length?`<h3 class="sec">This season’s graduates</h3><div class="ups">${s.prospects.map((p,i)=>`<div class="card"><h3 style="font-size:18px">${esc(p.name)}</h3><p style="margin:0">${ROLES[p.role]} from ${p.school}. Talent ${'★'.repeat(Math.round(p.t))}${'☆'.repeat(5-Math.round(p.t))}. A ${ROLES[p.role].toLowerCase()} ${ROLE_FX[p.role]}.</p><button class="go" data-sign="${i}" ${K(5,s)>s.money||(s.crew||[]).length>=6?'disabled':''}>Sign · ${money(K(5,s))}</button></div>`).join('')}</div><p class="muted">Anyone you don’t sign this season joins a rival studio.</p>`:''}
@@ -1368,7 +1369,35 @@ function render(){
  app.querySelectorAll('.vault details').forEach((x,i)=>{if(archiveOpen[i]&&S.phase==='lot')x.open=true});
  window.scrollTo?.(0,keep||archiveOpen.some(Boolean)&&S.phase==='lot'?scroll:0);
 }
-function confirmBox(msg,yes){ovl.innerHTML=`<div class="ovl"><div class="card"><p>${msg}</p><div class="row"><button class="go" id="cy">Yes</button><button id="cn">Cancel</button></div></div></div>`;document.getElementById('cy').onclick=()=>{ovl.innerHTML='';yes()};document.getElementById('cn').onclick=()=>{ovl.innerHTML=''}}
+function confirmBox(msg,yes,ok='Yes',no='Cancel',safe=false){
+ const y=`<button class="${safe?'':'go'}" id="cy">${ok}</button>`,n=`<button class="${safe?'go':''}" id="cn">${no}</button>`;
+ ovl.innerHTML=`<div class="ovl"><div class="card" role="alertdialog" aria-modal="true" aria-describedby="cmsg"><p id="cmsg">${msg}</p><div class="row">${safe?n+y:y+n}</div></div></div>`;
+ const back=document.activeElement,cy=document.getElementById('cy'),cn=document.getElementById('cn');
+ cy.onclick=()=>{ovl.innerHTML='';yes()};cn.onclick=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true})};(safe?cn:cy).focus();
+}
+// What a between-pictures button would cost, or 0 if it isn't a purchase.
+function spendOf(s,b){
+ const x=b.dataset;
+ if(b.id==='expand')return K(220*((s.parkLevel||0)+1),s);
+ if(x.u)return upCost(s,UPS.find(u=>u.id===x.u));
+ if(x.h)return K(STAFF.find(y=>y.id===x.h).hire,s);
+ if(x.fund)return fundCost(s,(s.schools||{})[x.fund]||0);
+ if(x.sign!=null)return K(5,s);
+ if(x.right!=null)return deals[x.deal][3]?K(deals[x.deal][2],s):0;
+ if(x.agent&&['short','long','hire','gift'].includes(x.action))return x.action==='gift'?K(8,s):price(s,people(s).find(y=>y.uid===+x.agent))*(x.action==='long'?2:1);
+ if(x.o!=null&&s.phase==='event'){const o=currentEvent(s).opts[+x.o];return o.cost?o.cost(s):0}
+ return 0;
+}
+const featureCost=s=>K(TIERS[1].base,s)+unkFee(s),cheapestCost=s=>K(TIERS[0].base,s)+unkFee(s);
+// Warn only when this purchase crosses a line: no Feature next, or no picture at all.
+function cashWarning(s,cost){
+ const left=s.money-cost,crosses=n=>s.money>=n&&left<n;
+ if(cost<=0||left<0)return '';
+ if(crosses(cheapestCost(s)))return `<b>This leaves you ${money(left)}, too little to make any picture.</b><br>Even a B-picture costs ${money(cheapestCost(s))}. ${s.loans?'You’ve used your bank loan, so this could close the studio.':'You’d need the bank’s one-time loan, which costs fame.'}`;
+ if(crosses(featureCost(s)))return `<b>This leaves you ${money(left)}, too little for a Feature.</b><br>A Feature costs about ${money(featureCost(s))}, so your next picture would have to be a B-picture.`;
+ return '';
+}
+let spendAnyway=false;
 
 app.addEventListener('change',e=>{
  if(e.target.id==='pace'){S.speed=+e.target.value;save()}
@@ -1380,6 +1409,8 @@ app.addEventListener('click',e=>{
  if(b.id==='start'){const n=(document.getElementById('sname').value||'').trim()||'Starlight Pictures';const go=()=>{S=fresh(n);S.level=document.querySelector('#level').value;render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
  if(b.id==='cont'){S=load();render();return}
  if(!s)return;
+ const warn=spendAnyway?'':cashWarning(s,spendOf(s,b));
+ if(warn){confirmBox(warn,()=>{spendAnyway=true;try{b.click()}finally{spendAnyway=false}},'Spend it anyway','Keep the cash',true);return}
  if(s.phase==='setup'){const st=s.setup;
   if(b.dataset.area){st.area=b.dataset.area;render();return}
   if(b.dataset.origin){st.origin=b.dataset.origin;const mx=ORG(st.origin).seats;st.family=st.family.slice(0,mx);render();return}
