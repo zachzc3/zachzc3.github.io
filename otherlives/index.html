@@ -47,7 +47,7 @@ header h1 span{color:var(--acc)}
 .st em,.mini em{display:block;height:100%;border-radius:6px;transition:width .4s}
 .hi{background:var(--hi)}.md{background:var(--md)}.lo{background:var(--lo)}
 .st b{text-align:right;font-size:14px}
-.st.rule em{background:#9277d6}.st.rule span{font-weight:700}
+.st.rule span{font-weight:700}
 .ill{margin:2px 0 0;color:var(--lo);font-size:14px;font-weight:700}
 nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;gap:4px;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
 nav button{background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;font-weight:700;min-height:52px;cursor:pointer;border-radius:12px;padding:4px}
@@ -1533,7 +1533,7 @@ function changes(L,t){
   const o=SNAP;if(!o||o.id!==L.id)return [];
   const out=[],put=(d,n)=>{if(d)out.push((d>0?"+":"-")+Math.abs(d)+" "+n);};
   STATS.forEach(([k,n])=>put(L.s[k]-o.s[k],n));
-  if(L.world===o.world&&o.fav!=null)put(favor(L)-o.fav,W(L).rule.long);
+  if(L.world===o.world&&o.fav!=null&&favor(L)!=null)put(favor(L)-o.fav,W(L).rule.long);
   if(L.job&&L.job.t===o.job)put(L.job.perf-o.perf,"Performance");
   const moved=L.rel.filter(r=>r.id in o.close&&r.close!==o.close[r.id]);if(moved.length===1)put(moved[0].close-o.close[moved[0].id],"Closeness");
   const d=Math.round(L.cash-o.cash),m=fmt(L,Math.abs(d));if(d&&L.world===o.world&&!t.includes(m))out.push((d>0?"+":"-")+m);
@@ -1565,7 +1565,7 @@ function newLife(o){
   }
   L.start={w:w.id,c:L.country,t:L.city,s:sex,y:L.year-L.age,st:STATS.map(([k])=>L.s[k])};// for the replay link
   if(o.family)o.family.forEach(r=>{r.id="r"+(L.nid++);L.rel.push(r);});
-  if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(w.rule?" "+w.rule.intro:""));}
+  if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:""));}
   else{lg(L,"You are now living as "+L.name+", age "+L.age+", in "+L.city+".");}
   return L;
 }
@@ -2930,15 +2930,21 @@ addEvents("soccer",["A goalkeeper was thanked in a presidential address.","Baseb
 
 // ===== World rules: something only one Earth keeps score of =====
 // A world with a rule gets a sixth bar (0 to 100). L.rule remembers it per world, so it's still there if you come back.
-// jobs = the least favor each job needs. Fall 20 below that and you can lose it.
-WM.cats.rule={n:"Favor",long:"Council favor",start:40,
+// n and long name it, word goes in a sentence, col is the bar. jobs = the least each job needs. year(L) runs every birthday,
+// html(L) gives [heading, state, explanation] for Activities, saves(L) may get you off a crime, heir(v) is what a child starts with,
+// off(L) turns it off in some countries. favor() and addFavor() read and change it, whatever the world calls it.
+WM.cats.rule={n:"Favor",long:"Council favor",word:"Council favor",col:"#9277d6",start:40,heir:v=>40+Math.round((v-40)/2),
+  pardon:{need:40,cost:30,t:"Ask the Council for a pardon",d:"Costs 30 favor. You'd be out today.",no:"You need at least 40% Council favor.",say:"A councillor strolled in, sat on your sentence and refused to move. You're free."},
+  year:L=>councilYear(L),html:L=>councilHtml(L),saves:L=>councilSaves(L),
   intro:"Here, the Feline Council's favor decides what a human may do.",
   jobs:{"Can opener technician":30,"Council page":45,"Cat therapist":45,"Box architect":45,"Royal treat taster":65,"Voice of the Humans":80}};
 WM.cats.jobs.push(J("Council page",32000,0,10),J("Voice of the Humans",140000,1,40));
 WM.cats.taste=["Admiral Fluff, the tabby who raised you up in the world, has been stealing from the Feline Council.",["Expose her","keep quiet"]];
-function favor(L){const r=W(L).rule;return r?(L.rule&&L.rule[L.world]!=null?L.rule[L.world]:r.start):null;}
+function favor(L){const r=W(L).rule;return r&&!(r.off&&r.off(L))?(L.rule&&L.rule[L.world]!=null?L.rule[L.world]:r.start):null;}
 function addFavor(L,d){const v=favor(L);if(v==null)return;(L.rule=L.rule||{})[L.world]=clamp(v+d);}
-function favorNeed(L,j){const r=W(L).rule;return r&&r.jobs[j[0]]||0;}
+function favorNeed(L,j){const r=W(L).rule;return favor(L)!=null&&r.jobs[j[0]]||0;}
+function ruleYear(L){if(favor(L)!=null&&L.age>=6)W(L).rule.year(L);}
+function ruleHtml(L){if(favor(L)==null)return "";const h=W(L).rule.html(L);return '<div class="card"><small>'+esc(h[0])+'</small><b>'+esc(h[1])+'</b><p>'+esc(h[2])+'</p></div>';}
 const fluff=L=>L.rel.find(r=>r.cat&&r.alive&&!r.gone),patron=L=>{const f=fluff(L);return f&&f.role==="Patron"?f:null;};
 function rescueOdds(L){const v=favor(L);return v==null||v<50?0:Math.min(0.85,(v-30)/100+(patron(L)?0.15:0));}
 // Caught breaking the law: the Council may step in, at a price.
@@ -2947,15 +2953,15 @@ function councilSaves(L){
   addFavor(L,-25);const f=patron(L);
   return "You were caught, but "+(f&&ch(0.5)?"Admiral Fluff walked into the courtroom and sat on the evidence.":"a councillor sat on the evidence until everybody gave up and went home.")+" You're free, and you owe them.";
 }
-function ruleYear(L){
-  const v=favor(L);if(v==null||L.age<6)return;
+function councilYear(L){
+  const v=favor(L);
   const rest=patron(L)?50:40;if(ch(0.5))addFavor(L,v>rest?-1:v<rest?1:0);// favor fades, and so do grudges
   if(L.job&&!L.jail&&v<favorNeed(L,[L.job.t])-20&&ch(0.35)){SNAP=snap(L);const t=L.job.t;L.jobsHeld.push(t);L.job=null;add(L,"hap",-9);lg(L,"The Council had a quiet word with your employer. You're no longer "+an(t)+".");SNAP=null;}
   else if(v<25&&L.age>=18&&L.cash>0&&ch(0.25)){SNAP=snap(L);const g=Math.min(L.cash,Math.round(W(L).cost*0.15));L.cash-=g;add(L,"hap",-3);lg(L,"You're out of favor with the Council. You were fined "+fmt(L,g)+" for "+pick(["using a door in the wrong direction","sitting in somebody's sunbeam","an unlicensed sneeze","looking at a cat in a tone"])+".");SNAP=null;}
 }
-function ruleHtml(L){
-  const v=favor(L);if(v==null)return "";const odds=Math.round(rescueOdds(L)*100);
-  return '<div class="card"><small>The Feline Council</small><b>'+(v<25?"You're out of favor":v<50?"They tolerate you":v<75?"One of the good ones":"The Council's favorite human")+'</b><p>'+(v<25?"Good jobs are closed to you, and you can be fined for almost anything.":"Favor opens better jobs. ")+(v<25?"":odds?"If you're caught breaking the law, there's a "+odds+"% chance a councillor steps in.":"At 50% you can call in favors, and a councillor might help if you're caught breaking the law.")+'</p></div>';
+function councilHtml(L){
+  const v=favor(L),odds=Math.round(rescueOdds(L)*100);
+  return ["The Feline Council",v<25?"You're out of favor":v<50?"They tolerate you":v<75?"One of the good ones":"The Council's favorite human",(v<25?"Good jobs are closed to you, and you can be fined for almost anything.":"Favor opens better jobs. ")+(v<25?"":odds?"If you're caught breaking the law, there's a "+odds+"% chance a councillor steps in.":"At 50% you can call in favors, and a councillor might help if you're caught breaking the law.")];
 }
 WM.cats.acts.push(
   {n:"Bring the Council a gift",d:"A dead mouse is traditional. Favor up.",min:7,cost:0.04,f:L=>{addFavor(L,rr(5,9));return pick(["The Council sniffed your gift and knocked it off the table. That means yes.","Your gift was accepted. The box it came in was accepted more.","The Council ignored your gift until you'd left. Then there was a scuffle."]);}},
@@ -3012,6 +3018,135 @@ WM.cats.ev=WM.cats.ev.filter(e=>e.id!=="ct_adopt").concat([
     {l:"Put it back on her",f:L=>{told(L);prize(L,"s_hat");const f=getFluff(L);f.close=100;add(L,"hap",20);addFavor(L,15);return "You set the hat back between her ears. 'Admiral of what, though?' she asked. 'The bath,' you said.";}}]}
 ]);
 
+const tale=(L,id)=>{(L.tales=L.tales||[]).push(id);},cashUp=(L,x)=>{const g=Math.round(W(L).cost*x);L.cash+=g;return fmt(L,g);};
+const loseJob=L=>{if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}},named=(L,k)=>L.rel.find(r=>r.plot===k&&r.alive&&!r.gone);
+const befriend=(L,k,o)=>named(L,k)||mkRel(L,"Friend",Object.assign({plot:k},o));
+const loseFriend=(L,k)=>{const r=named(L,k);if(r)r.alive=false;return !!r;};
+
+// ----- Steam Rome: influence. You save it up in order to spend it, and too much of it gets you stabbed. -----
+const OFFICES=[["Aedile",20,25,0.5,8],["Praetor",35,30,1.5,12],["Consul",55,38,4,20]];// name, influence it costs, least age, pay in years of living costs, standing
+const LAWS={bread:"Free bread",rail:"The railway dividend",valve:"The Lex Livia"};
+WM.steamrome.rule={n:"Influence",long:"Influence",word:"influence",col:"#9277d6",start:10,heir:v=>Math.round(v*0.6),
+  intro:"Here, everything has a price, and it's paid in influence.",
+  jobs:{"Senator of the Iron Senate":35},
+  pardon:{need:35,cost:35,t:"Lean on the magistrate",d:"Costs 35 influence. You'd be out today.",no:"You need at least 35% influence.",say:"The magistrate discovered that the paperwork had been eaten by a goat. You're free."},
+  saves(L){if(favor(L)<40||!ch(0.6))return "";addFavor(L,-25);return "You were caught, but the witness has retired to a very nice villa. It cost you a good deal of influence.";},
+  year(L){
+    if(L.age<14)return;const o=L.flags.office||0,t=L.job&&L.job.t;
+    addFavor(L,(favor(L)>10&&ch(0.6)?-1:0)+(t==="Senator of the Iron Senate"?4:t==="Imperial patent clerk"?1:0)+(L.age<70?o:0));
+    if(L.law==="bread"&&ch(0.6))add(L,"rep",1);if(L.law==="bread")add(L,"hap",1);
+    if(L.law==="rail"&&L.age>=18)L.cash+=Math.round(W(L).cost*0.2);
+    if(L.law==="valve"&&ch(0.7))add(L,"hea",1);
+  },
+  html(L){const v=favor(L),o=L.flags.office;return ["Your name in Rome",v<20?"Nobody in particular":v<40?"Somebody's friend":v<70?"A name people know":"Powerful enough to stab",
+    (o?"You've served as "+OFFICES[o-1][0]+". ":"")+(L.law?"Your law stands: "+LAWS[L.law]+". ":"")+"Spend influence on elections, laws, contracts and staying out of prison."+(v>=70?" Above 70%, people start sharpening things.":"")];}};
+WM.steamrome.taste=["Three thousand people are boarding an express train. You know the boiler is cracked, and its owner made your career.",["Stop it","say nothing"]];
+WM.steamrome.acts.push(
+  {n:"Do the rounds of the Forum",d:"Shake hands. Remember names. Influence up, happiness down.",min:12,f:L=>{addFavor(L,rr(3,6));add(L,"hap",-2);return pick(["You shook two hundred hands in the Forum. Four of them were steam-powered.","You asked after a senator's horse by name. He was very moved.","You nodded wisely for five hours. Three people have asked for your opinion."]);}},
+  {n:"Give a dinner",d:"Dormice, honey, politics. Influence up.",min:18,cost:0.12,f:L=>{addFavor(L,rr(7,12));add(L,"hap",2);return "You gave a dinner for thirty. Two alliances were made and one toga was ruined.";}},
+  {n:"Stand for office",d:"Win or lose, the campaign costs influence.",min:25,req:L=>(L.flags.office||0)<3,sub:L=>{const o=OFFICES[L.flags.office||0];
+    if(L.age<o[2]||favor(L)<o[1])return [{l:"Ask what it takes to be "+o[0],f:()=>"To stand for "+o[0]+" you need to be "+o[2]+" and have "+o[1]+"% influence."}];
+    return [{l:"Run for "+o[0]+" ("+o[1]+" influence)",f:L=>{addFavor(L,-o[1]);if(ch(clamp(45+L.s.rep/4+L.s.sma/8,5,90)/100)){L.flags.office=(L.flags.office||0)+1;add(L,"rep",o[4]);add(L,"hap",10);return "You won! You served your year as "+o[0]+", and it was worth "+cashUp(L,o[3])+" to you, all of it nearly legal.";}add(L,"hap",-8);return "You lost the election for "+o[0]+" by eleven votes. Twelve of them were yours.";}}];}},
+  {n:"Pass a law",d:"Costs 50 influence. It stands for the rest of your life, or until you replace it.",min:25,req:L=>favor(L)>=50,sub:L=>[
+    ["bread","Free bread for the city","You passed the bread law. The whole city eats, and it knows who to thank. Happiness and standing will rise."],
+    ["rail","A railway dividend for every citizen","You passed the railway dividend. Every year, a little of every ticket comes to you. And to everybody else, of course."]].filter(x=>L.law!==x[0]).map(x=>({l:x[1],f:L=>{addFavor(L,-50);L.law=x[0];add(L,"rep",8);return x[2];}}))},
+  {n:"Spend some influence",d:"Quiet words in useful ears.",min:18,req:L=>favor(L)>=20,sub:L=>[
+    {l:"Steer a contract your way (20 influence)",f:L=>{addFavor(L,-20);return "A viaduct was built where it wasn't strictly needed. You made "+cashUp(L,1.3)+".";}}
+  ].concat(L.job?[{l:"Have your employer reminded who you are (15 influence)",f:L=>{addFavor(L,-15);const was=L.job.pay;raisePay(L,1.25);return L.job.pay>was?"Your employer was reminded who you are. You now earn "+fmt(L,L.job.pay)+".":"Your employer knows exactly who you are, and already pays you as much as the job allows.";}}]:[])}
+);
+const theTrain=L=>{// the Aquila leaves with nobody stopping it
+  L.flags.wreck=1;const lost=L.flags.liviain&&loseFriend(L,"livia");add(L,"hap",lost?-25:-14);
+  return "Boiler nine went at the forty-first mile. Three hundred and twelve people died"+(lost?", and Livia was on the footplate.":".");};
+WM.steamrome.ev=(WM.steamrome.ev||[]).concat([
+  {id:"rm_livia",a:[7,12],p:0.7,once:1,self:1,req:L=>!L.jail,t:"Livia Ferraria, from the boiler yards, has built a steam engine the size of a loaf of bread. She needs somebody to hold the other end.",c:[
+    {l:"Hold the other end",f:L=>{befriend(L,"livia",{sex:"f",name:"Livia Ferraria",age:L.age+1,close:80});add(L,"hap",7);return "You held the other end. It took off, and so did both your eyebrows. Livia Ferraria is your best friend now.";}},
+    {l:"Ask how it works",f:L=>{befriend(L,"livia",{sex:"f",name:"Livia Ferraria",age:L.age+1,close:68});add(L,"sma",7);return "Livia explained boilers to you until it got dark. 'They always tell you first,' she said. 'You just have to listen.'";}}]},
+  {id:"rm_vapor",a:[15,20],p:0.7,once:1,self:1,req:L=>!L.jail,t:"Senator Crassus Vapor owns every railway worth riding, and he's taken a liking to you. 'I open doors,' he says. 'You'd only have to walk through them.'",c:[
+    {l:"Walk through them",f:L=>{L.flags.vapor=1;addFavor(L,22);return "You accepted, and were at a dinner with two generals by the weekend. You came home with "+cashUp(L,0.3)+" and somebody else's toga.";}},
+    {l:"Ask him to hire Livia too",f:L=>{befriend(L,"livia",{sex:"f",name:"Livia Ferraria",age:L.age+1,close:70});L.flags.vapor=L.flags.liviain=1;addFavor(L,10);const r=named(L,"livia");r.close=clamp(r.close+15);return "Livia got a job building engines for Crassus Vapor, and you got an invitation or two. She ran all the way to your house to tell you.";}},
+    {l:"Say no",f:L=>{add(L,"hap",4);add(L,"rep",4);return "You said that you could open your own doors. 'How charming,' said Crassus Vapor, and made a note of your name.";}}]},
+  {id:"rm_report",a:[21,25],p:0.75,once:1,self:1,req:L=>!L.jail,t:L=>"You've been handed a report by mistake. Boiler nine of the new Aquila express is cracked. Crassus Vapor has read it, and written 'Fine' in the margin."+(L.flags.liviain&&named(L,"livia")?" The report is in Livia's handwriting. She'll be driving.":""),c:[
+    {l:"Copy it out",f:L=>{L.flags.copied=1;add(L,"sma",3);return "You copied the report by lamplight, margin and all, and put it under a loose tile. You'd have proof, if it came to that.";}},
+    {l:"Take it to Crassus",f:L=>{addFavor(L,12);L.flags.vapor=1;add(L,"hap",-3);return "Crassus Vapor thanked you warmly, put the report in the stove and gave you "+cashUp(L,0.6)+". It's a good stove. It draws very well.";}},
+    {l:"Hand it back",f:L=>{add(L,"hap",-3);return "You handed the report back and said that you hadn't read it. You've thought about the word 'Fine' most nights since.";}}]},
+  {id:"rm_aquila",a:[26,31],p:0.8,once:1,self:1,req:L=>!L.jail&&!!L.seen.rm_report,t:L=>"The Aquila leaves Rome at noon with three thousand people aboard. Boiler nine is still cracked."+(L.flags.liviain&&named(L,"livia")?" Livia waves to you from the footplate.":"")+(L.flags.vapor?" Crassus Vapor, who made you, raises a glass from the platform.":" Crassus Vapor raises a glass from the platform."),c:[
+    {l:L=>favor(L)>=30?"Order it stopped (30 influence)":"Try to have it stopped (you've only "+favor(L)+" influence)",f:L=>{
+      const v=favor(L);if(v<30&&!ch(v/60)){addFavor(L,-v);tale(L,"steamrome");return "You shouted for the train to stop, and nobody knew who you were. "+theTrain(L);}
+      addFavor(L,-Math.min(v,30));tale(L,"steamrome");prize(L,"s_train");L.flags.stopped=1;
+      if(L.flags.copied){L.flags.ruined=1;add(L,"rep",22);add(L,"hap",12);addFavor(L,25);return "You stopped the Aquila and held up your copy of the report. The engineers opened boiler nine in front of the crowd, and it fell in half. Crassus Vapor left by a side door.";}
+      add(L,"rep",-6);add(L,"hap",3);return "You stopped the Aquila. The boiler was changed overnight, and by morning there was nothing to see. All Rome knows is that you made three thousand people late.";}},
+    {l:"Lie down on the track",f:L=>{tale(L,"steamrome");prize(L,"s_train");L.flags.stopped=1;add(L,"hea",-28);add(L,"rep",10);loseJob(L);return "You lay down on the track. The Aquila stopped with its front wheel on your sleeve and the brakes scalding you. Nobody died. You spent half a year in bed and lost your job.";}},
+    {l:"Say nothing",f:L=>{tale(L,"steamrome");addFavor(L,28);const m=cashUp(L,1.2);return "You raised your glass back. "+theTrain(L)+" Crassus Vapor sent you "+m+" and a card that said 'Fine'.";}}]},
+  {id:"rm_inquiry",a:[27,70],p:0.22,once:1,self:1,req:L=>!L.jail&&!!L.flags.wreck,t:L=>"The inquiry into the Aquila has a question for you. Somebody remembers that you'd read the report."+(L.flags.copied?" Your copy is still under the tile.":""),c:[
+    {l:"Tell them the truth",f:L=>{add(L,"hap",8);L.flags.ruined=1;if(L.flags.copied){add(L,"rep",6);addFavor(L,-10);return "You gave them your copy and told them what you'd done with it, which was nothing. Crassus Vapor was exiled to a rock. People don't quite meet your eye, but you sleep.";}
+      L.jail=2;loseJob(L);add(L,"rep",-8);addFavor(L,-15);return "You told them everything, with no proof but yourself. It was enough for Crassus Vapor, and it was enough for you as well. You got two years.";}},
+    {l:"Blame the driver",f:L=>{add(L,"hap",-14);if(ch(0.6)){addFavor(L,8);return "You blamed the driver"+(L.flags.liviain?". You blamed Livia. Her mother was in the room.":", who couldn't answer. His children were in the room.")+" The matter was closed.";}L.jail=3;loseJob(L);add(L,"rep",-22);addFavor(L,-30);return "You blamed the driver, and then somebody read out the driver's own report. You got three years, and nobody came to say goodbye.";}}]},
+  {id:"rm_ticket",a:[28,70],p:0.22,once:1,self:1,req:L=>!L.jail&&!!L.flags.stopped&&!L.flags.ruined,t:"Crassus Vapor has built a second Aquila, and sent you a ticket for its first run. It's one way.",c:[
+    {l:L=>named(L,"livia")?"Go, and bring Livia and a spanner":"Go, and bring a spanner",f:L=>{const l=named(L,"livia");if(ch(l?0.85:0.45)){L.flags.ruined=1;add(L,"rep",18);add(L,"hap",12);addFavor(L,25);return (l?"Livia put her ear to the boiler, and held up nine fingers.":"You put your ear to boiler nine and heard it ticking.")+" You stopped the train in the middle of the Forum and opened it up. This time all of Rome was looking.";}
+      add(L,"hea",-22);add(L,"rep",6);return "You found the crack a minute too late to be anywhere else. You got the carriages uncoupled first. You'll always have the limp.";}},
+    {l:"Send it back",f:L=>{addFavor(L,-10);add(L,"hap",-2);return "You returned the ticket. Crassus Vapor's friends stopped returning your letters.";}}]},
+  {id:"rm_lex",a:[34,88],p:0.2,once:1,self:1,req:L=>!L.jail&&(!!L.flags.stopped||!!L.flags.ruined),t:L=>"The Senate votes today on the Lex Livia: a safety valve on every boiler in the Empire. "+(L.flags.wreck&&L.flags.liviain?"You named it. ":"Livia wrote it on the back of a menu. ")+"It's a handful of votes short.",c:[
+    {l:"Spend every favor you're owed",f:L=>{const v=favor(L);addFavor(L,-v);L.law="valve";prize(L,"s_lex");add(L,"hap",20);add(L,"rep",18);return "You spent all of it: every favor, every dinner, every name. The Lex Livia passed by one. All over the Empire, very quietly, nothing exploded.";}},
+    {l:"Sell your vote",f:L=>{addFavor(L,15);add(L,"hap",-10);return "You were paid "+cashUp(L,1.8)+" to be at the baths during the vote. The steam was very thick. You kept listening for a tick.";}}]},
+  {id:"rm_knives",a:[25,90],p:0.16,self:1,req:L=>!L.jail&&favor(L)>=70,t:"Six senators have invited you to a meeting. It isn't on any calendar, and they've all worn long sleeves.",c:[
+    {l:"Give them some of what they want (25 influence)",f:L=>{addFavor(L,-25);return "You gave away two governorships and a railway. The senators put their hands back where you could see them.";}},
+    {l:"Wear iron under your toga",f:L=>{if(ch(0.65)){addFavor(L,5);add(L,"rep",6);return "There was a noise like a dropped tray. You looked at the six bent daggers, and asked if there was any other business.";}add(L,"hea",-30);return "You wore iron under your toga. One of the senators was tall, and went for the neck. You lived, which annoyed them.";}},
+    {l:"Don't go",f:L=>{addFavor(L,-12);add(L,"hap",-3);return "You sent your apologies. They met anyway, and the only thing stabbed was your reputation.";}}]}
+]);
+
+// ----- Space Frontier: oxygen. It runs down every year on Mars, and gold is always a long way from the pump. -----
+WM.spacewest.rule={n:"Oxygen",long:"Oxygen",word:"oxygen",col:"#4a9fd8",start:60,heir:()=>60,off:L=>L.country==="Old Earth",
+  intro:"Out here the air isn't free. Watch your oxygen.",
+  jobs:{"Prospector of space gold":40},
+  year(L){
+    if(L.jail)return;if(L.flags.freeair){addFavor(L,10);return;}
+    if(L.age<14)return;const t=L.job&&L.job.t;
+    addFavor(L,(t==="Moisture farmer"?6:t==="Space marshal"?3:t==="Territorial governor"?9:0)-rr(6,10));
+    if(favor(L)>=20)return;
+    const g=Math.round(W(L).cost*0.12);
+    if(L.age<18)addFavor(L,25);// your family sees to it
+    else if(L.cash>=g){SNAP=snap(L);L.cash-=g;addFavor(L,28);lg(L,"Your tanks ran low, so you had to buy air at the Company's price: "+fmt(L,g)+".");SNAP=null;}
+    else{SNAP=snap(L);add(L,"hea",-6);add(L,"hap",-4);addFavor(L,12);lg(L,"You couldn't pay for air. You breathed shallow for months and borrowed what you could.");SNAP=null;}
+  },
+  html(L){const v=favor(L);return ["Your oxygen",L.flags.freeair?"Breathe easy":v<20?"Running on fumes":v<45?"Getting thin":v<75?"Enough for now":"Full tanks",
+    L.flags.freeair?"The air's free now, and your tanks fill themselves.":"You use some every year. Run low and you'll have to buy it at the Company's price, or go short. Gold is a long walk from the pump, and the walk uses air."];}};
+WM.spacewest.taste=["Your oldest friend is trapped at the bottom of a canyon, on top of the biggest seam of gold on Mars. You've air for one trip.",["Bring back your friend","the gold"]];
+const dig=(name,air,odds,lo,hi,hurt,win,lose)=>({l:name+" ("+air+" oxygen)",f:L=>{addFavor(L,-air);if(ch(odds))return win.replace("{g}",cashUp(L,rr(lo*10,hi*10)/10));if(ch(hurt)){add(L,"hea",-rr(8,18));return "You ran out of air on the way back from the dig, and crawled the last mile. No gold, either.";}return lose;}});
+WM.spacewest.acts.push(
+  {n:"Fill your tanks",d:"At the Company pump. Oxygen up.",min:14,cost:0.1,f:L=>{addFavor(L,rr(24,32));return "You filled your tanks at the Company pump. The meter runs fast, and it's meant to.";}},
+  {n:"Scrape oxygen moss",d:"Free, cold and slow. Oxygen up, happiness down.",min:8,f:L=>{addFavor(L,rr(8,13));add(L,"hap",-3);return "You scraped moss off the north side of rocks until your gloves wore through. It smells of pennies, and it breathes.";}},
+  {n:"Prospect for gold",d:"The further you go, the more air it takes, and the more there is to find.",min:16,req:L=>favor(L)>=15,sub:L=>[
+    [10,dig("Pan the near ridge",10,0.5,0.2,0.6,0.02,"You panned the near ridge and found {g} in dust and one gold tooth.","You panned the near ridge and found a boot.")],
+    [25,dig("Ride out to the canyon",25,0.27,1.2,2.6,0.15,"You found a pocket of space gold in the canyon worth {g}.","The canyon was all red rock and echoes. Somebody'd been there first, in about 1870.")],
+    [45,dig("Cross to the far side",45,0.09,10,16,0.35,"You found the mother lode on the far side: {g}! You sat down next to it and laughed until your visor fogged.","You crossed to the far side and saw two moons rise at once. There wasn't any gold.")]].filter(x=>favor(L)>=x[0]+5).map(x=>x[1])},
+  {n:"Share your air",d:"A neighbour's running short. Costs 15 oxygen.",min:8,req:L=>favor(L)>=25&&!L.flags.freeair,f:L=>{addFavor(L,-15);add(L,"rep",8);add(L,"hap",5);return pick(["You hooked your neighbour up to your tank for the night. They'd do the same for you, and one day they may have to.","You gave a family passing through enough air to reach the next town. They named a goat after you."]);}}
+);
+const dusty=(L,c)=>befriend(L,"dusty",{sex:"m",name:"Dusty Calhoun",age:L.age+44,close:c});
+WM.spacewest.ev=(WM.spacewest.ev||[]).concat([
+  {id:"mz_dusty",a:[6,11],p:0.7,once:1,self:1,req:L=>!L.jail&&favor(L)!=null,t:"An old prospector called Dusty Calhoun is sitting on your porch with an empty tank and half a map.",c:[
+    {l:"Share your air",f:L=>{dusty(L,85);L.flags.map=1;addFavor(L,-12);add(L,"hap",6);return "You sat on the porch sharing one tank with Dusty Calhoun until the sun went down. He gave you the half a map. 'Other half's up here,' he said, and tapped his hat.";}},
+    {l:"Fetch your family",f:L=>{dusty(L,62);add(L,"sma",3);return "Your family filled Dusty Calhoun's tank and gave him supper. He's been coming by on Sundays ever since.";}}]},
+  {id:"mz_valve",a:[14,19],p:0.7,once:1,self:1,req:L=>!L.jail&&favor(L)!=null,t:"Vesta Holloway of the Holloway Air Company has put the price up again. Her men are padlocking the valve on the homestead next door, and there are children inside.",c:[
+    {l:"Open the valve after dark",f:L=>{if(ch(0.65)){add(L,"rep",10);add(L,"hap",8);L.flags.rebel=1;return "You opened the valve with a crowbar and a prayer. By morning, somebody had painted your initials on the pump house.";}add(L,"rep",6);addFavor(L,-25);L.flags.rebel=1;return "They caught you at the valve and took your air as payment. The valve stayed open, though. You'd bent it.";}},
+    {l:"Run them a hose from your own tank",f:L=>{addFavor(L,-22);add(L,"rep",8);add(L,"hap",4);return "You ran a hose across the yard and shared your air with next door until spring. You learned to talk less.";}},
+    {l:"Sign on with the Company",f:L=>{addFavor(L,35);L.flags.company=1;add(L,"rep",-8);return "You signed on with Holloway Air for "+cashUp(L,0.4)+" and a full tank. Next door had moved away by the spring. Nobody said where.";}}]},
+  {id:"mz_canyon",a:[21,27],p:0.8,once:1,self:1,req:L=>!L.jail&&favor(L)!=null&&!!named(L,"dusty"),t:L=>"The radio crackles. Dusty's at the bottom of Dead Man's Canyon with a broken leg and an hour of air, sitting on the biggest seam of gold on Mars. "+(favor(L)>=70?"Your tanks are full. You could make two trips.":"You've air for one trip."),c:[
+    {l:"Bring back Dusty",f:L=>{tale(L,"spacewest");dusty(L,80).close=100;L.flags.saved=1;addFavor(L,-30);add(L,"hap",10);add(L,"rep",8);return "You carried Dusty up nine hundred feet of rope, listening to him describe the gold all the way. The canyon wall came down that night. 'Plenty more rocks,' he said.";}},
+    {l:"Bring back the gold",f:L=>{tale(L,"spacewest");loseFriend(L,"dusty");L.flags.gold=1;addFavor(L,-30);add(L,"hap",-22);add(L,"rep",-6);return "You brought up "+cashUp(L,6)+" in gold. Dusty kept talking on the radio for a while, about the porch, and the sun going down. He never said that he minded.";}},
+    {l:L=>favor(L)>=70?"Bring back both (60 oxygen)":"Try for both on one tank",f:L=>{tale(L,"spacewest");const two=favor(L)>=70;if(two||ch(0.25)){prize(L,"s_both");dusty(L,80).close=100;L.flags.saved=L.flags.gold=1;addFavor(L,-60);add(L,"hap",18);add(L,"rep",12);return (two?"You made two trips.":"You made two trips on one tank, and don't remember the second.")+" Dusty came up first, and then "+cashUp(L,6)+" in gold, and then you, blue in the face and grinning.";}
+      loseFriend(L,"dusty");addFavor(L,-60);add(L,"hea",-24);add(L,"hap",-22);return "You tried to carry Dusty and the gold on one tank. He saw the gauge before you did, and let go of the rope. You woke up at the top with neither.";}}]},
+  {id:"mz_boots",a:[24,75],p:0.22,once:1,self:1,req:L=>!L.jail&&favor(L)!=null&&!!L.seen.mz_canyon&&!L.flags.saved,t:"A parcel comes from the undertaker at Dustgulch. It's Dusty's hat. Inside the lining is the other half of the map, and a note: 'For the kid on the porch.'",c:[
+    {l:"Follow the map",f:L=>{L.flags.lake=1;add(L,"hap",6);addFavor(L,-15);return "You put the two halves together, and wore the hat. It led past every gold field on Mars without stopping, to a crack in the ice at Red Rock. There was warm air coming out of it.";}},
+    {l:"Put it away",f:L=>{add(L,"hap",-9);return "You put the hat on a high shelf, facing the wall.";}}]},
+  {id:"mz_noon",a:[23,70],p:0.22,once:1,self:1,req:L=>!L.jail&&favor(L)!=null&&(!!L.flags.gold||!!L.flags.rebel),t:L=>"Vesta Holloway is outside with six hired guns. "+(L.flags.gold?"She'd like your gold claim.":"She remembers who opened that valve.")+" 'Noon,' she says, and looks at her watch. It's five to.",c:[
+    {l:"Meet her at noon",f:L=>{if(ch(0.35+L.s.rep/300)){add(L,"rep",18);add(L,"hap",10);return "You walked out at noon, and so did the barkeep, the marshal, the schoolteacher and the whole street behind you. Vesta Holloway counted, and got back on her horse.";}add(L,"hea",-28);add(L,"rep",10);return "You met Vesta Holloway at noon. You were quick. She was quicker. The doctor says the ray missed everything you really need.";}},
+    {l:"Cut the hose to their tanks",f:L=>{if(ch(clamp(35+L.s.sma/2,0,90)/100)){add(L,"rep",9);addFavor(L,20);return "You cut the hose at four minutes to noon. At noon exactly, six hired guns were walking very quickly back to the pump. You kept the tank.";}addFavor(L,-35);add(L,"hap",-6);return "You cut a hose at four minutes to noon. It was your own.";}},
+    {l:"Pay her off",f:L=>{const g=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*1.5));L.cash-=g;add(L,"hap",-6);add(L,"rep",-5);return "You paid Vesta Holloway "+(g?fmt(L,g):"with your best hat, because that's all you had")+". She tipped her own. She'll be back.";}}]},
+  {id:"mz_lake",a:[25,85],p:0.22,once:1,self:1,req:L=>!L.jail&&favor(L)!=null&&(!!L.flags.lake||(!!L.flags.saved&&!!named(L,"dusty"))),t:L=>(L.flags.lake?"You've found what the map was for.":"Dusty takes off his hat and gives you the other half of the map.")+" Under the ice at Red Rock is a cavern of blue moss, a mile long, and it's been making air for a million years.",c:[
+    {l:"Open it to everybody",f:L=>{L.flags.freeair=1;L.flags.airgift=1;addFavor(L,100);prize(L,"s_air");add(L,"hap",22);add(L,"rep",25);return "You ran a pipe to every town and never fitted a meter. Holloway Air closed in a month. On the first morning, people just stood in the street, breathing in and out.";}},
+    {l:"Fit a meter",f:L=>{L.flags.freeair=1;addFavor(L,100);add(L,"rep",-20);add(L,"hap",-6);const d=named(L,"dusty");if(d)d.close=5;return "You fitted a meter, and it's made you "+cashUp(L,12)+" so far. "+(d?"Dusty doesn't come by on Sundays any more. ":"")+"Children cross the road when they see your hat.";}}]}
+]);
+
 // ===== Actions =====
 // this year's two crushes, kept on the life so their names hold still
 function crushes(L){if(!L.crush||L.crush.age!==L.age)L.crush={age:L.age,f:rndName(W(L),L.country,"f"),m:rndName(W(L),L.country,"m")};return L.crush;}
@@ -3057,7 +3192,7 @@ function cross(L,wid){
   if(L.year<w.born[0]&&w.grp!=="era"){const ny=Math.max(L.year,w.born[0]+L.age);jump=" The seam also flung you forward in time: it is now "+w.yr(ny)+".";L.year=ny;}
   if(!L.visited.includes(w.id))L.visited.push(w.id);
   if(back)return "You stepped through the seam and back into "+L.city+", "+L.country+"."+reunite(L,w.id)+" Your money became "+fmt(L,kept)+"."+jump;
-  return "You stepped through the seam and out into "+L.city+", "+L.country+". This is Earth-"+w.num+", "+w.name+". "+w.short+(w.rule?" "+w.rule.intro:"")+" Your money became "+fmt(L,kept)+" in the local currency."+jump;
+  return "You stepped through the seam and out into "+L.city+", "+L.country+". This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:"")+" Your money became "+fmt(L,kept)+" in the local currency."+jump;
 }
 function riftEvent(L){
   const opts=WORLDS.filter(w=>w.id!==L.world&&w.grp!=="era").sort(()=>Math.random()-0.5).slice(0,3);
@@ -3141,7 +3276,7 @@ GEN.push(
 );
 
 function crimeDo(L,c){
-  const w=W(L);if(ch(c[2])){const ok=councilSaves(L);if(ok)return ok;const y=Math.max(1,Math.round((c[2]*8+rr(0,3))*(w.rule&&favor(L)<25?1.5:1)));addFavor(L,-10);L.jail=y;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-20);add(L,"hap",-20);L.flags.crimes=(L.flags.crimes||0)+1;return "You were caught. The court sentenced you to "+y+" year"+(y>1?"s":"")+".";}
+  const w=W(L);if(ch(c[2])){const ok=favor(L)!=null&&w.rule.saves&&w.rule.saves(L);if(ok)return ok;const y=Math.max(1,Math.round((c[2]*8+rr(0,3))*(w.id==="cats"&&favor(L)<25?1.5:1)));if(w.id!=="spacewest")addFavor(L,-10);L.jail=y;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-20);add(L,"hap",-20);L.flags.crimes=(L.flags.crimes||0)+1;return "You were caught. The court sentenced you to "+y+" year"+(y>1?"s":"")+".";}
   const g=Math.round(c[1]*rr(70,130)/100);L.cash+=g;add(L,"hap",3);L.flags.crimes=(L.flags.crimes||0)+1;return "You got away with it and pocketed "+fmt(L,g)+".";
 }
 
@@ -3269,7 +3404,7 @@ function ageUp(L){
   ruleYear(L);
   // relatives age & mortality
   L.rel.forEach(r=>{if(!r.alive)return;r.age++;r.close=clamp(r.close-rr(0,3));
-    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(!(r.cat&&L.age<30)&&ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
+    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(!((r.cat||r.plot)&&L.age<32)&&ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
     else if(r.age>105){r.alive=false;r.age=r.died||r.age;}
     else if(!r.died&&ch(Math.min(r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5),0.5)))r.died=r.age;});// you only find out if you get in touch
   // school
@@ -3363,7 +3498,7 @@ function continueAs(L,k){
   L.rel.filter(r=>r.alive&&r.gone&&!r.died&&/Spouse|Son|Daughter/.test(r.role)&&homeOf(r)).forEach(r=>fam.push({role:r.role==="Spouse"?(r.sex==="f"?"Mother":"Father"):r.sex==="m"?"Brother":"Sister",sex:r.sex,name:r.name,age:r.age,close:r.close,alive:true,gone:true,left:r.left,from:homeOf(r),then:r.then}));
   const N=newLife({world:L.world,country:L.country,sex:k.sex,name:k.name,age:k.age,year:L.year,cash:inheritance,noParents:true,family:fam,gen:L.gen+1,
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
-  N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,Math.round((favor(L)-W(L).rule.start)/2));// a family's name counts for something
+  N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<12)N.ed.in="pri";else if(k.age>=12&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
   lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");
   return N;
@@ -3696,7 +3831,7 @@ function render(){
   $("app").hidden=false;const w=W(L);theme(w);
   $("banner").innerHTML=art(w)+'<div class="bt"><div class="bg">'+globe(w,46)+'</div><div><b>'+esc(eN(w))+' <small>'+esc(w.name)+'</small></b><span>'+esc(L.city)+", "+esc(L.country)+" · "+esc(yearStr(L))+'</span></div></div>';
   $("who").innerHTML='<div class="av">'+face(L)+'</div><div class="wn"><h2>'+esc(L.name)+'</h2><p>'+esc(statusLine(L))+'</p></div><div class="wm"><span>Age</span><b>'+L.age+'</b></div><div class="wm"><span>Bank</span><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div>';
-  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
+  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
   $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("");
   const lg_=$("log");lg_.scrollTop=lg_.scrollHeight;
   $("bCareer").querySelector("span").textContent=schoolStatus(L)?"School":"Career";
@@ -3776,6 +3911,10 @@ const ACH=[
   ["s_sauce","Seconds, Please","The Dry Century: stay out of an argument about sauce."],
   ["s_hat","Permission to Come Aboard","Feline Dominion: stay on good terms with an admiral, one way or another."],
   ["s_voice","Nine Thousand Tins","Feline Dominion: be owed a very large favor."],
+  ["s_train","The Noon Express","Steam Rome: make three thousand people late."],
+  ["s_lex","Nothing Exploded","Steam Rome: spend everything you have on one good law."],
+  ["s_both","Two Trips","Space Frontier: refuse to choose."],
+  ["s_air","Breathe Easy","Space Frontier: put Holloway Air out of business."],
   ["s_fly","Bright Lights","Bugworld: ride something you raised yourself."]
 ]]];
 const ACHS=ACH.flatMap(g=>g[1]);
@@ -3965,8 +4104,8 @@ function bind(map){$("shB").querySelectorAll("[data-a]").forEach(b=>b.onclick=()
 
 function openActs(){
   const L=S.cur;if(!L.alive)return;
-  if(L.jail){const m={};let h='<p class="note">You are in prison. '+L.jail+' year'+(L.jail>1?"s":"")+' left.</p>'+row({a:"behave",t:"Keep your head down",d:"Good behaviour might shorten your sentence."})+row({a:"escape",t:"Attempt an escape",d:"Risky. Very risky."})+row({a:"lift",t:"Work out in the yard",d:"Health up."})+(favor(L)!=null?row({a:"pardon",t:"Ask the Council for a pardon",d:favor(L)<40?"You need at least 40% Council favor.":"Costs 30 favor. You'd be out today.",off:favor(L)<40}):"");
-    m.pardon=()=>{addFavor(L,-30);L.jail=0;add(L,"hap",8);const t="A councillor strolled in, sat on your sentence and refused to move. You're free.";lg(L,t);after(t,openActs);};
+  if(L.jail){const m={},pd=favor(L)!=null&&W(L).rule.pardon;let h='<p class="note">You are in prison. '+L.jail+' year'+(L.jail>1?"s":"")+' left.</p>'+row({a:"behave",t:"Keep your head down",d:"Good behaviour might shorten your sentence."})+row({a:"escape",t:"Attempt an escape",d:"Risky. Very risky."})+row({a:"lift",t:"Work out in the yard",d:"Health up."})+(pd?row({a:"pardon",t:pd.t,d:favor(L)<pd.need?pd.no:pd.d,off:favor(L)<pd.need}):"");
+    m.pardon=()=>{addFavor(L,-pd.cost);L.jail=0;add(L,"hap",8);const t=pd.say;lg(L,t);after(t,openActs);};
     m.behave=()=>{if(L.done.includes("behave"))return after(null);L.done.push("behave");let t="You kept your head down.";if(ch(0.3)&&L.jail>1){L.jail--;t="Good behaviour took a year off your sentence.";}lg(L,t);after(t,openActs);};
     m.escape=()=>{if(L.done.includes("escape"))return after(null);L.done.push("escape");let t;if(ch(0.15)){L.jail=0;add(L,"rep",-10);t="You tunnelled out with a spoon! You're free, technically.";}else{L.jail+=2;add(L,"hea",-10);t="Guards caught you halfway over the wall. Two more years.";}lg(L,t);after(t,openActs);};
     m.lift=()=>{if(L.done.includes("lift"))return after(null);L.done.push("lift");add(L,"hea",rr(3,7));const t="You did push-ups until your arms gave out.";lg(L,t);after(t,openActs);};
@@ -4011,7 +4150,7 @@ function openCareer(){
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
     h+='<h4>Jobs in '+esc(L.country)+'</h4>';
     w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
-      h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% Council favor":need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
+      h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
       m["j"+i]=()=>{L.done.push("apply:"+j[0]);const t=applyJob(L,j);lg(L,t);after(t,openCareer);};});
   }else if(!L.job&&!sc)h+='<p class="note">You can start applying for jobs at 16.</p>';
   sheet(sc?"School":"Career",h);bind(m);
