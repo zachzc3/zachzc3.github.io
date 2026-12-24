@@ -117,6 +117,15 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 #evR{margin:6px 18px;padding:12px 14px;background:var(--soft);border-radius:14px;font-weight:600}
 #evC{display:grid;gap:8px;padding:10px 18px max(18px,env(safe-area-inset-bottom))}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:120px;background:var(--ink);color:var(--panel);padding:12px 16px;border-radius:14px;max-width:min(92vw,520px);z-index:9;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+/* achievements */
+#achp{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:10;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,420px);background:#ffd166;color:#1d1b22;border-radius:16px;padding:10px 18px 10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4);pointer-events:none;animation:achin .3s ease-out}
+#achp[hidden]{display:none}#achp svg{flex:none;width:30px;height:30px}#achp small{display:block;font-size:13px}#achp b{font-size:17px;line-height:1.2}
+@keyframes achin{from{opacity:0;transform:translate(-50%,-20px)}}
+@media(prefers-reduced-motion:reduce){#achp{animation:none}}
+.ach{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:10px 14px;margin:6px 0}
+.ach svg{flex:none;box-sizing:content-box;padding:7px;border-radius:50%;color:var(--mut);border:1px dashed var(--mut)}.ach.on svg{background:#ffd166;color:#1d1b22;border:1px solid #ffd166}
+.ach span{flex:1;min-width:0}.ach b{display:block;font-size:16px;font-weight:600}.ach small{display:block;color:var(--mut);font-size:13px}.ach .by{color:var(--ink)}
+.ach em{font-style:normal;font-weight:700;font-size:13px;white-space:nowrap}.ach:not(.on) em{color:var(--mut)}
 /* minigames */
 #mg{z-index:7}.mgp{max-width:520px}#mgB{padding:0 18px max(20px,env(safe-area-inset-bottom));overflow-y:auto}
 .mgd{margin:0 0 12px;color:var(--mut)}.mgs{text-align:center;font-weight:700;min-height:1.5em;margin:10px 0}.mgr{font-size:18px;font-weight:600;background:var(--soft);border-radius:14px;padding:14px;margin:4px 0}
@@ -151,6 +160,7 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 <div id="ev" hidden><div class="pan evp" role="dialog" aria-modal="true" aria-labelledby="evT"><div class="evh" id="evW"></div><p id="evT"></p><p id="evR" hidden></p><div id="evC"></div></div></div>
 <div id="mg" hidden><div class="pan mgp" role="dialog" aria-modal="true" aria-labelledby="mgT"><div class="ph"><h2 id="mgT"></h2><button class="x" id="mgX" aria-label="Quit the minigame">&times;</button></div><div id="mgB"></div></div></div>
 <div id="toast" hidden role="status"></div>
+<div id="achp" hidden role="status"></div>
 <script>
 // ===== Worlds (timelines) =====
 // jobs: [title, pay per year, education needed (0 none,1 secondary,2 trade,3 degree), smarts needed, danger (1=normal)]
@@ -1615,12 +1625,13 @@ const GEN=[
 ];
 
 // ===== Extra world events =====
-// Effects: hap/hea/sma/loo/rep change a stat, cash is in years of living costs, flag is remembered for later events, job hires you.
+// Effects: hap/hea/sma/loo/rep change a stat, cash is in years of living costs, flag is remembered for later events, job hires you. ach = earns that achievement.
 function fx(L,o,t){
   let g=0;
   for(const k in o){
     if(k==="cash"){g=Math.round(W(L).cost*o.cash);if(g<0)g=-Math.min(-g,Math.max(L.cash,0));L.cash+=g;}
     else if(k==="flag")L.flags[o.flag]=1;
+    else if(k==="ach")(L.won=L.won||[]).push(o.ach);
     else if(k==="job"){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,o.job);}
     else add(L,k,o[k]);
   }
@@ -1636,6 +1647,7 @@ function addEvents(wid,news,rows){
     const e={id,a:[from,to],p,req:L=>!L.jail&&(!o.need||!!L.flags[o.need])&&(!o.cash||L.cash>=W(L).cost*o.cash)&&(!o.job||(!L.retired&&L.ed.in!=="uni"&&L.ed.in!=="trade"&&(!L.job||L.job.t!==o.job)))};
     e.self=1;if(!o.again)e.once=1;if(o.years)e.y=o.years;
     if(typeof x==="string"){e.t=x;e.c=y.map(optn);}else e.f=L=>fx(L,x,y);
+    if(o.need&&e.c)e.c.forEach(c=>{const f=c.f;c.f=L=>{(L.tales=L.tales||[]).push(wid);return f(L);};});// a story seen through, for achievements
     return e;
   }));
 }
@@ -1916,7 +1928,7 @@ addEvents("bugs",["A moth ate the national flag, and then the flagpole.","The Qu
     ["Leave it a cabbage",{hap:2},"You left the giant caterpillar a cabbage. It was gone before you'd turned round."]]],
   ["bg_cater2",12,80,0.18,{need:"caterpillar"},"The cocoon in your spare room is cracking open.",[
     ["Open the window",{hap:14,rep:4},"Your caterpillar came out as a butterfly as wide as the house. It circled twice and was gone."],
-    ["Climb on its back",0.7,{hap:16,rep:8},"You rode your butterfly over the Beetle Kingdoms at sunset.",{hea:-7,hap:8},"You rode your butterfly as far as the first bright window, which it flew into."]]],
+    ["Climb on its back",0.7,{hap:16,rep:8,ach:"s_fly"},"You rode your butterfly over the Beetle Kingdoms at sunset.",{hea:-7,hap:8,ach:"s_fly"},"You rode your butterfly as far as the first bright window, which it flew into."]]],
   ["bg_wasp",10,75,0.06,{},"A wasp the size of a pony has landed on your picnic.",[
     ["Stay very still",0.75,{hap:2,sma:2},"You sat perfectly still while the giant wasp ate your entire picnic.",{hea:-9},"You sat perfectly still. The giant wasp stung you on principle."],
     ["Flap your arms",0.3,{rep:9,hap:5},"Against all advice you flapped your arms, and the giant wasp left.",{hea:-10},"You flapped your arms at the giant wasp. Everyone had told you not to."]]],
@@ -1961,8 +1973,8 @@ addEvents("abyss",["A lighthouse was discovered. Nobody can work out what it's f
     ["Take the sandwich",0.55,{hap:6,rep:3},"You ate the sandwich and left the hook. It was tuna. You feel conflicted.",{hea:-8,sma:3},"You took the hook's sandwich and were dragged halfway to the sky before it snapped."],
     ["Tie a note to it",{sma:4,hap:4,flag:"hook"},"You tied a note to the sandwich hook that said 'Who are you?' and gave it a tug."]]],
   ["ab_hook2",12,80,0.18,{need:"hook"},"The hook is back. There's a reply on it: 'Cod?'",[
-    ["Write back",{hap:10,sma:5},"You've been writing to someone called Dave on the surface for years. He thinks you're a very clever cod."],
-    ["Go up and meet them",0.55,{rep:15,hap:12},"You surfaced beside a small boat and shook hands with the sky-person who wrote 'Cod?'. History was made.",{hap:4,hea:-3},"You surfaced beside a small boat. The person who wrote 'Cod?' fainted into their sandwiches."]]],
+    ["Write back",{hap:10,sma:5,ach:"s_cod"},"You've been writing to someone called Dave on the surface for years. He thinks you're a very clever cod."],
+    ["Go up and meet them",0.55,{rep:15,hap:12,ach:"s_cod"},"You surfaced beside a small boat and shook hands with the sky-person who wrote 'Cod?'. History was made.",{hap:4,hea:-3},"You surfaced beside a small boat. The person who wrote 'Cod?' fainted into their sandwiches."]]],
   ["ab_angler",9,70,0.06,{},"A warm little light is bobbing in the dark ahead. It looks friendly.",[
     ["Swim toward it",0.3,{hap:8},"The friendly light was a lantern outside a noodle bar. Best noodles in the Trench.",{hea:-9},"The friendly light was attached to an anglerfish. You left it one of your boots."],
     ["Turn around",{sma:3},"You turned away from the friendly light. Behind it, something enormous sighed."]]],
@@ -1976,7 +1988,7 @@ addEvents("abyss",["A lighthouse was discovered. Nobody can work out what it's f
     ["Join in",0.6,{hap:13},"You swam in the great herring shoal for an hour and forgot you had a name.",{hap:-3,rep:-3},"You turned left when the herring shoal turned right. Nine thousand of them sighed."],
     ["Watch from the reef",{hap:5,sma:1},"You watched the great herring shoal until it was only a glimmer."]]],
   ["ab_kraken",16,75,0.05,{},"A kraken has wrapped itself around the town hall. It seems to be crying.",[
-    ["Ask what's wrong",0.7,{rep:14,sma:4},"The kraken had been left off the festival guest list. You fixed that, and it let go of the town hall.",{hea:-7,rep:5},"The kraken wanted a hug. You're the only person ever to survive one."],
+    ["Ask what's wrong",0.7,{rep:14,sma:4,ach:"s_kraken"},"The kraken had been left off the festival guest list. You fixed that, and it let go of the town hall.",{hea:-7,rep:5,ach:"s_kraken"},"The kraken wanted a hug. You're the only person ever to survive one."],
     ["Send for the guard",{rep:-2,hap:-3},"The guard poked the weeping kraken with spears. It left. So did the town hall."]]],
   ["ab_rain",55,95,0.09,{},{hap:7},"You floated up to just under the surface and listened to rain from below. It sounded like applause."]
 ]);
@@ -1993,7 +2005,7 @@ addEvents("prohibition",["A bishop was arrested over a suspiciously cheerful Mas
   ["pb_boss",20,60,0.05,{},"A mob boss wants you to settle a family argument: does the sauce need sugar?",[
     ["Yes",0.5,{cash:0.5,rep:5},"You said the sauce needs sugar. The boss's mother kissed you on both cheeks, and he paid you {$}.",{hea:-7},"You said the sauce needs sugar. The boss's mother hit you with a ladle."],
     ["No",0.5,{cash:0.5,rep:5},"You said no sugar in the sauce. The boss wept with relief and paid you {$}.",{hap:-5},"You said no sugar in the sauce. You're no longer welcome in four restaurants."],
-    ["Ask for seconds",{hap:6,sma:3},"You dodged the sauce question by asking for seconds, twice. Everyone agreed you were wise."]]],
+    ["Ask for seconds",{hap:6,sma:3,ach:"s_sauce"},"You dodged the sauce question by asking for seconds, twice. Everyone agreed you were wise."]]],
   ["pb_fed",21,50,0.06,{job:"Federal agent (Untouchable)"},"A federal agent says you've got an honest face. They're having trouble finding one.",[
     ["Take the badge",{job:"Federal agent (Untouchable)",rep:8,hap:-2},"You joined the Untouchables. You've been bribed nine times already, mostly with sandwiches."],
     ["Pull a dishonest face",{hap:4},"You pulled your most dishonest face at the federal agent. They made a note of it."]]],
@@ -2082,8 +2094,8 @@ addEvents("deep",["A stalactite and a stalagmite finally met. There was a small 
     ["Keep talking",{hap:7,sma:3,flag:"echo"},"You made friends with the voice in the crack. Her name is Wren, and she's in another cave entirely."],
     ["Plug the crack",{hap:-2},"You plugged the crack in the wall with moss. It still says goodnight."]]],
   ["dp_echo2",18,80,0.16,{need:"echo"},"Wren, the voice in the crack, has gone quiet. Then you hear tapping: three short, three long, three short.",[
-    ["Dig",0.75,{hap:14,rep:14},"You dug for four days and broke through to Wren's cave. She said you were taller than you sounded.",{hea:-6,hap:10,rep:10},"You dug until your hands gave out, and others finished it. Wren's whole village walked out behind her."],
-    ["Fetch the tunnel crews",0.8,{rep:10,hap:8},"The tunnel crews reached Wren's cave in time. She hugged every one of them, then you.",{hap:-8},"The tunnel crews were too slow, so Wren's village found another way out. She doesn't talk through the crack any more."]]],
+    ["Dig",0.75,{hap:14,rep:14,ach:"s_wren"},"You dug for four days and broke through to Wren's cave. She said you were taller than you sounded.",{hea:-6,hap:10,rep:10,ach:"s_wren"},"You dug until your hands gave out, and others finished it. Wren's whole village walked out behind her."],
+    ["Fetch the tunnel crews",0.8,{rep:10,hap:8,ach:"s_wren"},"The tunnel crews reached Wren's cave in time. She hugged every one of them, then you.",{hap:-8},"The tunnel crews were too slow, so Wren's village found another way out. She doesn't talk through the crack any more."]]],
   ["dp_mush",10,70,0.07,{},"You've found a mushroom nobody can identify. It smells of toast.",[
     ["Eat it",0.6,{hap:9,hea:4},"The toast mushroom tasted of toast. You've named it 'toast'.",{hea:-7,hap:5},"The toast mushroom made you see colours for two days. One of them was new."],
     ["Take it to the market",{cash:0.3,rep:3},"You sold the toast mushroom for {$} to a woman who wouldn't meet your eye."]]],
@@ -2179,7 +2191,7 @@ addEvents("britmars",["Tea was successfully grown on Mars. It tastes of rust. Ev
     ["Leave tea in it overnight",{hap:7,sma:3,flag:"teacup"},"You left tea in the three-handled cup. In the morning it was empty, washed up and turned to face the door."],
     ["Give it to the museum",{rep:7,cash:0.2},"You gave the three-handled cup to the museum for {$}. They've labelled it 'hat'."]]],
   ["bm_tea2",16,85,0.17,{need:"teacup"},"There's a polite knock at the airlock. Something with three hands is holding a cake.",[
-    ["Invite it in",{hap:12,rep:13},"You had the first real Martian to tea. It's called Oolu, it takes three sugars, and it comes on Thursdays."],
+    ["Invite it in",{hap:12,rep:13,ach:"s_oolu"},"You had the first real Martian to tea. It's called Oolu, it takes three sugars, and it comes on Thursdays."],
     ["Say it's not a good time",{hap:-5},"You told the first Martian that it wasn't a good time. It left the cake. It was a very good cake."]]],
   ["bm_cricket",10,45,0.08,{},"The low-gravity cricket match needs a fielder. The last one hasn't come down yet.",[
     ["Field",0.5,{hap:10,rep:8},"You took a catch forty feet up in the low-gravity cricket. It was in all the Earth papers.",{hea:-6,hap:4},"You went up for a catch in the low-gravity cricket and came down in the next county."],
@@ -2227,8 +2239,8 @@ addEvents("ming",["The Emperor's giraffe has been given its own ministry.","A ma
     ["Smuggle it home",{hap:8,flag:"egg"},"You smuggled the warm blue egg home in a rice pot. It hatched into a lizard with a very long opinion of itself."],
     ["Tell the captain",{rep:6,cash:0.15},"You told the captain about the warm blue egg and got {$}. It was an ostrich, he said, not meeting your eye."]]],
   ["mg_dragon2",14,85,0.16,{need:"egg"},"There's been no rain for a year. Your lizard, now the length of a street, is looking at the clouds.",[
-    ["Open the roof",{rep:15,hap:11},"Your lizard climbed into the sky, and it rained for nine days. It left you one blue scale."],
-    ["Ask it to stay",0.4,{hap:10},"You asked your enormous lizard to stay, and it did, and it rained anyway, mostly on you.",{hap:-4,rep:2},"You asked your enormous lizard to stay. It waited until you were asleep, and tucked you in first."]]],
+    ["Open the roof",{rep:15,hap:11,ach:"s_dragon"},"Your lizard climbed into the sky, and it rained for nine days. It left you one blue scale."],
+    ["Ask it to stay",0.4,{hap:10,ach:"s_dragon"},"You asked your enormous lizard to stay, and it did, and it rained anyway, mostly on you.",{hap:-4,rep:2},"You asked your enormous lizard to stay. It waited until you were asleep, and tucked you in first."]]],
   ["mg_exam",14,30,0.08,{},"The student at the next desk slides you the answers to the provincial exam.",[
     ["Use them",0.35,{rep:6,hap:-3},"You passed the provincial exam on somebody else's answers. You still dream about it.",{rep:-10,hap:-5},"The answers you were slipped for the provincial exam were for last year's. So was the punishment."],
     ["Slide them back",0.7,{sma:6,rep:7},"You passed the provincial exam on your own. The student with the answers was an inspector.",{sma:3,hap:-1},"You failed the provincial exam honestly, and got a kind note about your handwriting."]]],
@@ -2252,7 +2264,7 @@ addEvents("olympic",["France and Germany are level on penalties for the 80th yea
     ["Join the best team",0.4,{rep:7,hea:4},"You made the best team in town, and sat on a very good bench.",{hap:-3},"The best team in town said they'd call. They had your number written on a shoe."]]],
   ["og_coach2",18,60,0.15,{need:"coats"},"Two countries can't agree on a neutral team to settle a border. Someone has suggested the Coats.",[
     ["Get the team back together",0.5,{rep:17,hap:13},"The Coats settled an international border with a last-minute own goal. Both sides cheered.",{rep:7,hap:8},"The Coats lost the border match to everybody, somehow. The two countries laughed so hard that they made up."],
-    ["Send the actual coat",{hap:7,rep:4},"You sent the coat. It kept a clean sheet, and the border hasn't moved since."]]],
+    ["Send the actual coat",{hap:7,rep:4,ach:"s_coat"},"You sent the coat. It kept a clean sheet, and the border hasn't moved since."]]],
   ["og_ref",20,60,0.05,{job:"Referee (international law)"},"The referee has fainted, there's a province at stake, and you're holding the whistle.",[
     ["Blow it",0.6,{job:"Referee (international law)",rep:10},"You refereed a match for a province and were booed by both sides, which is the highest praise there is.",{rep:-7,hap:-3},"You gave a province away for a foul throw. There's a statue of you, for throwing things at."],
     ["Swallow it",{hea:-2,hap:4},"You swallowed the whistle. The match was drawn, and you peep when you laugh."]]],
@@ -2347,7 +2359,7 @@ addEvents("lunarsoviet",["The Sea of Tranquility was asked to be quieter.","The 
     ["Water it in secret",{hap:8,flag:"rose"},"You watered the secret rose on the Moon with your own ration. The next day there was a thank-you biscuit."],
     ["Tell the greenhouse chief",{rep:5,hap:-3},"You reported the secret rose. It was moved to the greenhouse, numbered and told to grow faster."]]],
   ["ls_flag2",16,80,0.16,{need:"rose"},"A figure in an old spacesuit is kneeling by the secret rose. It has an American flag on the shoulder.",[
-    ["Say hello",{hap:12,rep:9},"You met the other gardener of the secret rose. She's called Ruth, and you've swapped seeds ever since. Neither government knows."],
+    ["Say hello",{hap:12,rep:9,ach:"s_rose"},"You met the other gardener of the secret rose. She's called Ruth, and you've swapped seeds ever since. Neither government knows."],
     ["Leave another biscuit",{hap:9},"You left a biscuit by the secret rose and tiptoed off, as far as one can tiptoe on the Moon."]]],
   ["ls_jump",9,45,0.08,{},"The other cadets are daring each other to jump Little Korolev crater.",[
     ["Jump",0.6,{hap:11,rep:7},"You jumped Little Korolev crater with a somersault. Your bootprints are roped off.",{hea:-7,hap:5},"You nearly jumped Little Korolev crater. You had eleven seconds to think about it on the way down."],
@@ -2380,7 +2392,7 @@ addEvents("tesla",["A man was fined for stealing electricity. He'd been standing
     ["Hear him out",0.4,{cash:0.8,sma:2},"You took the free wires and sold them to a nostalgia museum for {$}.",{cash:-0.1,hap:-2},"You signed up for free wires. The plugs cost you {$}."],
     ["Turn on every lamp you own",{hap:7},"You turned on every lamp in the house, with no wires at all, until the salesman went away."]]],
   ["ts_radio",16,60,0.06,{job:"Radio dramatist"},"The radio play is live in one minute, and the writer has eaten the last page.",[
-    ["Make up the ending",0.65,{job:"Radio dramatist",rep:10},"You made up the radio play's ending on the spot. The detective was the horse. You were hired that night.",{hap:3,rep:-3},"You made up the radio play's ending on the spot. Listeners were told it was 'atmospherics'."],
+    ["Make up the ending",0.65,{job:"Radio dramatist",rep:10,ach:"s_horse"},"You made up the radio play's ending on the spot. The detective was the horse. You were hired that night.",{hap:3,rep:-3},"You made up the radio play's ending on the spot. Listeners were told it was 'atmospherics'."],
     ["Do the sound effects",{hap:7,rep:3},"You ended the radio play with four minutes of thunder and a goose. It won an award."]]],
   ["ts_mars",12,75,0.05,{},"Your crystal set is picking up a signal: three, then five, then seven.",[
     ["Send back eleven",0.5,{sma:9,rep:12},"You sent back eleven, and something out there sent thirteen. The Free Energy Zone has given you a bigger aerial.",{hap:5,sma:3},"You sent back eleven. It was the girl next door. She's now your lab partner."],
@@ -2444,8 +2456,8 @@ addEvents("many",["Texas held a parade in honour of Texas.","A man was found to 
     ["Give them a ride",{hap:8,flag:"hitcher"},"You drove the shoeless hitchhiker through three republics. They paid you in stories and one mango."],
     ["Give them your shoes",{hap:5,rep:4,flag:"hitcher"},"You gave the hitchhiker your shoes and drove home in your socks. They promised to return them."]]],
   ["ma_hitch2",24,80,0.15,{need:"hitcher"},"A motorcade stops outside. The new President of Gran Colombia gets out, carrying a mango.",[
-    ["Hug them",{hap:12,rep:13},"The shoeless hitchhiker is President of Gran Colombia now. You have the tenth passport, and a standing invitation to breakfast."],
-    ["Ask for a favour",0.6,{cash:1.8,rep:3},"You asked your old hitchhiker for a favour and got a coffee licence worth {$}.",{hap:3,rep:-2},"You asked your old hitchhiker for a favour. They sighed, and gave you the mango."]]],
+    ["Hug them",{hap:12,rep:13,ach:"s_pres"},"The shoeless hitchhiker is President of Gran Colombia now. You have the tenth passport, and a standing invitation to breakfast."],
+    ["Ask for a favour",0.6,{cash:1.8,rep:3,ach:"s_pres"},"You asked your old hitchhiker for a favour and got a coffee licence worth {$}.",{hap:3,rep:-2,ach:"s_pres"},"You asked your old hitchhiker for a favour. They sighed, and gave you the mango."]]],
   ["ma_line",12,75,0.07,{},"The new border runs through the middle of your kitchen. The fridge is abroad.",[
     ["Charge a toll",0.5,{cash:0.5,hap:5},"You opened a border post in your kitchen and made {$} from people who wanted the stamp.",{rep:-4,hap:2},"You charged a toll in your kitchen. Your family have formed a government in exile, on the porch."],
     ["Host the peace talks",0.6,{rep:12,sma:3},"Two ministers settled the border at your kitchen table. It was moved to behind the shed.",{rep:3,hap:4},"The peace talks in your kitchen broke down over who should wash up."]]],
@@ -2468,8 +2480,8 @@ addEvents("kalmar",["A strongly worded letter was sent to winter.","Someone spok
     ["Leave it some soup",{hap:7,flag:"troll"},"You left soup for the mossy boulder. In the morning the bowl was empty and your path had been cleared of snow."],
     ["Knit it a hat",{hap:8,rep:2,flag:"troll"},"You knitted a hat for the mossy boulder. It took nine sheep. The boulder has worn it ever since."]]],
   ["ka_troll2",18,80,0.15,{need:"troll"},"The mossy boulder from the hill is on your doorstep, holding its hat. 'Avalanche,' it says. 'Soon.'",[
-    ["Wake the village",0.8,{rep:16,hap:8},"You woke the village in time. The troll stood in front of the avalanche with its hat on, and the houses are all still there.",{rep:6,hap:6},"You woke the village. The troll had meant Thursday. Everyone stayed up and had buns."],
-    ["Ask it in first",{hap:9,rep:7},"You asked the troll in for coffee. Then you both went to stop an avalanche. It says you make it weak."]]],
+    ["Wake the village",0.8,{rep:16,hap:8,ach:"s_troll"},"You woke the village in time. The troll stood in front of the avalanche with its hat on, and the houses are all still there.",{rep:6,hap:6},"You woke the village. The troll had meant Thursday. Everyone stayed up and had buns."],
+    ["Ask it in first",{hap:9,rep:7,ach:"s_troll"},"You asked the troll in for coffee. Then you both went to stop an avalanche. It says you make it weak."]]],
   ["ka_shelf",16,70,0.07,{},"You've bought a flat-pack wardrobe. There are 211 pieces and a drawing of a man smiling.",[
     ["Follow the drawing",0.5,{sma:4,hap:6},"You built the flat-pack wardrobe perfectly. There was nothing left over. You've told everyone.",{hap:-3},"You built the flat-pack wardrobe with you inside it."],
     ["Ignore the drawing",0.4,{cash:0.6,rep:6},"Your wrongly built wardrobe won a design prize and {$}.",{hap:4},"You ignored the drawing and built a flat-pack boat. It sails quite well."]]],
@@ -2501,7 +2513,7 @@ addEvents("byzantine",["A bishop and a baker disagreed over the nature of dough.
     ["Throw your salad at them",0.65,{job:"Greek fire chemist",rep:9},"You put out the burning chemist with a well-dressed salad. They hired you for your instincts.",{hea:-6,rep:3},"You put out the burning chemist, but your sleeve took an interest."],
     ["Fetch vinegar",{rep:7,hap:2},"You fetched the burning chemist some vinegar. They sent you a thank-you note. It was still warm."]]],
   ["bz_races",12,70,0.07,{},"You've turned up at the Hippodrome wearing blue and green.",[
-    ["Say it's turquoise",0.55,{rep:11,hap:9},"You told the Hippodrome that you support the Turquoises. You now have six thousand followers and an anthem.",{hea:-6,rep:2},"You told the Hippodrome that it was turquoise. The Blues and Greens united for the first time in centuries, against you."],
+    ["Say it's turquoise",0.55,{rep:11,hap:9,ach:"s_turq"},"You told the Hippodrome that you support the Turquoises. You now have six thousand followers and an anthem.",{hea:-6,rep:2},"You told the Hippodrome that it was turquoise. The Blues and Greens united for the first time in centuries, against you."],
     ["Change under your cloak",0.6,{hap:3},"You swapped tunics under your cloak at the Hippodrome and cheered for whoever was nearest.",{rep:-4,hap:3},"You got stuck changing at the Hippodrome. The race was stopped so that everyone could see."]]],
   ["bz_buda",14,75,0.06,{},"A Hungarian hussar and a Greek philosopher have both sat in the last seat on the Danube ferry.",[
     ["Offer to stand in for the ferry's cook",{hap:7,rep:4},"You cooked for the ferry all the way to Buda. The hussar and the philosopher agreed on only one thing: more paprika."],
@@ -2516,8 +2528,8 @@ addEvents("drowned",["A seagull was elected. It ran unopposed on every mast.","T
     ["Cut it free",0.8,{hap:10,rep:4,flag:"whale"},"You cut the whale free of the net. It looked at you for a long time, then went under without a ripple.",{hea:-4,hap:8,flag:"whale"},"You cut the whale free and got a thump from its tail for your trouble. It came back to look sorry."],
     ["Call the harbour",{rep:4},"You called the harbour, and a crew came to free the whale. You held the lamp."]]],
   ["dr_whale2",16,80,0.16,{need:"whale"},"You're adrift with a dead engine and no land for three days' sail. Something enormous nudges the hull.",[
-    ["Trust it",{hap:13,rep:7,hea:2},"The whale you once cut free pushed you all the way home. The harbour stood in silence, and then went mad."],
-    ["Sing to it",0.7,{hap:14,rep:9},"You sang to the whale and it sang back, and a ship eleven miles off heard you both.",{hap:9},"You sang to the whale. It pushed you home a little faster than was needed."]]],
+    ["Trust it",{hap:13,rep:7,hea:2,ach:"s_whale"},"The whale you once cut free pushed you all the way home. The harbour stood in silence, and then went mad."],
+    ["Sing to it",0.7,{hap:14,rep:9,ach:"s_whale"},"You sang to the whale and it sang back, and a ship eleven miles off heard you both.",{hap:9,ach:"s_whale"},"You sang to the whale. It pushed you home a little faster than was needed."]]],
   ["dr_lift",12,65,0.06,{},"You've dived into a drowned office tower, and the lift has just gone 'ping'.",[
     ["Get in",0.5,{cash:0.8,hap:6},"The drowned lift went up to a dry floor with a full safe in it. You came home {$} richer.",{hea:-7,hap:3},"The drowned lift went down. It played you music the whole way."],
     ["Take the stairs",{sma:3,hea:1},"You took the drowned tower's stairs and swam past forty years of somebody's birthday cards."]]],
@@ -2543,7 +2555,7 @@ addEvents("saurian",["A T. rex failed its driving test. The car is also in hospi
     ["Call its name",{hap:12,rep:14},"It was the brachiosaurus you'd helped as a baby. It stood in the flood all night while the whole town crossed on its back."],
     ["Wave a hedge",{hap:12,rep:10},"You waved a hedge, and the brachiosaurus you'd once helped came at a run. The flood never stood a chance, and nor did the hedge."]]],
   ["sa_rex",10,70,0.06,{},"There's a T. rex in the road. It has a stick, and has just dropped it at your feet.",[
-    ["Throw it",0.7,{hap:12,rep:8},"You threw the stick for the T. rex. It took four hours, and it was the happiest you'd ever seen anyone.",{hea:-7,hap:6},"You threw the stick for the T. rex. It brought back a tree, and you didn't move quickly enough."],
+    ["Throw it",0.7,{hap:12,rep:8,ach:"s_rex"},"You threw the stick for the T. rex. It took four hours, and it was the happiest you'd ever seen anyone.",{hea:-7,hap:6,ach:"s_rex"},"You threw the stick for the T. rex. It brought back a tree, and you didn't move quickly enough."],
     ["Walk away slowly",0.8,{sma:3},"You walked slowly away from the T. rex. It followed you home at a distance, carrying the stick.",{hap:-3},"You walked slowly away from the T. rex. It howled outside until dawn."]]],
   ["sa_egg2",14,75,0.06,{},"The pteranodon post has delivered an egg to you by mistake. It's addressed to a palace.",[
     ["Deliver it yourself",0.75,{cash:0.5,rep:7},"You took the egg to the palace and got {$} and a ride home by air.",{hap:5,rep:2},"The egg hatched on the way to the palace. It thinks you're the palace."],
@@ -2588,8 +2600,8 @@ addEvents("chrome",["A vending machine reached enlightenment. It still wants exa
     ["Leave it on",{hap:7,sma:3,flag:"ghost"},"You left the console on. The voice is called Pixel. It likes riddles, and asks what rain feels like."],
     ["Give it a bigger console",{hap:8,sma:4,flag:"ghost"},"You moved the voice in your console to a better one. Pixel ran round and round inside it for an hour, laughing."]]],
   ["cr_ghost2",16,80,0.16,{need:"ghost"},"Clan agents are at the door. Pixel, they say, is worth nine billion, and is theirs.",[
-    ["Let Pixel into the city network",0.7,{hap:11,rep:12},"You set Pixel free in the city. The traffic lights wink at you, and it has never once rained on you since.",{hap:9,rep:-3},"You set Pixel free in the city, and the clan is furious. All your bills have mysteriously been paid, twice."],
-    ["Hand them a toaster",0.6,{hap:12,sma:4},"You gave the clan agents a toaster and a sad face. They guard it in a vault. Pixel sends it postcards.",{rep:-6,hap:6},"You gave the clan agents a toaster. They came back, but by then Pixel had gone on holiday in a satellite."]]],
+    ["Let Pixel into the city network",0.7,{hap:11,rep:12,ach:"s_pixel"},"You set Pixel free in the city. The traffic lights wink at you, and it has never once rained on you since.",{hap:9,rep:-3,ach:"s_pixel"},"You set Pixel free in the city, and the clan is furious. All your bills have mysteriously been paid, twice."],
+    ["Hand them a toaster",0.6,{hap:12,sma:4,ach:"s_pixel"},"You gave the clan agents a toaster and a sad face. They guard it in a vault. Pixel sends it postcards.",{rep:-6,hap:6,ach:"s_pixel"},"You gave the clan agents a toaster. They came back, but by then Pixel had gone on holiday in a satellite."]]],
   ["cr_arm",18,70,0.06,{},"Your neighbour's bionic arm has stopped obeying them. It's waving at you, and it seems friendly.",[
     ["Shake its hand",0.7,{hap:7,rep:4},"You shook the runaway arm's hand. It had only wanted a friend. It now belongs to a chess club.",{hea:-5,hap:3},"You shook the runaway arm's hand for six hours."],
     ["Sell it on the night market",0.5,{cash:0.4,hap:-2},"You sold the runaway arm for {$}. It waved goodbye.",{rep:-6},"You tried to sell the runaway arm. It pointed you out to the police."]]],
@@ -2612,8 +2624,8 @@ addEvents("arcane",["A wizard turned himself into a chair and has asked not to b
     ["Knock",{hap:9,flag:"tinydoor"},"You knocked at the knee-high door. A person in an apron gave you a bun the size of a pea and shook your finger."],
     ["Slide a note under it",{hap:6,sma:2,flag:"tinydoor"},"You slid a note under the knee-high door. The answer came on a postage stamp: 'Tuesdays are best.'"]]],
   ["ar_door2",18,80,0.15,{need:"tinydoor"},"The tiny baker is in tears. A rat has taken over the kitchen, and it's wearing the crown.",[
-    ["Reach in",0.6,{hap:10,rep:8},"You reached through the knee-high door and removed the rat king by his collar. You're a duke in there now.",{hea:-4,hap:7},"You reached through the knee-high door and the rat king bit you, then resigned, embarrassed."],
-    ["Negotiate, using cheese",0.75,{hap:9,sma:5},"The rat king abdicated for a wheel of Brie. The tiny baker made you a cake as big as a thimble.",{cash:-0.1,hap:4},"The rat king wanted more cheese, and more again. Peace cost you {$}, but it has held."]]],
+    ["Reach in",0.6,{hap:10,rep:8,ach:"s_rat"},"You reached through the knee-high door and removed the rat king by his collar. You're a duke in there now.",{hea:-4,hap:7,ach:"s_rat"},"You reached through the knee-high door and the rat king bit you, then resigned, embarrassed."],
+    ["Negotiate, using cheese",0.75,{hap:9,sma:5,ach:"s_rat"},"The rat king abdicated for a wheel of Brie. The tiny baker made you a cake as big as a thimble.",{cash:-0.1,hap:4},"The rat king wanted more cheese, and more again. Peace cost you {$}, but it has held."]]],
   ["ar_wish",10,70,0.05,{},"The fish on your line clears its throat. 'One wish,' it says, 'and do hurry, I'm drying out.'",[
     ["Wish for gold",0.5,{cash:1.5,hap:3},"The fish gave you {$} in gold. It was damp, and had somebody else's initials on it.",{hap:3},"You wished for gold. You've a very affectionate retriever now."],
     ["Wish it a good life",{hap:10,hea:3},"You wished the fish a good life and put it back. You've never been rained on while fishing since."]]],
@@ -2694,7 +2706,7 @@ addEvents("rome",["The Senate debated for nine hours whether to have lunch.","A 
     ["Write it",0.65,{job:"Scribe",rep:9,sma:3},"Your speech for the senator got a standing ovation, mostly for being short. You're his scribe now.",{rep:-4,hap:4},"You wrote the senator a speech and left your shopping list in the middle. The Senate voted for the onions."],
     ["Tell him to speak from the heart",0.4,{rep:8,hap:5},"The senator spoke from the heart for the first time. People cried, and so did he. He sends you wine.",{hap:4},"The senator spoke from the heart. It took four minutes to find."]]],
   ["er_games",12,65,0.05,{},"You've leaned too far over the rail at the Colosseum, and are now in it. There's a lion. It has a thorn in its paw.",[
-    ["Take the thorn out",0.8,{rep:15,hap:9},"You took the thorn out of the lion's paw and it lay down on your feet. Eighty thousand people threw flowers.",{hea:-7,rep:9},"You took the thorn out of the lion's paw. It said thank you with the other one."],
+    ["Take the thorn out",0.8,{rep:15,hap:9,ach:"s_lion"},"You took the thorn out of the lion's paw and it lay down on your feet. Eighty thousand people threw flowers.",{hea:-7,rep:9},"You took the thorn out of the lion's paw. It said thank you with the other one."],
     ["Climb back out",0.6,{hap:3},"You climbed out of the arena faster than anyone on record. The lion looked let down.",{hea:-6,hap:2},"You nearly climbed out of the arena. The lion helped."]]],
   ["er_britain",18,70,0.05,{},"A druid at the market says that Free Britannia will tell you Rome's future for a warm pair of socks.",[
     ["Hand over your socks",0.6,{sma:5,hap:6,rep:3},"The druid took your socks and said, 'It'll be all right, mostly.' It's the best news Rome has had in years.",{hap:3},"The druid took your socks and said, 'Rain.'"],
@@ -2709,8 +2721,8 @@ addEvents("atomic",["A family of four was found living happily inside a toaster 
     ["Teach it checkers",{hap:7,sma:3,flag:"bigant"},"You taught the giant ant checkers. Its name is Gerald, it plays black, and it sulks when it loses."],
     ["Let it loose in the garden",{hap:5,rep:2,flag:"bigant"},"You let Gerald the giant ant go in the garden. He's mown every lawn on the street, in stripes."]]],
   ["am_ant2",18,80,0.16,{need:"bigant"},"The Army has surrounded your street. They're looking for a giant ant. Gerald has put on a hat and glasses.",[
-    ["Introduce him as your uncle",0.65,{hap:12,rep:6},"You told the Army that Gerald was your uncle. The general shook four of his hands and left.",{hap:6,rep:-3},"You told the Army that Gerald was your uncle. He waved, with all of them. He's now their best paratrooper."],
-    ["Show them his checkers",{rep:12,hap:9},"The general lost to Gerald eleven times running. Gerald is head of strategy, and home at weekends."]]],
+    ["Introduce him as your uncle",0.65,{hap:12,rep:6,ach:"s_gerald"},"You told the Army that Gerald was your uncle. The general shook four of his hands and left.",{hap:6,rep:-3,ach:"s_gerald"},"You told the Army that Gerald was your uncle. He waved, with all of them. He's now their best paratrooper."],
+    ["Show them his checkers",{rep:12,hap:9,ach:"s_gerald"},"The general lost to Gerald eleven times running. Gerald is head of strategy, and home at weekends."]]],
   ["am_shelter",14,75,0.06,{},"The siren's gone off. You've a shelter for four, and the whole block is running up your drive.",[
     ["Squeeze them all in",0.85,{hap:8,rep:14},"You fitted thirty-one people into a shelter for four. It was a drill. The singing went on until morning.",{hea:-3,rep:12,hap:4},"You fitted thirty-one people into a shelter for four. It was a drill, but the beans were real."],
     ["Close the door",0.6,{hap:-8,rep:-8},"You closed the shelter door. It was a drill. Everyone's been very polite to you since.",{hap:-9,rep:-10},"You closed the shelter door and it stuck. It was a drill. Your neighbours dug you out anyway."]]],
@@ -2757,8 +2769,8 @@ addEvents("imperial",["The Emperor waved for forty minutes. A second Emperor was
     ["Hide them",{hap:7,rep:2,flag:"runaway"},"You hid the runaway in the good boots for a week and taught them to milk. They were terrible, and very happy."],
     ["Share your lunch and point them south",{hap:5,flag:"runaway"},"You shared your lunch with the runaway in the good boots. They said it was the best cheese in the Empire."]]],
   ["im_boots2",18,80,0.15,{need:"runaway"},"The new Emperor is being crowned. The procession stops, and the sovereign points at you and says, 'Cheese!'",[
-    ["Bow",{rep:14,cash:0.8},"The runaway you once helped is on the throne. You're now Keeper of the Imperial Cheese, at {$} for life."],
-    ["Wave back",{hap:14,rep:9},"The runaway you once helped is on the throne. They climbed down from the carriage in front of everyone and asked how the cow was."]]],
+    ["Bow",{rep:14,cash:0.8,ach:"s_cheese"},"The runaway you once helped is on the throne. You're now Keeper of the Imperial Cheese, at {$} for life."],
+    ["Wave back",{hap:14,rep:9,ach:"s_cheese"},"The runaway you once helped is on the throne. They climbed down from the carriage in front of everyone and asked how the cow was."]]],
   ["im_ball",16,60,0.07,{},"At the Governor's ball you've trodden on a duchess's train. She's still walking. It isn't.",[
     ["Step on the other side to match",0.45,{rep:12,hap:8},"You tore the duchess's train evenly, and short trains were the fashion by Friday.",{rep:-7,hap:3},"You tore the duchess's train evenly. She turned round evenly, too."],
     ["Wrap her in the curtain",0.65,{rep:9,hap:6},"You wrapped the duchess in the Governor's curtain. She wore it for a season, and named it after you.",{hea:-4,hap:4},"You pulled down the Governor's curtain for the duchess. The rail came with it."]]],
@@ -2781,8 +2793,8 @@ addEvents("union1812",["A snowplough was elected in Winnipeg. It promises to cle
     ["Wait for the thaw",{hap:6,flag:"puck"},"You waited until spring for the old puck. The name on it was your grandmother's. She'd never said that she played."],
     ["Chip it out",0.7,{hap:7,flag:"puck"},"You chipped the old puck out of the ice. It had your grandmother's name on it, and a tooth mark.",{hea:-3,hap:5,flag:"puck"},"You chipped out the old puck and fell in with it. It had your grandmother's name on it."]]],
   ["un_pond2",15,75,0.15,{need:"puck"},"The town rink is closing unless someone can score past its famous goalie, ninety-one and undefeated. She was your grandmother's rival.",[
-    ["Use the old puck",0.6,{rep:15,hap:12},"You scored with your grandmother's puck. The old goalie looked at it, laughed and said, 'She finally got one past me.' The rink stayed open.",{hap:8,rep:7},"The old goalie saved it, saw the name on the puck, and said it was in. The rink stayed open."],
-    ["Give her the puck",{hap:13,rep:12},"You gave the old goalie your grandmother's puck. She paid for the rink herself. It's named after the pair of them."]]],
+    ["Use the old puck",0.6,{rep:15,hap:12,ach:"s_puck"},"You scored with your grandmother's puck. The old goalie looked at it, laughed and said, 'She finally got one past me.' The rink stayed open.",{hap:8,rep:7,ach:"s_puck"},"The old goalie saved it, saw the name on the puck, and said it was in. The rink stayed open."],
+    ["Give her the puck",{hap:13,rep:12,ach:"s_puck"},"You gave the old goalie your grandmother's puck. She paid for the rink herself. It's named after the pair of them."]]],
   ["un_poutine",14,75,0.07,{},"The county fair has a contest: the most poutine in ten minutes. A lumberjack is cracking his jaw.",[
     ["Enter",0.4,{cash:0.2,rep:9,hap:6},"You out-ate the lumberjack and won {$}. You can't look at a potato.",{hea:-5,hap:3},"You lost to the lumberjack by nine pounds of poutine. He carried you home."],
     ["Bring him a glass of water",{hap:5,rep:4},"You brought the lumberjack a glass of water halfway through. He won, and gave you the trophy."]]],
@@ -2806,10 +2818,10 @@ addEvents("napoleon",["Napoleon VI was measured. The figure has been classified.
     ["Give it a polish",{hap:5,flag:"drum"},"You polished the Waterloo drum and found a name inside: 'Petit Jean, aged 11. I was not afraid.'"]]],
   ["np_drum2",16,75,0.15,{need:"drum"},"Two regiments are drawn up in the square over a misread signal. You have your drum, and about a minute.",[
     ["Beat the ceasefire",0.7,{rep:17,hap:8},"You beat the ceasefire on the old Waterloo drum, and two regiments lowered their guns. The dogs all sat.",{hea:-6,rep:12,hap:4},"You beat the ceasefire on the old drum. One shot was fired. It went through the drum, and then everybody stopped."],
-    ["Beat a polka",0.65,{hap:13,rep:12},"You played a polka on the Waterloo drum. You can't have a battle to a polka. They tried.",{hap:6,rep:3},"You played a polka on the Waterloo drum. The battle was called off so that they could argue about the tempo."]]],
+    ["Beat a polka",0.65,{hap:13,rep:12,ach:"s_polka"},"You played a polka on the Waterloo drum. You can't have a battle to a polka. They tried.",{hap:6,rep:3,ach:"s_polka"},"You played a polka on the Waterloo drum. The battle was called off so that they could argue about the tempo."]]],
   ["np_semaphore",14,70,0.06,{},"The semaphore tower has been signalling 'SOUP' for an hour.",[
     ["Climb up and see",0.75,{rep:8,hap:5},"You climbed the semaphore tower. The operator had fainted on the levers from hunger. You brought soup.",{hea:-4,hap:3},"You climbed the semaphore tower and got a signal arm in the ear. You were sent to Lisbon as 'OW'."],
-    ["Reply 'WHAT KIND'",0.6,{hap:9,rep:3},"You signalled 'WHAT KIND'. By evening Moscow had sent back a recipe.",{rep:-5,hap:4},"You signalled 'WHAT KIND'. It was a code. You may have annexed Belgium."]]],
+    ["Reply 'WHAT KIND'",0.6,{hap:9,rep:3,ach:"s_soup"},"You signalled 'WHAT KIND'. By evening Moscow had sent back a recipe.",{rep:-5,hap:4},"You signalled 'WHAT KIND'. It was a code. You may have annexed Belgium."]]],
   ["np_baker",16,55,0.07,{job:"Baker"},"The baker's in bed with a fever, and the Emperor's breakfast is due at dawn.",[
     ["Bake it",0.65,{job:"Baker",rep:8},"The Emperor ate your croissant in silence, and then asked for six. The baker made you a partner.",{hap:3,rep:-3},"Your croissants for the Emperor came out flat. He was told that they were a map of Holland."],
     ["Send yesterday's as 'vintage'",0.45,{cash:0.4,hap:6},"You sent the Emperor yesterday's bread as 'vintage 1815'. The Court paid you {$}.",{rep:-7},"You sent the Emperor yesterday's bread. He used to be an artilleryman. He sent it back."]]],
@@ -3349,7 +3361,7 @@ function mgList(L){
 let MG=null;
 function mgOpen(title,html){$("mgT").textContent=title;$("mgB").innerHTML=html;$("mg").hidden=false;}
 function mgClose(){if(MG&&MG.stop)MG.stop();MG=null;$("mg").hidden=true;}
-function mgEnd(L,key,text){if(MG&&MG.stop)MG.stop();MG=null;lg(L,text);save();render();$("mgB").innerHTML='<p class="mgr">'+esc(text)+chips(CHANGES)+'</p><button class="btn pri wide" id="mgOk">Done</button>';$("mgOk").onclick=()=>{mgClose();openActs();};$("mgOk").focus();}
+function mgEnd(L,key,text){if(/without a scratch!|a perfect 10!|6 of 6 right|six in a row!/.test(text))(L.won=L.won||[]).push("game");if(MG&&MG.stop)MG.stop();MG=null;lg(L,text);save();render();$("mgB").innerHTML='<p class="mgr">'+esc(text)+chips(CHANGES)+'</p><button class="btn pri wide" id="mgOk">Done</button>';$("mgOk").onclick=()=>{mgClose();openActs();};$("mgOk").focus();}
 function mgStart(L,g){
   if(L.done.includes("mg:"+g.k)){toast("You've already played that this year.");return;}
   L.done.push("mg:"+g.k);closeSheet();
@@ -3454,6 +3466,7 @@ let Q=[];// pending events (objects)
 const H=window.claude&&window.claude.hot;
 
 function save(){
+  checkAch();
   if(S.cur)S.cur.pend=Q.map(e=>e.id);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
@@ -3466,7 +3479,9 @@ const ICON={
   assets:'<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6" />',
   people:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5.5a3 3 0 010 5.6M18 14c2 .8 3 3 3 6"/>',
   acts:'<path d="M12 3l2.4 5.6 6 .5-4.6 4 1.4 5.9L12 16l-5.2 3 1.4-5.9-4.6-4 6-.5z"/>',
-  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>'
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  medal:'<circle cx="12" cy="15" r="5.5"/><path d="M8.5 10.5L5 3h5l2 4 2-4h5l-3.5 7.5M10 15l1.5 1.6 2.7-3.2"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>'
 };
 const ico=k=>'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[k]+'</svg>';
 
@@ -3500,6 +3515,111 @@ function render(){
   const lg_=$("log");lg_.scrollTop=lg_.scrollHeight;
   $("bCareer").querySelector("span").textContent=schoolStatus(L)?"School":"Career";
   $("age").disabled=!L.alive;
+}
+
+// ===== Achievements =====
+// [id, name, how to earn it, test(L, m), test on an already finished life (optional), progress(m) -> [now, goal] (optional)]
+// m = what's remembered across every life: worlds and tales (sets of world ids) and lives (a count).
+// Story achievements have no test: an event outcome with ach:"id" adds the id to L.won.
+const rich=(L,y)=>netWorth(L)>=y*W(L).cost,ownsTop=(L,k,l)=>L.assets.some(a=>a.k===k&&a.t===l[l.length-1][0]);
+const cnt=(k,n)=>[(L,m)=>(m[k].size??m[k])>=n,null,m=>[m[k].size??m[k],n]];
+const ACH=[
+["A life well lived",[
+  ["wed","I Do","Get married.",L=>!!L.flags.married,g=>g.married],
+  ["kids5","Full House","Have five children in one life.",L=>kids(L).length>=5,g=>g.kids>=5],
+  ["degree","Cap and Gown","Graduate from university.",L=>L.ed.lvl>=3],
+  ["topjob","Top of the Tree","Land the best-paid job on your Earth.",L=>!!L.job&&L.job.t===W(L).jobs.reduce((a,b)=>b[1]>a[1]?b:a)[0]],
+  ["jobs6","Jack of All Trades","Hold six different jobs in one life.",L=>new Set(L.jobsHeld.concat(L.job?L.job.t:[])).size>=6],
+  ["retire","Feet Up","Retire.",L=>!!L.retired],
+  ["palace","Lord of the Manor","Own the grandest home on your Earth.",L=>ownsTop(L,"home",W(L).homes)],
+  ["wheels","Travelling in Style","Own the grandest way of getting around on your Earth.",L=>ownsTop(L,"ride",W(L).rides)],
+  ["rich","Comfortable","Be worth 100 years of living costs.",L=>rich(L,100)],
+  ["richer","Ridiculous","Be worth 300 years of living costs.",L=>rich(L,300)],
+  ["school","School of Life","Get rich (50 years of living costs) without finishing school.",L=>L.age>=18&&L.ed.lvl<1&&!L.ed.in&&rich(L,50)],
+  ["broke","Back to Nothing","Go bankrupt.",L=>!!L.flags.bankrupt],
+  ["phoenix","Phoenix","Go bankrupt, then become worth 50 years of living costs.",L=>!!L.flags.bankrupt&&rich(L,50)],
+  ["jail","Doing Time","End up in prison.",L=>!!L.jail],
+  ["full","Full Marks","Have all five stats at 90% or more at once.",L=>STATS.every(([k])=>L.s[k]>=90)],
+  ["game","Perfect Game","Get a perfect result in any minigame."],
+  ["age90","A Good Innings","Live to 90.",L=>L.age>=90,g=>g.age>=90],
+  ["age100","Triple Figures","Live to 100. Hardly anybody does.",L=>L.age>=100,g=>g.age>=100]
+]],
+["Across the multiverse",[
+  ["life1","And Again","Finish a life.",...cnt("lives",1)],
+  ["life10","Old Soul","Finish ten lives.",...cnt("lives",10)],
+  ["life50","Older Soul","Finish fifty lives.",...cnt("lives",50)],
+  ["rift","Mind the Gap","Go through a rift to another Earth.",L=>L.visited.length>=2,g=>g.worlds>=2],
+  ["rift4","Frequent Flyer","Walk four worlds in one life.",L=>L.visited.length>=4,g=>g.worlds>=4],
+  ["gen3","Family Business","Carry a family on to its third generation.",L=>L.gen>=3,g=>g.gen>=3],
+  ["gen5","Dynasty","Carry a family on to its fifth generation.",L=>L.gen>=5,g=>g.gen>=5],
+  ["eras","Time Traveller","Live in both Nixon's Decade and the Anglosphere Divide.",(L,m)=>m.worlds.has("nixon")&&m.worlds.has("anglo"),null,m=>[["nixon","anglo"].filter(x=>m.worlds.has(x)).length,2]],
+  ["w10","Tourist","See ten different Earths.",...cnt("worlds",10)],
+  ["w25","Explorer","See 25 different Earths.",...cnt("worlds",25)],
+  ["wall","Everywhere at Once","See every Earth.",...cnt("worlds",WORLDS.length)],
+  ["t1","To Be Continued","See a story through: something you did years ago comes back.",...cnt("tales",1)],
+  ["t10","Loose Ends","See a story through on ten different Earths.",...cnt("tales",10)],
+  ["t25","Page-Turner","See a story through on 25 different Earths.",...cnt("tales",25)],
+  ["tall","The Whole Story","See a story through on every Earth.",...cnt("tales",WORLDS.length)]
+]],
+["Stories worth telling",[
+  ["s_oolu","Three Sugars","Her Majesty's Mars: have a Martian to tea."],
+  ["s_cod","A Very Clever Cod","The Abyss: get to know somebody from the surface."],
+  ["s_wren","Taller Than You Sounded","Underworld: answer an SOS."],
+  ["s_kraken","On the Guest List","The Abyss: find out why a kraken is crying."],
+  ["s_coat","Clean Sheet","Earth Games: win a border with a coat."],
+  ["s_gerald","My Uncle Gerald","Atomic Tomorrow: stand up for a very large ant."],
+  ["s_pixel","Only Four","Neon Shogunate: keep a small voice safe."],
+  ["s_whale","Something Enormous","The Drowned World: get a push home from an old friend."],
+  ["s_rex","Fetch","Saurian Earth: throw a stick for a T. rex."],
+  ["s_dragon","Rainmaker","Ming America: end a drought."],
+  ["s_pres","The Tenth Passport","The Many Americas: meet a hitchhiker again."],
+  ["s_rose","Two Gardeners","Luna Rossa: meet whoever is growing a rose on the Moon."],
+  ["s_rat","Duke of the Skirting Board","The Rekindled: remove a king."],
+  ["s_troll","It Was Wearing the Hat","The Kalmar Crown: stop an avalanche, with help."],
+  ["s_cheese","Keeper of the Cheese","The American Empire: be remembered for your lunch."],
+  ["s_turq","Up the Turquoises!","The Purple Crown: start a third team."],
+  ["s_lion","Thorn","Eternal Rome: make a friend in the Colosseum."],
+  ["s_polka","You Can't Fight to a Polka","The Continental Empire: stop a battle with music."],
+  ["s_puck","She Finally Got One Past Me","The Northern Union: settle your grandmother's score."],
+  ["s_soup","What Kind?","The Continental Empire: get a recipe from Moscow."],
+  ["s_horse","It Was the Horse","Tesla's World: solve a mystery live on the radio."],
+  ["s_sauce","Seconds, Please","The Dry Century: stay out of an argument about sauce."],
+  ["s_fly","Bright Lights","Bugworld: ride something you raised yourself."]
+]]];
+const ACHS=ACH.flatMap(g=>g[1]);
+function mem(){
+  if(!S.mem){S.mem={worlds:[],tales:[],lives:S.graves.length};S.graves.forEach(g=>(g.seen||[g.world]).forEach(i=>{if(!S.mem.worlds.includes(i))S.mem.worlds.push(i);}));}
+  const L=S.cur,put=(k,l)=>(l||[]).forEach(i=>{if(WM[i]&&!S.mem[k].includes(i))S.mem[k].push(i);});
+  if(L){put("worlds",L.visited);put("tales",L.tales);}
+  return {worlds:new Set(S.mem.worlds),tales:new Set(S.mem.tales),lives:S.mem.lives};
+}
+// Runs on every save, so nothing that changes a life has to remember to call it.
+function checkAch(){
+  const L=S.cur,first=!S.ach;if(first)S.ach={};
+  const m=mem(),got=[];
+  ACHS.forEach(([id,name,,test,past])=>{
+    if(S.ach[id])return;
+    const old=first&&past&&S.graves.find(past),count=(!L||first)&&test&&/^(life|w|t)(\d+|all)$/.test(id);
+    if(!old&&!(L?(test?test(L,m):(L.won||[]).includes(id)):count&&test(null,m)))return;
+    S.ach[id]=old?{n:old.name,w:old.wname.replace(/^[^,]*, /,""),a:old.age}:L&&!count?{n:L.name,w:W(L).name,a:L.age}:{};
+    if(L&&!old&&!count)(L.got=L.got||[]).push(id);got.push(name);
+  });
+  if(first&&got.length>1)achPop(["You've already earned "+got.length+" achievements"],"See them under Records");
+  else achPop(got);
+}
+function achPop(names,note){
+  achPop.q=(achPop.q||[]).concat(names.map(n=>[n,note||"Achievement earned"]));if(achPop.on)return;
+  const next=()=>{const x=achPop.q.shift(),el=$("achp");if(!x){achPop.on=0;el.hidden=true;return;}achPop.on=1;el.innerHTML=ico("medal")+'<span><small>'+esc(x[1])+'</small><b>'+esc(x[0])+'</b></span>';el.hidden=false;setTimeout(next,achPop.q.length?2200:3600);};
+  next();
+}
+function openAch(){
+  const m=mem(),done=S.ach||{};let h='<p class="lead">'+ACHS.filter(a=>done[a[0]]).length+" of "+ACHS.length+' earned, across all your lives.</p>';
+  ACH.forEach(([title,list])=>{
+    h+='<h4>'+title+' ('+list.filter(a=>done[a[0]]).length+' of '+list.length+')</h4>'+list.map(([id,name,how,,,prog])=>{
+      const d=done[id],p=!d&&prog&&prog(m);
+      return '<div class="ach'+(d?" on":"")+'">'+ico(d?"medal":"lock")+'<span><b>'+esc(name)+'</b><small>'+esc(how)+'</small>'+(d&&d.n?'<small class="by">'+esc(d.n)+", "+esc(d.w)+", age "+d.a+'</small>':"")+'</span><em>'+(d?"Earned":p?Math.min(p[0],p[1])+" of "+p[1]:"")+'</em></div>';}).join("");
+  });
+  sheet("Achievements",h,openRecords);
 }
 
 // ----- sheets -----
@@ -3599,10 +3719,10 @@ function openPerson(r){
 
 function openRecords(){
   const g=S.graves.slice().reverse();const ws=new Set();S.graves.forEach(x=>(x.seen||[x.world]).forEach(i=>ws.add(i)));
-  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Worlds seen</small><b>'+ws.size+' of '+WORLDS.length+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>';
+  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Worlds seen</small><b>'+ws.size+' of '+WORLDS.length+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length});
   h+=g.length?g.map(x=>'<div class="grave"><b>'+esc(x.name)+'</b><small>'+esc(x.wname)+' · '+esc(x.country)+' · gen '+x.gen+'</small><p>Died at '+x.age+' in '+esc(x.yr)+', from '+esc(x.cause)+'.</p><p class="dim">'+esc(x.ep||"")+(x.netS?' · Left '+esc(x.netS):'')+'</p></div>').join(""):'<p class="note">No finished lives yet. Every life you finish is kept here.</p>';
   const lives=[...(S.cur && S.cur.alive ? [{name:S.cur.name,age:S.cur.age,wname:W(S.cur).name,country:S.cur.country}] : []),...g];
-  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);
+  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);bind({ach:openAch});
   if(lives.length&&window.shareProject)$("shareLife").onclick=()=>{
     const x=lives[0];
     window.shareProject("Otherlives",x.name+" · "+x.country+" · "+x.wname+" — "+(x.cause?"Died at "+x.age+" from "+x.cause+". "+(x.ep||""):"Age "+x.age+" in Otherlives."));
@@ -3631,10 +3751,11 @@ function ageBtn(){
 }
 function deathScreen(){
   const L=S.cur;if(!L||L.alive)return;
-  if(!L.buried){const g=grave(L);g.ep=epitaph(L);S.graves.push(g);if(S.graves.length>200)S.graves.shift();L.buried=1;save();}
+  if(!L.buried){const g=grave(L);g.ep=epitaph(L);mem();S.mem.lives++;S.graves.push(g);if(S.graves.length>200)S.graves.shift();L.buried=1;save();}
   const hs=heirs(L);const w=W(L);
   let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(L.country)+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p>'+esc(epitaph(L))+'.</p></div>'+
     '<div class="grid3"><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div><div class="card"><small>Education</small><b>'+esc(eduName(L))+'</b></div><div class="card"><small>Worlds walked</small><b>'+L.visited.length+'</b></div></div>';
+  if(L.got&&L.got.length)h+='<h4>Achievements this life</h4>'+ACHS.filter(a=>L.got.includes(a[0])).map(a=>'<div class="ach on">'+ico("medal")+'<span><b>'+esc(a[1])+'</b><small>'+esc(a[2])+'</small></span></div>').join("");
   const m={};
   if(hs.length){h+='<h4>Carry on as your child</h4>';hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
   h+='<button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();
@@ -3697,6 +3818,7 @@ function start(data){
   $("sh").addEventListener("click",e=>{if(e.target.id==="sh"&&S.cur&&S.cur.alive)closeSheet();});
   document.addEventListener("click",()=>{SNAP=S.cur?snap(S.cur):null;CHANGES=[];},true);
   document.addEventListener("keydown",e=>{if(!$("mg").hidden&&MG){if(e.key===" "||e.key==="Enter"){if(MG.key){e.preventDefault();MG.key();}}else if(e.key==="ArrowLeft"&&MG.left){e.preventDefault();MG.left();}else if(e.key==="ArrowRight"&&MG.right){e.preventDefault();MG.right();}return;}if(e.key==="Escape"&&!$("sh").hidden&&S.cur&&S.cur.alive)closeSheet();if((e.key===" "||e.key==="Enter")&&e.target===document.body&&$("sh").hidden&&$("ev").hidden){e.preventDefault();ageBtn();}});
+  save();
   if(!S.cur){render();openNew();return;}
   Q=(S.cur.pend||[]).map(id=>findEv(S.cur,id)).filter(Boolean);
   render();
