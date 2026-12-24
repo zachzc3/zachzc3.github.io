@@ -487,7 +487,7 @@ const WORLDS = [
   ev:[
     {id:"cr_recall",a:[16,90],req:L=>L.flags.chrome,p:0.12,t:"Your implant maker issues a recall: a firmware bug may cause 'mild spontaneous karaoke'.",c:[{l:"Get it replaced",f:L=>{L.cash-=2000;return "New firmware, no karaoke. Your bank balance sings instead.";}},{l:"Ignore it",f:L=>{if(ch(0.5)){add(L,"rep",-6);return "You burst into a ballad during a business meeting.";} return "Nothing happened. Yet.";}}]},
     {id:"cr_heist",a:[18,60],p:0.05,t:"A netrunner crew wants you on a data heist against Clan Mitsurugi. Big score, big risk.",c:[{l:"Join the crew",f:L=>{if(ch(0.45+L.s.sma/300)){const g=rr(50000,250000);L.cash+=g;return "Clean run. Your cut: "+fmt(L,g)+".";} L.jail=rr(2,9);return "Black ICE fried your deck. You were sentenced to "+L.jail+" years.";}},{l:"Walk away",f:L=>"You deleted the message and the crew forgot your face."}]},
-    {id:"cr_poach",a:[22,60],req:L=>L.job&&L.job.pay>40000,p:0.08,f:L=>{L.job.pay=Math.round(L.job.pay*1.25);return "A rival clan poached you with a 25% raise and a branded katana.";}}
+    {id:"cr_poach",a:[22,60],req:L=>L.job&&L.job.pay>40000&&L.job.pay<payCap(L),p:0.08,f:L=>{raisePay(L,1.25);return "A rival clan poached you with a big raise and a branded katana.";}}
   ]
 },
 {
@@ -1387,7 +1387,7 @@ const GEN=[
     {l:"Say no",f:L=>{const p=partner(L);p.close=clamp(p.close-30);add(L,"hap",-5);return "It was a long, quiet ride home.";}}]},
   {id:"g_cheatp",a:[18,80],p:0.025,req:L=>partner(L),f:L=>{const p=partner(L);p.role="Ex";p.close=10;add(L,"hap",-20);return "You discovered "+first(p.name)+" had been unfaithful. You ended it.";}},
   {id:"g_crisis",a:[40,55],p:0.04,once:1,t:"You wake up one morning and wonder what you've done with your life.",c:[
-    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs[Math.max(0,rs.length-2)];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1]});add(L,"hap",8);return "You bought a "+r[0].toLowerCase()+". It helps, a bit.";}},
+    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1]});add(L,"hap",8);return "You bought a "+r[0].toLowerCase()+". It helps, a bit.";}},
     {l:"Take up painting",f:L=>{add(L,"hap",6);add(L,"sma",3);return "Your watercolours are bad, but they're yours.";}},
     {l:"Talk to someone about it",f:L=>{add(L,"hap",10);return "Saying it out loud helped more than you expected.";}}]},
   {id:"g_hip",a:[68,100],p:0.07,f:L=>{add(L,"hea",-15);return "You slipped and broke your hip. Recovery was slow.";}},
@@ -1395,8 +1395,8 @@ const GEN=[
   {id:"g_memoir",a:[65,95],p:0.04,once:1,t:"A publisher asks whether you'd like to write your memoirs.",c:[
     {l:"Write them",f:L=>{if(ch(0.3)){const g=Math.round(W(L).cost*rr(5,40)/10);L.cash+=g;add(L,"rep",10);return "Your memoir was a modest hit and earned "+fmt(L,g)+".";} add(L,"hap",5);return "It sold 312 copies. You love every one of them.";}},
     {l:"Some stories stay private",f:L=>"You smiled and said no."}]},
-  {id:"g_promo",a:[20,65],p:0.06,req:L=>L.job&&L.job.perf>65,t:L=>"Your boss offers you a promotion, but it means transferring to another city.",c:[
-    {l:"Take it and move",f:L=>{L.job.pay=Math.round(L.job.pay*1.3);L.job.perf=55;L.city=pick(countryOf(L)[1].filter(x=>x!==L.city).concat([L.city]));add(L,"hap",4);return "You moved to "+L.city+" with a 30% raise.";}},
+  {id:"g_promo",a:[20,65],p:0.06,req:L=>L.job&&L.job.perf>65&&L.job.pay<payCap(L),t:L=>"Your boss offers you a promotion, but it means transferring to another city.",c:[
+    {l:"Take it and move",f:L=>{raisePay(L,1.3);L.job.perf=55;L.city=pick(countryOf(L)[1].filter(x=>x!==L.city).concat([L.city]));add(L,"hap",4);return "You moved to "+L.city+" for the promotion. You now earn "+fmt(L,L.job.pay)+".";}},
     {l:"Stay put",f:L=>"You turned it down. Home is home."}]}
 ];
 
@@ -1698,7 +1698,7 @@ function applyJob(L,j){
 function cross(L,wid){
   const from=W(L);const w=WM[wid];
   L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;}});
-  L.job=null;L.retired=false;L.assets=[];L.loan=0;L.loanPay=0;
+  L.job=null;L.retired=false;L.assets=[];L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
   const kept=Math.max(0,Math.round(L.cash*0.3));
   L.world=w.id;const c=pick(w.countries);L.country=c[0];L.city=pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
@@ -1761,6 +1761,47 @@ function relActs(L,r){
 }
 function doRel(L,r,a){const key="rel:"+r.id+":"+a.k;if(L.done.includes(key))return null;L.done.push(key);const t=tok(L,a.f());lg(L,t);return t;}
 
+// ===== Money =====
+const PAY_CAP=2,POOR=0.15,BANKRUPT_YRS=7;
+function payCap(L){const j=W(L).jobs.find(x=>x[0]===L.job.t);return j?j[1]*PAY_CAP:L.job.pay;}
+function raisePay(L,m){L.job.pay=Math.max(L.job.pay,Math.min(payCap(L),Math.round(L.job.pay*m)));}
+function bankruptLeft(L){return L.bankruptY==null?0:Math.max(0,L.bankruptY+BANKRUPT_YRS-L.year);}
+// a year's income and spending. Earning more means spending more; being broke means getting by on less.
+function yearMoney(L,income){
+  const w=W(L);let base=w.cost;
+  if(hasA(L,"home"))base*=0.45;else if(L.age<24&&relOf(L,r=>(r.role==="Mother"||r.role==="Father")&&r.close>35).length)base*=0.25;
+  const studying=L.ed.in==="uni"||L.ed.in==="trade";if(studying)base*=0.5;
+  if(L.cash+income<base)base=Math.min(base,Math.max(w.cost*POOR,income*0.9));
+  const loan=!studying&&L.loan>0?Math.min(L.loan,L.loanPay):0;
+  const extra=Math.max(0,income-base-loan)*0.45,interest=L.cash<0?Math.min(-L.cash,w.cost*3)*0.04:0;
+  L.cash+=income-Math.round(base+extra)-loan-Math.round(interest);
+  if(loan){L.loan-=loan;if(L.loan<=0){L.loan=0;L.loanPay=0;lg(L,"You paid off your last loan.");}}
+  L.fin={inc:income,liv:Math.round(base+extra),loan,int:Math.round(interest)};
+}
+// money from a sale; a home pays off what's owed first
+function sellFor(L,a,share){const v=Math.round(a.cost*share);const owed=a.k==="home"?Math.min(L.loan,v):0;L.loan-=owed;if(!L.loan)L.loanPay=0;L.cash+=v-owed;L.assets=L.assets.filter(x=>x!==a);return owed;}
+function debtTrouble(L,q){
+  const c=W(L).cost;if(L.cash>=0)return;
+  const ride=L.assets.find(a=>a.k==="ride"),home=L.assets.find(a=>a.k==="home");
+  if(L.cash<-c&&ride){sellFor(L,ride,0.6);add(L,"hap",-6);lg(L,"Your "+ride.t.toLowerCase()+" was repossessed to cover your debts.");}
+  if(L.cash<-c*2&&home){sellFor(L,home,0.7);add(L,"hap",-15);lg(L,"You fell too far behind and lost your home. Your "+home.t.toLowerCase()+" was sold off.");}
+  if(L.cash<-c*2){add(L,"hap",-6);if(ch(0.3))lg(L,"Debt collectors keep calling. Money is tight.");}
+  if(L.cash<-c*3&&!bankruptLeft(L)&&(L.askedY==null||L.year-L.askedY>=3||L.cash<-c*8))q.push(bankruptEvent(L));
+}
+function bankruptEvent(L){
+  const forced=L.cash<-W(L).cost*8; // too deep: no more putting it off
+  const c=[{l:forced?"Accept the ruling":"Declare bankruptcy",f:L=>{
+    const lost=L.assets.length;L.cash=0;L.loan=0;L.loanPay=0;L.assets=[];L.bankruptY=L.year;L.flags.bankrupt=(L.flags.bankrupt||0)+1;add(L,"rep",-20);add(L,"hap",-8);
+    return (forced?"The court declared you bankrupt":"You declared bankruptcy")+". Your debts are gone"+(lost?", and so is everything you owned":"")+". Nobody will give you a home loan for "+BANKRUPT_YRS+" years.";}}];
+  const pa=relOf(L,r=>(r.role==="Mother"||r.role==="Father")&&r.close>35).sort((a,b)=>b.close-a.close)[0];
+  if(pa&&!forced)c.push({l:"Ask "+first(pa.name)+" for help",f:L=>{
+    L.askedY=L.year;const p=L.rel.find(x=>x.id===pa.id)||pa;
+    if(ch(p.close/130)){L.cash=Math.round(L.cash*0.4);p.close=clamp(p.close-15);add(L,"hap",5);return first(p.name)+" emptied a savings account to pay off most of your debt. You both cried.";}
+    p.close=clamp(p.close-10);add(L,"hap",-5);return first(p.name)+" couldn't help you with your debts. It was a hard conversation.";}});
+  if(!forced)c.push({l:"Keep struggling",f:L=>{L.askedY=L.year;add(L,"hap",-5);add(L,"hea",-3);return "You hid the red letters about your debts in a drawer. The drawer is nearly full.";}});
+  return {id:"bankrupt",req:L=>L.cash<0,t:L=>"You owe "+fmt(L,-L.cash)+(L.loan>0?", plus "+fmt(L,L.loan)+" in loans":"")+(forced?". The court has run out of patience and is declaring you bankrupt.":". A lawyer says bankruptcy would clear your debts, but cost you everything you own and your good name."),c};
+}
+
 // school
 function schoolStatus(L){if(L.ed.in==="pri")return W(L).sch[0];if(L.ed.in==="sec")return W(L).sch[1];if(L.ed.in==="uni")return L.ed.college||W(L).sch[2];if(L.ed.in==="trade")return W(L).sch[3];return null;}
 function enrol(L,kind){
@@ -1810,20 +1851,14 @@ function ageUp(L){
     if(L.ed.in==="pri"||L.ed.in==="sec")add(L,"sma",rr(0,2));
   }
   // work and money
+  let income=0;
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
-  else if(L.job){const net=Math.round(L.job.pay*0.8);L.cash+=net;L.job.yrs++;L.job.perf=clamp(L.job.perf+rr(-6,6));
-    if(L.job.perf>80&&ch(0.35)){L.job.pay=Math.round(L.job.pay*1.12);L.job.perf=65;lg(L,"You were promoted. Your pay is now "+fmt(L,L.job.pay)+".");}
+  else if(L.job){income=Math.round(L.job.pay*0.8);L.job.yrs++;L.job.perf=clamp(L.job.perf+rr(-6,6));
+    if(L.job.perf>80&&L.job.pay<payCap(L)&&ch(0.35)){raisePay(L,1.1);L.job.perf=65;lg(L,"You were promoted. Your pay is now "+fmt(L,L.job.pay)+".");}
     else if(L.job.perf<20&&ch(0.5)){lg(L,"You were fired from your job as a "+L.job.t.toLowerCase()+".");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-10);}}
-  else if(L.retired&&L.pension){L.cash+=L.pension;}
-  if(L.age>=18&&!L.jail){
-    let cost=w.cost;const home=hasA(L,"home");
-    const parents=relOf(L,r=>(r.role==="Mother"||r.role==="Father")&&r.close>35);
-    if(home)cost*=0.45;else if(L.age<24&&parents.length)cost*=0.25;
-    if(L.ed.in==="uni"||L.ed.in==="trade")cost*=0.5;
-    cost*=L.s.hap>0?1:1;L.cash-=Math.round(cost);
-    if(L.loan>0){const p=Math.min(L.loan,L.loanPay);L.loan-=p;L.cash-=p;if(L.loan<=0){L.loan=0;lg(L,"You paid off your last loan.");}}
-    if(L.cash<-w.cost*2){add(L,"hap",-6);if(ch(0.3))lg(L,"Debt collectors keep calling. Money is tight.");}
-  }
+  else if(L.retired&&L.pension){income=L.pension;}
+  if(L.age>=18&&!L.jail){yearMoney(L,income);debtTrouble(L,q);}
+  else{L.cash+=income;L.fin=null;}
   // stats drift
   const s=L.s;
   s.hap=clamp(s.hap+(50-s.hap)*0.05+(hasA(L,"home")?1:0)+(partner(L)?1:0)+(L.flags.dog||L.flags.cat?1:0)+(L.cash<0?-2:0));
@@ -1848,7 +1883,7 @@ function ageUp(L){
 function retire(L){if(!L.job)return "You don't have a job to retire from.";L.pension=Math.round(L.job.pay*0.4);L.jobsHeld.push(L.job.t);L.job=null;L.retired=true;add(L,"hap",10);return "You retired with a pension of "+fmt(L,L.pension)+" a year.";}
 function quit(L){if(!L.job)return "";const t=L.job.t;L.jobsHeld.push(t);L.job=null;add(L,"hap",3);return "You quit your job as a "+t.toLowerCase()+".";}
 function workHard(L){if(!L.job)return "";if(L.done.includes("work"))return null;L.done.push("work");L.job.perf=clamp(L.job.perf+rr(6,14));add(L,"hap",-2);add(L,"hea",-1);return "You came in early and stayed late all year.";}
-function askRaise(L){if(!L.job)return "";if(L.done.includes("raise"))return null;L.done.push("raise");if(ch(L.job.perf/160)){L.job.pay=Math.round(L.job.pay*1.08);return "Your boss agreed to an 8% raise. You now earn "+fmt(L,L.job.pay)+".";} L.job.perf=clamp(L.job.perf-8);return "Your boss laughed. Not a good sign.";}
+function askRaise(L){if(!L.job)return "";if(L.done.includes("raise"))return null;L.done.push("raise");if(L.job.pay>=payCap(L))return "You're already at the top of the pay scale for this job.";if(ch(L.job.perf/160)){raisePay(L,1.05);return "Your boss agreed to a raise. You now earn "+fmt(L,L.job.pay)+".";} L.job.perf=clamp(L.job.perf-8);return "Your boss laughed. Not a good sign.";}
 function study(L,hard){if(L.done.includes("study"))return null;L.done.push("study");if(hard){add(L,"sma",rr(3,6));add(L,"hap",-2);return "You studied hard all year.";}add(L,"sma",-rr(1,3));add(L,"hap",rr(3,6));return "You skipped class and spent the days outdoors.";}
 function dropOut(L){const k=schoolStatus(L);L.ed.in=null;add(L,"hap",4);add(L,"rep",-3);return "You dropped out of "+k+".";}
 
@@ -1859,13 +1894,14 @@ function buy(L,kind,it){
   const down=kind==="home"?Math.round(it[1]*0.2):it[1];
   if(L.age<18)return "You're too young to buy that.";
   if(!itemOk(L,it))return "That hasn't been invented yet.";
+  if(kind==="home"&&bankruptLeft(L))return "No bank will give you a home loan for another "+bankruptLeft(L)+" year"+(bankruptLeft(L)>1?"s":"")+".";
   if(L.cash<down)return "You need "+fmt(L,down)+(kind==="home"?" for the down payment.":".");
-  if(has){L.cash+=Math.round(has.cost*0.8);L.assets=L.assets.filter(a=>a!==has);}
+  if(has)sellFor(L,has,0.8);
   L.cash-=down;if(kind==="home"&&it[1]>down){L.loan+=it[1]-down;L.loanPay=Math.max(L.loanPay,Math.round(L.loan/20));}
   L.assets.push({k:kind,t:it[0],cost:it[1]});add(L,"hap",kind==="home"?10:6);
   return "You bought a "+it[0].toLowerCase()+(has?" and sold your old one":"")+".";
 }
-function sell(L,a){const v=Math.round(a.cost*0.8);L.cash+=v;L.assets=L.assets.filter(x=>x!==a);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+".";}
+function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+(owed?", and "+fmt(L,owed)+" of that went to your loans":"")+".";}
 
 function netWorth(L){return L.cash-L.loan+L.assets.reduce((t,a)=>t+a.cost,0);}
 function grave(L){
@@ -1879,6 +1915,7 @@ function epitaph(L){
   if(g.kids)bits.push("raised "+g.kids+" child"+(g.kids>1?"ren":""));
   if(L.flags.crimes>2)bits.push("had a colourful record");
   if(L.flags.lotto)bits.push("won the lottery once");
+  if(L.flags.bankrupt)bits.push("went bankrupt"+(L.flags.bankrupt>1?" "+L.flags.bankrupt+" times":""));
   if(!bits.length)bits.push("lived quietly");
   return bits.join(", ");
 }
@@ -2159,7 +2196,7 @@ function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="rift")return riftEvent(L);if(id==="s_grad")return SCHOOL_EV;return GEN.concat(W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="rift")return riftEvent(L);if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);return GEN.concat(W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -2251,7 +2288,7 @@ function openCareer(){
   if(!sc&&L.age>=18){if(L.ed.lvl>=1&&L.ed.lvl<3)h+=w.colleges?row({a:"apply",t:"Apply to universities",d:L.flags.appliedYear===L.year?"You already applied this year.":"Pick real schools by prestige. Odds depend on your smarts and standing.",off:L.flags.appliedYear===L.year}):row({a:"uni",t:"Enrol at "+w.sch[2],d:"Four years. Opens the best jobs."});m.apply=()=>openApply();if(L.ed.lvl>=1&&L.ed.lvl<2)h+=row({a:"trade",t:"Enrol at "+w.sch[3],d:"Two years. Skilled work."});
     m.uni=()=>{const t=enrol(L,"uni");lg(L,t);after(t,openCareer);};m.trade=()=>{const t=enrol(L,"trade");lg(L,t);after(t,openCareer);};}
   if(L.job){const j=L.job;h+='<div class="card"><small>Your job</small><b>'+esc(j.t)+'</b><p>'+esc(fmt(L,j.pay))+' a year · '+j.yrs+' yr</p><div class="st"><span>Performance</span><i><em class="'+(j.perf<25?"lo":j.perf<50?"md":"hi")+'" style="width:'+j.perf+'%"></em></i><b>'+j.perf+'%</b></div></div>'+
-    row({a:"work",t:"Work harder",d:"Performance up, energy down."})+row({a:"raise",t:"Ask for a raise",d:"Better when performance is high."})+row({a:"quit",t:"Quit"})+(L.age>=60?row({a:"retire",t:"Retire",d:"Pension of 40% of your pay."}):"");
+    row({a:"work",t:"Work harder",d:"Performance up, energy down."})+row({a:"raise",t:"Ask for a raise",d:j.pay>=payCap(L)?"You're at the top of the pay scale for this job.":"Better when performance is high.",off:j.pay>=payCap(L)})+row({a:"quit",t:"Quit"})+(L.age>=60?row({a:"retire",t:"Retire",d:"Pension of 40% of your pay."}):"");
     m.work=()=>{const t=workHard(L);if(t)lg(L,t);after(t,openCareer);};m.raise=()=>{const t=askRaise(L);if(t)lg(L,t);after(t,openCareer);};
     m.quit=()=>{const t=quit(L);lg(L,t);after(t,openCareer);};m.retire=()=>{const t=retire(L);lg(L,t);after(t,openCareer);};}
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
@@ -2266,6 +2303,8 @@ function openCareer(){
 function openAssets(){
   const L=S.cur;if(!L.alive)return;const w=W(L);const m={};
   let h='<div class="grid3"><div class="card"><small>Bank</small><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div><div class="card"><small>Loans</small><b>'+esc(fmt(L,L.loan))+'</b></div><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div></div>';
+  if(L.fin){const f=L.fin;h+='<p class="note">Last year you took home '+esc(fmt(L,f.inc))+' and spent '+esc(fmt(L,f.liv))+' on living'+(f.loan?', '+esc(fmt(L,f.loan))+' on loans':'')+(f.int?', '+esc(fmt(L,f.int))+' on interest':'')+'. The more you earn, the more you spend.</p>';}
+  if(bankruptLeft(L))h+='<p class="note">You went bankrupt. No home loans for another '+bankruptLeft(L)+' year'+(bankruptLeft(L)>1?'s':'')+'.</p>';
   if(L.assets.length){h+='<h4>You own</h4>';L.assets.forEach((a,i)=>{h+=row({a:"s"+i,t:a.t,d:"Sell for "+fmt(L,a.cost*0.8),r:"Sell"});m["s"+i]=()=>{const t=sell(L,a);lg(L,t);after(t,openAssets);};});}
   const shop=(kind,list,label)=>{h+='<h4>'+label+'</h4>';list.forEach((it,i)=>{if(!itemOk(L,it))return;const own=L.assets.some(a=>a.t===it[0]);const down=kind==="home"?Math.round(it[1]*0.2):it[1];h+=row({a:kind+i,t:it[0],d:kind==="home"?"Down payment "+fmt(L,down)+", the rest on a loan":"",r:own?"Owned":fmt(L,it[1]),off:own||L.age<18});m[kind+i]=()=>{const t=buy(L,kind,it);if(t.startsWith("You bought"))lg(L,t);after(t,openAssets);};});};
   shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");
