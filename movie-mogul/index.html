@@ -329,7 +329,7 @@ const LANDMARKS=[
 // In the Franchise Age rivals claim landmarks more slowly, so there is time to go for both.
 const LM_FRANCHISE=.7;
 // Franchise Age fans never tire of connected pictures, however close together they come.
-const fansKeen=(s,d)=>era(s)===7&&!!d.kind;
+const fansKeen=(s,d)=>era(s)===7&&!!d.kind||d.kind==='Sequel'&&(s.emp?.clubs||[]).some(j=>(s.films[j].root??j)===d.root);
 const lmOwner=(s,l)=>(s.lm||{})[l.id];
 const openLms=s=>LANDMARKS.filter(l=>l.era===era(s)&&lmOwner(s,l)==null);
 const AWARD_CATS=['Best Picture','Best Performance','Best Effects'];
@@ -461,7 +461,7 @@ const investors=s=>{const m=era(s)>=6?INVEST.modern:INVEST.old;return {keep:K(m.
 // What the studio earns and spends with every release, apart from the picture itself.
 const wingCost=(s,n)=>Math.round(K(8*(1+.15*n),s)*(AFX(s).upkeep||1));
 function seasonBooks(s){
- let income=earnings(s)+(s.premium?K(70,s):0);Object.keys(INCOME).forEach(k=>{if(s.up[k])income+=K(INCOME[k],s)});
+ let income=earnings(s)+(s.premium?K(70,s):0);Object.keys(INCOME).forEach(k=>{if(s.up[k])income+=K(INCOME[k],s)});income+=cultureIncome(s);
  const nUp=Object.values(s.up).reduce((a,b)=>a+(b||0),0);
  const inv=investors(s),dividend=Math.round(Math.max(0,s.money-inv.keep)*inv.rate),divisions=era(s)>=6?Math.round(income*INVEST.divisions):0;
  const buildings=wingCost(s,nUp),people=staffSal(s)+(s.crew||[]).length*K(2,s);
@@ -474,7 +474,7 @@ function tightBooks(s){
  const b=seasonBooks(s);
  return s.money>=cheapestCost(s)&&b.running>b.income&&s.money+b.income-b.running-b.dividend<cheapestCost({...s,year:s.year+3});
 }
-const incomeNames=s=>{const l=[s.up.radio||s.up.tv?'broadcasting':'',s.up.park?'park':'',s.up.stream?'streaming':'',earnings(s)?'film library':''].filter(Boolean);return l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]||'rights'};
+const incomeNames=s=>{const l=[s.up.radio||s.up.tv?'broadcasting':'',s.up.park?'park':'',s.up.stream?'streaming':'',earnings(s)?'film library':'',cultureIncome(s)?'toys and parks abroad':''].filter(Boolean);return l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]||'rights'};
 function booksHTML(s){
  const b=seasonBooks(s);
  return `<p class="muted" id="books">Running costs: <b>${money(b.running)}</b> with every release (buildings ${money(b.buildings)}${b.people?', people '+money(b.people):''}${b.divisions?', '+incomeNames(s)+' '+money(b.divisions):''})${b.income?` · Studio income: <b>${money(b.income)}</b>`:''}${b.dividend&&era(s)>=6?` · Investors: <b>${money(b.dividend)}</b>, ${Math.round(investors(s).rate*100)}% of your cash above ${money(investors(s).keep)}`:''}</p>${tightBooks(s)?`<p class="bad" id="tight"><b>Money is tight.</b> If your next picture only breaks even, running costs would leave you ${money(Math.max(0,s.money+b.income-b.running-b.dividend))}, too little to make another. ${s.loans?'You’ve used your bank loan, so that could close the studio.':'You’d need the bank’s one-time loan.'}</p>`:''}`;
@@ -795,7 +795,7 @@ const deals=[
 // Reissues (deals with no yearly income) pay double at once, but trading on old hits costs fame.
 const REISSUE_FAME=3,reissue=i=>!deals[i][3];
 function eligible(s,f,i){
- return !f.exclusive&&!(i===4&&s.year>=2000)&&!(i===5&&s.year>=2015)&&!f.deals?.includes(i)&&s.year>=deals[i][1]&&(i!==2||s.up.park)&&(i!==3||s.year-f.year>=9)&&(i!==0||s.up.tv&&!s.flags.sold)
+ return !f.exclusive&&!(i===4&&s.year>=2000)&&!(i===5&&s.year>=2015)&&!f.deals?.includes(i)&&s.year>=deals[i][1]&&i!==1&&(i!==2||s.up.park)&&(i!==3||s.year-f.year>=9)&&(i!==0||s.up.tv&&!s.flags.sold)
 }
 function earnings(s){
  return s.films.reduce((sum,f)=>sum+(f.deals||[]).reduce((a,i)=>a+K(deals[i][3]+(i===2?18*(s.parkLevel||0):0),s),0),0)
@@ -816,15 +816,14 @@ function catalog(s){
  <p class="muted">Popularity sells tickets. Prestige helps awards. Influence attracts talent at lower rates.</p>
  <p>${period(s)[1]}</p>
  <p class="muted">Each release pays investors ${+(investors(s).rate*100).toFixed(1)}% of reserves over ${money(investors(s).keep)}.</p>
- ${s.up.park&&lot?parkPanel(s):''}
- <details><summary>Players and directors · ${s.stars.length} available</summary>
+  <details><summary>Players and directors · ${s.stars.length} available</summary>
  ${[...s.stars,...s.retired].map(x=>`<p>${esc(x.name)} · age ${s.year-x.born} · ${x.jobs||0} leads · ${x.retired?'Retired to directing '+x.retired:'★'.repeat(x.power)} ${x.jobs>=3&&x.retired?'🏆 Lifetime achievement':''}</p>`).join('')}
  ${Object.entries(s.credits).map(([n,v])=>`<p>${esc(n)} directed ${v} pictures</p>`).join('')}</details>
  <details><summary>Trade papers · rival strategies</summary>${s.rivals.map((r,i)=>`<p>${r.name} · ${profiles[i]} · ${r.owner||'Independent'} · ${r.last?esc(r.last.title)+' '+money(r.last.gross):'First season'}</p>`).join('')}</details>
  ${s.films.length?`<details ${lot?'':'open'}><summary>Film library & rights · ${s.films.length} releases · ${money(earnings(s))} per season</summary>
  <p>Box office in gold, cost in blue · oldest to newest</p>
  <div class="graph">${s.films.map(f=>`<div title="${esc(f.title)}"><i style="height:${100*f.gross/mx}%"></i><i style="height:${100*f.cost/mx}%"></i></div>`).join('')}</div>
- <p>Hit films unlock sequels, remakes, spin-offs and licensing. TV requires an unsold library and TV division. Rides require a park. Revivals open after nine years. Revivals and home video pay double at once, but each costs ${REISSUE_FAME} fame.</p>
+ <p>Hit films unlock sequels, remakes, spin-offs and licensing. Toys are under Toys, parks and fans. TV requires an unsold library and TV division. Rides require a park. Revivals open after nine years. Revivals and home video pay double at once, but each costs ${REISSUE_FAME} fame.</p>
  <div class="shelf">${s.films.map((f,j)=>`<article><div class="oneSheet" style="--h:${j*73}"><small>${f.year} • ${G(f.genre).name}</small><h3>${esc(f.title)}</h3>★ ${esc(f.star||'Ensemble')}</div>
  <p>${f.verdict} · ${money(f.gross)} on ${money(f.cost)}<br>${esc(f.directed)} ${f.producer?' · Executive producer '+esc(f.producer):''}${f.exclusive?' · Streaming exclusive':''} · ${f.kind||'Original'} ${f.root!=null?'from '+esc(s.films[f.root].title):''}</p>
  ${f.memory?`<p>${esc(f.memory)}</p>`:''}
@@ -1029,7 +1028,7 @@ function resolve(s){
 const EMPIRE={from:1961,hold:2,
  eco:{name:'Economic',title:'The Tycoon',lead:3,need:0,desc:'Be worth three times as much as any other studio, even ones you own. Cash, box office, fame, shares and studios all count.'},
  prestige:{name:'Prestige',title:'The Legend',lead:1.75,need:40,desc:'Earn 40 prestige, and 1.75 times as much as any other studio. A trophy is worth 1, a grand ambition 2 and a landmark picture 3.'},
- culture:{name:'Culture',title:'The Household Name',lead:2,need:80,desc:'Win 80 million fans, and twice as many as any other studio. Hits, toys, TV series, theme parks and streaming win fans with every release.'},
+ culture:{name:'Culture',title:'The Household Name',lead:2.5,need:220,desc:'Win 220 million fans, and 2.5 times as many as any other studio. Hits, toys, parks, fan clubs, TV series and streaming all win fans.'},
  power:{name:'Power',title:'The Raider',desc:'Take over all three rival studios from the boardroom.'}};
 const PATHS=['eco','prestige','culture','power'];
 const BOARD={from:1952,block:10,seat:8,win:51,premium:1.5,climb:.035,bribe:.08,bribeFame:3,points:5};
@@ -1071,7 +1070,8 @@ function empireTurn(s){
  const e=empire(s);if(e.tick===s.films.length)return;e.tick=s.films.length;e.bought=[];
  const f=s.films.at(-1),deals=s.films.reduce((a,x)=>a+(x.deals||[]).filter(i=>!reissue(i)).length,0);
  e.fans+=(FANS.film[f.verdict]||0)+Math.min(FANS.dealMax,deals*FANS.deal)+Object.keys(FANS.up).reduce((a,k)=>a+(s.up[k]?FANS.up[k]:0),0)+(s.parkLevel||0)*.5;
- s.rivals.forEach((r,i)=>e.rfans[i]+=(FANS.place[(r.log?.at(-1)?.place||4)-1]||0)+(s.year>=1950?1:0)+(s.year>=1975?1:0)+(s.year>=2018?1:0));
+ cultureTurn(s);
+ s.rivals.forEach((r,i)=>e.rfans[i]+=(FANS.place[(r.log?.at(-1)?.place||4)-1]||0)+(s.year>=1950?1:0)+(s.year>=2018?1:0));
  if(e.win||s.forever)return;
  raids(s);if(e.raid?.pct>=50){s.takenBy=e.raid.by;return}
  if(s.year<EMPIRE.from)return;
@@ -1079,6 +1079,77 @@ function empireTurn(s){
   const k=p+(i??'you');e.hold[k]=progress(s,p,i)>=1?(e.hold[k]||0)+1:0;
   if(e.hold[k]>=EMPIRE.hold&&!e.win)e.win={by:i??'you',path:p,year:s.year};
  }
+}
+/* ---------- the culture path: toys, parks abroad and fan clubs ---------- */
+// Money is in K() units. A toy line that sells pays back at once, then earns for a few releases until the craze fades.
+const TOY={from:1950,life:5,back:1.2,small:{name:'Small run',cost:25,income:5,fans:1.5,shelf:.15,fame:1,odds:0},big:{name:'Big launch',cost:80,income:14,fans:4,shelf:.35,fame:3,odds:-.1},
+ genre:{animation:.2,adventure:.15,scifi:.15,comedy:.05,holiday:.1,western:.05,horror:0,epic:0,musical:0,war:0,disaster:-.05,gangster:-.15,romance:-.15}};
+const REGIONS=[
+ {id:'europe',name:'Europe',year:1967,cost:700,loves:['romance','epic','western','musical']},
+ {id:'asia',name:'East Asia',year:1979,cost:800,loves:['animation','scifi','horror']},
+ {id:'south',name:'South America',year:1991,cost:600,loves:['musical','adventure','comedy','romance']},
+ {id:'pacific',name:'Australia',year:2003,cost:600,loves:['adventure','disaster','war','scifi']}];
+const ABROAD={hit:{fans:2,income:50},miss:{fans:1,income:28},second:.6};
+const CLUB={from:1950,cost:12,max:6,fans:.3,con:1970,conCost:35,conGap:2,conFame:3};
+function culture(s){const e=empire(s);e.toys??=[];e.parks??={};e.rparks??={};e.clubs??=[];e.rlaunch??=[];return e}
+const theaterHit=f=>!f.exclusive&&f.gross>=f.cost*1.6;
+const hitFilms=s=>s.films.map((f,j)=>({f,j})).filter(x=>theaterHit(x.f));
+const toyOdds=(s,f,size)=>clamp(.45+(TOY.genre[f.genre]||0)+(f.verdict==='Smash hit'?.15:0)+s.fame/100*.15-(s.year-f.year>9?.15:0)-.1*culture(s).rlaunch.length+TOY[size].odds,.1,.9);
+const toyFilms=s=>hitFilms(s).filter(x=>!x.f.deals?.includes(1)&&!culture(s).toys.some(t=>t.film===x.j)).sort((a,b)=>toyOdds(s,b.f,'small')-toyOdds(s,a.f,'small'));
+const parkFilms=(s,g)=>hitFilms(s).filter(x=>!Object.values(culture(s).parks).some(p=>p.film===x.j)).sort((a,b)=>g.loves.includes(b.f.genre)-g.loves.includes(a.f.genre)||b.f.gross/b.f.cost-a.f.gross/a.f.cost).slice(0,3);
+const conReady=s=>s.films.length-(culture(s).con??-9)>=CLUB.conGap;
+const conFans=s=>1+culture(s).clubs.length/2;
+const parkYield=p=>{const y=ABROAD[p.loved?'hit':'miss'],m=p.second?ABROAD.second:1;return {fans:y.fans*m,income:y.income*m}};
+const cultureIncome=s=>{const e=culture(s);return Math.round(e.toys.reduce((a,x)=>a+(x.left>0?K(TOY[x.size].income,s):0),0)+Object.values(e.parks).reduce((a,x)=>a+K(parkYield(x).income,s),0))};
+const cultureFans=s=>{const e=culture(s);return e.toys.reduce((a,x)=>a+(x.left>0?TOY[x.size].shelf:0),0)+Object.values(e.parks).reduce((a,x)=>a+parkYield(x).fans,0)+e.clubs.length*CLUB.fans};
+// After each release: parks and clubs win fans, the toy launch sells or flops, and rivals make their own moves.
+function cultureTurn(s){
+ const e=culture(s);e.fans+=cultureFans(s);e.toys.forEach(x=>x.left=Math.max(0,x.left-1));e.cnews='';
+ const say=m=>{e.cnews=m;headline(s,m)};
+ if(e.launch){
+  const l=e.launch,z=TOY[l.size],title=s.films[l.film].title;e.launch=null;
+  if(Math.random()<l.odds){
+   const taken=e.rlaunch.length;e.rlaunch.forEach(i=>e.rfans[i]=Math.max(0,e.rfans[i]-1));
+   e.fans+=z.fans+taken;s.money+=Math.round(l.cost*TOY.back);s.fame=clamp(s.fame+z.fame,0,100);e.toys.push({film:l.film,size:l.size,left:TOY.life});
+   say(`Toys from “${title}” sell out! ${Math.round((z.fans+taken)*10)/10} million new fans${taken?', some of them stolen from rivals':''}.`);
+  }else{s.fame=clamp(s.fame-z.fame,0,100);e.toys.push({film:l.film,size:l.size,left:0});e.rlaunch.forEach(i=>e.rfans[i]+=1);
+   say(`Nobody wants the “${title}” toys. They go to the bargain bin.`)}
+ }
+ const open=s.rivals.map((r,i)=>i).filter(i=>!s.rivals[i].stripped);
+ e.rlaunch.forEach(i=>{if(Math.random()<.5)e.rfans[i]+=2});
+ e.rlaunch=s.year>=1957?open.filter(()=>Math.random()<.3):[];
+ Object.values(e.rparks).forEach(i=>e.rfans[i]+=1.5);
+ REGIONS.forEach(g=>{if(s.year>=g.year+6&&e.rparks[g.id]==null&&!e.parks[g.id]&&open.length&&Math.random()<.2){const i=pick(open);e.rparks[g.id]=i;headline(s,`${s.rivals[i].name} opens a park in ${g.name}.`)}});
+}
+function cultureLine(s){
+ const e=culture(s);if(e.cnews)return e.cnews;
+ if(e.launch)return `Toys from “${s.films[e.launch.film].title}” reach the stores with your next release.`;
+ if(s.year<TOY.from)return `Toys and fan clubs open up in ${TOY.from}.`;
+ const g=s.up.park&&REGIONS.find(g=>s.year>=g.year&&!e.parks[g.id]&&parkFilms(s,g).length&&K(g.cost,s)<=s.money);if(g)return `You could open a park in ${g.name}.`;
+ return hitFilms(s).length?`${Math.round(e.fans)} million fans. Turn your hits into toys, rides and fan clubs.`:'Make a hit, then sell the toys.';
+}
+let allToys=false;
+function viewCulture(s){
+ const e=culture(s),toys=toyFilms(s),shown=allToys?toys:toys.slice(0,4),afford=c=>c>s.money?'disabled':'',per=v=>(Math.round(v*10)/10)+'M fans',top=s.rivals.map((r,i)=>i).sort((a,b)=>e.rfans[b]-e.rfans[a])[0];
+ const live=e.toys.filter(x=>x.left>0),crowd=e.rlaunch.map(i=>s.rivals[i].name);
+ const toyCard=({f,j})=>`<div class="card"><h3 style="font-size:20px">${esc(f.title)}</h3><p class="muted" style="margin:4px 0 8px">${G(f.genre).name} · ${f.year} · ${f.verdict}</p><div class="row">${['small','big'].map(z=>`<button data-toy="${j}" data-size="${z}" ${afford(K(TOY[z].cost,s))}>${TOY[z].name} · ${money(K(TOY[z].cost,s))}<br><small>${Math.round(toyOdds(s,f,z)*100)}% chance · ${TOY[z].fans}M fans</small></button>`).join('')}</div></div>`;
+ const region=g=>{const p=e.parks[g.id],rv=e.rparks[g.id],loves=g.loves.map(x=>G(x).name.toLowerCase()).join(', ');
+  return `<div class="card"><h3 style="font-size:22px">${g.name}</h3>${p?`<p class="good">Open since ${p.year}, built around “${esc(s.films[p.film].title)}”.</p><p class="muted">${per(parkYield(p).fans)} and ${money(K(parkYield(p).income,s))} with every release${p.loved?'':'. A better match for local tastes would have done more'}.</p>`:
+   s.year<g.year?`<p class="muted">Opens up in ${g.year}. Loves ${loves}.</p>`:
+   `<p class="muted">Loves ${loves}.${rv!=null?` <span class="bad">${esc(s.rivals[rv].name)} got here first, so a park here does 40% less.</span>`:''}</p>${!s.up.park?'<p class="muted">You need a theme park at home first.</p>':parkFilms(s,g).map(({f,j})=>{const y=parkYield({loved:g.loves.includes(f.genre),second:rv!=null});return `<button data-region="${g.id}" data-film="${j}" ${afford(K(g.cost,s))} style="width:100%;text-align:left;margin:4px 0">“${esc(f.title)}” · ${money(K(g.cost,s))}<br><small>${g.loves.includes(f.genre)?'Loved here · ':''}${per(y.fans)} and ${money(K(y.income,s))} each release</small></button>`}).join('')||'<p class="muted">You need another hit film to build around.</p>'}`}</div>`};
+ const clubFilms=hitFilms(s).filter(x=>!e.clubs.includes(x.j)).sort((a,b)=>b.f.gross/b.f.cost-a.f.gross/a.f.cost).slice(0,4);
+ const rides=s.year>=deals[2][1]&&s.up.park?hitFilms(s).filter(x=>eligible(s,x.f,2)).sort((a,b)=>b.f.gross/b.f.cost-a.f.gross/a.f.cost).slice(0,4):[];
+ return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(28px,5vw,44px);color:var(--gold)">Toys, parks and fans</h2><button id="back">Back to the lot</button></div>
+ <p>You have <b>${Math.round(e.fans)} million fans</b>. ${esc(s.rivals[top].name)} has ${Math.round(e.rfans[top])} million, the most of your rivals.${cultureFans(s)?` Toys, parks abroad and clubs bring you <b>${per(cultureFans(s))}</b>${cultureIncome(s)?` and <b>${money(cultureIncome(s))}</b>`:''} with every release.`:''}</p>${e.cnews?`<p class="card">${esc(e.cnews)}</p>`:''}
+ <h3 class="sec">Toy lines</h3>${s.year<TOY.from?`<p class="muted">Toy makers start calling in ${TOY.from}.</p>`:`<p class="muted">One launch per release. Fresh smash hits and family pictures sell best. A line that sells pays back at once and stays in stores for ${TOY.life} releases. A flop loses the money and some fame.</p>
+ ${crowd.length?`<p class="bad">${esc(crowd.join(' and '))} ${crowd.length>1?'are':'is'} launching toys this season too. That lowers your chances, but if yours sell you steal their fans.</p>`:''}
+ ${e.launch?`<p class="card">Toys from “${esc(s.films[e.launch.film].title)}” reach the stores with your next release: ${Math.round(e.launch.odds*100)}% chance to sell.</p>`:shown.length?`<div class="grid2">${shown.map(toyCard).join('')}</div>${toys.length>4?`<button id="alltoys" style="margin-top:10px">${allToys?'Show fewer':`Show all ${toys.length} films`}</button>`:''}`:'<p class="muted">No hit films waiting for toys. Make another hit.</p>'}
+ ${live.length?`<p>In stores now: ${live.map(x=>`“${esc(s.films[x.film].title)}” (${x.left} more release${x.left>1?'s':''})`).join(', ')}.</p>`:''}`}
+ <h3 class="sec">Parks</h3>${s.up.park?`${parkPanel(s)}${rides.length?`<div class="row" style="margin:10px 0">${rides.map(({f,j})=>`<button data-right="${j}" data-deal="2" ${afford(K(deals[2][2],s))}>Ride: “${esc(f.title)}” · ${money(K(deals[2][2],s))}</button>`).join('')}</div>`:''}`:`<p class="muted">Build a theme park on your lot first (Build and hire, from ${UPS.find(u=>u.id==='park').year}). Then take it around the world.</p>`}
+ <div class="grid2">${REGIONS.map(region).join('')}</div>
+ <h3 class="sec">Fan clubs</h3>${s.year<CLUB.from?`<p class="muted">Fan clubs start in ${CLUB.from}.</p>`:`<p class="muted">Each club wins ${per(CLUB.fans)} with every release, and audiences never tire of that film’s sequels. You can run ${CLUB.max}.</p>
+ ${e.clubs.length?`<p>Your clubs: ${e.clubs.map(j=>`“${esc(s.films[j].title)}”`).join(', ')}.</p>`:''}${e.clubs.length<CLUB.max?`<div class="row">${clubFilms.map(({f,j})=>`<button data-club="${j}" ${afford(K(CLUB.cost,s))}>“${esc(f.title)}” · ${money(K(CLUB.cost,s))}</button>`).join('')||'<span class="muted">You need a hit film first.</span>'}</div>`:''}
+ ${s.year<CLUB.con?`<p class="muted">Fan conventions start in ${CLUB.con}.</p>`:`<div class="card" style="margin-top:12px"><h3 style="font-size:20px">Fan convention</h3><p class="muted">Costumes, stars and very long lines. ${conFans(s)}M fans now (1, plus half for each club) and ${CLUB.conFame} fame. Once every two releases.</p><button id="con" ${!e.clubs.length||!conReady(s)?'disabled':afford(K(CLUB.conCost,s))}>${!e.clubs.length?'Start a fan club first':conReady(s)?`Hold a convention · ${money(K(CLUB.conCost,s))}`:'Fans need a rest until the next one'}</button></div>`}`}</div>`;
 }
 function raids(s){
  const e=empire(s);if(s.year<BOARD.from||s.level==='Matinee')return;
@@ -1103,7 +1174,7 @@ function viewEmpire(s){
  const e=empire(s),pct=v=>Math.min(100,Math.floor(v*100)),open=s.year>=BOARD.from,bar=(v,c)=>`<div class="prog" style="height:8px;margin:4px 0 10px" aria-hidden="true"><i style="width:${pct(v)}%${c?';background:'+c:''}"></i></div>`;
  const amounts={eco:i=>money(i==null?worth(s):rivalWorth(s,i)),prestige:i=>prestige(s,i)+' prestige',culture:i=>Math.round(fans(s,i))+'M fans',power:i=>i==null?s.rivals.filter(r=>r.yours).length+' of 3 studios':(e.raid?.by===i?e.raid.pct:0)+'% of your studio'};
  const card=p=>{const rv=contenders(s).filter(i=>i!=null).map(i=>({i,v:progress(s,p,i)})).sort((a,b)=>b.v-a.v)[0],me=progress(s,p);
-  return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="muted" style="margin-top:4px">${EMPIRE[p].desc}</p><div>You: <b>${pct(me)}%</b> <span class="muted">${amounts[p]()}</span></div>${bar(me)}${rv?`<div>${esc(s.rivals[rv.i].name)}: <b>${pct(rv.v)}%</b> <span class="muted">${amounts[p](rv.i)}</span></div>${bar(rv.v,RIVALS[rv.i].color)}`:''}${p==='power'?'':`${holdNote(s,p)?`<p class="good">${holdNote(s,p)}</p>`:''}${rv&&holdNote(s,p,rv.i)?`<p class="bad">${esc(s.rivals[rv.i].name)}:${holdNote(s,p,rv.i)}</p>`:''}`}</div>`};
+  return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="muted" style="margin-top:4px">${EMPIRE[p].desc}</p><div>You: <b>${pct(me)}%</b> <span class="muted">${amounts[p]()}</span></div>${bar(me)}${rv?`<div>${esc(s.rivals[rv.i].name)}: <b>${pct(rv.v)}%</b> <span class="muted">${amounts[p](rv.i)}</span></div>${bar(rv.v,RIVALS[rv.i].color)}`:''}${p==='culture'?'<button id="culture">Toys, parks and fans</button>':''}${p==='power'?'':`${holdNote(s,p)?`<p class="good">${holdNote(s,p)}</p>`:''}${rv&&holdNote(s,p,rv.i)?`<p class="bad">${esc(s.rivals[rv.i].name)}:${holdNote(s,p,rv.i)}</p>`:''}`}</div>`};
  const room=s.rivals.map((r,i)=>{
   if(r.yours)return `<div class="card"><h3 style="font-size:22px">${esc(r.name)}</h3><p class="good">${r.stripped?'Broken up. Only the name is left.':`Yours. It pays you 10% of its box office with every release: ${money(Math.round((r.last?.gross||0)*.1))} last time.`}</p></div>`;
   const v=votes(s,i),bought=e.bought.includes(i),bc=blockCost(s,i),sc=bribeCost(s,i);
@@ -1549,7 +1620,7 @@ function viewLot(s){
   <label>Playback <select id="pace">${['Normal','Fast','Instant'].map((v,i)=>`<option value="${i}" ${s.speed===i?'selected':''}>${v}</option>`).join('')}</select></label><button id="build">Build and hire${avail?` (${avail} affordable)`:''}</button>
   <button id="research">Research · ${s.kp||0} know-how${TECH.some(t=>techReady(s,t)&&(s.kp||0)>=t.cost)?' (ready)':''}</button>
  </div>
- </div><section class="card row" style="margin:12px 0"><button id="agency">Talent office</button><span>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</span></section><section class="card row" style="margin:12px 0"><button id="empire">Your empire</button><span class="${empire(s).raid?'bad':''}">${esc(empireLine(s))}</span></section>${booksHTML(s)}${goalsHTML(s)}${catalog(s)}
+ </div><section class="card row" style="margin:12px 0"><button id="agency">Talent office</button><span>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</span></section><section class="card row" style="margin:12px 0"><button id="empire">Your empire</button><span class="${empire(s).raid?'bad':''}">${esc(empireLine(s))}</span></section><section class="card row" style="margin:12px 0"><button id="culture">Toys, parks and fans</button><span>${esc(cultureLine(s))}</span></section>${booksHTML(s)}${goalsHTML(s)}${catalog(s)}
  ${broke?`<p class="bad">You can’t afford even a B-picture (${money(cheapest)}). ${s.loans?'The bank won’t lend again.':'The bank will lend you one lifeline.'}</p>`:''}
  <div class="grid2" style="margin-top:16px"><div class="paper"><div class="mast">The Daily Reel</div><div class="date">${period(s)[0]} · ${s.year}</div>
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
@@ -1716,13 +1787,15 @@ function render(){
  if(!S){app.innerHTML=viewTitle();return}
  initializeTalent(S);
  if(S.phase==='lot'&&S.bid)S.phase='offer';
- const v={agency,empire:viewEmpire,crown:viewCrown,offer:offerScreen,talks,decision,research:viewResearch,setup:viewSetup,lot:viewLot,make:viewMake,shoot:viewShoot,premiere:viewPremiere,event:viewEvent,build:viewBuild,end:viewEnd}[S.phase]||viewLot;
+ const v={agency,empire:viewEmpire,culture:viewCulture,crown:viewCrown,offer:offerScreen,talks,decision,research:viewResearch,setup:viewSetup,lot:viewLot,make:viewMake,shoot:viewShoot,premiere:viewPremiere,event:viewEvent,build:viewBuild,end:viewEnd}[S.phase]||viewLot;
  app.innerHTML=v(S);save();
  if(S.phase==='premiere')playPremiere(S.last.seen);
  if(S.phase==='shoot')playShoot(false);
  app.querySelectorAll('.vault details').forEach((x,i)=>{if(archiveOpen[i]&&S.phase==='lot')x.open=true});
  window.scrollTo?.(0,keep||archiveOpen.some(Boolean)&&S.phase==='lot'?scroll:0);
 }
+// Redraw without losing the reader's place.
+function stay(){const y=window.scrollY;render();window.scrollTo(0,y)}
 function confirmBox(msg,yes,ok='Yes',no='Cancel',safe=false){
  const y=`<button class="${safe?'':'go'}" id="cy">${ok}</button>`,n=`<button class="${safe?'go':''}" id="cn">${no}</button>`;
  ovl.innerHTML=`<div class="ovl"><div class="card" role="alertdialog" aria-modal="true" aria-describedby="cmsg"><p id="cmsg">${msg}</p><div class="row">${safe?n+y:y+n}</div></div></div>`;
@@ -1738,6 +1811,10 @@ function spendOf(s,b){
  if(x.fund)return fundCost(s,(s.schools||{})[x.fund]||0);
  if(x.sign!=null)return K(5,s);
  if(x.right!=null)return deals[x.deal][3]?K(deals[x.deal][2],s):0;
+ if(x.toy!=null)return K(TOY[x.size].cost,s);
+ if(x.region)return K(REGIONS.find(g=>g.id===x.region).cost,s);
+ if(x.club!=null)return K(CLUB.cost,s);
+ if(b.id==='con')return K(CLUB.conCost,s);
  if(x.shares!=null)return blockCost(s,+x.shares);
  if(x.bribe!=null)return bribeCost(s,+x.bribe);
  if(b.id==='buyback')return backCost(s);
@@ -1798,6 +1875,12 @@ app.addEventListener('click',e=>{
    s.news=deals[i][0]+' opens for '+f.title+'.';render()
   }return
  }
+ if(b.id==='culture'){allToys=false;s.phase='culture';render();return}
+ if(b.id==='alltoys'){allToys=!allToys;const y=window.scrollY;render();window.scrollTo(0,y);return}
+ if(b.dataset.toy!=null){const e=culture(s),j=+b.dataset.toy,z=b.dataset.size,c=K(TOY[z].cost,s);if(e.launch||s.money<c)return;s.money-=c;e.cnews='';e.launch={film:j,size:z,cost:c,odds:toyOdds(s,s.films[j],z)};stay();return}
+ if(b.dataset.region){const e=culture(s),g=REGIONS.find(x=>x.id===b.dataset.region),j=+b.dataset.film,c=K(g.cost,s);if(e.parks[g.id]||s.money<c)return;s.money-=c;e.parks[g.id]={film:j,year:s.year,loved:g.loves.includes(s.films[j].genre),second:e.rparks[g.id]!=null};e.cnews='';headline(s,`${s.studio} opens a park in ${g.name}.`);stay();return}
+ if(b.dataset.club!=null){const e=culture(s),c=K(CLUB.cost,s);if(s.money<c||e.clubs.length>=CLUB.max)return;s.money-=c;e.clubs.push(+b.dataset.club);stay();return}
+ if(b.id==='con'){const e=culture(s),c=K(CLUB.conCost,s);if(s.money<c||!conReady(s))return;s.money-=c;e.con=s.films.length;e.fans+=conFans(s);s.fame=clamp(s.fame+CLUB.conFame,0,100);e.cnews=`The convention packs the hall. ${conFans(s)} million new fans go home in costume.`;stay();return}
  if(b.id==='empire'){s.phase='empire';render();return}
  if(b.id==='crownon'){if(s.emp.next){delete s.emp.next;afterPremiere()}else s.phase='lot';render();return}
  if(b.id==='buyback'){const e=empire(s),c=backCost(s);if(!e.raid||s.money<c)return;s.money-=c;e.raid.pct-=BOARD.block;if(e.raid.pct<=0)e.raid=null;render();return}
