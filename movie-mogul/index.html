@@ -80,11 +80,23 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
 .hero h1{font-size:clamp(44px,8vw,84px);color:var(--gold)}
 .ovl{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
 .ovl .card{max-width:420px}
-svg.scene{width:100%;display:block;border-radius:18px;max-height:68vh}
-.scenebox{position:relative;border-radius:18px;border:3px solid var(--gold);overflow:hidden;background:#d9574a}
-.scenebox .acts{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px}
+html{scroll-padding-bottom:150px}
+.total.dock{position:sticky;bottom:8px;z-index:3;box-shadow:0 6px 24px #000a}
+.fold{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:8px}
+.fold summary{cursor:pointer;display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;min-height:48px;list-style:none;border-radius:12px}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary:hover{background:var(--panel2)}
+.fold summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.fold summary b{color:var(--gold)}
+.fold summary .tag{margin:0 0 0 6px}
+.fold summary::after{content:'Change';font-size:14px;text-decoration:underline;color:var(--mute)}
+.fold[open] summary::after{content:'Close'}
+.fold .body{padding:4px 14px 14px}
+@media(max-width:600px){.fold summary{grid-template-columns:minmax(0,1fr) auto}.fold summary span.now{grid-row:2;grid-column:1/-1}.total.dock{padding:10px;margin-top:12px}.total.dock .bill{display:none}}
+svg.scene{width:100%;display:block;max-height:68vh;overflow:visible}
+.scenebox{position:relative;border-radius:18px;border:3px solid var(--gold);overflow:hidden;background:#c98a52}
+.scenebox .acts{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px;background:#1f050c}
 .scenebox .acts button{box-shadow:0 3px 0 #00000055}
-@media(max-width:600px){.scenebox .acts{position:static;padding:10px;background:#1f050c}}
 .bob{animation:bob 1.3s ease-in-out infinite}
 @keyframes bob{50%{transform:translateY(-2px)}}
 .blink{animation:blink 1.1s steps(2) infinite}@keyframes blink{50%{opacity:.35}}
@@ -657,8 +669,8 @@ function catalog(s){
  ${deals.map(([label,y,c,a],i)=>eligible(s,f,i)?`<button data-right="${j}" data-deal="${i}" ${s.money<K(c,s)?'disabled':''}>${label} · ${money(K(c,s))} → ${a?money(K(a,s))+'/season':money(K(c*2,s))+' once'}</button>`:'').join('')}`:''}</article>`).reverse().join('')}</div></details>`:''}</section>`
 }
 function crewPanel(s,d){
- return `<div class="sec">Director</div><div class="choices">${names(s).map((n,i)=>s.filmmakers[i-1]?.done?'':`<button class="opt ${(d.dir||0)===i?'on':''}" data-dir="${i}" ${i&&unavailable(s.filmmakers[i-1])?"disabled":""}>${esc(n)}<small>${i?(unavailable(s.filmmakers[i-1])?'Unavailable':s.filmmakers[i-1].trait)+' · ':''}${['In house · free','Independent · +1 quality · 10% of gross','Spectacle · +20% sales · 9% of gross','Experimental · −1 to +2 quality'][i]||'Former star · +1.2 quality · 8% of gross'} · ${s.credits[n]||0} films</small></button>`).join('')}</div>
- <label>Supporting player <select id="partner"><option value="">Ensemble</option>${s.stars.map((x,i)=>d.lead==='s'+i||unavailable(x)?'':`<option value="${i}" ${d.partner===String(i)?'selected':''}>${esc(x.name)} · ${money(Math.round(starFee(s,x)/4))}</option>`).join('')}</select></label>
+ return `<div class="choices">${names(s).map((n,i)=>s.filmmakers[i-1]?.done?'':`<button class="opt ${(d.dir||0)===i?'on':''}" data-dir="${i}" ${i&&unavailable(s.filmmakers[i-1])?"disabled":""}>${esc(n)}<small>${i?(unavailable(s.filmmakers[i-1])?'Unavailable':s.filmmakers[i-1].trait)+' · ':''}${['In house · free','Independent · +1 quality · 10% of gross','Spectacle · +20% sales · 9% of gross','Experimental · −1 to +2 quality'][i]||'Former star · +1.2 quality · 8% of gross'} · ${s.credits[n]||0} films</small></button>`).join('')}</div>
+ <p><label>Supporting player <select id="partner"><option value="">Ensemble</option>${s.stars.map((x,i)=>d.lead==='s'+i||unavailable(x)?'':`<option value="${i}" ${d.partner===String(i)?'selected':''}>${esc(x.name)} · ${money(Math.round(starFee(s,x)/4))}</option>`).join('')}</select></label></p>
  <p class="muted">Supporting players add quality. Match a specialty or reunite a pair for extra chemistry. Five-star leads earn 8% of gross.</p>`
 }
 const dilemmas=[
@@ -714,8 +726,13 @@ function trade(s){
  })
 }
 
+// Difficulty. Matinee keeps the original, gentler numbers.
+// BIG: Prestige and Super-production sales multiplier, and their review bonus (a Feature gets .35).
+// RIVALS: grosses follow yours, so trimming your sales alone barely changes who wins; these set the race itself.
+const BIG={sales:[.88,.78],quality:[.35,.35]};
+const RIVALS_EDGE={Matinee:{gross:.8,awards:0},Studio:{gross:1.3,awards:.8},Mogul:{gross:1.3,awards:.2}};
 function resolve(s){
- const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier);
+ const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier),big=ti>1&&s.level!=='Matinee',edge=RIVALS_EDGE[s.level]||RIVALS_EDGE.Studio;
  const c=draftCost(s,d);const star=d.lead&&d.lead[0]==='s'?s.stars[+d.lead.slice(1)]:null;const unk=d.lead&&d.lead[0]==='u'?d.unk[+d.lead.slice(1)]:null;const pitch=d.pitches?d.pitches[d.plot]:null;const locId=d.locs?d.locs[d.loc]:'backlot';const notes=[];
  if(!pitch.bid&&d.pitches.some(x=>x.bid)){
  const buyer=s.rivals.find(r=>r.plan.genre===d.genre);
@@ -726,7 +743,7 @@ function resolve(s){
  }
  const prod=d.st+d.fx;const ratio=prod?d.st/prod:.5;
  const match=clamp(1-Math.abs(ratio-g.ideal)*1.8,0,1);
- let q=1+4*match+2*Math.min(1,(prod/100)/.75)+ti*.35;
+ let q=1+4*match+2*Math.min(1,(prod/100)/.75)+(big?BIG.quality[ti-2]:ti*.35);
  q+=lvl(s,'fx')*.75*(1-g.ideal)+lvl(s,'school')*.7*g.ideal;
  q+=(AFX(s).genres&&AFX(s).genres[g.id])||0;
  if(s.origin==='chi'&&g.id==='gangster')q+=.6;q+=crewBonus(s,g);
@@ -780,7 +797,7 @@ function resolve(s){
  const franchise=!d.kind?1:d.kind==='Spin-off'?(s.films[d.root].genre!==g.id?1.24:1.05):d.kind==='Remake'?(s.year-s.films[d.root].year>=15?1.35:.86):recentSeries?.93:1.32;
  if(d.kind)notes.push(d.kind+' audience demand ×'+franchise.toFixed(2)+'.');
  const history=e===1?(g.id==='comedy'?1.2:['gangster','horror'].includes(g.id)?.88:1):s.year>=1940&&s.year<=1945&&g.id==='war'?1.25:e===4&&director===1&&!d.kind?1.25:1;
- const scale=[.76,.66,.49,.36][ti]*(s.level==='Matinee'?1.42:s.level==='Mogul'?.78:1);
+ const scale=[.76,.66,.49,.36][ti]*(big?BIG.sales[ti-2]:1)*(s.level==='Matinee'?1.42:s.level==='Mogul'?.78:1);
  gross*=scale*reception*franchise*history*cuts[d.problem][d.cut?1:3]*[1.16,.78,1.12,1][d.plot]*(director===2?1.2:1);
  const bundle=d.pack&&star&&director;
  if(bundle)gross*=1.12;
@@ -813,7 +830,7 @@ function resolve(s){
  const recent=s.films.slice(-4,-1).concat([{gross}]);const avg=recent.reduce((a,f)=>a+f.gross,0)/recent.length;
  s.rivals.forEach((r,i)=>{const p=r.plan;let rg=Math.max(60000*mult(s)*(1+s.films.length*.08),.72*avg)*(.75+r.fame/200)*R(.45,1.7)*(p.genre===s.trend.hot?1.5:p.genre===s.trend.cold?.6:1)*(p.win===d.win?.9:1);const hires=people(s).filter(x=>x.owner===i||x.away===i);
  if(hires.length)notes.push(r.name+' booked '+hires.map(x=>x.name).join(', ')+'.');
- rg=Math.round(rg*(1+Math.min(.45,hires.length*.12))*(i===0?1.14:i===1?.86:R(.65,1.45))*(s.level==='Mogul'?1.2:s.level==='Matinee'?.8:1)*(r.owner?1.14:1));r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.q=clamp(Math.min(1.5,hires.filter(x=>x.dir).length*.6)+(i===1?R(6,10):R(4,9.5))+(r.fame-40)/20+s.films.length*.05,1,10);r.last={title:p.title,gross:rg};season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
+ rg=Math.round(rg*(1+Math.min(.45,hires.length*.12))*(i===0?1.14:i===1?.86:R(.65,1.45))*edge.gross*(r.owner?1.14:1));r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.q=clamp(Math.min(1.5,hires.filter(x=>x.dir).length*.6)+(i===1?R(6,10):R(4,9.5))+(r.fame-40)/20+s.films.length*.05+edge.awards,1,10);r.last={title:p.title,gross:rg};season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
  season.sort((a,b)=>b.gross-a.gross);
  // awards night and box office crown
  const lv=d.lead?leadVal(s,d,d.lead):0;const awards=AWARD_CATS.map((cat,ci)=>{
@@ -1093,12 +1110,20 @@ const SLOTS=[['office',0,0],['sound',1,0],['color',2,0],['fx',3,0],['school',0,1
 const ROOM_NAME={office:'Front office',sound:'Sound stage',color:'Color lab',fx:'Effects shop',school:'Talent school',anim:'Animation wing',radio:'Radio division',tv:'TV division',lot:'Back lot',park:'Theme park'};
 const owns=(s,id)=>id==='office'||!!s.up[id];
 function roomCenter(id){const sl=SLOTS.find(x=>x[0]===id)||SLOTS[0];const ox=sl[1]*5,oy=sl[2]*5;return iso(ox+2,oy+2,1.4)}
+// Backdrops run far past the viewBox so wide screens never show an edge. Scenery stands on the horizon.
+const HORIZON=-20,BACK_L=-1600,BACK_W=3400;
+const GROUND={citrus:['#d9a05c','#b8743f'],palm:['#cf9560','#a9683f'],beach:['#f0cf94','#d6a566'],canyon:['#d58a50','#a85a34']};
 function areaBack(a){
- if(a==='palm')return `<g fill="#b8444f" opacity=".55">${[[-290,60],[-240,90],[-200,45],[-150,75],[330,55],[370,95],[410,40],[455,80]].map(([x,h])=>`<rect x="${x}" y="${-20-h}" width="38" height="${h+40}"/>`).join('')}</g>`;
- if(a==='beach')return `<path d="M-300 -40 Q-220 -55 -140 -40 T20 -40 T180 -40 T340 -40 T500 -40 V-10 H-300Z" fill="#46b8e0" opacity=".7"/><path d="M-300 -30 Q-260 -38 -220 -30 T-140 -30 T-60 -30 T20 -30 T100 -30 T180 -30 T260 -30 T340 -30 T420 -30 T500 -30" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>`;
- if(a==='canyon')return `<g fill="#c0623c" opacity=".6"><path d="M-300 0 L-280 -60 L-180 -60 L-160 0Z"/><path d="M300 0 L330 -80 L450 -80 L480 0Z"/><path d="M-150 0 L-130 -35 L-70 -35 L-50 0Z"/></g>`;
- if(a==='citrus')return `<g>${Array.from({length:12},(_,i)=>{const x=-285+i*(i<6?26:26)+(i>=6?560:0);return `<circle cx="${x}" cy="-20" r="12" fill="#3f9d58" opacity=".8"/><circle cx="${x-4}" cy="-23" r="2.5" fill="#f59b2a"/><circle cx="${x+5}" cy="-17" r="2.5" fill="#f59b2a"/>`}).join('')}</g>`;
+ const y=HORIZON,tile=(step,f)=>Array.from({length:Math.ceil(BACK_W/step)},(_,i)=>f(BACK_L+i*step,i)).join('');
+ if(a==='palm')return `<g fill="#b8444f" opacity=".55">${tile(46,(x,i)=>{const h=[40,72,30,58,88,46,66][i%7];return `<rect x="${x}" y="${y-h}" width="38" height="${h}"/>`})}</g>`;
+ if(a==='beach')return `<rect x="${BACK_L}" y="${y-26}" width="${BACK_W}" height="38" fill="#46b8e0"/>${[-14,-2].map((d,k)=>`<path d="M${BACK_L+k*40} ${y+d} ${tile(80,()=>'q20 -7 40 0 t40 0')}" stroke="#fff" stroke-width="2" fill="none" opacity="${.45+k*.35}"/>`).join('')}`;
+ if(a==='canyon')return `<g fill="#b4553a" opacity=".7">${tile(230,(x,i)=>{const h=[62,34,80,48][i%4],w=[150,110,170,130][i%4];return `<path d="M${x} ${y} l20 ${-h} h${w-40} l20 ${h}Z"/>`})}</g>`;
+ if(a==='citrus')return tile(34,(x,i)=>{const d=i%2*5;return `<rect x="${x-2}" y="${y-8+d}" width="4" height="12" fill="#7a4a26"/><circle cx="${x}" cy="${y-16+d}" r="13" fill="${i%2?'#4f9a55':'#3f8a4c'}"/><circle cx="${x-5}" cy="${y-20+d}" r="2.5" fill="#ffb13d"/><circle cx="${x+5}" cy="${y-13+d}" r="2.5" fill="#ffb13d"/>`});
  return '';
+}
+function backdrop(a){
+ const [near,far]=GROUND[a]||GROUND.citrus;
+ return `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9574a"/><stop offset=".55" stop-color="#f6a85a"/><stop offset="1" stop-color="#ffe29a"/></linearGradient><linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${near}"/><stop offset="1" stop-color="${far}"/></linearGradient></defs><rect x="${BACK_L}" y="-150" width="${BACK_W}" height="${HORIZON+151}" fill="url(#sky)"/>${Array.from({length:60},(_,i)=>`<circle cx="${BACK_L+i*57}" cy="${-138+(i%3)*14}" r="${2+(i%2)}" fill="#fff8e0" opacity=".7"/>`).join('')}<rect x="${BACK_L}" y="${HORIZON}" width="${BACK_W}" height="${420-HORIZON}" fill="url(#ground)"/>${areaBack(a)}`;
 }
 function studioSVG(s,o={}){
  bobN=0;let out='',labels='';
@@ -1107,11 +1132,11 @@ function studioSVG(s,o={}){
   const lab=ROOM_NAME[id];const [lx,ly]=iso(ox+w,oy+dp,0);
   let inner;
   if(has)inner=ROOMS[id](s);
-  else{const [sx,sy]=iso(2,2.4,0);inner=flat(0,0,w,dp,'#9ccf74')+flat(.2,.2,w-.4,dp-.4,'#a8d880',.01)+box(1.9,2.3,0,.12,.12,.9,'#8b5a2b')+`<rect x="${sx-20}" y="${sy-34}" width="40" height="18" rx="2" fill="#f6f0e0" stroke="#8b5a2b" stroke-width="2"/><text x="${sx}" y="${sy-21}" text-anchor="middle" font-size="9" font-weight="700" fill="#5e1628">FOR SALE</text>`}
+  else{const [sx,sy]=iso(2,2.4,0);inner=flat(0,0,w,dp,'#9ccf74')+flat(.2,.2,w-.4,dp-.4,'#a8d880',.01)+box(1.9,2.3,0,.12,.12,.9,'#8b5a2b')+`<rect x="${sx-26}" y="${sy-34}" width="52" height="18" rx="2" fill="#f6f0e0" stroke="#8b5a2b" stroke-width="2"/><text x="${sx}" y="${sy-21}" text-anchor="middle" font-size="9" font-weight="700" fill="#5e1628">FOR SALE</text>`}
   out+=`<g transform="translate(${iso(ox,oy,0)[0].toFixed(1)},${iso(ox,oy,0)[1].toFixed(1)})" ${has?'':`data-plot="${id}" style="cursor:pointer"`}>${inner}</g>`;
   if(o.labels!==false){const lw=lab.length*6.6+16;labels+=`<g ${has?'':`data-plot="${id}" style="cursor:pointer"`}><rect x="${lx-lw/2}" y="${ly+5}" width="${lw}" height="19" rx="9.5" fill="${has?'#5e1628':'#fff8e8'}" ${has?'':'stroke="#5e1628" stroke-dasharray="3 2"'}/><text x="${lx}" y="${ly+18.5}" text-anchor="middle" font-size="11" font-weight="700" fill="${has?'#fbefd9':'#5e1628'}">${lab}</text></g>`}
  });
- return `<svg class="scene" viewBox="-300 -150 800 570" role="img" aria-label="Your studio, seen from above"><defs><radialGradient id="glow" cx=".5" cy=".42" r=".7"><stop offset="0" stop-color="#ffe29a"/><stop offset=".55" stop-color="#f6a85a"/><stop offset="1" stop-color="#d9574a"/></radialGradient></defs><rect x="-300" y="-150" width="800" height="570" fill="url(#glow)"/>${areaBack(s.area)}${Array.from({length:14},(_,i)=>`<circle cx="${-280+i*57}" cy="${-130+(i%3)*14}" r="${2+(i%2)}" fill="#fff8e0" opacity=".7"/>`).join('')}<g>${out}</g><g>${labels}</g><g id="bubs"></g></svg>`;
+ return `<svg class="scene" viewBox="-300 -150 800 570" role="img" aria-label="Your studio, seen from above">${backdrop(s.area)}<g>${out}</g><g>${labels}</g><g id="bubs"></g></svg>`;
 }
 
 /* ---------- views ---------- */
@@ -1186,36 +1211,50 @@ function viewLot(s){
  ${s.films.length?`<div class="scroll"><table class="films"><thead><tr><th>Year</th><th>Title</th><th>Gross</th><th>Result</th></tr></thead><tbody>${s.films.slice().reverse().map(f=>`<tr><td>${f.year}</td><td>${esc(f.title)}<br><span class="muted">${G(f.genre).name}</span></td><td>${money(f.gross)}</td><td class="${f.gross>=f.cost?'good':'bad'}">${f.verdict}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No pictures yet. The lot is quiet, the coffee is hot.</p>'}</div></div>`;
 }
 
+// Optional choices on the Greenlight screen fold down to one line each. This remembers which are open between renders.
+let openFolds=new Set(),allCast=false;
+const fold=(id,name,now,body)=>`<details class="fold" data-fold="${id}" ${openFolds.has(id)?'open':''}><summary><b>${name}</b><span class="now">${now}</span></summary><div class="body">${body}</div></details>`;
+const splitMatch=d=>{const p=d.st+d.fx;return clamp(1-Math.abs((p?d.st/p:.5)-G(d.genre).ideal)*1.8,0,1)};
+const splitNow=d=>`Stars ${d.st}% · Effects ${d.fx}% · Marketing ${d.mk}%${splitMatch(d)<.6?`<span class="tag tired">Poor fit for ${G(d.genre).name.toLowerCase()}</span>`:''}`;
 function viewMake(s){
  const d=s.draft||(s.draft=defaultDraft(s)),c=draftCost(s,d),e=era(s);
  const tired=g=>s.films.slice(-2).filter(f=>f.genre===g).length;
  const gcards=eraGenres(s).map(g=>{const ok=canMake(s,g);return `<button class="opt ${d.genre===g.id?'on':''}" data-g="${g.id}" ${ok?'':'disabled'}><b>${g.name}</b><small>${ok?style(g):'Needs the Animation wing'}</small>${s.trend.hot===g.id?'<span class="tag hot">Hot</span>':''}${s.trend.cold===g.id?'<span class="tag cold">Cooling off</span>':''}${tired(g.id)?'<span class="tag tired">Done it lately</span>':''}${openLms(s).some(l=>l.genre===g.id)?'<span class="tag hot">Landmark</span>':''}</button>`}).join('');
- const tcards=TIERS.map(t=>{const ok=lvl(s,'lot')>=t.lot;return `<button class="opt ${d.tier===t.id?'on':''}" data-t="${t.id}" ${ok?'':'disabled'}><b>${t.name}</b><small>${money(K(t.base,s))} · ${t.note}</small></button>`}).join('');
+ const tcards=TIERS.filter(t=>lvl(s,'lot')>=t.lot).map(t=>`<button class="opt ${d.tier===t.id?'on':''}" data-t="${t.id}"><b>${t.name}</b><small>${money(K(t.base,s))}${t.lot?'':' · '+t.note}</small></button>`).join('');
+ const nextTier=TIERS.find(t=>lvl(s,'lot')<t.lot);
  if(!d.pitches){genPlot(s,d);genCast(s,d)}
  const stars5=n=>'★'.repeat(n)+'☆'.repeat(5-n);
  const ed=hasStaff(s,'editor'),ts=hasStaff(s,'talent'),ls=hasStaff(s,'location'),dir=hasStaff(s,'director');
  const gutWord=v=>v>.6?'Your gut says: a winner':v>0?'Your gut says: promising':v>-.4?'Your gut says: hard to tell':'Your gut says: shaky';
  const pcards=d.pitches.map((p,i)=>`<button class="opt ${d.plot===i?'on':''}" data-p="${i}"><b>${esc(p.t)}</b><small>${ed?'Story '+stars5(clamp(Math.round((p.v+.8)/2*4)+1,1,5)):gutWord(p.gut)}</small><small>${lanes[i]}${p.bid?' · Outbid rivals +'+money(p.bid):''}</small></button>`).join('');
- const scards=s.stars.map((st,i)=>`<button class="opt ${d.lead==='s'+i?'on':''}" data-l="s${i}" ${unavailable(st)?"disabled":""}><b>${esc(st.name)}</b><small>${unavailable(st)?"Unavailable":st.trait}</small><small>Star ${stars5(st.power)} · ${money(starFee(s,st))}</small><small>Age ${s.year-st.born} · ${st.jobs||0} leads · ${st.found?'Loyal · ':''}Best in ${G(st.spec).name.toLowerCase()}</small></button>`).join('')+d.unk.map((u,i)=>`<button class="opt ${d.lead==='u'+i?'on':''}" data-l="u${i}"><b>${esc(u.name)}</b><small>Unknown · ${money(unkFee(s))}</small><small>${ts?'Talent '+stars5(clamp(Math.round(u.t),1,5)):'Talent: no idea yet'}</small></button>`).join('');
- const lcards=G(d.genre).id==='animation'?'<p class="muted">Animation is drawn right here in your studio. No location needed.</p>':'<div class="choices">'+d.locs.map((l,i)=>{const b=locBonus(s,l,d.genre);const nm=l==='backlot'?'Your own back lot':LOCS.find(x=>x.id===l).name;return `<button class="opt ${d.loc===i?'on':''}" data-loc="${i}"><b>${nm}</b><small>${l==='backlot'?'Free · gets better as your lot grows':money(locCost(s,l))+' to shoot there'}</small>${ls&&l!=='backlot'?`<span class="tag ${b>=1?'hot':'tired'}">${b>=1?'Perfect fit':'Poor fit'}</span>`:''}</button>`}).join('')+'</div>';
+ const free=s.stars.map((st,i)=>({st,i})).filter(x=>!unavailable(x.st)),away=s.stars.filter(st=>unavailable(st)&&!st.done);
+ const draw=x=>x.st.power*.3+(x.st.spec===d.genre?.6:0);
+ const best=free.slice().sort((a,b)=>draw(b)-draw(a)),shown=allCast?best:best.filter((x,n)=>n<4||d.lead==='s'+x.i);
+ const scards=d.unk.map((u,i)=>`<button class="opt ${d.lead==='u'+i?'on':''}" data-l="u${i}"><b>${esc(u.name)}</b><small>Unknown · ${money(unkFee(s))}</small><small>${ts?'Talent '+stars5(clamp(Math.round(u.t),1,5)):'Talent: no idea yet'}</small></button>`).join('')+shown.map(({st,i})=>`<button class="opt ${d.lead==='s'+i?'on':''}" data-l="s${i}"><b>${esc(st.name)}</b><small>${stars5(st.power)} · ${money(starFee(s,st))}</small><small>${st.trait}${st.found?' · Loyal':''} · age ${s.year-st.born}</small>${st.spec===d.genre?`<span class="tag hot">Best in ${G(st.spec).name.toLowerCase()}</span>`:`<small>Best in ${G(st.spec).name.toLowerCase()}</small>`}</button>`).join('');
+ const castMore=(best.length>4?`<button id="allcast" style="margin-top:10px">${allCast?'Show fewer':`Show all ${best.length} stars`}</button>`:'')+(away.length?`<p class="muted" style="margin-bottom:0">Not available: ${away.map(st=>esc(st.name)).join(', ')}.</p>`:'');
+ const lcards='<div class="choices">'+d.locs.map((l,i)=>{const b=locBonus(s,l,d.genre);const nm=l==='backlot'?'Your own back lot':LOCS.find(x=>x.id===l).name;return `<button class="opt ${d.loc===i?'on':''}" data-loc="${i}"><b>${nm}</b><small>${l==='backlot'?'Free · gets better as your lot grows':money(locCost(s,l))+' to shoot there'}</small>${ls&&l!=='backlot'?`<span class="tag ${b>=1?'hot':'tired'}">${b>=1?'Perfect fit':'Poor fit'}</span>`:''}</button>`}).join('')+'</div>';
  const pickedNames=()=>`<p style="margin:6px 0"><b>Plot:</b> ${esc(d.pitches[d.plot].t)}</p><p style="margin:6px 0"><b>Lead:</b> ${esc(d.lead[0]==='s'?s.stars[+d.lead.slice(1)].name:d.unk[+d.lead.slice(1)].name)}</p>${G(d.genre).id==='animation'?'':`<p style="margin:6px 0"><b>Location:</b> ${d.locs[d.loc]==='backlot'?'Your own back lot':esc(LOCS.find(x=>x.id===d.locs[d.loc]).name)}</p>`}`;
- const handsOn=`<div class="sec">Plot</div><p class="muted" style="margin-top:0">${ed?'Your story editor rated each pitch.':'Pick the story. You’re reading the pitches yourself, so trust your gut.'}</p><div class="choices">${pcards}</div>
- <div class="sec">Casting</div><p class="muted" style="margin-top:0">Pay for a known star, or gamble on an unknown who might become one.${ts?'':' Hire a talent scout to see who can really act.'}</p><div class="choices">${scards}</div>
- <div class="sec">Location</div>${ls?'':'<p class="muted" style="margin-top:0">You’re picking the spot yourself. A location scout would tell you what fits.</p>'}${lcards}`;
- const director=`<div class="sec">Plot, casting and location</div><div class="card"><p style="margin-top:0">Your director made the calls:</p>${pickedNames()}<button id="override" style="margin-top:8px">Make the calls myself</button></div>`;
+ const auto=dir&&!d.override,anim2=d.genre==='animation';
+ const lead=`<div class="sec">Lead</div><p class="muted" style="margin-top:0">Pay for a known star, or gamble on an unknown who might become one.${ts?'':' Hire a talent scout to see who can really act.'}</p><div class="choices">${scards}</div>${castMore}`;
+ const pt=d.pitches[d.plot],loc=d.locs[d.loc];
+ const story=fold('story','Story',`${esc(pt.t)} · <span class="muted">${ed?'Story '+stars5(clamp(Math.round((pt.v+.8)/2*4)+1,1,5)):gutWord(pt.gut)}</span>`,`<p class="muted" style="margin-top:0">${ed?'Your story editor rated each pitch.':'You’re reading the pitches yourself, so trust your gut.'}</p><div class="choices">${pcards}</div>`);
+ const place=anim2?'':fold('place','Location',loc==='backlot'?'Your own back lot · free':`${LOCS.find(x=>x.id===loc).name} · ${money(locCost(s,loc))}`,`${ls?'':'<p class="muted" style="margin-top:0">You’re picking the spot yourself. A location scout would tell you what fits.</p>'}${lcards}`);
+ const director=`<div class="sec">Story, lead and location</div><div class="card"><p style="margin-top:0">Your director made the calls:</p>${pickedNames()}<button id="override" style="margin-top:8px">Make the calls myself</button></div>`;
  const wcards=WINDOWS.map(w=>{const cl=s.rivals.filter(r=>r.plan.win===w.id);return `<button class="opt ${d.win===w.id?'on':''}" data-w="${w.id}"><b>${w.name}</b><small>Season ×${winMult(s,w.id,d.genre).toFixed(2)}</small><small>${cl.length?cl.map(r=>esc(r.name.split(' ')[0])+': '+G(r.plan.genre).name).join(', '):'No rival releases'}</small>${cl.some(r=>r.plan.genre===d.genre)?'<span class="tag tired">Same genre!</span>':''}</button>`}).join('');
  const sl=(id,lab,v)=>`<div class="slide"><label for="${id}">${lab}</label><input type="range" id="${id}" min="0" max="100" step="5" value="${v}"><b id="${id}v">${v}%</b></div>`;
  return header(s)+`<div class="wrap"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Greenlight a picture</h2>
- ${d.kind?`<p>${d.kind} of ${esc(s.films[d.root].title)} · ${d.kind==='Spin-off'?'Switch genres for a larger audience.':d.kind==='Remake'?'Classics at least 15 years old get a boost.':'Wait two releases between installments for peak demand.'}</p>`:''}<div class="sec">Title</div><div class="row"><input type="text" id="title" maxlength="40" value="${esc(d.title)}" style="max-width:420px"><button id="reroll">New title</button></div>
+ ${d.kind?`<p>${d.kind} of ${esc(s.films[d.root].title)} · ${d.kind==='Spin-off'?'Switch genres for a larger audience.':d.kind==='Remake'?'Classics at least 15 years old get a boost.':'Wait two releases between installments for peak demand.'}</p>`:''}<div class="row" style="margin-top:12px;flex-wrap:nowrap"><input type="text" id="title" aria-label="Title" maxlength="40" value="${esc(d.title)}" style="max-width:420px"><button id="reroll" style="flex:none">New title</button></div>
  <div class="sec">Genre</div><p class="muted" style="margin-top:0">The Daily Reel says ${G(s.trend.hot).name.toLowerCase()} is hot and ${G(s.trend.cold).name.toLowerCase()} is cooling off.</p>${(()=>{const l=openLms(s).find(x=>x.genre===d.genre);return l?`<div class="card" style="margin-bottom:10px;border-color:var(--gold)"><b>Landmark up for grabs: ${l.name}.</b> <span class="muted">Make it a ${TIERS[l.tier].name.toLowerCase()} or bigger${l.win?', open it in the '+l.win:''}, and get rave reviews to claim it before a rival does.</span></div>`:''})()}<div class="choices">${gcards}</div>
- ${dir&&!d.override?director:handsOn}${crewPanel(s,d)}
- <div class="sec">Size of production</div><div class="choices">${tcards}</div>
- <div class="sec">Where the money goes</div><p class="muted" style="margin-top:0">${an(G(d.genre).name.toLowerCase()).replace(/^a/,'A')} is ${style(G(d.genre)).toLowerCase()}. Marketing sells opening weekend; the rest makes the picture good.</p>
- <div class="card">${sl('st','Stars',d.st)}${sl('fx','Effects',d.fx)}${sl('mk','Marketing',d.mk)}</div>
- ${(()=>{const sts=TECH.filter(t=>t.b==='dir'&&hasTech(s,t.id));if(!sts.length)return '';if(hasStaff(s,'director')&&!d.override)return `<div class="sec">Directing style</div><p class="muted" style="margin-top:0">Your director chose: <b>${d.style?TECH.find(t=>t.id===d.style).name:'a steady hand, no special style'}</b>.</p>`;return `<div class="sec">Directing style</div><div class="choices"><button class="opt ${!d.style?'on':''}" data-sty=""><b>A steady hand</b><small>No special style</small></button>${sts.map(t=>{const v=styleScore(t.id,d.genre);return `<button class="opt ${d.style===t.id?'on':''}" data-sty="${t.id}"><b>${t.name}</b><small>${esc(t.desc)}</small>${v>.4?'<span class="tag hot">Great fit</span>':''}</button>`}).join('')}</div>`})()}
- ${(()=>{const cs=TECH.filter(t=>t.b==='media'&&hasTech(s,t.id));if(!cs.length)return '';return `<div class="sec">Ad campaign</div><div class="choices"><button class="opt ${!d.camp?'on':''}" data-camp=""><b>No campaign</b><small>Free</small></button>${cs.map(t=>`<button class="opt ${d.camp===t.id?'on':''}" data-camp="${t.id}"><b>${t.name}</b><small>${money(K(t.camp,s))} · ${esc(t.desc)}</small></button>`).join('')}</div>`})()}
- ${modernChoices(s,d)}<div class="sec">Release window</div><div class="choices">${wcards}</div>
- <div class="total"><div><div class="muted">Budget ${money(c.budget)}${d.pitches[d.plot].bid?' + rights '+money(d.pitches[d.plot].bid):''}${c.fee?' + cast '+money(c.fee):''}${c.loc?' + location '+money(c.loc):''}${c.camp?' + campaign '+money(c.camp):''}</div><b style="font-size:24px">${money(c.total)}</b> <span class="muted">of ${money(s.money)} in the bank</span></div>
+ ${auto?director:lead}
+ <div class="sec">Budget</div><div class="choices">${tcards}</div>${nextTier?`<p class="muted" style="margin-bottom:0">Next size up: ${nextTier.name.toLowerCase()}. ${nextTier.note}.</p>`:''}
+ <div class="sec">Release window</div><div class="choices">${wcards}</div>
+ <div class="sec">Fine-tune</div><p class="muted" style="margin-top:0">Optional. These are already set, so change only what you want to.</p>
+ ${auto?'':story+place}${fold('crew','Director and cast',`${esc(names(s)[d.dir||0])} · ${d.partner?'with '+esc(s.stars[+d.partner].name):'ensemble cast'}`,crewPanel(s,d))}
+ ${fold('money','Where money goes',`<span id="split">${splitNow(d)}</span>`,`<p class="muted" style="margin-top:0">${an(G(d.genre).name.toLowerCase()).replace(/^a/,'A')} is ${style(G(d.genre)).toLowerCase()}. Marketing sells opening weekend; the rest makes the picture good.</p>${sl('st','Stars',d.st)}${sl('fx','Effects',d.fx)}${sl('mk','Marketing',d.mk)}`)}
+ ${(()=>{const sts=TECH.filter(t=>t.b==='dir'&&hasTech(s,t.id));if(!sts.length)return '';const nm=d.style?TECH.find(t=>t.id===d.style).name:'A steady hand';if(auto)return `<div class="sec">Directing style</div><p class="muted" style="margin-top:0">Your director chose: <b>${d.style?TECH.find(t=>t.id===d.style).name:'a steady hand, no special style'}</b>.</p>`;return fold('style','Directing style',nm,`<div class="choices"><button class="opt ${!d.style?'on':''}" data-sty=""><b>A steady hand</b><small>No special style</small></button>${sts.map(t=>{const v=styleScore(t.id,d.genre);return `<button class="opt ${d.style===t.id?'on':''}" data-sty="${t.id}"><b>${t.name}</b><small>${esc(t.desc)}</small>${v>.4?'<span class="tag hot">Great fit</span>':''}</button>`}).join('')}</div>`)})()}
+ ${(()=>{const cs=TECH.filter(t=>t.b==='media'&&hasTech(s,t.id));if(!cs.length)return '';return fold('camp','Ad campaign',d.camp?(x=>`${x.name} · ${money(K(x.camp,s))}`)(TECH.find(t=>t.id===d.camp)):'No campaign',`<div class="choices"><button class="opt ${!d.camp?'on':''}" data-camp=""><b>No campaign</b><small>Free</small></button>${cs.map(t=>`<button class="opt ${d.camp===t.id?'on':''}" data-camp="${t.id}"><b>${t.name}</b><small>${money(K(t.camp,s))} · ${esc(t.desc)}</small></button>`).join('')}</div>`)})()}
+ ${modernChoices(s,d)}
+ <div class="total dock"><div><div class="muted bill">Budget ${money(c.budget)}${d.pitches[d.plot].bid?' + rights '+money(d.pitches[d.plot].bid):''}${c.fee?' + cast '+money(c.fee):''}${c.loc?' + location '+money(c.loc):''}${c.camp?' + campaign '+money(c.camp):''}</div><b style="font-size:24px">${money(c.total)}</b> <span class="muted">of ${money(s.money)} in the bank</span></div>
  <div class="row"><button id="back">Back to the lot</button><button class="go" id="roll" ${c.total>s.money?'disabled':''}>${c.total>s.money?'Not enough money':'Roll camera!'}</button></div></div></div>`;
 }
 
@@ -1293,6 +1332,7 @@ function viewEvent(s){
 
 function viewBuild(s){
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Build and hire</h2><button id="back">Back to the lot</button></div>
+ <p class="${s.money<featureCost(s)?'bad':'muted'}">A Feature costs about ${money(featureCost(s))} right now. ${s.money<featureCost(s)?'You don’t have enough for one.':`You can spend ${money(s.money-featureCost(s))} and still make one.`}</p>
  <h3 class="sec">Film schools</h3><p class="muted" style="margin-top:0">Fund scholarships and each school sends you graduates every season. Sign them cheaply before the rivals snap them up. Your crew gets better with every picture.</p>
  <div class="ups">${SCHOOLS.map(sc=>{const lv=(s.schools||{})[sc.id]||0;const c=fundCost(s,lv);return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${sc.name}</h3><p>${lv===0?'Fund scholarships: one graduate a season.':lv===1?'You fund scholarships. Endow a building for two graduates a season, and better ones.':'Fully endowed. Two strong graduates a season.'}</p>${s.year<sc.year?`<span class="muted">Opens in ${sc.year}</span>`:lv>=2?'<span class="owned">Your name is on the building</span>':`<button class="go" data-fund="${sc.id}" ${c>s.money?'disabled':''}>${lv?'Endow a building':'Fund scholarships'} · ${money(c)}</button>`}</div>`}).join('')}</div>
  ${(s.prospects||[]).length?`<h3 class="sec">This season’s graduates</h3><div class="ups">${s.prospects.map((p,i)=>`<div class="card"><h3 style="font-size:18px">${esc(p.name)}</h3><p style="margin:0">${ROLES[p.role]} from ${p.school}. Talent ${'★'.repeat(Math.round(p.t))}${'☆'.repeat(5-Math.round(p.t))}. A ${ROLES[p.role].toLowerCase()} ${ROLE_FX[p.role]}.</p><button class="go" data-sign="${i}" ${K(5,s)>s.money||(s.crew||[]).length>=6?'disabled':''}>Sign · ${money(K(5,s))}</button></div>`).join('')}</div><p class="muted">Anyone you don’t sign this season joins a rival studio.</p>`:''}
@@ -1329,7 +1369,35 @@ function render(){
  app.querySelectorAll('.vault details').forEach((x,i)=>{if(archiveOpen[i]&&S.phase==='lot')x.open=true});
  window.scrollTo?.(0,keep||archiveOpen.some(Boolean)&&S.phase==='lot'?scroll:0);
 }
-function confirmBox(msg,yes){ovl.innerHTML=`<div class="ovl"><div class="card"><p>${msg}</p><div class="row"><button class="go" id="cy">Yes</button><button id="cn">Cancel</button></div></div></div>`;document.getElementById('cy').onclick=()=>{ovl.innerHTML='';yes()};document.getElementById('cn').onclick=()=>{ovl.innerHTML=''}}
+function confirmBox(msg,yes,ok='Yes',no='Cancel',safe=false){
+ const y=`<button class="${safe?'':'go'}" id="cy">${ok}</button>`,n=`<button class="${safe?'go':''}" id="cn">${no}</button>`;
+ ovl.innerHTML=`<div class="ovl"><div class="card" role="alertdialog" aria-modal="true" aria-describedby="cmsg"><p id="cmsg">${msg}</p><div class="row">${safe?n+y:y+n}</div></div></div>`;
+ const back=document.activeElement,cy=document.getElementById('cy'),cn=document.getElementById('cn');
+ cy.onclick=()=>{ovl.innerHTML='';yes()};cn.onclick=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true})};(safe?cn:cy).focus();
+}
+// What a between-pictures button would cost, or 0 if it isn't a purchase.
+function spendOf(s,b){
+ const x=b.dataset;
+ if(b.id==='expand')return K(220*((s.parkLevel||0)+1),s);
+ if(x.u)return upCost(s,UPS.find(u=>u.id===x.u));
+ if(x.h)return K(STAFF.find(y=>y.id===x.h).hire,s);
+ if(x.fund)return fundCost(s,(s.schools||{})[x.fund]||0);
+ if(x.sign!=null)return K(5,s);
+ if(x.right!=null)return deals[x.deal][3]?K(deals[x.deal][2],s):0;
+ if(x.agent&&['short','long','hire','gift'].includes(x.action))return x.action==='gift'?K(8,s):price(s,people(s).find(y=>y.uid===+x.agent))*(x.action==='long'?2:1);
+ if(x.o!=null&&s.phase==='event'){const o=currentEvent(s).opts[+x.o];return o.cost?o.cost(s):0}
+ return 0;
+}
+const featureCost=s=>K(TIERS[1].base,s)+unkFee(s),cheapestCost=s=>K(TIERS[0].base,s)+unkFee(s);
+// Warn only when this purchase crosses a line: no Feature next, or no picture at all.
+function cashWarning(s,cost){
+ const left=s.money-cost,crosses=n=>s.money>=n&&left<n;
+ if(cost<=0||left<0)return '';
+ if(crosses(cheapestCost(s)))return `<b>This leaves you ${money(left)}, too little to make any picture.</b><br>Even a B-picture costs ${money(cheapestCost(s))}. ${s.loans?'You’ve used your bank loan, so this could close the studio.':'You’d need the bank’s one-time loan, which costs fame.'}`;
+ if(crosses(featureCost(s)))return `<b>This leaves you ${money(left)}, too little for a Feature.</b><br>A Feature costs about ${money(featureCost(s))}, so your next picture would have to be a B-picture.`;
+ return '';
+}
+let spendAnyway=false;
 
 app.addEventListener('change',e=>{
  if(e.target.id==='pace'){S.speed=+e.target.value;save()}
@@ -1341,6 +1409,8 @@ app.addEventListener('click',e=>{
  if(b.id==='start'){const n=(document.getElementById('sname').value||'').trim()||'Starlight Pictures';const go=()=>{S=fresh(n);S.level=document.querySelector('#level').value;render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
  if(b.id==='cont'){S=load();render();return}
  if(!s)return;
+ const warn=spendAnyway?'':cashWarning(s,spendOf(s,b));
+ if(warn){confirmBox(warn,()=>{spendAnyway=true;try{b.click()}finally{spendAnyway=false}},'Spend it anyway','Keep the cash',true);return}
  if(s.phase==='setup'){const st=s.setup;
   if(b.dataset.area){st.area=b.dataset.area;render();return}
   if(b.dataset.origin){st.origin=b.dataset.origin;const mx=ORG(st.origin).seats;st.family=st.family.slice(0,mx);render();return}
@@ -1360,7 +1430,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.source!=null){
   const j=+b.dataset.source,f=s.films[j],kind=b.dataset.kind;
   const d=s.draft=defaultDraft(s);
-  d.genre=f.genre;d.kind=kind;d.root=j;
+  openFolds.clear();allCast=false;d.genre=f.genre;d.kind=kind;d.root=j;
   d.title=(f.title+' '+(kind==='Sequel'?2+s.films.filter(x=>x.root===j).length:kind==='Remake'?s.year:'Origins')).slice(0,40);
   d.titleEdited=true;genPlot(s,d);genCast(s,d);if(hasStaff(s,'director'))dirPick(s,d);s.phase='make';render();return
  }
@@ -1376,7 +1446,8 @@ app.addEventListener('click',e=>{
  if(b.dataset.answer){answer(s,b.dataset.answer);s.phase='lot';render();return}
  if(b.dataset.talk){bargain(s,b.dataset.talk);render();return}
  if(b.id==='package'||b.id==='stream'){const k=b.id==='package'?'pack':'stream';s.draft[k]=!s.draft[k];render();return}
- if(b.id==='green'){s.phase='make';s.draft=null;render();return}
+ if(b.id==='allcast'){allCast=!allCast;render();return}
+ if(b.id==='green'){openFolds.clear();allCast=false;s.phase='make';s.draft=null;render();return}
  if(b.id==='research'){s.phase='research';render();return}
  if(b.dataset.tech){const t=TECH.find(x=>x.id===b.dataset.tech);if(t&&techReady(s,t)&&(s.kp||0)>=t.cost){s.kp-=t.cost;s.tech=s.tech||{};s.tech[t.id]=1;s.news=`${s.studio} masters ${t.name.replace(/^The /,'the ').toLowerCase()}.`}render();return}
  if(b.id==='build'){s.phase='build';render();return}
@@ -1414,8 +1485,9 @@ app.addEventListener('input',e=>{
  if(t.id==='title'){d.title=t.value;d.titleEdited=true;save();return}
  if(['st','fx','mk'].includes(t.id)){const v=+t.value;const others=['st','fx','mk'].filter(x=>x!==t.id);const rest=100-v;const a=d[others[0]],c=d[others[1]];
   let na=a+c?Math.round(rest*a/(a+c)/5)*5:Math.round(rest/2/5)*5;na=clamp(na,0,rest);d[t.id]=v;d[others[0]]=na;d[others[1]]=rest-na;
-  ['st','fx','mk'].forEach(x=>{document.getElementById(x).value=d[x];document.getElementById(x+'v').textContent=d[x]+'%'});save()}
+  ['st','fx','mk'].forEach(x=>{document.getElementById(x).value=d[x];document.getElementById(x+'v').textContent=d[x]+'%'});document.getElementById('split').innerHTML=splitNow(d);save()}
 });
+app.addEventListener('toggle',e=>{const id=e.target.dataset.fold;if(id&&e.target.isConnected)openFolds[e.target.open?'add':'delete'](id)},true);
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sname')document.getElementById('start').click()});
 
 window.claude?.hot?.snapshot?.(()=>({s:S}));
