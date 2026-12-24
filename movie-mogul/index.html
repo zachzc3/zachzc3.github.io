@@ -272,7 +272,7 @@ const allTitles=g=>{const t=TITLES[g]||TITLES.comedy,out=[];for(let i=0;i<t.leng
 // Skips titles already on your filmography or a rival's current slate.
 const mkTitle=(g,s=S)=>{const used=new Set(s?[...(s.films||[]).map(f=>f.title),...(s.rivals||[]).flatMap(r=>[r.plan?.title,r.last?.title]),s.draft?.title]:[]),all=allTitles(g),free=all.filter(x=>!used.has(x));return pick(free.length?free:all)};
 const starName=()=>pick(FIRST)+' '+pick(LAST);
-const newStars=s=>{const gs=eraGenres(s);const out=[];for(let i=0;i<4;i++){const p=1+Math.floor(Math.random()*5);out.push({name:starName(),power:p,spec:pick(gs).id})}return out};
+const newStars=s=>{const gs=eraGenres(s);const out=[];for(let i=0;i<4;i++){const p=1+Math.floor(Math.random()*5);out.push({name:starName(),power:p,spec:pick(gs).id,born:s.year-Math.floor(R(20,35))})}return out};
 const starFee=(s,st)=>st.family&&!st.stage?K(2,s):Math.round(K(4+st.power*st.power*3,s)*(s.up.school?.8:1)*(AFX(s).fee||1)*(s.flags&&s.flags.starCut?1.3:1)*(1-s.influence/600)*(1+Math.min(4,st.jobs||0)*.08-(st.found?.18:0)));
 
 /* ---------- state ---------- */
@@ -389,7 +389,7 @@ function fresh(name){
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const t=localStorage.getItem(KEY);return t?modernize(JSON.parse(t)):null}catch(e){return null}}
 // Saves from the old endless mode kept 1975 prices. Scale the bank to the new ones so nobody is priced out.
-function modernize(s){if(s.endless&&s.eraSeen===5&&s.year>END_YEAR){s.money=Math.round(s.money*mult(s)/ERAS[5].mult);s.eraSeen=era(s)}return s}
+function modernize(s){if(s.endless&&s.eraSeen===5&&s.year>END_YEAR){s.money=Math.round(s.money*mult(s)/ERAS[5].mult);s.eraSeen=era(s)}(s.stars||[]).forEach(x=>x.born??=s.year-28);return s}
 
 function newTurn(s,first){
  const gs=eraGenres(s);
@@ -437,14 +437,18 @@ const STAFF=[
  {id:'director',name:'Staff director',year:1934,hire:90,sal:10,desc:'Makes every picture better, and can make the plot, casting and location calls for you.'}
 ];
 const hasStaff=(s,id)=>!!(s.staff&&s.staff[id]);
+// Investors take a share of any cash above a reserve. Modern Hollywood lets you keep more, then takes a bigger bite.
+// Modern income divisions (TV, park, streaming, old films) also spend part of what they bring in.
+const INVEST={old:{keep:450,Matinee:.035,Studio:.12,Mogul:.16},modern:{keep:800,Matinee:.4,Studio:.5,Mogul:.35},divisions:.6};
+const investors=s=>{const m=era(s)>=6?INVEST.modern:INVEST.old;return {keep:K(m.keep,s),rate:m[s.level]??m.Mogul}};
 // What the studio earns and spends with every release, apart from the picture itself.
 const wingCost=(s,n)=>Math.round(K(8*(1+.15*n),s)*(AFX(s).upkeep||1));
 function seasonBooks(s){
  let income=earnings(s)+(s.premium?K(70,s):0);Object.keys(INCOME).forEach(k=>{if(s.up[k])income+=K(INCOME[k],s)});
  const nUp=Object.values(s.up).reduce((a,b)=>a+(b||0),0);
- const dividend=Math.round(Math.max(0,s.money-K(450,s))*(s.level==='Matinee'?.035:s.level==='Studio'?.12:.16));
+ const inv=investors(s),dividend=Math.round(Math.max(0,s.money-inv.keep)*inv.rate),divisions=era(s)>=6?Math.round(income*INVEST.divisions):0;
  const buildings=wingCost(s,nUp),people=staffSal(s)+(s.crew||[]).length*K(2,s);
- return {income,dividend,buildings,people,running:buildings+people,nUp};
+ return {income,dividend,buildings,people,divisions,running:buildings+people+divisions,nUp};
 }
 // True if a picture that only breaks even would leave too little for the next one.
 function tightBooks(s){
@@ -452,9 +456,10 @@ function tightBooks(s){
  const b=seasonBooks(s);
  return s.money>=cheapestCost(s)&&b.running>b.income&&s.money+b.income-b.running-b.dividend<cheapestCost({...s,year:s.year+3});
 }
+const incomeNames=s=>{const l=[s.up.radio||s.up.tv?'broadcasting':'',s.up.park?'park':'',s.up.stream?'streaming':'',earnings(s)?'film library':''].filter(Boolean);return l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]||'rights'};
 function booksHTML(s){
  const b=seasonBooks(s);
- return `<p class="muted" id="books">Running costs: <b>${money(b.running)}</b> with every release (buildings ${money(b.buildings)}${b.people?', people '+money(b.people):''})${b.income?` · Studio income: <b>${money(b.income)}</b>`:''}</p>${tightBooks(s)?`<p class="bad" id="tight"><b>Money is tight.</b> If your next picture only breaks even, running costs would leave you ${money(Math.max(0,s.money+b.income-b.running-b.dividend))}, too little to make another. ${s.loans?'You’ve used your bank loan, so that could close the studio.':'You’d need the bank’s one-time loan.'}</p>`:''}`;
+ return `<p class="muted" id="books">Running costs: <b>${money(b.running)}</b> with every release (buildings ${money(b.buildings)}${b.people?', people '+money(b.people):''}${b.divisions?', '+incomeNames(s)+' '+money(b.divisions):''})${b.income?` · Studio income: <b>${money(b.income)}</b>`:''}${b.dividend&&era(s)>=6?` · Investors: <b>${money(b.dividend)}</b>, ${Math.round(investors(s).rate*100)}% of your cash above ${money(investors(s).keep)}`:''}</p>${tightBooks(s)?`<p class="bad" id="tight"><b>Money is tight.</b> If your next picture only breaks even, running costs would leave you ${money(Math.max(0,s.money+b.income-b.running-b.dividend))}, too little to make another. ${s.loans?'You’ve used your bank loan, so that could close the studio.':'You’d need the bank’s one-time loan.'}</p>`:''}`;
 }
 const staffSal=s=>STAFF.reduce((a,x)=>a+(hasStaff(s,x.id)?K(x.sal,s):0),0);
 const locCost=(s,l)=>l==='backlot'?0:Math.round(K(LOCS.find(x=>x.id===l).base,s)*(hasStaff(s,'location')?.6:1));
@@ -769,7 +774,7 @@ function catalog(s){
  <p>${s.level} · Popularity ${s.fame} · Prestige ${s.prestige} · Influence ${s.influence}</p>
  <p class="muted">Popularity sells tickets. Prestige helps awards. Influence attracts talent at lower rates.</p>
  <p>${period(s)[1]}</p>
- <p class="muted">Each release pays investors ${s.level==='Matinee'?3.5:s.level==='Studio'?12:16}% of reserves over ${money(K(450,s))}.</p>
+ <p class="muted">Each release pays investors ${+(investors(s).rate*100).toFixed(1)}% of reserves over ${money(investors(s).keep)}.</p>
  ${s.up.park&&lot?parkPanel(s):''}
  <details><summary>Players and directors · ${s.stars.length} available</summary>
  ${[...s.stars,...s.retired].map(x=>`<p>${esc(x.name)} · age ${s.year-x.born} · ${x.jobs||0} leads · ${x.retired?'Retired to directing '+x.retired:'★'.repeat(x.power)} ${x.jobs>=3&&x.retired?'🏆 Lifetime achievement':''}</p>`).join('')}
