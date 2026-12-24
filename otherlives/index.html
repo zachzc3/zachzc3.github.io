@@ -117,6 +117,7 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 #evR{margin:6px 18px;padding:12px 14px;background:var(--soft);border-radius:14px;font-weight:600}
 #evC{display:grid;gap:8px;padding:10px 18px max(18px,env(safe-area-inset-bottom))}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:120px;background:var(--ink);color:var(--panel);padding:12px 16px;border-radius:14px;max-width:min(92vw,520px);z-index:9;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.lifecard{display:block;width:100%;height:auto;max-width:420px;margin:4px auto 0;border-radius:18px;border:1px solid var(--line)}a.btn{display:block;box-sizing:border-box;text-align:center;text-decoration:none;color:var(--ink)}a.btn.pri{color:#1d1b22}.pin .btn+.btn{margin-top:8px}.btn.center{text-align:center}.btn.gc{min-height:44px;padding:8px 14px;font-size:14px;margin-top:6px}
 /* achievements */
 #achp{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:10;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,420px);background:#ffd166;color:#1d1b22;border-radius:16px;padding:10px 18px 10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4);pointer-events:none;animation:achin .3s ease-out}
 #achp[hidden]{display:none}#achp svg{flex:none;width:30px;height:30px}#achp small{display:block;font-size:13px}#achp b{font-size:17px;line-height:1.2}
@@ -3156,6 +3157,8 @@ function grave(L){
   return {name:L.name,world:L.world,wname:"Earth-"+W(L).num+", "+W(L).name,country:L.country,age:L.age,cause:L.cause,yr:yearStr(L),net:netWorth(L),netS:fmt(L,netWorth(L)),
     job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married};
 }
+// The extra details the life card needs. got is shared with L, so achievements earned by dying are included.
+function cardInfo(L){face(L);return {ep:epitaph(L),face:{skin:L.skin,hair:L.hair,sex:L.sex,hap:Math.round(L.s.hap)},best:bestMoment(L),got:L.got=L.got||[]};}
 function epitaph(L){
   const g=grave(L);const bits=[];
   if(g.worlds>1)bits.push("walked "+g.worlds+" worlds");
@@ -3622,9 +3625,81 @@ function openAch(){
   sheet("Achievements",h,openRecords);
 }
 
+// ===== Death card: a picture of a finished life, to share or save =====
+// The happiest line in the life log that makes sense on its own (answers to older events don't, so they're skipped).
+function bestMoment(L){
+  let top=null,max=9;
+  L.log.forEach(y=>y.lines.forEach((t,i)=>{
+    if(/^(\u0002|News:|History:)/.test(t)||(y.lines[i-1]||"")[0]==="\u0002")return;
+    const [x,...c]=t.split("\u0001"),v=c.reduce((n,k)=>{const m=/^\+(\d+) (Happiness|Health|Smarts|Looks|Standing)/.exec(k);return n+(m?+m[1]:0);},0);
+    if(x.length<=190&&v>max){max=v;top={t:x,a:y.age};}
+  }));
+  return top;
+}
+function svgImg(svg,w,h){
+  return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;
+    let s=svg.replace(/^<svg([^>]*)>/,(m,a)=>'<svg'+a.replace(/ (width|height)="[^"]*"/g,"")+' width="'+w+'" height="'+h+'">');
+    if(!/ xmlns=/.test(s.slice(0,s.indexOf(">"))))s=s.replace("<svg",'<svg xmlns="http://www.w3.org/2000/svg"');
+    i.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s);});
+}
+async function drawCard(g){
+  const w=WM[g.world]||WORLDS[0],P=w.pal,X=1080,PAD=80,W1=X-PAD*2,INK="#1d1b22",MUT="#6b6672";
+  const F="Fredoka, sans-serif",N="Nunito, sans-serif";
+  try{await Promise.race([Promise.all(["700 60px Fredoka","600 40px Fredoka","600 40px Nunito","700 40px Nunito"].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,2500))]);}catch(e){}
+  const banner=await svgImg(art(w),X,470);
+  const who=await svgImg(g.face?face({skin:g.face.skin,hair:g.face.hair,sex:g.face.sex,age:g.age,s:{hap:g.face.hap}}).replace(/var\(--acc\)/g,P.acc):globe(w,100),240,240);
+  const cv=document.createElement("canvas"),c=cv.getContext("2d");
+  const wrap=(t,font,max,lines)=>{c.font=font;const out=[];let l="";for(const x of t.split(" ")){const n=l?l+" "+x:x;if(c.measureText(n).width>max&&l){out.push(l);l=x;}else l=n;}out.push(l);
+    if(out.length>lines){out.length=lines;let e=out[lines-1];while(c.measureText(e+"…").width>max)e=e.slice(0,-1);out[lines-1]=e.trim()+"…";}return out;};
+  const fit=(t,wt,size,fam,max)=>{do{c.font=wt+" "+size+"px "+fam;size-=2;}while(c.measureText(t).width>max&&size>22);return c.font;};
+  const box=(x,y,wd,h,r,col)=>{c.fillStyle=col;c.beginPath();c.roundRect(x,y,wd,h,r);c.fill();};
+  // Measure first and draw second, so the picture is exactly as tall as it needs to be.
+  const ops=[];let y=650;
+  const text=(ls,font,lh,col,before)=>{y+=before;ls.forEach(l=>{const at=y+=lh;ops.push(()=>{c.font=font;c.fillStyle=col;c.textAlign="center";c.fillText(l,X/2,at);});});};
+  text([g.name],fit(g.name,700,76,F,W1),76,INK,0);
+  text(wrap(g.country+" · "+g.yr,"600 32px "+N,W1,2),"600 32px "+N,42,MUT,6);
+  text(wrap("Died at "+g.age+" from "+g.cause+".","700 44px "+N,W1,3),"700 44px "+N,56,INK,22);
+  if(g.ep){const e=g.ep[0].toUpperCase()+g.ep.slice(1)+".";text(wrap(e,"600 34px "+N,W1,3),"600 34px "+N,46,MUT,8);}
+  if(g.best){
+    const ls=wrap(g.best.t,"600 36px "+N,W1-100,5),top=y+=44,h=ls.length*48+100;y+=h;
+    ops.push(()=>{box(PAD,top,W1,h,32,"#f4f0e8");c.textAlign="left";c.fillStyle=MUT;c.font="700 27px "+N;c.fillText("BEST MOMENT, AGE "+g.best.a,PAD+50,top+52);c.fillStyle=INK;c.font="600 36px "+N;ls.forEach((l,i)=>c.fillText(l,PAD+50,top+104+i*48));});
+  }
+  const st=[["Left behind",g.netS||"Nothing"],["Children",String(g.kids||0)],["Worlds walked",String(g.worlds||1)]],sy=y+=24,sw=(W1-40)/3;y+=124;
+  ops.push(()=>st.forEach(([k,v],i)=>{const x=PAD+i*(sw+20);box(x,sy,sw,124,28,"#f4f0e8");c.textAlign="center";c.fillStyle=MUT;c.font="600 27px "+N;c.fillText(k,x+sw/2,sy+46);c.fillStyle=INK;c.font=fit(v,700,38,N,sw-30);c.fillText(v,x+sw/2,sy+94);}));
+  const got=(g.got||[]).map(i=>ACHS.find(a=>a[0]===i)).filter(Boolean).sort((a,b)=>(b[0][1]==="_")-(a[0][1]==="_")).map(a=>a[1]);
+  if(got.length){
+    const names=got.slice(0,4);if(got.length>4)names.push("+"+(got.length-4)+" more");
+    c.font="700 30px "+N;const rows=[[]];let rw=0;
+    names.forEach(n=>{const nw=c.measureText(n).width+56;if(rw+nw>W1&&rows[rows.length-1].length){rows.push([]);rw=0;}rows[rows.length-1].push([n,nw]);rw+=nw+14;});
+    y+=26;rows.forEach(r=>{const at=y;y+=70;ops.push(()=>{let x=(X-r.reduce((t,a)=>t+a[1]+14,-14))/2;r.forEach(([n,nw])=>{box(x,at,nw,58,29,"#ffd166");c.fillStyle=INK;c.font="700 30px "+N;c.textAlign="center";c.fillText(n,x+nw/2,at+39);x+=nw+14;});});});
+  }
+  const foot=100,H=Math.max(1350,y+44+foot),push=Math.floor((H-foot-44-y)/2);
+  cv.width=X;cv.height=H;
+  c.fillStyle="#fffdf8";c.fillRect(0,0,X,H);c.drawImage(banner,0,0,X,470);
+  const gr=c.createLinearGradient(0,0,0,200);gr.addColorStop(0,"rgba(10,8,16,.75)");gr.addColorStop(1,"rgba(10,8,16,0)");c.fillStyle=gr;c.fillRect(0,0,X,200);
+  c.textAlign="left";c.fillStyle="#fff";c.font="700 60px "+F;c.fillText(eN(w),50,86);const ew=c.measureText(eN(w)).width;c.font=fit(w.name,600,38,F,X-ew-120);c.fillText(w.name,50+ew+22,84);
+  c.fillStyle="#fffdf8";c.beginPath();c.arc(X/2,490,132,0,7);c.fill();c.drawImage(who,X/2-120,370,240,240);
+  c.save();c.translate(0,push);ops.forEach(f=>f());c.restore();
+  c.fillStyle=P.ground;c.fillRect(0,H-foot,X,foot);c.fillStyle="#fff";c.textAlign="left";c.font="700 42px "+F;c.fillText("Otherlives",50,H-36);
+  c.textAlign="right";const url=(location.host+location.pathname).replace(/(index\.html)?\/?$/,"");c.font=fit(url,600,32,N,620);c.fillText(url,X-50,H-38);
+  return new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("no picture")),"image/png"));
+}
+async function openCard(g,back){
+  sheet("Life card",'<p class="note" role="status">Drawing your card...</p>',back);
+  const mark=openCard.n=(openCard.n||0)+1,still=()=>openCard.n===mark&&!$("sh").hidden&&$("shT").textContent==="Life card";
+  let blob;try{blob=await drawCard(g);}catch(e){if(still())$("shB").innerHTML='<p class="note">Sorry, this browser couldn\'t draw the card.</p>';return;}
+  if(!still())return;
+  if(openCard.url)URL.revokeObjectURL(openCard.url);const url=openCard.url=URL.createObjectURL(blob);
+  const w=WM[g.world]||WORLDS[0],name="otherlives-"+(g.name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"life")+".png";
+  const say=g.name+" died at "+g.age+" from "+g.cause+" on "+eN(w)+", "+w.name+".",file=typeof File==="function"?new File([blob],name,{type:"image/png"}):null;
+  let can=false;try{can=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));}catch(e){}
+  $("shB").innerHTML='<img class="lifecard" src="'+url+'" alt="'+esc("Life card: "+say)+'"><div class="pin">'+(can?'<button class="btn pri wide" id="cShare">Share picture</button>':'')+'<a class="btn wide'+(can?'':' pri')+'" id="cSave" href="'+url+'" download="'+esc(name)+'">Save picture</a></div>';
+  if(can)$("cShare").onclick=()=>navigator.share({files:[file],text:say+" "+location.origin+location.pathname}).catch(e=>{if(e.name!=="AbortError")toast("Sharing didn't work here. Try saving the picture instead.");});
+}
+
 // ----- sheets -----
 function sheet(title,html,back){
-  $("shT").textContent=title;$("shB").innerHTML=html;$("sh").hidden=false;$("shBack").hidden=!back;$("shBack").onclick=back||null;
+  $("shT").textContent=title;$("shB").innerHTML=html;$("sh").hidden=false;$("shBack").hidden=!back;$("shBack").onclick=back||null;$("shX").hidden=!S.cur;
   $("shB").scrollTop=0;
 }
 function closeSheet(){if(!S.cur)return;$("sh").hidden=true;}
@@ -3720,9 +3795,9 @@ function openPerson(r){
 function openRecords(){
   const g=S.graves.slice().reverse();const ws=new Set();S.graves.forEach(x=>(x.seen||[x.world]).forEach(i=>ws.add(i)));
   let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Worlds seen</small><b>'+ws.size+' of '+WORLDS.length+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length});
-  h+=g.length?g.map(x=>'<div class="grave"><b>'+esc(x.name)+'</b><small>'+esc(x.wname)+' · '+esc(x.country)+' · gen '+x.gen+'</small><p>Died at '+x.age+' in '+esc(x.yr)+', from '+esc(x.cause)+'.</p><p class="dim">'+esc(x.ep||"")+(x.netS?' · Left '+esc(x.netS):'')+'</p></div>').join(""):'<p class="note">No finished lives yet. Every life you finish is kept here.</p>';
+  h+=g.length?g.map((x,i)=>'<div class="grave"><b>'+esc(x.name)+'</b><small>'+esc(x.wname)+' · '+esc(x.country)+' · gen '+x.gen+'</small><p>Died at '+x.age+' in '+esc(x.yr)+', from '+esc(x.cause)+'.</p><p class="dim">'+esc(x.ep||"")+(x.netS?' · Left '+esc(x.netS):'')+'</p><button class="btn gc" data-a="g'+i+'">Life card</button></div>').join(""):'<p class="note">No finished lives yet. Every life you finish is kept here.</p>';
   const lives=[...(S.cur && S.cur.alive ? [{name:S.cur.name,age:S.cur.age,wname:W(S.cur).name,country:S.cur.country}] : []),...g];
-  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);bind({ach:openAch});
+  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);const gm={ach:openAch};g.forEach((x,i)=>gm["g"+i]=()=>openCard(x,openRecords));bind(gm);
   if(lives.length&&window.shareProject)$("shareLife").onclick=()=>{
     const x=lives[0];
     window.shareProject("Otherlives",x.name+" · "+x.country+" · "+x.wname+" — "+(x.cause?"Died at "+x.age+" from "+x.cause+". "+(x.ep||""):"Age "+x.age+" in Otherlives."));
@@ -3751,14 +3826,14 @@ function ageBtn(){
 }
 function deathScreen(){
   const L=S.cur;if(!L||L.alive)return;
-  if(!L.buried){const g=grave(L);g.ep=epitaph(L);mem();S.mem.lives++;S.graves.push(g);if(S.graves.length>200)S.graves.shift();L.buried=1;save();}
+  if(!L.buried){const g=Object.assign(grave(L),cardInfo(L));mem();S.mem.lives++;S.graves.push(g);if(S.graves.length>200)S.graves.shift();L.buried=1;save();}
   const hs=heirs(L);const w=W(L);
   let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(L.country)+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p>'+esc(epitaph(L))+'.</p></div>'+
     '<div class="grid3"><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div><div class="card"><small>Education</small><b>'+esc(eduName(L))+'</b></div><div class="card"><small>Worlds walked</small><b>'+L.visited.length+'</b></div></div>';
   if(L.got&&L.got.length)h+='<h4>Achievements this life</h4>'+ACHS.filter(a=>L.got.includes(a[0])).map(a=>'<div class="ach on">'+ico("medal")+'<span><b>'+esc(a[1])+'</b><small>'+esc(a[2])+'</small></span></div>').join("");
   const m={};
   if(hs.length){h+='<h4>Carry on as your child</h4>';hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
-  h+='<button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();
+  h+='<button class="btn wide center" data-a="card">Share this life</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(Object.assign(grave(L),cardInfo(L)),deathScreen);
   sheet("Rest in peace",h);bind(m);
 }
 
