@@ -2946,20 +2946,97 @@ function applyJob(L,j){
 
 function cross(L,wid){
   const from=W(L);const w=WM[wid];
-  L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;}});
+  L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;r.from=from.id;r.then=r.age;}});
+  (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
   L.job=null;L.retired=false;L.assets=[];L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
   const kept=Math.max(0,Math.round(L.cash*0.3));
-  L.world=w.id;const c=pick(w.countries);L.country=c[0];L.city=pick(c[1]);
+  L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
   if(L.year<w.born[0]&&w.grp!=="era"){const ny=Math.max(L.year,w.born[0]+L.age);jump=" The seam also flung you forward in time: it is now "+w.yr(ny)+".";L.year=ny;}
   if(!L.visited.includes(w.id))L.visited.push(w.id);
+  if(back)return "You stepped through the seam and back into "+L.city+", "+L.country+"."+reunite(L,w.id)+" Your money became "+fmt(L,kept)+"."+jump;
   return "You stepped through the seam and out into "+L.city+", "+L.country+". This is Earth-"+w.num+", "+w.name+". "+w.short+" Your money became "+fmt(L,kept)+" in the local currency."+jump;
 }
 function riftEvent(L){
   const opts=WORLDS.filter(w=>w.id!==L.world&&w.grp!=="era").sort(()=>Math.random()-0.5).slice(0,3);
+  // sometimes one of the gaps leads home
+  const l=lostOne(L),h=l&&homeOf(l);if(h&&h!==L.world&&!opts.some(w=>w.id===h)&&ch(0.35))opts[2]=WM[h];
   return {id:"rift",self:1,t:"The air in front of you splits like torn paper. Through the gap you glimpse other worlds, each pulling at you. Anyone you love would be left behind.",
-    c:opts.map(w=>({l:"Earth-"+w.num+": "+w.short,f:L=>cross(L,w.id)})).concat([{l:"Let it close",f:L=>{add(L,"hap",-2);return "The seam sealed itself with a sound like a sigh.";}}])};
+    c:opts.map(w=>({l:"Earth-"+w.num+": "+(L.visited.includes(w.id)?(lost(L).some(r=>homeOf(r)===w.id)?"the world where you left your family.":"you've been here before."):w.short),f:L=>cross(L,w.id)})).concat([{l:"Let it close",f:L=>{add(L,"hap",-2);return "The seam sealed itself with a sound like a sigh.";}}])};
 }
+
+// ===== Family left behind in other worlds =====
+// Crossing marks people gone. from = the world they're in, then = their age when you left,
+// died = their age if they've died without you hearing. They come back when you return, or if they follow you.
+const KIN=/Mother|Father|Brother|Sister|Son|Daughter|Spouse|Partner|Fianc/;
+const homeOf=r=>r.from&&WM[r.from]?r.from:(WORLDS.find(w=>w.name===r.left)||{}).id;// saves from before this only kept the name
+const lost=L=>L.rel.filter(r=>r.alive&&r.gone&&KIN.test(r.role)&&homeOf(r));
+const lostOne=(L,f)=>{const l=lost(L).filter(f||(()=>true));return l.length?l[L.year%l.length]:null;};// the same person all year, so a reload can't swap them
+const yourP=r=>"your "+r.role.toLowerCase()+" "+first(r.name),cap1=s=>s[0].toUpperCase()+s.slice(1);
+const learn=r=>{r.alive=false;r.age=r.died;};
+// You're back in a world you once left. Everyone still there comes back into your life.
+function reunite(L,wid){
+  const all=L.rel.filter(r=>r.alive&&r.gone&&homeOf(r)===wid);if(!all.length)return "";
+  const out=[];let hap=0,met=0,said=0;
+  const hello=["opened the door and didn't say anything for a full minute.","had kept your coat on its hook.","asked where on earth you'd been. You said it was a longer answer than that.","had won an argument with everyone who said you weren't coming back.","put the kettle on, because somebody had to."].sort(()=>Math.random()-0.5);
+  all.sort((a,b)=>KIN.test(b.role)-KIN.test(a.role)||b.close-a.close).forEach(r=>{
+    const kin=KIN.test(r.role);
+    if(r.died){if(kin){out.push(cap1(yourP(r))+" died at "+r.died+", while you were away.");hap-=8;}learn(r);return;}
+    const yrs=r.then==null?0:r.age-r.then;r.gone=false;
+    if(!kin)return;
+    met++;hap+=8;
+    if(/Spouse|Partner|Fianc/.test(r.role)&&ch(Math.min(0.8,yrs*0.04))){const was=yourP(r);r.role="Ex";r.close=clamp(r.close-15);hap-=12;out.push(cap1(was)+" had waited as long as anybody could, and has somebody else now.");return;}
+    r.close=clamp(r.close+15);
+    out.push(yrs>=3&&r.then<14?cap1(yourP(r))+", "+(r.then<1?"a baby":r.then)+" when you left, is "+r.age+" now.":r.age<5?cap1(yourP(r))+" knew you straight away.":cap1(yourP(r))+" "+hello[said++%hello.length]);
+  });
+  add(L,"hap",clamp(hap,-20,25));if(met)(L.won=L.won||[]).push("home");
+  return out.length?" "+out.slice(0,4).join(" ")+(out.length>4?" There was a lot of news to catch up on.":""):"";
+}
+function sendWord(L,r){
+  const k="word:"+r.id;if(L.done.includes(k))return null;L.done.push(k);
+  if(!ch(0.3+L.s.sma/400)){add(L,"hap",-1);return pick(["You shouted "+first(r.name)+"'s name into a thin patch of air. A dog somewhere barked back.","You posted a letter to "+first(r.name)+" through a crack in the world. It came back marked 'Not known at this reality'.","You left a message for "+first(r.name)+" in the static. The static thanked you for your call."]);}
+  if(r.died){const t="Your message got through, but the answer was in a stranger's handwriting. "+cap1(yourP(r))+" died at "+r.died+". They'd kept your photograph by the bed.";learn(r);add(L,"hap",-10);return t;}
+  r.close=clamp(r.close+15);add(L,"hap",8);(L.won=L.won||[]).push("letter");
+  return "An answer! "+cap1(yourP(r))+" is "+(r.age||"not yet one")+" and well. "+(r.age<12?"There's a drawing of the house, with you in it. You're the tall one.":pick(["The note says: 'Eat something. Wear a scarf. Come home.'","There's a drawing of the house, with you in it.","They've set a place for you at dinner every year.","They want to know what your weather's like. It runs to four pages.","They told the neighbours you're travelling, which is true."]));
+}
+function seekHome(L,wid){
+  if(L.done.includes("seek"))return null;L.done.push("seek");L.tries=(L.tries||0)+1;
+  if(ch(Math.min(0.5,0.1+L.tries*0.05+L.s.sma/1000))){L.tries=0;L._home=wid;return "You found a place where the air hums in a tune you know.";}
+  add(L,"hap",-2);return pick(["You followed the hum for weeks. It was a fridge.","You found a seam, but it was the wrong one. Everyone in there had a beak.","You were close this time. You could smell somebody's cooking.","You mapped every thin place in "+L.city+". None of them is wide enough yet."]);
+}
+function homeEvent(wid){
+  const w=WM[wid];if(!w)return null;
+  return {id:"home:"+wid,self:1,t:L=>{const h=(L.homes||{})[wid];return "A seam opens, just wide enough for one. Through it you can see "+(h?h.city:w.name)+", on the Earth you left.";},
+    c:[{l:L=>relOf(L,r=>KIN.test(r.role)).length?"Go back, and leave your family here behind":"Go back",f:L=>cross(L,wid)},{l:"Let it close",f:L=>{add(L,"hap",-6);return "You watched the way back narrow to a line. Then it was just a wall.";}}]};
+}
+// This world's version of somebody you lost. They have never met you.
+const canSeek=(L,r)=>L.age>=16&&r.age>=18&&r.age<=95;
+function seekDouble(L,r){
+  r.sought=r.sought||[];if(r.sought.includes(L.world))return null;r.sought.push(L.world);
+  if(ch(0.55)){L._dbl=r.id;return "You found an address.";}
+  add(L,"hap",-3);return pick(["You asked everywhere. In this world, nobody called "+first(r.name)+" fits.","You found a "+first(r.name)+" with the right name and entirely the wrong face.","There was a "+first(r.name)+" here once. They moved, and nobody remembers where."]);
+}
+function doubleEvent(L,id){
+  const r=L.rel.find(x=>x.id===id);if(!r)return null;const n=first(r.name);
+  const meet=(L,close)=>{mkRel(L,"Friend",{sex:r.sex,name:r.name,age:r.age,close,double:1});(L.won=L.won||[]).push("double");};
+  return {id:"double:"+id,self:1,t:L=>"It's "+n+", in "+L.city+". The same face as "+yourP(r)+", and the same way of standing. This "+n+" has never met you.",c:[
+    {l:"Say hello",f:L=>{meet(L,rr(30,50));add(L,"hap",7);return "You asked "+n+" for directions to somewhere you already knew. You're friends now. It's strange, and it's nice.";}},
+    {l:"Tell them everything",f:L=>{if(ch(0.4)){meet(L,rr(65,85));add(L,"hap",13);return "You told "+n+" everything. They were quiet for a while, then asked if they'd been happy over there. You said yes.";}add(L,"hap",-5);add(L,"rep",-4);return "You told "+n+" everything. They backed away slowly and changed the locks.";}},
+    {l:"Walk past",f:L=>{add(L,"hap",-2);add(L,"sma",2);return "You walked past "+n+". They were laughing at something. That was enough.";}}]};
+}
+GEN.push(
+  {id:"g_lostpost",a:[8,99],p:0.05,req:L=>!!lostOne(L,r=>!r.died&&r.age>=6),t:L=>{const r=lostOne(L,r=>!r.died&&r.age>=6);return r?"There's a letter on the mat with a stamp from no country you know. It's from "+yourP(r)+".":"There's an odd letter on the mat.";},c:[
+    {l:"Write back at once",f:L=>{const r=lostOne(L,r=>!r.died&&r.age>=6);if(!r)return "The ink had faded.";r.close=clamp(r.close+15);add(L,"hap",9);(L.won=L.won||[]).push("letter");return "You wrote nine pages to "+first(r.name)+" and posted them where the letter came from. By morning they'd gone.";}},
+    {l:"Study the stamp",f:L=>{add(L,"sma",4);add(L,"hap",3);L.tries=(L.tries||0)+3;return "The postmark hums. You've a much better idea of where to look for a way back.";}}]},
+  {id:"g_lostdream",a:[6,99],p:0.05,req:L=>!!lostOne(L,r=>r.age>=4),t:L=>{const r=lostOne(L,r=>r.age>=4);return "You dream about "+(r?yourP(r):"home")+". They're in the kitchen, and they've just asked you a question.";},c:[
+    {l:"Answer it",f:L=>{add(L,"hap",6);return "You said that yes, you're eating properly. You woke up feeling told off, and better.";}},
+    {l:"Ask how to get back",f:L=>{add(L,"hap",2);L.tries=(L.tries||0)+1;return "They pointed at the back door. It's only a dream, but you've started checking back doors.";}}]},
+  {id:"g_losthere",a:[10,99],p:0.03,once:1,req:L=>!L.jail&&!!lostOne(L,r=>!r.died&&r.age>=14&&r.age<=80),t:L=>{const r=lostOne(L,r=>!r.died&&r.age>=14&&r.age<=80);return r?"Somebody is climbing out of your wardrobe with a rope round their waist. It's "+yourP(r)+", "+r.age+" now, and they've been looking for you.":"Something rattles in the wardrobe.";},c:[
+    {l:"Pull them through",f:L=>{const r=lostOne(L,r=>!r.died&&r.age>=14&&r.age<=80);if(!r)return "It was only coats.";r.gone=false;r.close=clamp(r.close+30);add(L,"hap",18);(L.won=L.won||[]).push("wardrobe");
+      const p=/Spouse|Partner|Fianc/.test(r.role)&&L.rel.some(x=>x!==r&&x.alive&&!x.gone&&/Spouse|Partner|Fianc/.test(x.role));if(p)r.role="Ex";
+      return "You pulled "+first(r.name)+" through just before the seam shut. They're here to stay."+(p?" You've some explaining to do about who you live with now.":"");}},
+    {l:"Send them home safe",f:L=>{const r=lostOne(L,r=>!r.died&&r.age>=14&&r.age<=80);if(!r)return "It was only coats.";r.close=clamp(r.close+20);add(L,"hap",4);add(L,"rep",3);return "You held "+first(r.name)+" for as long as the rope allowed, then let them be pulled home.";}}]}
+);
 
 function crimeDo(L,c){
   const w=W(L);if(ch(c[2])){const y=Math.max(1,Math.round(c[2]*8+rr(0,3)));L.jail=y;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-20);add(L,"hap",-20);L.flags.crimes=(L.flags.crimes||0)+1;return "You were caught. The court sentenced you to "+y+" year"+(y>1?"s":"")+".";}
@@ -3090,7 +3167,8 @@ function ageUp(L){
   // relatives age & mortality
   L.rel.forEach(r=>{if(!r.alive)return;r.age++;r.close=clamp(r.close-rr(0,3));
     if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
-    else if(r.age>100)r.alive=false;});
+    else if(r.age>105){r.alive=false;r.age=r.died||r.age;}
+    else if(!r.died&&ch(Math.min(r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5),0.5)))r.died=r.age;});// you only find out if you get in touch
   // school
   if(!L.jail){
     if(L.age===5&&!L.ed.in&&L.ed.lvl===0){L.ed.in="pri";lg(L,"You started at "+w.sch[0]+".");}
@@ -3178,9 +3256,11 @@ function continueAs(L,k){
   const p=L.rel.find(r=>r.alive&&!r.gone&&r.role==="Spouse");
   if(p)fam.push({role:p.sex==="f"?"Mother":"Father",sex:p.sex,name:p.name,age:p.age,close:70,alive:true,gone:false});
   heirs(L).filter(x=>x!==k).forEach(x=>fam.push({role:x.sex==="m"?"Brother":"Sister",sex:x.sex,name:x.name,age:x.age,close:x.close,alive:true,gone:false}));
+  // family the parent left in other worlds can still be found by the child
+  L.rel.filter(r=>r.alive&&r.gone&&!r.died&&/Spouse|Son|Daughter/.test(r.role)&&homeOf(r)).forEach(r=>fam.push({role:r.role==="Spouse"?(r.sex==="f"?"Mother":"Father"):r.sex==="m"?"Brother":"Sister",sex:r.sex,name:r.name,age:r.age,close:r.close,alive:true,gone:true,left:r.left,from:homeOf(r),then:r.then}));
   const N=newLife({world:L.world,country:L.country,sex:k.sex,name:k.name,age:k.age,year:L.year,cash:inheritance,noParents:true,family:fam,gen:L.gen+1,
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
-  N.city=L.city;
+  N.city=L.city;N.homes=Object.assign({},L.homes);
   if(k.age>=5&&k.age<12)N.ed.in="pri";else if(k.age>=12&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
   lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");
   return N;
@@ -3474,7 +3554,7 @@ function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="rift")return riftEvent(L);if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);return GEN.concat(W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);return GEN.concat(W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -3553,6 +3633,10 @@ const ACH=[
   ["life50","Older Soul","Finish fifty lives.",...cnt("lives",50)],
   ["rift","Mind the Gap","Go through a rift to another Earth.",L=>L.visited.length>=2,g=>g.worlds>=2],
   ["rift4","Frequent Flyer","Walk four worlds in one life.",L=>L.visited.length>=4,g=>g.worlds>=4],
+  ["letter","Not Known at This Reality","Hear from somebody you left behind in another world."],
+  ["home","There and Back Again","Find your way back to family you left behind."],
+  ["double","Do I Know You?","Befriend another world's version of somebody you lost."],
+  ["wardrobe","It Was Only Coats","Be found by somebody who came looking for you."],
   ["gen3","Family Business","Carry a family on to its third generation.",L=>L.gen>=3,g=>g.gen>=3],
   ["gen5","Dynasty","Carry a family on to its fifth generation.",L=>L.gen>=5,g=>g.gen>=5],
   ["eras","Time Traveller","Live in both Nixon's Decade and the Anglosphere Divide.",(L,m)=>m.worlds.has("nixon")&&m.worlds.has("anglo"),null,m=>[["nixon","anglo"].filter(x=>m.worlds.has(x)).length,2]],
@@ -3734,7 +3818,11 @@ function openActs(){
     after(doAct(L,a),openActs);});
   sheet("Activities",h);bind(m);
 }
-function checkRift(){const L=S.cur;if(L&&L._rift){L._rift=0;closeSheet();Q.push(riftEvent(L));nextEv();}}
+function checkRift(){
+  const L=S.cur;if(!L)return;
+  const e=L._rift?riftEvent(L):L._home?homeEvent(L._home):L._dbl?doubleEvent(L,L._dbl):null;L._rift=L._home=L._dbl=0;
+  if(e){closeSheet();$("toast").hidden=true;Q.push(e);save();nextEv();}
+}
 
 function openCareer(){
   const L=S.cur;if(!L.alive)return;const w=W(L);const m={};let h="";
@@ -3777,12 +3865,26 @@ function openAssets(){
 function openPeople(){
   const L=S.cur;if(!L.alive)return;const m={};let h="";
   const grp=[["Family",r=>/Mother|Father|Brother|Sister/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Friends and exes",r=>/Friend|Ex/.test(r.role)]];
-  const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+', '+r.age+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
+  const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+(r.double?" (this world's version)":"")+', '+r.age+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
   grp.forEach(([n,f])=>{const l=L.rel.filter(r=>r.alive&&!r.gone&&f(r));if(l.length){h+='<h4>'+n+'</h4>'+l.map(card).join("");l.forEach(r=>m[r.id]=()=>openPerson(r));}});
-  const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");
+  const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
   const dead=L.rel.filter(r=>!r.alive);if(dead.length)h+='<details><summary>Passed away ('+dead.length+')</summary>'+dead.map(r=>'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+', died at '+r.age+'</p>').join("")+'</details>';
   if(!h)h='<p class="note">It\'s just you. Make some friends in Activities.</p>';
   sheet("People",h);bind(m);
+}
+function openLost(r){
+  const L=S.cur,n=first(r.name),wid=homeOf(r),m={},there=wid===L.world,back=()=>r.alive&&r.gone?openLost(r):openPeople();
+  const go=t=>{if(t)lg(L,t);after(t,L._home||L._dbl?null:back);};
+  let h='<div class="card"><small>'+esc(r.role)+', '+(r.then==null?'':r.then+' when you left, ')+'would be '+r.age+' now</small><b>'+esc(r.name)+'</b><p>Left behind on '+esc(eN(WM[wid]))+', '+esc(WM[wid].name)+'</p></div>';
+  if(L.age<8)h+='<p class="note">You\'re too little to go looking. You haven\'t forgotten, though.</p>';
+  else{
+    const w=L.done.includes("word:"+r.id),s=L.done.includes("seek"),d=(r.sought||[]).includes(L.world);
+    h+=row({a:"word",t:"Try to get a message through",d:"It might not arrive. If it does, you'll hear how they are.",off:w,r:w?"Done":""});
+    if(L.age>=12&&!there)h+=row({a:"seek",t:"Look for a way back",d:L.jail?"You can't look from a prison cell.":"Once a year. The more you look, the better your chances.",off:s||!!L.jail,r:s?"Done":""});
+    if(canSeek(L,r)&&!there)h+=row({a:"dbl",t:"Look for this world's "+n,d:L.jail?"You can't look from a prison cell.":d?"You've already looked here.":"They'd have the same face, but they wouldn't know you.",off:d||!!L.jail});
+  }
+  m.word=()=>go(sendWord(L,r));m.seek=()=>go(seekHome(L,wid));m.dbl=()=>go(seekDouble(L,r));
+  sheet(n,h,openPeople);bind(m);
 }
 function openPerson(r){
   const L=S.cur;const acts=relActs(L,r);const m={};
@@ -3810,7 +3912,7 @@ function nextEv(){
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}return;}
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
-  $("evT").textContent=t;$("evR").hidden=true;$("evW").textContent=e.id==="rift"?"A rift opens":eN(W(L));
+  $("evT").textContent=t;$("evR").hidden=true;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
   $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const said=b.textContent,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);lg(L,r);
     $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").innerHTML=esc(r)+chips(CHANGES);$("evR").hidden=false;save();render();
