@@ -95,6 +95,16 @@ html{scroll-padding-bottom:150px}
 .fold[open] summary::after{content:'Close'}
 .fold .body{padding:4px 14px 14px}
 @media(max-width:600px){.fold summary{grid-template-columns:minmax(0,1fr) auto}.fold summary span.now{grid-row:2;grid-column:1/-1}.total.dock{padding:10px;margin-top:12px}.total.dock .bill{display:none}}
+/* Talent office rows */
+.office{overflow-wrap:anywhere}
+.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:8px;align-items:start}
+.fold.who{margin:0}.fold.who+.fold.who:not(.roster *){margin-top:8px}
+.fold.who summary{grid-template-columns:minmax(0,1fr) auto;padding:10px 14px}
+.fold.who summary::after{content:none}
+.fold.who summary small{color:var(--mute);font-size:13px}
+.fold.who summary span.now{grid-row:auto;grid-column:auto;text-align:right;font-size:14px}
+.fold.who[open]{border-color:var(--gold)}
+.fold.who .body p{margin:4px 0 8px}
 svg.scene{width:100%;display:block;max-height:68vh;overflow:visible}
 .scenebox{position:relative;border-radius:18px;border:3px solid var(--gold);overflow:hidden;background:#c98a52}
 .scenebox .acts{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px;background:#1f050c}
@@ -528,28 +538,39 @@ function newSeason(s){
   s.bid={uid:target.uid,rival:Math.floor(Math.random()*3),network:s.year>=2020?'Vista Stream':s.year>=1950&&s.year<1970?'Channel Eight':null};s.lastBid=s.year
  }
 }
-function talentCard(s,x){
- const i=x.owner??x.away,c=price(s,x),ours=i==null;
- const btn=(k,t,p=0)=>`<button data-agent="${x.uid}" data-action="${k}" ${p>s.money||k==='hire'&&s.blacklist>=3?'disabled':''}>${t}${p?' · '+money(p):''}</button>`;
- return `<article class="card"><small>${x.dir?'DIRECTOR':'ACTOR'} • ${ours?x.term?x.term+' releases left':'Open contract':i===-2?'Network exclusive':i<0?'Suspended':esc(s.rivals[i].name)}</small>
- <h3>${esc(x.name)}</h3><b>${x.trait}</b> · ${dispositions[x.trait]}
- <p>Happiness ${x.happy} · Loyalty ${x.trust}<br>${x.jobs} credits ${x.points?' · '+x.points+'% of gross':''}${x.company?' · Own production label':''}</p>
- ${x.parent?`<p>Child of ${esc(x.parent)}</p>`:''}
- ${x.memory?`<p class="muted">${esc(x.memory)}</p>`:''}
- <div class="row">${x.away!=null?'Away for this release':!ours?btn('hire','Poach for two releases',c):`
- ${!x.term?btn('short','Sign for two',c)+btn('long','Sign for four',2*c):''}
- ${x.term&&s.year<1960?btn('loan','Loan to Paragon for +'+money(Math.round(c*.45))):''}
- ${s.year<1950?btn('suspend','Suspend · −5 fame'):''}
- ${x.happy<75?btn('gift','Career support',K(8,s)):''}`}</div></article>`
+const stars5=n=>'★'.repeat(n)+'☆'.repeat(5-n);
+const dirNote=i=>['In house · free','Independent · +1 quality · 10% of gross','Spectacle · +20% sales · 9% of gross','Experimental · −1 to +2 quality'][i]||'Former star · +1.2 quality · 8% of gross';
+// One row per person. The summary holds what you need to compare people; tapping it shows the rest.
+function talentRow(s,x){
+ const c=price(s,x),rival=x.owner,ours=rival==null&&x.away==null;
+ const btn=(k,t,p=0,cls='')=>`<button class="${cls}" data-agent="${x.uid}" data-action="${k}" ${p>s.money||k==='hire'&&s.blacklist>=3?'disabled':''}>${t}${p?' · '+money(p):''}</button>`;
+ const now=x.away!=null?(x.away===-2?'Network exclusive':x.away<0?'Suspended':'On loan to '+esc(s.rivals[x.away].name.split(' ')[0])):rival!=null?`${esc(s.rivals[rival].name.split(' ')[0])} · ${money(c)}`:x.term?`${x.term} release${x.term>1?'s':''} left`:money(c);
+ const skill=x.dir?dirNote(x.dir):`${stars5(x.power)}${G(x.spec)?' · Best in '+G(x.spec).name.toLowerCase():''}`;
+ const id='t'+x.uid,deal=ours&&!x.term?btn('short','Sign for two',c,'go')+btn('long','Sign for four',2*c):!ours&&x.away==null?btn('hire','Poach for two releases',c,'go'):'';
+ const more=ours?(x.term&&s.year<1960?btn('loan','Loan to Paragon for +'+money(Math.round(c*.45))):'')+(x.happy<75?btn('gift','Career support',K(8,s)):'')+(s.year<1950?btn('suspend','Suspend · −5 fame'):''):'';
+ return `<details class="fold who" data-fold="${id}" ${openFolds.has(id)?'open':''}><summary><span><b>${esc(x.name)}</b>${ours&&x.happy<50?'<span class="tag tired">Unhappy</span>':''}<br><small>${skill}</small></span><span class="now">${now}</span></summary><div class="body">
+ <p><b>${x.trait}</b> · ${dispositions[x.trait]}</p><p class="muted">Happiness ${x.happy} · Loyalty ${x.trust} · Age ${s.year-x.born} · ${x.jobs} credit${x.jobs===1?'':'s'}${x.points?' · '+x.points+'% of gross':''}${x.company?' · Own production label':''}${x.parent?' · Child of '+esc(x.parent):''}</p>
+ ${x.memory?`<p class="muted">Latest: ${esc(x.memory)}</p>`:''}
+ ${x.away!=null?'<p class="muted">Away for this release.</p>':`<div class="row">${deal}${more}</div>`}</div></details>`
 }
 function agency(s){
- const sorted=people(s).sort((a,b)=>Number(unavailable(a))-Number(unavailable(b))||b.jobs-a.jobs);
- return header(s)+`<div class="wrap vault"><button id="back">Back to the lot</button><h2>Talent office</h2>
- <p>Signing bonuses buy exclusive availability. Casting fees still apply. A release is three years. Loans and suspensions last one release. Idle talent loses morale. Support restores 20 happiness.</p>
- <p>Agent relations · ${s.blacklist||0} disputes. Three disputes block outside hires until relations recover. Each release settles one.</p>
- <div class="card"><h3>Variety column</h3>${s.press.slice(0,6).map(m=>`<p>${esc(m)}</p>`).join('')||'No news yet.'}</div>
- <h3>Relationships</h3>${Object.values(s.bonds).map(b=>`<p>${esc(b.label)} • ${b.status}</p>`).join('')||'Cast two named actors together to build a relationship.'}
- ${[true,false].map(dir=>`<h2>${dir?'Directors':'Actors'}</h2><div class="shelf">${sorted.filter(x=>!x.done&&!!x.dir===dir).map(x=>talentCard(s,x)).join('')}</div>`).join('')}</div>`
+ const all=people(s).filter(x=>!x.done).sort((a,b)=>(b.power||0)-(a.power||0)||b.jobs-a.jobs);
+ const free=x=>!unavailable(x);
+ const list=(name,note,xs)=>xs.length?`<h3 class="sec">${name} <span class="muted">${xs.length}</span></h3>${note?`<p class="muted" style="margin-top:0">${note}</p>`:''}<div class="roster">${xs.map(x=>talentRow(s,x)).join('')}</div>`:'';
+ const mine=all.filter(x=>free(x)&&x.term),bonds=Object.values(s.bonds),more=(id,name,now,body)=>`<details class="fold who" data-fold="${id}" ${openFolds.has(id)?'open':''}><summary><b>${name}</b><span class="now">${now}</span></summary><div class="body">${body}</div></details>`;
+ return header(s)+`<div class="wrap office"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Talent office</h2><button id="back">Back to the lot</button></div>
+ <p class="muted">Sign people so rivals can’t take them. You still pay their fee for each picture. Tap a name for details.</p>
+ ${s.press[0]?`<p aria-live="polite"><b>Latest:</b> ${esc(s.press[0])}</p>`:''}
+ ${s.blacklist?`<p class="bad">Agent disputes: ${s.blacklist}. ${s.blacklist>=3?'You can’t poach anyone until this drops below three.':'At three, you can’t poach from rivals.'} One settles with each release.</p>`:''}
+ ${mine.length?list('Under contract','',mine):'<h3 class="sec">Under contract</h3><p class="muted" style="margin-top:0">Nobody yet. Anyone below can be signed.</p>'}
+ ${list('Actors you can sign','Price is for two releases.',all.filter(x=>free(x)&&!x.term&&!x.dir))}
+ ${list('Directors you can sign','Price is for two releases.',all.filter(x=>free(x)&&!x.term&&x.dir))}
+ ${list('At rival studios','Poaching costs more than signing someone who’s free.',all.filter(x=>x.owner!=null))}
+ ${list('Away this release','',all.filter(x=>x.owner==null&&x.away!=null))}
+ <h3 class="sec">More</h3>
+ ${more('tnews','Variety column',s.press.length?'Recent news':'No news yet',s.press.slice(0,6).map(m=>`<p>${esc(m)}</p>`).join('')||'<p>No news yet.</p>')}
+ ${more('tbonds','Relationships',bonds.length?bonds.length+' so far':'None yet',bonds.map(b=>`<p>${esc(b.label)} • ${b.status}</p>`).join('')||'<p>Cast two named actors together to build a relationship.</p>')}
+ ${more('thelp','How contracts work','Loans and morale','<p>A contract keeps someone exclusive to you. Each release takes three years. Loans and suspensions last one release. People you sign but don’t use lose morale. Career support adds 20 happiness.</p>')}</div>`
 }
 function officeAction(s,b){
  const x=people(s).find(x=>x.uid===+b.dataset.agent),a=b.dataset.action,c=price(s,x);
@@ -720,7 +741,7 @@ function catalog(s){
  ${deals.map(([label,y,c,a],i)=>eligible(s,f,i)?`<button data-right="${j}" data-deal="${i}" ${s.money<K(c,s)||reissue(i)&&s.fame<REISSUE_FAME?'disabled':''}>${label} · ${money(K(c,s))} → ${a?money(K(a,s))+'/season':money(K(c*2,s))+` once, −${REISSUE_FAME} fame`}</button>`:'').join('')}`:''}</article>`).reverse().join('')}</div></details>`:''}</section>`
 }
 function crewPanel(s,d){
- return `<div class="choices">${names(s).map((n,i)=>s.filmmakers[i-1]?.done?'':`<button class="opt ${(d.dir||0)===i?'on':''}" data-dir="${i}" ${i&&unavailable(s.filmmakers[i-1])?"disabled":""}>${esc(n)}<small>${i?(unavailable(s.filmmakers[i-1])?'Unavailable':s.filmmakers[i-1].trait)+' · ':''}${['In house · free','Independent · +1 quality · 10% of gross','Spectacle · +20% sales · 9% of gross','Experimental · −1 to +2 quality'][i]||'Former star · +1.2 quality · 8% of gross'} · ${s.credits[n]||0} films</small></button>`).join('')}</div>
+ return `<div class="choices">${names(s).map((n,i)=>s.filmmakers[i-1]?.done?'':`<button class="opt ${(d.dir||0)===i?'on':''}" data-dir="${i}" ${i&&unavailable(s.filmmakers[i-1])?"disabled":""}>${esc(n)}<small>${i?(unavailable(s.filmmakers[i-1])?'Unavailable':s.filmmakers[i-1].trait)+' · ':''}${dirNote(i)} · ${s.credits[n]||0} films</small></button>`).join('')}</div>
  <p><label>Supporting player <select id="partner"><option value="">Ensemble</option>${s.stars.map((x,i)=>d.lead==='s'+i||unavailable(x)?'':`<option value="${i}" ${d.partner===String(i)?'selected':''}>${esc(x.name)} · ${money(Math.round(starFee(s,x)/4))}</option>`).join('')}</select></label></p>
  <p class="muted">Supporting players add quality. Match a specialty or reunite a pair for extra chemistry. Five-star leads earn 8% of gross.</p>`
 }
@@ -1306,7 +1327,6 @@ function viewMake(s){
  const tcards=TIERS.filter(t=>lvl(s,'lot')>=t.lot).map(t=>`<button class="opt ${d.tier===t.id?'on':''}" data-t="${t.id}"><b>${t.name}</b><small>${money(K(t.base,s))}${t.lot?'':' · '+t.note}</small></button>`).join('');
  const nextTier=TIERS.find(t=>lvl(s,'lot')<t.lot);
  if(!d.pitches){genPlot(s,d);genCast(s,d)}
- const stars5=n=>'★'.repeat(n)+'☆'.repeat(5-n);
  const ed=hasStaff(s,'editor'),ts=hasStaff(s,'talent'),ls=hasStaff(s,'location'),dir=hasStaff(s,'director');
  const gutWord=v=>v>.6?'Your gut says: a winner':v>0?'Your gut says: promising':v>-.4?'Your gut says: hard to tell':'Your gut says: shaky';
  const pcards=d.pitches.map((p,i)=>`<button class="opt ${d.plot===i?'on':''}" data-p="${i}"><b>${esc(p.t)}</b><small>${ed?'Story '+stars5(clamp(Math.round((p.v+.8)/2*4)+1,1,5)):gutWord(p.gut)}</small><small>${lanes[i]}${p.bid?' · Outbid rivals +'+money(p.bid):''}</small></button>`).join('');
@@ -1524,7 +1544,7 @@ app.addEventListener('click',e=>{
    s.news=deals[i][0]+' opens for '+f.title+'.';render()
   }return
  }
- if(b.id==='agency'){s.phase='agency';render();return}
+ if(b.id==='agency'){openFolds.clear();s.phase='agency';render();return}
  if(b.dataset.agent){const y=scrollY;officeAction(s,b);render();scrollTo(0,y);return}
  if(b.dataset.answer){answer(s,b.dataset.answer);s.phase='lot';render();return}
  if(b.dataset.talk){bargain(s,b.dataset.talk);render();return}
