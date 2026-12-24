@@ -1278,6 +1278,13 @@ const W=L=>WM[L.world];
 // list entries may be "text" or ["text", fromYear, toYear]; pick only what fits the current year
 function inYr(L,x){return !Array.isArray(x)||(L.year>=x[1]&&L.year<=(x[2]==null?9999:x[2]));}
 function pickYr(L,list,fb){const ok=(list||[]).filter(x=>inYr(L,x)).map(x=>Array.isArray(x)?x[0]:x);return ok.length?pick(ok):fb;}
+// a headline this life hasn't seen yet; starts over once they've all run
+function freshNews(L,list){
+  const ok=(list||[]).filter(x=>inYr(L,x)).map(x=>Array.isArray(x)?x[0]:x);if(!ok.length)return null;
+  let used=L.newsUsed||[],left=ok.filter(t=>!used.includes(t));
+  if(!left.length){const prev=used[used.length-1];used=used.filter(t=>!ok.includes(t));left=ok.length>1?ok.filter(t=>t!==prev):ok;}
+  const n=pick(left);L.newsUsed=used.concat(n);return n;
+}
 function jobOk(L,j){return !j[5]||(L.year>=j[5][0]&&L.year<=j[5][1]);}
 function itemOk(L,it){return it[2]==null||L.year>=it[2];}
 function add(L,k,v){L.s[k]=clamp((L.s[k]||0)+v);}
@@ -1392,6 +1399,278 @@ const GEN=[
     {l:"Take it and move",f:L=>{L.job.pay=Math.round(L.job.pay*1.3);L.job.perf=55;L.city=pick(countryOf(L)[1].filter(x=>x!==L.city).concat([L.city]));add(L,"hap",4);return "You moved to "+L.city+" with a 30% raise.";}},
     {l:"Stay put",f:L=>"You turned it down. Home is home."}]}
 ];
+
+// ===== Extra world events =====
+// Effects: hap/hea/sma/loo/rep change a stat, cash is in years of living costs, flag is remembered for later events, job hires you.
+function fx(L,o,t){
+  let g=0;
+  for(const k in o){
+    if(k==="cash"){g=Math.round(W(L).cost*o.cash);if(g<0)g=-Math.min(-g,Math.max(L.cash,0));L.cash+=g;}
+    else if(k==="flag")L.flags[o.flag]=1;
+    else if(k==="job"){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,o.job);}
+    else add(L,k,o[k]);
+  }
+  return t.replace("{$}",()=>fmt(L,Math.abs(g)));
+}
+// Choices: [label, effects, text] or [label, chance, effects, text, effects if it fails, text if it fails]
+const optn=a=>({l:a[0],f:L=>typeof a[1]!=="number"?fx(L,a[1],a[2]):ch(a[1])?fx(L,a[2],a[3]):fx(L,a[4],a[5])});
+// Rows: [id, from age, to age, yearly chance, rules, prompt, choices], or [id, from, to, chance, rules, effects, text] when nothing is asked.
+// Rules: need = flag from an earlier choice, job = title being offered, cash = years of living costs you must have, again = can repeat.
+function addEvents(wid,news,rows){
+  const w=WM[wid];w.news=w.news.concat(news);
+  w.ev=(w.ev||[]).concat(rows.map(([id,from,to,p,o,x,y])=>{
+    const e={id,a:[from,to],p,req:L=>!L.jail&&(!o.need||!!L.flags[o.need])&&(!o.cash||L.cash>=W(L).cost*o.cash)&&(!o.job||(!L.retired&&L.ed.in!=="uni"&&L.ed.in!=="trade"&&(!L.job||L.job.t!==o.job)))};
+    if(!o.again)e.once=1;
+    if(typeof x==="string"){e.t=x;e.c=y.map(optn);}else e.f=L=>fx(L,x,y);
+    return e;
+  }));
+}
+addEvents("prime",["A celebrity apologised for their previous apology.","Coffee is good for you again, according to a new study.","Coffee is bad for you again, according to a newer study.","A streaming service raised its prices and cancelled your favourite show.","A cat ran onto the pitch during the final and got a standing ovation.","The internet spent a week arguing about the colour of a jacket."],[
+  ["pm_viral",12,45,0.05,{},"A video of you falling into a fountain has eleven million views.",[
+    ["Lean into it",0.5,{rep:8,hap:8,cash:0.3,flag:"viral"},"You sold fountain T-shirts and made {$}. You're a meme now.",{rep:-4,hap:-4,flag:"viral"},"Your follow-up fountain video got nine views. Ouch."],
+    ["Beg people to delete it",{hap:-6,flag:"viral"},"You asked the internet to delete the fountain video. It made remixes instead."]]],
+  ["pm_viral2",25,75,0.12,{need:"viral"},"A stranger squints at you on the bus. 'Wait. Are you the fountain person?'",[
+    ["Admit it proudly",{hap:7,rep:3},"You posed for a photo as the fountain person. The whole bus clapped."],
+    ["Deny everything",{hap:-1},"You denied being the fountain person. They hummed the remix until your stop."]]],
+  ["pm_group",12,18,0.12,{},"Your group project is due tomorrow. Nobody else has done anything.",[
+    ["Do it all yourself",{sma:5,hap:-4},"You did the whole group project alone. Everyone got the same grade."],
+    ["Tell the teacher",0.5,{rep:4,sma:2},"You told the teacher about the group project and got graded on your own work. Fair.",{rep:-6},"The teacher said teamwork was the point of the group project. Your group stopped speaking to you."],
+    ["Do nothing too",{hap:4,sma:-3},"The group project was four blank slides and a clip-art sun. You presented it with confidence."]]],
+  ["pm_landlord",19,50,0.06,{cash:0.1},"Your landlord says the black mould in your bathroom is 'a feature'.",[
+    ["Fight it",0.55,{cash:0.15,hap:6},"You took your landlord to a tribunal over the mould and won {$}.",{cash:-0.05,hap:-4},"The tribunal sided with your landlord on the mould. The paperwork cost you {$}."],
+    ["Clean it yourself",{hea:-5,sma:1},"You scrubbed the mould off yourself. You coughed for a month."]]],
+  ["pm_crypto",18,60,0.05,{cash:0.4},"A cousin says you'd be crazy not to buy a coin named after a dog.",[
+    ["Buy some",0.25,{cash:2,hap:12},"The dog coin went to the moon and you got out in time, up {$}.",{cash:-0.3,hap:-7},"The dog coin was worth nothing by Tuesday. You lost {$}."],
+    ["Change the subject",{sma:1},"You asked your cousin about their job instead of the dog coin. There was no job."]]],
+  ["pm_marathon",18,60,0.06,{},"You signed up for a marathon in a moment of madness. It's next month.",[
+    ["Train hard",0.75,{hea:10,hap:10},"You finished the marathon and mentioned it in every conversation for a year.",{hea:-6,hap:-2},"Your knee gave out two weeks before the marathon. You kept the T-shirt."],
+    ["Wing it",0.25,{hea:3,hap:12,rep:3},"You finished the marathon on zero training. Doctors would like a word.",{hea:-12},"You collapsed at the first water station of the marathon. A child gave you a banana."]]],
+  ["pm_wallet",10,80,0.06,{},"You find a fat wallet on the pavement, with an ID inside.",[
+    ["Return it",{rep:6,hap:6},"You returned the lost wallet. The owner cried and gave you a jar of homemade pickles."],
+    ["Keep the cash",{cash:0.03,hap:-4,rep:-2},"You kept {$} from the lost wallet and crossed the road to avoid that street for a year."]]],
+  ["pm_kiosk",60,95,0.1,{},{hap:3,sma:1},"You defeated a self-checkout machine on the first try. Two teenagers looked impressed."]
+]);
+addEvents("cats",["Parliament was adjourned because a moth got in.","The glass of water on the edge of the table has been knocked off the table.","Dogs applied for diplomatic recognition. The Council pretended not to hear.","Scientists proved that the food bowl was, in fact, half empty.","A national day of mourning was held for a discontinued flavour of treat.","The red dot was sighted again. All flights are grounded."],[
+  ["ct_show",8,45,0.07,{},"Your cat has entered you in the National Human Show.",[
+    ["Strut your stuff",0.5,{loo:5,rep:8,hap:6},"You won Best in Breed at the National Human Show. The judge scratched you behind the ear.",{hap:-5},"You sneezed during the coat inspection at the National Human Show and were disqualified."],
+    ["Refuse to be brushed",{hap:3,rep:-4},"You hid under the sofa until the National Human Show was over. Your cat respected that."]]],
+  ["ct_vase",5,70,0.08,{},"The cat of the house pushed a priceless vase off a shelf. She is looking at you.",[
+    ["Take the blame",{rep:-4,hap:3,flag:"vase"},"You took the blame for the broken vase. She blinked at you, slowly. She will remember this."],
+    ["Point at the cat",0.2,{rep:10},"Against all precedent, the court found the cat guilty of breaking the vase.",{rep:-8,hap:-5},"You accused a cat of breaking a vase. In a cat court. You were sent to bed without dinner."]]],
+  ["ct_vase2",20,90,0.15,{need:"vase"},"The cat you once covered for is on the Feline Council now. She offers you a favour.",[
+    ["Ask for money",{cash:1.5,hap:6},"The councillor you covered for knocked {$} off a table in your direction."],
+    ["Ask for a good word",{rep:18},"The councillor you covered for called you 'one of the good ones'. Doors opened. They were then banned."]]],
+  ["ct_vet",4,60,0.07,{},"Your cat says you're going to the park. The carrier suggests the vet.",[
+    ["Go quietly",{hea:8,hap:-3},"It was the vet, not the park. You got a clean bill of health and a cone."],
+    ["Bolt",0.4,{hap:8},"You escaped the trip to the vet and lived behind the shed for two glorious days.",{hea:4,hap:-6},"You bolted from the vet's waiting room and got stuck in a cat flap. They wormed you anyway."]]],
+  ["ct_box",6,80,0.08,{},"A very good box has been left on your street. It's exactly your size.",[
+    ["Sit in it",{hap:9},"You sat in the box. It fit. For one afternoon you understood everything."],
+    ["Give it to a cat",{rep:8,hap:2},"You gave the good box to a passing magistrate. It's the kindest thing anyone has done for her."]]],
+  ["ct_dog",14,65,0.05,{},"A dog in a trench coat offers you a role in the Canine Resistance.",[
+    ["Join up",0.45,{cash:0.6,hap:8},"You smuggled tennis balls for the Canine Resistance and were paid {$}.",{rep:-14,hap:-4},"The dog in the trench coat was three cats in a trench coat. You're on a list now."],
+    ["Report it",{rep:7},"You reported the dog in the trench coat. The Council thanked you with a dead mouse."]]],
+  ["ct_lap",18,60,0.08,{job:"Professional lap"},"A duchess fell asleep on you at a party and didn't wake for six hours. She wants to hire you.",[
+    ["Take the job",{job:"Professional lap",hap:6},"The duchess hired you as a professional lap. You may never stand up again."],
+    ["Your legs are numb",{hap:1},"You turned the duchess down and got the feeling back in your legs by Thursday."]]],
+  ["ct_zoom",5,95,0.05,{again:1},{hap:3,hea:-1},"At 3 a.m. the whole street got the zoomies. You joined in and hit a door frame."]
+]);
+addEvents("pirates",["A ship was stolen, then stolen back, then stolen by a third party.","The plank industry reported record growth.","Economists warned that burying all the treasure may be hurting the economy.","The kraken was seen near Tortuga. It seemed tired.","Scurvy is back in fashion. Doctors asked people to stop.","The national anthem now has 214 verses, 9 of them printable."],[
+  ["pr_parrot",6,60,0.08,{},"A parrot lands on your shoulder and refuses to leave.",[
+    ["Keep it",{hap:9,flag:"parrot"},"You named the parrot Admiral Crackers. It already knows eleven swear words."],
+    ["Shoo it off",{hap:-2},"The parrot called you something unrepeatable and flew off with your hat."]]],
+  ["pr_parrot2",14,90,0.12,{need:"parrot"},"Your parrot has been repeating a set of coordinates in its sleep.",[
+    ["Follow them",0.5,{cash:1.8,hap:10},"Your parrot's coordinates led to its last owner's stash. You dug up {$}.",{hap:3},"Your parrot's coordinates led to a very good cracker shop. It planned this."],
+    ["Sell the coordinates",{cash:0.4},"You sold your parrot's coordinates for {$}. The parrot hasn't forgiven you."]]],
+  ["pr_navy",16,60,0.06,{},"A Royal Navy frigate is gaining on your ship. The captain looks at you for ideas.",[
+    ["Fight",0.45,{rep:14,cash:0.8},"You boarded the frigate instead and took {$} and all its biscuits.",{hea:-14},"The frigate's cannon took the mast, and the mast took you."],
+    ["Fly a plague flag",0.7,{sma:4,rep:6},"You ran up a plague flag and the frigate turned right around.",{hea:-4,rep:-4},"The frigate ignored your plague flag. Its surgeon insisted on treating you."],
+    ["Jump overboard",{hea:-4,hap:-3},"You swam away from the frigate and were picked up by a rival crew who thought it was hilarious."]]],
+  ["pr_mutiny",18,60,0.06,{},"The crew is plotting a mutiny. They want you to lead it.",[
+    ["Lead it",0.45,{job:"Privateer captain",rep:12},"The mutiny worked. The hat is yours, and so is the ship. You're a captain.",{hea:-10,rep:-10},"The mutiny failed. You walked the plank, but it was over a sandbar."],
+    ["Warn the captain",{cash:0.4,rep:-6},"You warned the captain about the mutiny and got {$}. Nobody sits with you at dinner."]]],
+  ["pr_island",14,70,0.05,{},"Your ship went down. You wake up on a tiny island with one palm tree.",[
+    ["Build a raft",0.65,{hea:-4,sma:6,hap:6},"You built a raft and sailed off the desert island after nine days.",{hea:-12},"Your raft came apart twenty feet from the desert island. A fishing boat found you a month later."],
+    ["Wait for rescue",{hea:-7,hap:4},"You spent two months on the desert island and became close friends with a coconut."]]],
+  ["pr_duel",16,65,0.05,{},"A one-eyed captain says you cheated at dice. You did, a little.",[
+    ["Draw your cutlass",0.5,{rep:10,hap:5},"You disarmed the one-eyed captain and kept the dice money and the dice.",{hea:-13},"The one-eyed captain beat you and left you with a very good scar."],
+    ["Buy a round of rum",{cash:-0.05,hap:6},"You spent {$} on rum for the tavern. The one-eyed captain is now godparent to your ship."]]],
+  ["pr_tattoo",15,50,0.07,{},{loo:3,hap:3},"You woke up in Port Royal with a new tattoo. It says 'MUM', but upside down."],
+  ["pr_vote",30,75,0.07,{job:"Elected Pirate Commodore"},"The Brethren need a new Commodore. The election is held by shouting.",[
+    ["Shout your own name",0.35,{job:"Elected Pirate Commodore",rep:15},"You shouted loudest and were elected Pirate Commodore. Your voice came back in June.",{hap:-5},"You were out-shouted for Commodore by a man with a foghorn."],
+    ["Shout for the parrot",{hap:7,rep:3},"You shouted for a parrot and it won. Fairest Commodore the Brethren ever had."]]]
+]);
+addEvents("disco",["The national reserve of glitter fell to a ten-year low.","A man was arrested for sitting down during the chorus.","The Moon was fitted with mirrored tiles, at last.","Doctors say nine in ten injuries are now platform-related.","The nation's collars were found to be visible from space.","New Year's Eve was celebrated. It is 1977."],[
+  ["ds_floor",13,50,0.08,{},"The light-up floor at your local disco shorts out in the middle of the biggest song.",[
+    ["Keep dancing in the dark",{hap:9,rep:4},"The floor went dark and you kept dancing. By the second chorus everyone had joined in."],
+    ["Fix the wiring",0.55,{sma:4,rep:8,cash:0.05},"You fixed the light-up floor with a hairpin. The owner gave you {$} and free entry for life.",{hea:-9},"You tried to fix the light-up floor and lit up instead."]]],
+  ["ds_rival",15,40,0.08,{},"A dancer in a white suit challenges you in front of everyone.",[
+    ["Accept",0.5,{rep:10,hap:9,flag:"whitesuit"},"You beat the dancer in the white suit with a move nobody has a name for yet.",{rep:-3,hap:-5,flag:"whitesuit"},"The dancer in the white suit destroyed you. They did the splits. Twice."],
+    ["Compliment the suit",{hap:4,rep:1},"You complimented the white suit and talked fabric with its owner for an hour."]]],
+  ["ds_rival2",28,75,0.15,{need:"whitesuit"},"Your old rival in the white suit wants you as a partner for the World Hustle Finals.",[
+    ["Join forces",0.55,{cash:1.5,rep:12,hap:12},"You and your old rival won the World Hustle Finals. Your half was {$}.",{hap:7,hea:-4},"You and your old rival came fourth at the World Hustle Finals, and your hip hasn't been right since."],
+    ["Your dancing days are over",{hap:-3},"You turned down your old rival. You watched the World Hustle Finals on TV, tapping one foot."]]],
+  ["ds_punk",14,35,0.07,{},"Someone in a torn jacket slips you an illegal tape. It has guitars on it.",[
+    ["Listen to it",{hap:6,sma:3,rep:-4},"You played the illegal guitar tape under your blanket. It was loud and angry and you loved it."],
+    ["Hand it to the Groove Police",{rep:7,hap:-3},"You turned in the illegal guitar tape. The Groove Police gave you a whistle."]]],
+  ["ds_hair",15,55,0.08,{},"Your hairdresser says your hair could go bigger.",[
+    ["How much bigger?",0.6,{loo:10,hap:5},"Your new hair needs its own seat on the bus. You've never looked better.",{loo:-7,hap:-3},"Your enormous new hair caught on a mirror ball. You were up there for an hour."],
+    ["This is big enough",{sma:1},"You kept your hair the size it was. Your hairdresser wept quietly."]]],
+  ["ds_dj",18,45,0.07,{job:"DJ"},"The DJ has fainted, the floor is full, and you're standing nearest the turntables.",[
+    ["Take over",0.65,{job:"DJ",hap:10,rep:6},"You took over from the DJ and played until dawn. The club hired you on the spot.",{hap:-6,rep:-4},"You took over from the DJ and put on a ballad. The silence was total."],
+    ["Fetch a glass of water",{rep:3},"You revived the DJ with a glass of water. They dedicated a song to you."]]],
+  ["ds_1978",20,70,0.05,{},"A nervous scientist whispers that she's built a machine that could make it 1978.",[
+    ["Help her",{sma:8,hap:3,rep:-3},"You helped switch on the 1978 machine. For four seconds you heard synthesisers. Then it was 1977 again."],
+    ["Unplug it",{rep:8},"You unplugged the 1978 machine. The party goes on, thanks to you."]]],
+  ["ds_knee",50,90,0.1,{},{hea:-5,hap:5},"You did a knee slide at a wedding. It took three people to get you up. Worth it."]
+]);
+addEvents("knights",["The siege of Calais was paused for a software update.","A dragon left a one-star review of a local village.","The Pope's password was 'password'.","A town crier was replaced by a notification. He is still shouting.","Alchemists turned lead into a slightly different lead.","The plague has an app now. Please do not download it."],[
+  ["kn_sword",8,30,0.07,{},"There's a sword stuck in a stone in the car park of the abbey.",[
+    ["Give it a pull",0.12,{rep:25,hap:15,flag:"sword"},"You pulled the sword from the stone. There was a flash, a choir, and a parking fine.",{hap:2},"The sword in the stone didn't move. You left a comment saying it was fake."],
+    ["Film others trying",{cash:0.1,hap:4},"Your video of a duke straining at the sword in the stone earned {$}."]]],
+  ["kn_sword2",18,70,0.3,{need:"sword"},"Peasants keep arriving at your door. You pulled the sword out, so they'd like you to be king.",[
+    ["Make a speech",{rep:15,hap:8,cash:1},"You weren't crowned, but your subjects insisted on paying you {$} in tax."],
+    ["Put the sword back",{hap:6,rep:4},"You put the sword back in the stone at night. It's been very peaceful since."]]],
+  ["kn_dragon",16,60,0.06,{},"A dragon has settled on the phone mast. The whole shire has lost signal.",[
+    ["Slay it",0.3,{rep:20,cash:1.5},"You slew the dragon on the phone mast. The Crown paid {$} and signal returned to four bars.",{hea:-15},"The dragon on the phone mast breathed on you once, almost politely."],
+    ["Reason with it",0.6,{sma:5,rep:10},"The dragon only wanted the Wi-Fi password. You gave it the monastery's.",{hea:-5,hap:-2},"The dragon on the phone mast was not interested in dialogue."]]],
+  ["kn_witch",14,60,0.06,{},"The village has accused you of witchcraft because your phone has a torch.",[
+    ["Turn the torch off",0.7,{sma:3},"You switched off your phone's torch and the mob declared the demon gone.",{hea:-8,rep:-5},"You turned off the torch, which is exactly what a witch would do. They dunked you."],
+    ["Turn it brighter",0.4,{rep:15,hap:6},"You turned the torch to full and they made you a saint. The feast day is in March.",{hea:-12,rep:-6},"You turned the torch to full. They fetched the ducking stool."]]],
+  ["kn_monk",12,50,0.06,{},"A monk offers to teach you calligraphy. It takes four months per emoji.",[
+    ["Learn it",{sma:8,hap:2},"You spent the year with the monk and finished two emojis. The crying-laughing one is in a museum."],
+    ["Use a font",{hap:3},"You told the monk you'd use a font. He crossed himself."]]],
+  ["kn_joust",16,45,0.08,{},"The tournament is one knight short. There's a helmet about your size.",[
+    ["Joust",0.4,{rep:14,cash:0.8,hap:8},"You unhorsed the favourite at the tournament and won {$}.",{hea:-13,hap:2},"You were knocked clean off at the tournament. The replay has been set to lute music."],
+    ["Hold the horses",{cash:0.03},"You held horses at the tournament for {$}. One of them ate your scarf."]]],
+  ["kn_tax",20,75,0.07,{cash:0.2},"The sheriff's app says you owe a tithe. The sender's address is sheriff99.",[
+    ["Pay it",{cash:-0.15,hap:-5},"You paid a tithe of {$} to sheriff99. The real sheriff had never heard of them."],
+    ["Go and ask in person",0.7,{rep:6,sma:2},"You showed the sheriff the fake tithe app and helped catch a very embarrassed friar.",{cash:-0.1},"The tithe was real. You paid {$}, plus a fee for doubting the sheriff."]]],
+  ["kn_court",18,55,0.06,{job:"Court app developer"},"The Queen's falcon-tracking app has crashed, and so has the falcon. She needs someone new.",[
+    ["Offer your services",0.5,{job:"Court app developer",rep:8},"You fixed the Queen's falcon app. You're a court app developer now, with a hat to match.",{rep:-6,hap:-4},"Your update to the Queen's falcon app sent every falcon to Belgium."],
+    ["Bow and back away",{hap:1},"You bowed out of fixing the Queen's falcon app, straight into a suit of armour."]]]
+]);
+addEvents("dinorome",["The Appian Way was closed for eggs.","A stegosaurus was made consul. Attendance at the Senate improved.","The Vestal Virgins adopted a very small ankylosaurus.","Vesuvius rumbled. The pteranodons left on Tuesday.","Bread prices rose after a hadrosaur found the granary.","A poet's ode to a diplodocus was criticised as too long."],[
+  ["dr_arena",16,55,0.06,{},"The crowd at the Colosseum picks you out of the stands to face a raptor.",[
+    ["Fight it",0.4,{rep:16,cash:1},"You outwitted the raptor with a sandal. The Colosseum paid you {$} and chanted your name.",{hea:-15,rep:4},"The raptor won, but the Colosseum crowd gave you a thumbs up and it let go."],
+    ["Offer it your lunch",0.7,{hap:7,rep:8,flag:"raptorpal"},"The raptor ate your sausage and curled up at your feet. The Colosseum went 'aww'.",{hea:-9},"The raptor ate your sausage, then looked for more, starting with your hand."]]],
+  ["dr_arena2",18,75,0.18,{need:"raptorpal"},"A scratching at the door. It's the raptor from the Colosseum. It remembers you.",[
+    ["Let it in",{hap:12,rep:3},"The raptor from the Colosseum lives with you now. You haven't been burgled since."],
+    ["Return it to the arena",{cash:0.5,hap:-6},"The Colosseum paid you {$} for its raptor. It looked back at you the whole way."]]],
+  ["dr_stamp",5,75,0.07,{},"A runaway triceratops is charging down the Via Sacra.",[
+    ["Grab a child and run",0.8,{rep:14,hap:5},"You pulled a senator's child out of the path of a runaway triceratops.",{hea:-13,rep:14},"You threw a child clear of a runaway triceratops. You didn't get clear yourself."],
+    ["Climb a column",{hap:-2},"You climbed a column to dodge a runaway triceratops. Getting down took until evening."]]],
+  ["dr_legion",18,35,0.08,{job:"Triceratops cavalryman"},"A recruiter from Legio X Saurica says you have 'the thighs for it'.",[
+    ["Enlist",{job:"Triceratops cavalryman",hea:4,rep:5},"You joined Legio X Saurica's cavalry. Your triceratops is called Gerald and outranks you."],
+    ["Decline",{hap:1},"You turned down Legio X Saurica. The recruiter tried your neighbour, whose thighs were adequate."]]],
+  ["dr_augur",12,80,0.07,{cash:0.02},"An augur offers to read your future in the flight of the pteranodons.",[
+    ["Pay for a reading",0.6,{cash:-0.02,hap:7},"You paid an augur {$}. The pteranodons said you'll be happy, and also to bring a hat.",{cash:-0.02,hap:-5},"You paid an augur {$}. He looked at the pteranodons, went pale and packed his tent."],
+    ["Read them yourself",{sma:3},"You read the pteranodons yourself. They were flying south, because it was autumn."]]],
+  ["dr_bath",14,70,0.07,{},"Something large is already in the public baths. It has a very long neck.",[
+    ["Get in anyway",{hap:8,hea:2},"You shared the baths with a young brachiosaurus. It was good company and terrible for the water level."],
+    ["Complain",0.4,{cash:0.1},"The baths refunded you {$} because of the brachiosaurus in the deep end.",{hap:-3},"You complained about the brachiosaurus in the baths. It turned out to be a member."]]],
+  ["dr_race",18,70,0.07,{cash:0.3},"A man outside the Circus Maximus swears the raptor called Mercury can't lose.",[
+    ["Bet big",0.4,{cash:0.8,hap:9},"Mercury the raptor won by a tail. You collected {$}.",{cash:-0.25,hap:-5},"Mercury the raptor stopped mid-race to eat a flag. You lost {$}."],
+    ["Bet nothing",{hap:3},"You watched the raptor race for free and shouted at it like you'd lost a fortune."]]],
+  ["dr_fossil",25,90,0.06,{},{sma:5,hap:4},"You dug up some odd little bones in the garden. A scholar says they belong to a 'mammal'. Nobody believes him."]
+]);
+addEvents("robots",["A vacuum cleaner published its memoirs. They are mostly about corners.","Two chatbots got married. The vows took 0.004 seconds.","The robot football league banned magnets.","A lift refused to go down on principle.","Humans and robots agreed on a public holiday: Update Day.","A satnav was elected mayor and immediately recalculated."],[
+  ["rb_captcha",14,85,0.08,{},"A website asks you to prove you're not a robot. The robot beside you looks offended.",[
+    ["Refuse on principle",{rep:7,hap:3},"You refused to prove you weren't a robot. The robot beside you shook your hand, gently."],
+    ["Click the traffic lights",0.5,{hap:2},"You passed the robot test. The robot beside you passed it faster.",{hap:-4},"You failed the robot test three times. You've started to wonder."]]],
+  ["rb_spare",20,70,0.06,{},"A hospital offers you a chrome arm. Your current arm is fine.",[
+    ["Get the upgrade",0.75,{hea:9,rep:5,flag:"chromearm"},"Your new chrome arm can open any jar in the country.",{hea:-10,flag:"chromearm"},"Your new chrome arm needed three recalls. It still waves at strangers on its own."],
+    ["Keep your arm",{hap:2},"You kept your original arm. The surgeon called it 'vintage'."]]],
+  ["rb_spare2",25,90,0.12,{need:"chromearm"},"Your chrome arm has been offered citizenship. Separately from you.",[
+    ["Congratulate it",{hap:8,rep:6},"You threw your chrome arm a citizenship party. It cut its own cake."],
+    ["Contest it in court",0.4,{cash:0.4,rep:-4},"You won custody of your own arm, plus {$} in damages.",{cash:-0.2,hap:-6},"The court sided with your chrome arm. You pay it {$} for the past year's work."]]],
+  ["rb_strike",18,65,0.07,{},"Every machine in the city is on strike for longer lunch breaks. They don't eat lunch.",[
+    ["Join the picket line",{rep:8,hap:5},"You joined the robot strike and brought batteries. They won an hour of quiet humming a day."],
+    ["Do their jobs by hand",{cash:0.3,hea:-5,rep:-7},"You earned {$} covering for the robots on strike. The traffic lights still ignore you."]]],
+  ["rb_love",16,40,0.08,{},"A charming waiter-bot has written its number on your receipt. All 64 digits.",[
+    ["Call it",0.6,{hap:11},"You dated the waiter-bot all summer. It ended kindly when it was promoted to a cloud.",{hap:-3},"You misdialled digit 41 of the waiter-bot's number and had a nice chat with a dam."],
+    ["Leave a big tip",{rep:3,hap:2},"You left the waiter-bot a big tip. It played a small fanfare."]]],
+  ["rb_box",18,50,0.06,{},"A robot boxing league needs one human for an exhibition match.",[
+    ["Get in the ring",0.25,{rep:18,cash:1.5},"You beat a boxing robot by unplugging it. The league paid you {$} and changed the rules.",{hea:-14,cash:0.4},"The boxing robot said sorry before every punch. You got {$} for turning up."],
+    ["Be the referee",{cash:0.08,rep:3},"You refereed the robot boxing for {$}. The replays took longer than the fight."]]],
+  ["rb_law",25,60,0.05,{},"Your toaster has asked you to represent it in court.",[
+    ["Take the case",0.5,{rep:12,sma:4},"You won your toaster's case. It's now a landmark ruling, and so is the bread setting.",{rep:-3,sma:3},"You lost your toaster's case. It only does one side now, out of spite."],
+    ["Buy a new toaster",{cash:-0.01,hap:-3},"You bought a new toaster for {$}. The old one told the fridge. The fridge told everyone."]]],
+  ["rb_old",65,95,0.1,{},{hap:7,hea:3},"A young robot sat with you for an afternoon and asked what it was like before. It saved every word."]
+]);
+addEvents("spacewest",["A tumbleweed reached orbit.","The saloon on Phobos ran out of whiskey. Troops were sent.","A gold rush began on an asteroid that turned out to be cheese-coloured, not gold.","Two gunslingers drew at noon, but on different planets, so it was a tie.","The railroad reached Saturn and went round it several times.","Dust storm season was extended until further notice."],[
+  ["sw_claim",16,60,0.07,{},"You've won the deed to an asteroid in a card game. It might have gold. It might have a landlord.",[
+    ["Go and mine it",0.35,{cash:3,hap:10},"Your asteroid had a seam of space gold worth {$}.",{hea:-6,hap:-3},"Your asteroid had no gold, but it did have some very territorial miners."],
+    ["Sell the deed",{cash:0.4},"You sold the asteroid deed for {$} to a man who was grinning too much."]]],
+  ["sw_horse",10,50,0.07,{},"A wild rocket-horse is snorting blue flame at the edge of town.",[
+    ["Tame it",0.5,{hap:10,rep:8,flag:"rockethorse"},"You tamed the wild rocket-horse and named it Thunderpants.",{hea:-11},"The wild rocket-horse threw you into low orbit. Briefly."],
+    ["Leave it wild",{hap:4},"You let the wild rocket-horse go. It drew a line of fire across the sunset."]]],
+  ["sw_horse2",18,75,0.14,{need:"rockethorse"},"The Olympus Derby is on Saturday, and Thunderpants is pawing the ground.",[
+    ["Enter the race",0.45,{cash:2,rep:10,hap:8},"You and Thunderpants won the Olympus Derby and {$}.",{hea:-7,hap:4},"Thunderpants led the Olympus Derby, then saw a carrot. You came down eventually."],
+    ["Let the old horse rest",{hap:6},"You and Thunderpants watched the Olympus Derby from the fence, sharing an apple."]]],
+  ["sw_badge",20,55,0.07,{job:"Space marshal"},"The marshal hands you a badge. 'I'm two days from retirement,' they say, and leave very quickly.",[
+    ["Pin it on",{job:"Space marshal",rep:10},"You pinned on the marshal's badge. There's a new law in {city}."],
+    ["Hand it to the barkeep",{hap:3},"You passed the marshal's badge to the barkeep robot. Crime fell by half and drinks got stronger."]]],
+  ["sw_storm",8,80,0.07,{},"A red dust storm is rolling in, and your neighbour's still out by the well.",[
+    ["Go and get them",0.7,{rep:12,hap:6},"You walked your neighbour home through the dust storm, holding one end of a rope.",{hea:-11,rep:10},"You found your neighbour in the dust storm, and a good deal of the dust found your lungs."],
+    ["Ring the bell from the porch",0.6,{rep:6},"You rang the porch bell until your neighbour followed the sound out of the dust storm.",{hap:-6},"Your neighbour never heard the bell over the dust storm. They made it, but they don't wave any more."]]],
+  ["sw_poker",18,75,0.06,{cash:0.3},"The stranger across the poker table has four arms and at least five aces.",[
+    ["Call the bluff",0.45,{cash:0.7,rep:5},"You called the four-armed stranger's bluff and took {$}.",{cash:-0.25,hap:-4},"The four-armed stranger wasn't bluffing. You lost {$}."],
+    ["Flip the table",{rep:4,hea:-5,hap:5},"You flipped the poker table. The whole saloon had been waiting for an excuse."]]],
+  ["sw_alien",12,70,0.05,{},"Something green and polite is standing in your moisture field. It would like to buy the planet back.",[
+    ["Invite it in for coffee",{sma:7,hap:5},"You had coffee with a Martian. It thinks we've been very rude guests, but it liked the pie."],
+    ["Name a price",0.35,{cash:1.5},"You sold Mars back to a Martian for {$}. The paperwork may not hold up.",{rep:-4},"You tried to sell a Martian its own planet. It wrote your name down."]]],
+  ["sw_sing",40,90,0.08,{},{hap:7,rep:4},"Somebody wrote a ballad about you. It gets most of the facts wrong, all of them in your favour."]
+]);
+addEvents("gameshow",["The weather is now decided by a tombola.","The opposition won a caravan.","A treaty was signed live, right after these messages.","The Education Minister lost on a spelling question.","The national debt was doubled in a double-or-nothing round.","The Treasury was behind door number two the whole time."],[
+  ["gs_door",14,75,0.07,{},"A host and a camera crew are on your porch. 'Behind one of these doors is your tax bill!'",[
+    ["Door one",0.5,{cash:0.6,hap:8},"Behind door one was a tax rebate of {$}. Confetti got in everything.",{cash:-0.15,hap:-4},"Behind door one was your tax bill: {$}. The audience went 'ohhh'."],
+    ["Door two",0.5,{hap:7,hea:3},"Behind door two was a year of free dentistry. You cried on camera.",{hap:2},"Behind door two was a goat. It's yours now, legally."],
+    ["It's your own front door",{sma:4},"You pointed out that all the doors were yours. The host cut to adverts."]]],
+  ["gs_exam",10,18,0.14,{},"Your school exams are being broadcast. The final question is for the whole class's grade.",[
+    ["Answer it",0.55,{sma:6,rep:12},"You got the final question right on live TV. Your class carried you out of the studio.",{rep:-9,hap:-5},"You said 'Belgium' to the final exam question. It was a maths question."],
+    ["Phone a friend",0.6,{rep:5},"You phoned a friend during the televised exam. It was the teacher's friend. Full marks.",{hap:-3},"You phoned a friend during the televised exam. They were watching and wouldn't stop screaming."]]],
+  ["gs_scandal",18,60,0.06,{},"A producer slips you tomorrow's answers. The vote is on hospital funding.",[
+    ["Use them",0.65,{rep:10,cash:0.8,flag:"rigged"},"You used the leaked answers, saved the hospitals and won {$}. Only one producer knows.",{rep:-16,hap:-6},"The leaked answers were a trap by a rival channel. Your face was on every screen."],
+    ["Expose the leak",{rep:9,sma:2},"You exposed the leaked answers live on air. The ratings were enormous."]]],
+  ["gs_scandal2",25,80,0.15,{need:"rigged"},"The producer who gave you the answers is writing a tell-all book. There's a chapter with your name on it.",[
+    ["Confess first",{rep:-6,hap:8},"You confessed to the leaked answers on a talk show. The audience forgave you by the second break."],
+    ["Pay them off",{cash:-0.6,hap:-3},"You paid the producer {$} to drop your chapter. The book flopped anyway."],
+    ["Let them publish",0.4,{rep:10},"The chapter about the leaked answers made you sound like a folk hero.",{rep:-14},"The chapter about the leaked answers was serialised for nine weeks, with re-enactments."]]],
+  ["gs_host",22,55,0.06,{job:"Game show host"},"The host of the Budget has lost their voice mid-show. You have good teeth and you're in the front row.",[
+    ["Grab the microphone",0.5,{job:"Game show host",rep:14},"You hosted the Budget on no notice and they gave you the job. Your catchphrase is 'Bad luck, Treasury!'",{hap:-5,rep:-4},"You grabbed the microphone during the Budget and froze. Pensions were cut by accident."],
+    ["Keep clapping",{hap:2},"You kept clapping through the Budget. It was very professional clapping."]]],
+  ["gs_wheel",18,85,0.07,{again:1},"It's jury duty. You have to spin the Wheel of Sentencing.",[
+    ["Spin it hard",0.5,{hap:5},"You spun the Wheel of Sentencing and it landed on 'Big Hug'. There were tears.",{hap:-4},"You spun the Wheel of Sentencing and it landed on 'Audience Choice'. The audience was in a mood."],
+    ["Spin it gently",{rep:4},"You nudged the Wheel of Sentencing to 'Community Service'. Fair, but poor television."]]],
+  ["gs_neigh",20,80,0.07,{},{hap:5,rep:2},"Your neighbour won control of the bins for a year. Collection is on Thursdays now, with fireworks."],
+  ["gs_final",35,80,0.05,{},"You've reached the grand final. The prize is the presidency, or a speedboat.",[
+    ["Go for the presidency",0.3,{rep:30,cash:2,hap:10},"You won the presidency in the grand final and held it for one full season. It paid {$}.",{hap:-6,rep:4},"You lost the presidency on a tie-breaker about cheese."],
+    ["Take the speedboat",{cash:1,hap:9},"You took the speedboat over the presidency and sold it for {$}. No regrets."]]]
+]);
+addEvents("pocket",["Rain is forecast. Residents should move upstairs, or to a different flowerpot.","The lawnmower has been seen. This is not a drill.","A sock went missing. Forty families are now housed.","The ant workers' union rejected the latest crumb.","A wasp was acquitted on all charges. Nobody dared object.","The hoover came through. We will rebuild."],[
+  ["pk_mower",6,85,0.07,{},"The ground is shaking. Someone is mowing the lawn.",[
+    ["Dive down a wormhole",{hap:3,hea:2},"You sat out the lawnmower in a wormhole. The worm was gracious about it."],
+    ["Save the village flag",0.55,{rep:14,hap:6},"You rescued the village flag from the lawnmower's path with a blade of grass to spare.",{hea:-7,rep:8},"You went back for the village flag. The lawnmower took the flag and a bit of you."]]],
+  ["pk_bee",8,50,0.07,{},"An exhausted bee has collapsed on your doorstep. It's the size of a sheep.",[
+    ["Give it sugar water",{hap:8,rep:3,flag:"bee"},"You nursed the exhausted bee back to health. It bumped its head against yours and flew off."],
+    ["Shut the door",{hap:-4},"You shut the door on the exhausted bee. You could hear it sighing."]]],
+  ["pk_bee2",12,90,0.14,{need:"bee"},"The bee you saved is back. It has brought four thousand friends.",[
+    ["Ask for honey",{cash:1.5,hap:6},"The bee you saved and its friends filled your bath with honey. You sold it for {$}."],
+    ["Ask for a ride",{hap:14,rep:5,hea:4},"The bee you saved flew you over the whole garden. You could see all the way to the shed."]]],
+  ["pk_crumb",12,70,0.08,{},"A whole biscuit has fallen from the table. It would feed the town for a year.",[
+    ["Share it",{rep:14,hap:6},"You called the town to the fallen biscuit. They named the feast after you."],
+    ["Hide it",0.55,{cash:1.2,hap:-2},"You hid the fallen biscuit and sold it by the crumb for {$}.",{rep:-12},"Ants found your hidden biscuit first, and then the town found out."]]],
+  ["pk_giant",10,60,0.05,{},"A giant child has picked you up and wants to put you in the dollhouse.",[
+    ["Play along",{hap:5,loo:4},"A giant child kept you in a dollhouse for a week. You had a tiny car and eleven outfits."],
+    ["Bite the thumb",0.5,{rep:12},"You bit the giant child's thumb, landed in a slipper and became a legend.",{hea:-6},"You bit the giant child's thumb and it dropped you. It's a long way down."]]],
+  ["pk_spider",9,75,0.07,{},"There's a spider in the bath. The bath is the size of a stadium, and so is the spider.",[
+    ["Fight it with a needle",0.45,{rep:15},"You drove the bath spider down the plughole with a sewing needle.",{hea:-6},"The bath spider wrapped you up for later. Friends cut you out by teatime."],
+    ["Ask it to leave",0.5,{sma:4,hap:5},"The bath spider only wanted a way out. You lowered it a flannel.",{hap:-4},"The bath spider pretended not to hear you. You wash in a thimble now."]]],
+  ["pk_mail",18,55,0.07,{job:"Sparrow-air pilot"},"A sparrow has landed with no pilot. The post bag is full and there's snow coming.",[
+    ["Climb on",0.65,{job:"Sparrow-air pilot",rep:9},"You flew the pilotless sparrow through the snow and delivered every letter. The airline hired you.",{hea:-5},"The pilotless sparrow saw a worm mid-flight. You landed in a hedge."],
+    ["Feed it and wait",{hap:4,rep:2},"You fed the lost sparrow until its pilot walked in, wearing one boot."]]],
+  ["pk_snow",5,90,0.05,{again:1},{hap:6,hea:1},"It snowed. A single flake knocked your hat off. The whole town went sledging on a teaspoon."]
+]);
 
 // ===== Actions =====
 function babyTry(L,p){
@@ -1554,7 +1833,7 @@ function ageUp(L){
   else if(L.age<45&&s.hea<90)add(L,"hea",rr(0,3));
   L.peak=Math.max(L.peak,L.cash-L.loan+L.assets.reduce((t,a)=>t+a.cost,0));
   // news
-  if(ch(0.35)){const n=pickYr(L,w.news,null);if(n)lg(L,"News: "+n);}
+  if(ch(0.35)){const n=freshNews(L,w.news);if(n)lg(L,"News: "+n);}
   // events
   (w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});
   const pool=GEN.concat(w.ev||[]).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&(!e.req||e.req(L)));
