@@ -126,6 +126,13 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 #evC{display:grid;gap:8px;padding:10px 18px max(18px,env(safe-area-inset-bottom))}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:120px;background:var(--ink);color:var(--panel);padding:12px 16px;border-radius:14px;max-width:min(92vw,520px);z-index:9;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.35)}
 .lifecard{display:block;width:100%;height:auto;max-width:420px;margin:4px auto 0;border-radius:18px;border:1px solid var(--line)}a.btn{display:block;box-sizing:border-box;text-align:center;text-decoration:none;color:var(--ink)}a.btn.pri{color:#1d1b22}.pin .btn+.btn{margin-top:8px}.btn.center{text-align:center}.btn.gc{min-height:44px;padding:8px 14px;font-size:14px;margin-top:6px}
+.pin.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pin.two .btn{margin:0;text-align:center;padding:12px 6px;font-size:15px}.pin.two .pri:not(#cShare){grid-column:1/-1}.pin.two:has(#cShare) #cSave{order:0}.pin.two:has(#cShare) #cShare{grid-column:auto}.pin.two input{width:100%;min-width:0}
+/* passport */
+.stps{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px 6px}
+.stp{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:6px 2px;color:var(--ink);font:inherit;text-align:center;min-width:0}button.stp{cursor:pointer}
+.stp .sr{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;border:2px dashed var(--mut);color:var(--mut);margin-bottom:4px}.stp .sr i{font:600 17px Fredoka,sans-serif}
+.stp.on .sr{border:4px double var(--c);outline:2px solid var(--c);outline-offset:-10px;background:var(--soft);transform:rotate(var(--t))}
+.stp b{font-size:14px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}.stp small{color:var(--mut);font-size:13px;line-height:1.2}.stp.new small{color:#1d1b22;background:#ffd166;border-radius:9px;padding:2px 8px;font-weight:700}
 /* achievements */
 #achp{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:10;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,420px);background:#ffd166;color:#1d1b22;border-radius:16px;padding:10px 18px 10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4);pointer-events:none;animation:achin .3s ease-out}
 #achp[hidden]{display:none}#achp svg{flex:none;width:30px;height:30px}#achp small{display:block;font-size:13px}#achp b{font-size:17px;line-height:1.2}
@@ -1556,6 +1563,7 @@ function newLife(o){
     mkRel(L,"Father",{sex:"m",age:rr(20,45),name:first(rndName(w,c[0],"m"))+" "+last});
     const ns=rr(0,2);for(let i=0;i<ns;i++){const sx=ch(0.5)?"m":"f";mkRel(L,sx==="m"?"Brother":"Sister",{sex:sx,age:rr(1,10),name:first(rndName(w,c[0],sx))+" "+last});}
   }
+  L.start={w:w.id,c:L.country,t:L.city,s:sex,y:L.year-L.age,st:STATS.map(([k])=>L.s[k])};// for the replay link
   if(o.family)o.family.forEach(r=>{r.id="r"+(L.nid++);L.rel.push(r);});
   if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(w.rule?" "+w.rule.intro:""));}
   else{lg(L,"You are now living as "+L.name+", age "+L.age+", in "+L.city+".");}
@@ -3328,7 +3336,7 @@ function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "
 function netWorth(L){return L.cash-L.loan+L.assets.reduce((t,a)=>t+a.cost,0);}
 function grave(L){
   return {name:L.name,world:L.world,wname:"Earth-"+W(L).num+", "+W(L).name,country:L.country,age:L.age,cause:L.cause,yr:yearStr(L),net:netWorth(L),netS:fmt(L,netWorth(L)),
-    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married};
+    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married,start:L.start};
 }
 // The extra details the life card needs. got is shared with L, so achievements earned by dying are included.
 function cardInfo(L){face(L);return {ep:epitaph(L),face:{skin:L.skin,hair:L.hair,sex:L.sex,hap:Math.round(L.s.hap)},best:bestMoment(L),got:L.got=L.got||[]};}
@@ -3774,7 +3782,7 @@ const ACHS=ACH.flatMap(g=>g[1]);
 function mem(){
   if(!S.mem){S.mem={worlds:[],tales:[],lives:S.graves.length};S.graves.forEach(g=>(g.seen||[g.world]).forEach(i=>{if(!S.mem.worlds.includes(i))S.mem.worlds.push(i);}));}
   const L=S.cur,put=(k,l)=>(l||[]).forEach(i=>{if(WM[i]&&!S.mem[k].includes(i))S.mem[k].push(i);});
-  if(L){put("worlds",L.visited);put("tales",L.tales);}
+  if(L){const f=L.visited.filter(i=>WM[i]&&!S.mem.worlds.includes(i));if(f.length)L.fresh=(L.fresh||[]).concat(f);put("worlds",L.visited);put("tales",L.tales);}
   return {worlds:new Set(S.mem.worlds),tales:new Set(S.mem.tales),lives:S.mem.lives};
 }
 // Runs on every save, so nothing that changes a life has to remember to call it.
@@ -3804,6 +3812,64 @@ function openAch(){
       return '<div class="ach'+(d?" on":"")+'">'+ico(d?"medal":"lock")+'<span><b>'+esc(name)+'</b><small>'+esc(how)+'</small>'+(d&&d.n?'<small class="by">'+esc(d.n)+", "+esc(d.w)+", age "+d.a+'</small>':"")+'</span><em>'+(d?"Earned":p?Math.min(p[0],p[1])+" of "+p[1]:"")+'</em></div>';}).join("");
   });
   sheet("Achievements",h,openRecords);
+}
+
+// ===== Passport: a stamp for every Earth you've set foot on =====
+function stamp(w,o){
+  const tilt=(w.num*7%11)-5,tag=o.go?"button":"div";
+  return '<'+tag+' class="stp'+(o.on?" on":"")+(o.fresh?" new":"")+'"'+(o.go?' data-a="'+w.id+'"':'')+' style="--t:'+tilt+'deg;--c:'+w.pal.ground+'"><span class="sr">'+(o.on?globe(w,54):'<i>'+w.num+'</i>')+'</span><b>'+esc(w.name)+'</b>'+(o.on?'<small>'+esc(o.note)+'</small>':'')+'</'+tag+'>';
+}
+function openPassport(){
+  const m=mem().worlds,L=S.cur,n={},m2={};S.graves.forEach(g=>new Set(g.seen||[g.world]).forEach(i=>n[i]=(n[i]||0)+1));
+  const on=WORLDS.filter(w=>m.has(w.id)),off=WORLDS.filter(w=>!m.has(w.id));
+  const go=w=>stamp(w,{go:1,on:m.has(w.id),note:L&&L.alive&&L.world===w.id?"You're here now":n[w.id]?n[w.id]+(n[w.id]>1?" lives":" life"):"Visited"});
+  let h='<p class="lead">'+(off.length?"You've been to "+on.length+" of "+WORLDS.length+" Earths. Tap one to start a life there.":"Every Earth, stamped. There's nowhere left to go but back.")+'</p>';
+  if(on.length)h+='<h4>Stamped</h4><div class="stps">'+on.map(go).join("")+'</div>';
+  if(off.length)h+='<h4>Still to visit</h4><div class="stps">'+off.map(go).join("")+'</div>';
+  sheet("Passport",h,openRecords);WORLDS.forEach(w=>m2[w.id]=()=>{pickW=w.id;pickF={g:"",nv:false};openNew();const c=$("shB").querySelector(".wc.on");if(c)c.scrollIntoView({block:"center"});});bind(m2);
+}
+// ===== Replay link: the same birth, for a friend or for another go =====
+// It all sits after the # in the address, which browsers never send to a server.
+function startOf(g){// a finished life, or an older record that only kept part of it
+  if(g.start)return Object.assign({n:g.name,a:g.age},g.start);
+  const w=(g.seen||[g.world])[0];return Object.assign({n:g.name,a:g.age,w},w===g.world?{c:g.country}:{},g.face?{s:g.face.sex}:{});
+}
+function startLink(o){const p=new URLSearchParams();["w","c","t","s","y","st","n","a"].forEach(k=>{const v=o[k];if(v!=null&&v!=="")p.set(k,Array.isArray(v)?v.join("."):v);});return location.origin+location.pathname+"#start?"+p;}
+// Links come from other people, so nothing in one is trusted: anything that isn't a real place or a sensible number is dropped.
+function readStart(hash){
+  if(!/^#start\?/.test(hash))return null;const p=new URLSearchParams(hash.slice(7)),w=WORLDS.find(x=>x.id===p.get("w"));if(!w)return null;
+  const o={w:w.id},c=w.countries.find(x=>x[0]===p.get("c")),y=+p.get("y"),a=+p.get("a"),st=(p.get("st")||"").split(".").map(Number),n=(p.get("n")||"").replace(/[^\p{L}\p{M} '’.-]/gu,"").trim().slice(0,40);
+  if(c){o.c=c[0];if(c[1].includes(p.get("t")))o.t=p.get("t");}
+  if(/^[fm]$/.test(p.get("s")))o.s=p.get("s");
+  if(p.get("y")&&Number.isInteger(y)&&y>=w.born[0]-150&&y<=w.born[1]+400)o.y=y;
+  if(st.length===5&&st.every(v=>Number.isInteger(v)&&v>=0&&v<=100))o.st=st;
+  if(n)o.n=n;if(p.get("a")&&Number.isInteger(a)&&a>=0&&a<=130)o.a=a;
+  return o;
+}
+let onLeave=null;// what to go back to if you turn an invitation down
+function openStart(o,back){
+  const w=WM[o.w],L=S.cur,busy=L&&L.alive;
+  let h='<div class="blurb"><div class="bh">'+globe(w,54)+'<div><b>'+esc(w.name)+'</b><small>'+esc(eN(w))+'</small></div></div><p>'+esc(w.short)+'</p></div>'+
+    '<p class="lead" style="margin-top:12px">'+(o.n?'<b>'+esc(o.n)+'</b> was':"You'd be")+' born'+(o.s?' a '+(o.s==="f"?"girl":"boy"):'')+(o.c?' in '+esc((o.t?o.t+", ":"")+o.c):'')+(o.y!=null?', '+esc(w.yr(o.y)):'')+(o.n&&o.a!=null?', and died at '+o.a:'')+'. '+(o.st?"You'd start with the same stats. ":"")+'What happens next is up to you.</p>';
+  if(o.st)h+='<div class="stats card">'+STATS.map(([k,n],i)=>'<div class="st"><span>'+n+'</span><i><em class="'+(o.st[i]<25?"lo":o.st[i]<50?"md":"hi")+'" style="width:'+o.st[i]+'%"></em></i><b>'+o.st[i]+'%</b></div>').join("")+'</div>';
+  h+='<div class="form"><label for="stN">Your name</label><input id="stN" maxlength="40" autocomplete="off" value="'+esc(o.n||"")+'" placeholder="Random"></div>';
+  h+='<div class="pin">'+(busy?'<p class="dim center">This ends your current life, '+esc(L.name)+', without a record.</p>':'')+'<button class="btn pri wide" data-a="go">Live this life</button><button class="btn wide center" data-a="no">'+(back?"Back":busy?"Keep my current life":"Choose a different life")+'</button></div>';
+  sheet(back?"Play it again":"Somebody sent you a life",h,back);
+  bind({no:()=>back?back():L?closeSheet():openNew(),go:()=>{
+    onLeave=null;const nm=$("stN").value.trim(),st=o.st&&Object.fromEntries(STATS.map(([k],i)=>[k,o.st[i]]));
+    const N=newLife({world:o.w,country:o.c,city:o.t,sex:o.s,year:o.y,name:nm||null,inherit:st});
+    S.cur=N;Q=[];closeSheet();save();render();}});
+}
+function resume(){if(!S.cur)openNew();else if(!S.cur.alive)deathScreen();else if(Q.length)nextEv();}
+// true if the address held an invitation
+function invited(){
+  const o=readStart(location.hash);if(!o)return false;
+  try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}
+  $("ev").hidden=true;if(!$("mg").hidden)mgClose();openStart(o);onLeave=resume;return true;
+}
+async function copyText(t){
+  try{await navigator.clipboard.writeText(t);return true;}catch(e){}
+  const i=document.createElement("textarea");i.value=t;i.setAttribute("readonly","");i.style.cssText="position:fixed;opacity:0";document.body.append(i);i.select();let ok=false;try{ok=document.execCommand("copy");}catch(e){}i.remove();return ok;
 }
 
 // ===== Death card: a picture of a finished life, to share or save =====
@@ -3874,8 +3940,11 @@ async function openCard(g,back){
   const w=WM[g.world]||WORLDS[0],name="otherlives-"+(g.name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"life")+".png";
   const say=g.name+" died at "+g.age+" from "+g.cause+" on "+eN(w)+", "+w.name+".",file=typeof File==="function"?new File([blob],name,{type:"image/png"}):null;
   let can=false;try{can=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));}catch(e){}
-  $("shB").innerHTML='<img class="lifecard" src="'+url+'" alt="'+esc("Life card: "+say)+'"><div class="pin">'+(can?'<button class="btn pri wide" id="cShare">Share picture</button>':'')+'<a class="btn wide'+(can?'':' pri')+'" id="cSave" href="'+url+'" download="'+esc(name)+'">Save picture</a></div>';
-  if(can)$("cShare").onclick=()=>navigator.share({files:[file],text:say+" "+location.origin+location.pathname}).catch(e=>{if(e.name!=="AbortError")toast("Sharing didn't work here. Try saving the picture instead.");});
+  $("shB").innerHTML='<img class="lifecard" src="'+url+'" alt="'+esc("Life card: "+say)+'"><div class="pin two">'+(can?'<button class="btn pri wide" id="cShare">Share picture</button>':'')+'<a class="btn wide'+(can?'':' pri')+'" id="cSave" href="'+url+'" download="'+esc(name)+'">Save picture</a><button class="btn wide" id="cLink">Copy start link</button><button class="btn wide" id="cAgain">Play it again</button></div>';
+  const from=startOf(g),link=startLink(from);
+  $("cLink").onclick=async()=>{const ok=await copyText(link+"");if(ok)toast("Link copied. Whoever opens it can start the same life.");else{$("cLink").outerHTML='<input class="wide" id="cUrl" readonly aria-label="Link to this start">';$("cUrl").value=link;$("cUrl").select();toast("Copy the link from the box.");}};
+  $("cAgain").onclick=()=>openStart(from,()=>openCard(g,back));
+  if(can)$("cShare").onclick=()=>navigator.share({files:[file],text:say+" Can you do better? "+link}).catch(e=>{if(e.name!=="AbortError")toast("Sharing didn't work here. Try saving the picture instead.");});
 }
 
 // ----- sheets -----
@@ -3883,7 +3952,7 @@ function sheet(title,html,back){
   $("shT").textContent=title;$("shB").innerHTML=html;$("sh").hidden=false;$("shBack").hidden=!back;$("shBack").onclick=back||null;$("shX").hidden=!S.cur;
   $("shB").scrollTop=0;
 }
-function closeSheet(){if(!S.cur)return;$("sh").hidden=true;}
+function closeSheet(){if(!S.cur)return;$("sh").hidden=true;if(onLeave){const f=onLeave;onLeave=null;f();}}
 function chips(a){return a.length?' <span class="chs">'+a.map(c=>'<span class="chg '+(c[0]==="-"?"dn":"up")+'">'+esc(c)+'</span>').join("")+'</span>':"";}
 function logLine(t){
   if(t[0]==="\u0002"){const [q,a]=t.slice(1).split("\u0001");return '<p class="ask">'+esc(q)+' <b>You chose: '+esc(a)+'</b></p>';}
@@ -3993,11 +4062,11 @@ function openPerson(r){
 }
 
 function openRecords(){
-  const g=S.graves.slice().reverse();const ws=new Set();S.graves.forEach(x=>(x.seen||[x.world]).forEach(i=>ws.add(i)));
-  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Worlds seen</small><b>'+ws.size+' of '+WORLDS.length+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length});
+  const g=S.graves.slice().reverse();
+  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Generations</small><b>'+(g.length?Math.max(...g.map(x=>x.gen||1)):0)+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"pass",t:"Passport",d:"A stamp for every Earth you've visited",r:mem().worlds.size+" of "+WORLDS.length})+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length});
   h+=g.length?g.map((x,i)=>'<div class="grave"><b>'+esc(x.name)+'</b><small>'+esc(x.wname)+' · '+esc(x.country)+' · gen '+x.gen+'</small><p>Died at '+x.age+' in '+esc(x.yr)+', from '+esc(x.cause)+'.</p><p class="dim">'+esc(x.ep||"")+(x.netS?' · Left '+esc(x.netS):'')+'</p><button class="btn gc" data-a="g'+i+'">Life card</button></div>').join(""):'<p class="note">No finished lives yet. Every life you finish is kept here.</p>';
   const lives=[...(S.cur && S.cur.alive ? [{name:S.cur.name,age:S.cur.age,wname:W(S.cur).name,country:S.cur.country}] : []),...g];
-  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);const gm={ach:openAch};g.forEach((x,i)=>gm["g"+i]=()=>openCard(x,openRecords));bind(gm);
+  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);const gm={ach:openAch,pass:openPassport};g.forEach((x,i)=>gm["g"+i]=()=>openCard(x,openRecords));bind(gm);
   if(lives.length&&window.shareProject)$("shareLife").onclick=()=>{
     const x=lives[0];
     window.shareProject("Otherlives",x.name+" · "+x.country+" · "+x.wname+" — "+(x.cause?"Died at "+x.age+" from "+x.cause+". "+(x.ep||""):"Age "+x.age+" in Otherlives."));
@@ -4030,6 +4099,7 @@ function deathScreen(){
   const hs=heirs(L);const w=W(L);
   let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(L.country)+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p>'+esc(epitaph(L))+'.</p></div>'+
     '<div class="grid3"><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div><div class="card"><small>Education</small><b>'+esc(eduName(L))+'</b></div><div class="card"><small>Worlds walked</small><b>'+L.visited.length+'</b></div></div>';
+  h+='<h4>Stamped in your passport</h4><div class="stps">'+[...new Set(L.visited)].filter(i=>WM[i]).map(i=>stamp(WM[i],{on:1,fresh:(L.fresh||[]).includes(i),note:(L.fresh||[]).includes(i)?"New stamp":"Been before"})).join("")+'</div>';
   if(L.got&&L.got.length)h+='<h4>Achievements this life</h4>'+ACHS.filter(a=>L.got.includes(a[0])).map(a=>'<div class="ach on">'+ico("medal")+'<span><b>'+esc(a[1])+'</b><small>'+esc(a[2])+'</small></span></div>').join("");
   const m={};
   if(hs.length){h+='<h4>Carry on as your child</h4>';hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
@@ -4178,11 +4248,12 @@ function start(data){
   $("sh").addEventListener("click",e=>{if(e.target.id==="sh"&&S.cur&&S.cur.alive)closeSheet();});
   document.addEventListener("click",()=>{SNAP=S.cur?snap(S.cur):null;CHANGES=[];},true);
   document.addEventListener("keydown",e=>{if(!$("mg").hidden&&MG){if(e.key===" "||e.key==="Enter"){if(MG.key){e.preventDefault();MG.key();}}else if(e.key==="ArrowLeft"&&MG.left){e.preventDefault();MG.left();}else if(e.key==="ArrowRight"&&MG.right){e.preventDefault();MG.right();}return;}if(e.key==="Escape"&&!$("sh").hidden&&S.cur&&S.cur.alive)closeSheet();if((e.key===" "||e.key==="Enter")&&e.target===document.body&&$("sh").hidden&&$("ev").hidden){e.preventDefault();ageBtn();}});
-  if(!S.cur){save();render();openNew();return;}
+  window.addEventListener("hashchange",invited);
+  if(!S.cur){save();render();if(!invited())openNew();return;}
   Q=(S.cur.pend||[]).map(id=>findEv(S.cur,id)).filter(Boolean);
   save();// after Q is back, because save() stores the waiting events
   render();
-  if(!S.cur.alive)deathScreen();else if(Q.length)nextEv();
+  if(!invited())resume();
 }
 H&&H.ready?H.ready(start):start(H&&H.data||null);
 
