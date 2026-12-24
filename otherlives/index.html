@@ -119,7 +119,7 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 .rip{text-align:center;padding:8px 0}.rip svg{width:80px;height:80px;filter:grayscale(.6)}.rip h2{margin:6px 0 0}.rip p{margin:4px 0;color:var(--mut)}.rip .big{color:var(--ink);font-weight:700}
 .grave{border-bottom:1px solid var(--line);padding:10px 0}.grave b{font-size:17px}.grave small{display:block;color:var(--mut)}.grave p{margin:2px 0}
 /* event card */
-.evp{max-width:520px}
+.evp{max-width:520px;overflow-y:auto}
 .evh{background:var(--g);color:#fff;border-radius:22px 22px 0 0;padding:14px 18px;font:600 15px Fredoka,sans-serif;display:flex;gap:8px;align-items:center}
 .evh::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--acc)}
 @media(min-width:700px){.evh{border-radius:22px 22px 0 0}}
@@ -3227,7 +3227,7 @@ function cross(L,wid){
   const from=W(L);const w=WM[wid];
   L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;r.from=from.id;r.then=r.age;}});
   (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
-  L.job=null;L.retired=false;L.assets=[];L.shop=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
+  Object.assign(hm(L),{in:0,neg:null,deal:null});L.job=null;L.retired=false;L.assets=[];L.shop=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
   const kept=Math.max(0,Math.round(L.cash*0.3)),pocket=pocketBox(L);
   L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
@@ -3376,7 +3376,7 @@ function bankruptLeft(L){return L.bankruptY==null?0:Math.max(0,L.bankruptY+BANKR
 // a year's income and spending. Earning more means spending more; being broke means getting by on less.
 function yearMoney(L,income){
   const w=W(L);let base=w.cost;
-  if(hasA(L,"home"))base*=0.45;else if(L.age<24&&relOf(L,r=>(r.role==="Mother"||r.role==="Father")&&r.close>35).length)base*=0.25;
+  if(hasA(L,"home"))base*=0.45;else if(hm(L).in&&parents(L).length)base*=0.25;
   const studying=L.ed.in==="uni"||L.ed.in==="trade";if(studying)base*=0.5;
   if(L.cash+income<base)base=Math.min(base,Math.max(w.cost*POOR,income*0.9));
   const loan=!studying&&L.loan>0?Math.min(L.loan,L.loanPay):0;
@@ -4194,6 +4194,127 @@ function openThing(x){
   sheet(cap1(x.t),h,openAssets);bind(m);
 }
 
+// ===== Living with your parents, and the ultimatum =====
+// L.hm = {in: at home, idle: years with nothing to do, ext: extra years they've allowed, broke: broken promises, deal, neg: the talk going on now,
+// out: age you left, how: good/thrown/stormed, by: who it was with, kept: what you left in their garage}.
+const isPar=r=>/^(Mother|Father)$/.test(r.role),parents=L=>relOf(L,isPar);
+const strictOf=(L,r)=>r.strict==null?(r.strict=Math.round(mix(L,"strict"+r.id+r.name)*100)):r.strict;
+const strictWord=(L,r)=>{const s=strictOf(L,r);return s<25?"soft":s<50?"easy-going":s<75?"strict":"very strict";};
+const hm=L=>L.hm||(L.hm={in:L.age<24&&!hasA(L,"home")&&!L.rel.some(r=>r.alive&&!r.gone&&r.role==="Spouse")&&parents(L).some(r=>r.close>35)?1:0,idle:0,ext:0,broke:0});
+const boss=L=>parents(L).sort((a,b)=>strictOf(L,b)-strictOf(L,a))[0],they=r=>r.sex==="f"?["she","her","her"]:["he","him","his"];
+const RENT=0.08,idleNow=L=>!L.job&&!L.ed.in&&!L.shop&&!L.retired;
+const DEAL=["out by Friday","out by spring","another year, if you pay rent","two more years, if you pay rent","stay as long as you need, and do the washing-up"];
+function startTalk(L){
+  const h=hm(L),r=boss(L),st=strictOf(L,r),sc=r.close*0.6+(100-st)*0.4-h.broke*18+(idleNow(L)?0:12);
+  h.by=r.id;h.neg={lv:sc<30?0:sc<58?1:2,left:st>=75?2:st>=40?3:4,idle:idleNow(L)?1:0,used:[]};
+}
+function settle(L){// agree to whatever's on the table
+  const h=hm(L),n=h.neg,lv=n.lv;h.neg=null;h.idle=0;
+  if(lv===4){h.ext+=4;h.idle=-3;h.deal=null;}else h.deal={lv,due:L.age+(lv===3?2:1),rent:lv===2||lv===3||n.rent?1:0,job:n.job?1:0,idle:n.idle};
+  return lv;
+}
+function leaveHome(L,how){const h=hm(L);h.in=0;h.neg=h.deal=null;h.out=L.age;h.how=how;}
+const chain=(L,id)=>Q.unshift(homeEv(L,id));// the next part of the same conversation, before anything else happens
+const TALK={
+  promise:{l:n=>n.idle?"Promise to find a job":"Promise to find a place",p:(L,r,st,h)=>0.4+L.s.sma/300+(st>=50?0.2:0)-h.broke*0.3,
+    y:(L,N,t,n)=>{n.job=n.idle;return n.idle?"You promised "+N+" that you'd have a job by next year, and wrote it down. It's on the fridge now, next to a drawing you did when you were five.":"You showed "+N+" three places you'd been to look at. "+cap1(t[0])+" had opinions about all of them, which took an hour.";},
+    n:(L,N,t,n,h)=>"You promised "+N+" that this time would be different. "+(h.broke?"'That's what you said last time,' "+t[0]+" said. It was, word for word.":"'Different from what?' "+t[0]+" said, and waited.")},
+  rent:{l:()=>"Offer to pay rent",ok:L=>L.job||L.cash>=W(L).cost*RENT,p:(L,r,st)=>st>=50?0.9:0.65,
+    y:(L,N,t,n)=>{n.rent=1;return "You put money on the table in front of "+N+". "+cap1(t[0])+" counted it, gave some back, and pretended "+t[0]+" hadn't.";},
+    n:(L,N,t)=>"You offered "+N+" rent. 'This isn't a hotel,' "+t[0]+" said, which was how the whole thing had started."},
+  small:{l:()=>"Talk about when you were small",p:(L,r,st)=>r.close/95-st/260,
+    y:(L,N,t)=>"You reminded "+N+" about the night you were ill, and "+t[0]+" slept on your floor. "+cap1(t[0])+" looked at "+t[2]+" hands for a while.",
+    n:(L,N,t)=>"You reminded "+N+" of what you were like when you were small. 'Tidy,' "+t[0]+" said."},
+  other:{l:(n,L,r)=>"Ask your "+otherPar(L,r).role.toLowerCase()+" to say something",ok:(L,r)=>!!otherPar(L,r),p:(L,r)=>{const o=otherPar(L,r);return o.close/110+(50-strictOf(L,o))/250;},
+    y:(L,N,t,n,h,r)=>{const o=otherPar(L,r);return "You looked at "+yourP(o)+". 'I lived at home until I was thirty,' "+first(o.name)+" said. It was the first "+first(r.name)+" had heard of it.";},
+    n:(L,N,t,n,h,r)=>{const o=otherPar(L,r);return "You looked at "+yourP(o)+" for help. "+first(o.name)+" looked at the wall, and said that it could do with a coat of paint.";}},
+  wash:{l:()=>"Do the washing-up, loudly",p:(L,r,st)=>(105-st)/115,
+    y:(L,N,t)=>"You did all the washing-up in front of "+N+", as loudly as you could, including some that was clean. "+cap1(t[0])+" laughed. "+cap1(t[0])+"'s furious about it.",
+    n:(L,N,t)=>"You did the washing-up next to "+N+", loudly, until you broke the good plate. It had been "+t[2]+" mother's."}
+};
+const otherPar=(L,r)=>parents(L).find(x=>x!==r);
+function homeEv(L,id){
+  const h=hm(L),r=L.rel.find(x=>x.id===h.by)||boss(L)||{role:"Mother",name:"Somebody",sex:"f",close:50,strict:50,id:""},N=yourP(r),t=they(r),T=cap1(t[0]),st=strictOf(L,r),ev=(tx,c)=>({id,self:1,t:tx,c});
+  if(id==="u_ask"||id==="u_talk"){
+    const n=h.neg||{lv:1,left:0,idle:1,used:[]},last=n.left<=0||n.lv>=4,c=[{l:"Take it: "+DEAL[n.lv],f:L=>{
+      const lv=settle(L);
+      if(lv===0){r.close=clamp(r.close-10);add(L,"hap",-8);leaveHome(L,"thrown");chain(L,L.box&&L.box.items.length?"u_pack":"u_night");return "You said 'Fine' to "+N+", in a voice that wasn't. You've got ten minutes.";}
+      r.close=clamp(r.close+(lv>1?6:0));add(L,"hap",lv>2?9:lv>1?4:-5);if(lv===4)prize(L,"s_talk");
+      return "You shook hands with "+N+" on it: "+DEAL[lv]+"."+(h.deal&&h.deal.rent&&lv<2?" You'll pay rent until then.":"")+(h.deal&&h.deal.job?" And you'll have a job by then. You did promise.":"");}}];
+    if(!last)Object.keys(TALK).filter(k=>!n.used.includes(k)&&(!TALK[k].ok||TALK[k].ok(L,r))).sort((a,b)=>mix(L,L.age+a)-mix(L,L.age+b)).slice(0,3).forEach(k=>{const m=TALK[k];c.push({l:m.l(n,L,r),f:L=>{
+      const p=clamp(100*(m.p(L,r,st,h)*(0.7+r.close/170)),5,93)/100,roll=Math.random();n.used.push(k);n.left--;let x;
+      if(roll<p){n.lv=Math.min(4,n.lv+(roll<p*0.25?2:1));x=m.y(L,N,t,n,h,r);}
+      else{x=m.n(L,N,t,n,h,r);if(st>=70&&n.lv>0){n.lv--;x+=" The offer just got worse.";}}
+      h.neg=n;chain(L,"u_talk");return x;}});});
+    c.push({l:"Storm out",f:L=>{r.close=clamp(r.close-18);add(L,"hap",3);leaveHome(L,"stormed");chain(L,L.box&&L.box.items.length?"u_pack":"u_night");return "You stormed out on "+N+". It was going very well until you had to come back for your coat.";}});
+    const how=r.close>=65?T+"'s holding your hand, which makes it worse.":r.close>=35?T+"'s practised this.":T+" isn't looking at you.";
+    return ev(id==="u_ask"?cap1(N)+" has made tea and turned the clock to face the wall. "+T+"'s "+strictWord(L,r)+", and this is "+(h.broke?"the second time":"serious")+". 'You're "+L.age+",' "+t[0]+" says. '"+(n.idle?"You've no job and no plans":"You've got a job. You've got your own shelf in the fridge")+". So: "+DEAL[n.lv]+".' "+how
+      :last&&n.lv<4?"That's "+N+"'s last word on it: "+DEAL[n.lv]+". "+T+"'s started to wash up the cups."
+      :cap1(N)+"'s offer now: "+DEAL[n.lv]+". "+(n.lv>=4?T+"'s crying, a bit, and blaming the tea.":n.left===1?T+"'ll hear one more thing.":T+" hasn't got up yet."),c);
+  }
+  if(id==="u_pack"){
+    const it=L.box?L.box.items.slice().sort((a,b)=>(b.g||0)-(a.g||0)||b.o-a.o):[],go=(L,x)=>{h.kept={w:L.world,items:L.box.items.filter(y=>y!==x)};if(!h.kept.items.length)h.kept=null;L.box.items=x?[x]:[];L.box.lv=0;chain(L,"u_night");};
+    return ev("You've got ten minutes and one bag. Once your clothes are in it, there's room for one thing. The rest will have to stay here.",it.slice(0,3).map(x=>({l:"Take the "+x.t,f:L=>{go(L,x);add(L,"hap",3);return "You took the "+x.t+", and forgot your toothbrush.";}})).concat([{l:"Take none of it",f:L=>{go(L,null);add(L,"hap",-5);return "You left everything you'd ever kept on the bed, on purpose. You got as far as the corner before you minded.";}}]));
+  }
+  if(id==="u_night"){
+    const f=relOf(L,x=>/Friend|Classmate/.test(x.role)&&x.age>=17&&x.close>=25).sort((a,b)=>b.close-a.close)[0],c=[];
+    if(f)c.push({l:"Ring "+first(f.name),f:L=>{f.close=clamp(f.close-6);add(L,"hap",4);return "You rang "+first(f.name)+" from the corner, and slept on the sofa for three months. It's got a spring in it that knows your name.";}});
+    c.push({l:"Find the cheapest room in "+L.city,f:L=>{const v=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.06));L.cash-=v;add(L,"hea",-3);add(L,"hap",2);return "You found the cheapest room in {city}"+(v?", for "+fmt(L,v):", and said that you'd pay on Friday")+". It's got a window that looks at another window. It's yours.";}});
+    c.push({l:"Go back and knock",f:L=>{const p=clamp(100*(r.close/120+(100-st)/280-h.broke*0.12),5,90)/100;
+      if(h.by&&ch(p)){h.in=1;h.how=null;h.deal={lv:2,due:L.age+1,rent:1,job:0,idle:1};r.close=clamp(r.close+12);add(L,"hap",8);if(h.kept){box_(L).items.push(...h.kept.items);h.kept=null;}return "You went back and knocked. "+cap1(N)+" opened the door before you'd finished. "+T+"'d been standing behind it. You can stay for another year, and you'll pay rent.";}
+      add(L,"hap",-7);add(L,"hea",-4);return "You went back and knocked for "+N+". The light in the hall went off. You slept at the station, under a poster for somewhere warm.";}});
+    return ev("It's raining, naturally. You've got one bag and "+(L.cash>0?fmt(L,L.cash):"no money at all")+", and you can see your old window from here.",c);
+  }
+  if(id==="u_tea"){
+    const y=L.age-(h.out||L.age),k=h.kept&&h.kept.w===L.world?h.kept.items:null;
+    return ev(cap1(N)+" has rung, for the first time in "+y+" years. 'The kettle's on,' "+t[0]+" says. '"+(k?"And your things are still in my way.":"It's only a kettle. I'm not saying anything.")+"'",[
+      {l:"Go round",f:L=>{r.close=clamp(r.close+30);add(L,"hap",13);prize(L,"s_kettle");h.kept=null;let x="You went round to "+N+"'s. Neither of you mentioned it for two hours, and then you both did at once.";
+        if(k){if(st>=60&&k.length>1){const v=money(L,k.reduce((n,i)=>n+worth(i),0));L.cash+=v;x="You went round to "+N+"'s. "+T+"'d sold your things in the first month, and been sorry in the second. There was an envelope with your name on it, and "+fmt(L,v)+" in it.";}
+          else{box_(L).items.push(...k);x="You went round to "+N+"'s. All your things were there, dusted, in the order you'd left them."+wontShut(L);}}return x;}},
+      {l:"Let it ring",f:L=>{r.close=clamp(r.close-12);add(L,"hap",-8);return "You let it ring. "+cap1(N)+" doesn't leave messages. You listened to it not being one.";}}]);
+  }
+  // u_flip: the other way round
+  const bad=h.how==="thrown";
+  return ev(cap1(N)+" is "+r.age+" and can't manage the stairs any more. "+T+"'s on your step with a lamp. "+(bad?"'I know what I said to you,' "+t[0]+" says. 'I'll pay rent.'":"'I won't be any trouble,' "+t[0]+" says. 'You were, but I won't be.'"),[
+    {l:"Move "+t[1]+" in",f:L=>{r.close=clamp(r.close+25);add(L,"hap",11);prize(L,"s_lamp");return "You moved "+N+" in. "+T+"'s rearranged all the spoons, and the lamp's in the good corner. You've not slept so well in years.";}},
+    {l:"Read "+t[1]+" the rules",f:L=>{r.close=clamp(r.close+18);add(L,"hap",13);prize(L,"s_lamp");return "You told "+N+" that there'd be rent, washing-up, and in by ten. "+T+" looked at you for a long time, and then you both laughed until somebody banged on the wall. "+T+" was in at eleven.";}},
+    {l:"Pay for somewhere nice",f:L=>{const v=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.4));L.cash-=v;r.close=clamp(r.close-6);add(L,"hap",-3);return "You found "+N+" somewhere nice"+(v?", for "+fmt(L,v):"")+". It's got a garden. "+T+" tells everybody there that you chose it.";}},
+    {l:"Say that there's no room",f:L=>{r.close=clamp(r.close-30);add(L,"hap",-13);return "You told "+N+" that there wasn't any room. "+T+" said that "+t[0]+" quite understood, and picked up the lamp.";}}]);
+}
+function homeYear(L,q){
+  const h=hm(L);if(L.age<18||L.jail)return;const go=id=>q.push(homeEv(L,id)),ps=parents(L);
+  if(!h.in){
+    const r=L.rel.find(x=>x.id===h.by&&x.alive&&!x.gone);if(q.length)return;
+    if(/thrown|stormed/.test(h.how||"")&&r&&L.age-h.out>=4&&!L.seen.u_tea&&ch(0.35)){L.seen.u_tea=1;return go("u_tea");}
+    const old=ps.find(x=>x.age>=75);if(old&&L.age>=38&&!L.seen.u_flip&&ch(0.25)){L.seen.u_flip=1;h.by=old.id;go("u_flip");}
+    return;
+  }
+  if(!ps.length){h.in=0;h.neg=h.deal=null;return;}
+  if(hasA(L,"home")||L.rel.some(r=>r.alive&&!r.gone&&r.role==="Spouse")){leaveHome(L,"good");lg(L,"You moved out. "+cap1(yourP(ps[0]))+" waved until you were round the corner, and then for a bit longer.");return;}
+  if(h.neg)settle(L);
+  if(L.age<19||L.ed.in)return;
+  const r=boss(L),st=strictOf(L,r),idle=idleNow(L),d=h.deal;h.idle=idle?h.idle+1:0;let ask=0;
+  if(d){
+    if(d.rent){const v=Math.round(W(L).cost*RENT);if(L.cash>=v)L.cash-=v;else{h.broke++;h.deal=null;ask=1;lg(L,"You couldn't pay your rent at home. "+cap1(yourP(r))+" said that it didn't matter, in the voice that means it does.");}}
+    if(!ask&&L.age>=d.due){
+      if(d.job&&idle){h.broke++;h.deal=null;ask=1;if(d.lv<2)d.job=0;}
+      if(d.lv<2){h.deal=null;
+        if(idle){if(q.length){h.deal=d;return;}r.close=clamp(r.close-8);h.by=r.id;leaveHome(L,"thrown");lg(L,"Spring came. "+cap1(yourP(r))+" had already bought you a suitcase.");return go(L.box&&L.box.items.length?"u_pack":"u_night");}
+        if(d.idle){h.ext+=3;lg(L,"Spring came, and you had a job, so nobody mentioned spring.");return;}
+        leaveHome(L,"good");lg(L,"You moved out, as agreed. "+cap1(yourP(r))+" cried, and measured your room.");return;}
+      if(!ask)h.deal=null;
+    }else if(!ask)return;
+  }
+  const due=idle?h.idle>=(st>=75?1:st>=50?2:st>=25?3:5):L.age>=22+Math.round((100-st)/10)+h.ext;
+  if(due&&!idle&&!ask&&!d&&mix(L,"own")<0.55){leaveHome(L,"good");lg(L,"You found a place of your own, and moved out. "+cap1(yourP(r))+" gave you a saucepan, and rang before you'd got there.");return;}// half the time, nobody has to say anything
+  if((ask||due)&&!q.length&&(ask||ch(0.7))){startTalk(L);go("u_ask");}
+}
+function homeHtml(L,m){
+  const h=hm(L);if(L.age<18||!h.in||!parents(L).length)return "";const d=h.deal,r=boss(L);
+  m.hout=()=>{const v=Math.round(W(L).cost*0.05);if(L.cash<v)return toast("You need "+fmt(L,v)+" to get started.");L.cash-=v;add(L,"hap",5);r.close=clamp(r.close+4);leaveHome(L,"good");const t="You moved out, and took your things with you. "+cap1(yourP(r))+" gave you a saucepan, and rang before you'd got there.";lg(L,t);after(t,openAssets);};
+  return '<h4>Living with your parents</h4><p class="note">'+esc(cap1(yourP(r))+" is "+strictWord(L,r)+". ")+esc(d?"What you agreed: "+DEAL[d.lv]+(d.job?", with a job by then":"")+".":"Living here is cheap. It won't be for ever.")+'</p>'+row({a:"hout",t:"Move out",d:"Your own front door. Living costs go up.",r:fmt(L,Math.round(W(L).cost*0.05))});
+}
+
 // ===== Age up =====
 function deathP(L){
   const a=L.age;let b=a<1?0.004:a<18?0.0005:a<40?0.0012:a<60?0.003:0.003*Math.exp((a-60)/7.5);
@@ -4227,7 +4348,7 @@ function ageUp(L){
     else if(L.ed.in==="uni"||L.ed.in==="trade"){L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in;L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+"!");add(L,"hap",8);}}
     if(inSchool(L)){add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
-  oldSchool(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(!q.length)boxStory(L,q);
+  oldSchool(L,q);homeYear(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(!q.length)boxStory(L,q);
   // work and money
   let income=0;
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
@@ -4613,7 +4734,7 @@ function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -4748,6 +4869,9 @@ const ACH=[
   ["s_letter","Never Sent","Deliver something your parent couldn't."],
   ["s_sign","Both Names","Put somebody else's name over the door."],
   ["s_three","Behind the Same Counter","Keep a shop in the family for three generations."],
+  ["s_talk","The Tea's Gone Cold","Talk your parents all the way round."],
+  ["s_kettle","It's Only a Kettle","Go back to see whoever you left on bad terms."],
+  ["s_lamp","In by Ten","Make room for a parent."],
   ["s_shelf","Next to the Good Clock","Find out what became of something you gave away."],
   ["s_spoon","Counted the Steps","Dig up something you buried as a child, or long after."],
   ["s_keep","Not for Sale","Turn down a lot of money for something of yours."],
@@ -4862,7 +4986,7 @@ async function copyText(t){
 
 // ===== Obituary: one proud moment and one regret, from choices you really made =====
 // Every answer to an event is weighed as it happens, and the strongest few are kept in L.picks = {p: proud, r: regrets}, each {t, a: age, v: weight}.
-const BIG_STORY=/^(s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
+const BIG_STORY=/^(s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
 const NOBLE=["shield","shared","gave","cover","partner","asked","saved","half"],SHABBY=["blamed","denied","caught","silent","kept","sack","shut","served"];
 function weigh(L,e,t,was,won){
   if(!e.self||!was||was.id!==L.id||t.length>260||/^(rift|bankrupt|s_grad|s_meet)$/.test(e.id))return;
@@ -5058,14 +5182,14 @@ function openAssets(){
   if(L.age<18||over(L))h=h.replace(/$/,()=>boxHtml(L,m));
   if(L.age<18){sheet("Assets",h+'<p class="note">Homes and rides can wait until you\'re 18.</p>');bind(m);return;}
   const shop=(kind,list,label)=>{h+='<h4>'+label+'</h4>';list.forEach((it,i)=>{if(!itemOk(L,it))return;const own=L.assets.some(a=>a.t===it[0]);const down=kind==="home"?Math.round(it[1]*0.2):it[1];h+=row({a:kind+i,t:it[0],d:kind==="home"?"Down payment "+fmt(L,down)+", the rest on a loan":"",r:own?"Owned":fmt(L,it[1]),off:own||L.age<18});m[kind+i]=()=>{const t=buy(L,kind,it);if(t.startsWith("You bought"))lg(L,t);after(t,openAssets);};});};
-  shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");if(!over(L))h+=boxHtml(L,m);
+  h+=homeHtml(L,m);shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");if(!over(L))h+=boxHtml(L,m);
   sheet("Assets",h);bind(m);
 }
 
 function openPeople(){
   const L=S.cur;if(!L.alive)return;const m={};let h="";
   const grp=[["Family",r=>/Mother|Father|Brother|Sister|Uncle|Aunt|Cousin/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Patron",r=>/patron/i.test(r.role)],["School",r=>/^(Classmate|Teacher)$/.test(r.role)],["Friends and exes",r=>/Friend|Ex|^Old |Trainee/.test(r.role)]];
-  const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+(r.double?" (this world's version)":"")+', '+r.age+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
+  const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+(r.double?" (this world's version)":"")+', '+r.age+(isPar(r)?' · '+strictWord(L,r):'')+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
   grp.forEach(([n,f])=>{const l=L.rel.filter(r=>r.alive&&!r.gone&&f(r));if(l.length){h+='<h4>'+n+'</h4>'+l.map(card).join("");l.forEach(r=>m[r.id]=()=>openPerson(r));}});
   const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
   const dead=L.rel.filter(r=>!r.alive);if(dead.length)h+='<details><summary>Passed away ('+dead.length+')</summary>'+dead.map(r=>'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+', died at '+r.age+'</p>').join("")+'</details>';
@@ -5111,8 +5235,9 @@ function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
+  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
-  $("evT").textContent=t;$("evR").hidden=true;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
+  $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
   $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const said=b.textContent,was=SNAP,won=(L.won||[]).length,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);weigh(L,e,r,was,won);lg(L,r);
     $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").innerHTML=esc(r)+chips(CHANGES);$("evR").hidden=false;save();render();
