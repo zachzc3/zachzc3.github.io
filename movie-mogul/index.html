@@ -224,21 +224,24 @@ const CRITICS=['The Picture Herald','Silver Screen Weekly','The Marquee Gazette'
 const QUOTES=[[],['A crime against film stock.','I asked for my nickel back.','Even the usher fell asleep.'],['A few sparks, mostly smoke.','Forgettable, but the popcorn was fine.','Uneven and far too long.'],['A pleasant night at the pictures.','Solid, if a little safe.','Does the job, no more.'],['A crowd-pleaser with real heart.','Smart, polished and great fun.','The best thing on Main Street.'],['A masterpiece for the ages!','Stand up and cheer!','Pure movie magic.']];
 const FIRST=['Vivian','Dolores','Rex','Mabel','Lionel','Ginger','Buster','Ruby','Opal','Monty','Hazel','Coral','Gus','Lola','Dash','Ivy','Sterling','Nell','Cyril','Bette','Jasper','Fern','Ronan','Trixie'];
 const LAST=['Lark','Finch','Valentine','Starr','Calloway','Delacroix','Hart','Brightwater','Kincaid','Vance','Rowe','Ashford','Blaine','Quillan','Lacey','Harlan','Moreau','Penhallow','Dunmore','Sable','Winslow','Corrigan'];
+// Each genre lists [beginnings, endings] in pairs. Every beginning in a pair must read well with every ending in it.
 const TITLES={
  comedy:[['The Daffy','Mister Bumble and the','A Fine','Two Left Feet and the','The Bashful','Honeymoon'],['Mess','Bellhop','Mixup','Hotel','Pickle','Panic']],
- romance:[['Love in','Kisses for','Moonlight over','A Heart for','Forever in','Waltz in'],['Paris','Lisbon','the Rain','Miss Lane','Monte Carlo','June']],
+ romance:[['Love in','Forever in','Waltz in','One Night in'],['Paris','Lisbon','the Rain','Monte Carlo','June','Vienna'],['Kisses for','A Heart for','Roses for'],['Miss Lane','Marianne','the Captain','a Stranger'],['Moonlight over'],['Paris','Lisbon','Monte Carlo','the Harbor']],
  western:[['Showdown at','The Outlaw of','Dust over','Ride to','Guns of','The Last Stage to'],['Copper Creek','Red Mesa','Dry Gulch','Silver Pass','Coyote Flats','Lonesome Ridge']],
  horror:[['The Curse of the','Night of the','Bride of the','The Thing from the','Return of the','House of the'],['Wax Man','Swamp','Crypt','Moth Queen','Hollow Hill','Fog']],
- adventure:[['Captain','Treasure of','The Lost','Pirates of','Beyond','Sword of'],['Thunderbolt','the Jade Idol','Lagoon','Skull Reef','the Dunes','Kingdom']],
+ adventure:[['Captain'],['Thunderbolt','Lagoon','Corsair','Courage'],['The Lost'],['Lagoon','Kingdom','Temple','Idol','Expedition'],['Treasure of','Pirates of','Beyond','Sword of'],['the Jade Idol','the Emerald Lagoon','Skull Reef','the Dunes','the Hidden Kingdom','the Seven Winds']],
  epic:[['The Fall of','Empire of','The Glory of','Chariots of','Kings of','The Last Days of'],['Babylon','the Nile','Rome','Carthage','Atlantis','the Sun']],
- musical:[['Broadway','Sing Me','Tap Happy','Rhythm on','Moonbeam','The Jazz'],['Melody','a Song','Parade','the River','Revue','Serenade']],
- gangster:[['The Big','Tommy Gun','Rackets of','Dead End','The Last Mob of','Midnight'],['Heist','Alley','Lakeside','Rumrunner','Boss','Nightclub']],
+ musical:[['Broadway','Tap Happy','Moonbeam','The Jazz'],['Melody','Parade','Revue','Serenade','Follies'],['Sing Me'],['a Song','a Rainbow','to Sleep','Home'],['Rhythm on'],['the River','Parade','the Roof','Fifth Avenue']],
+ gangster:[['The Big','Tommy Gun','Dead End','Midnight'],['Heist','Alley','Rumrunner','Boss','Nightclub','Payoff'],['Rackets of','The Last Mob of','Kings of'],['Lakeside','Dock Street','the South Side','Rumrunner Row']],
  war:[['Wings over','Battle for','Heroes of','Bombers of','The Long Road to','Flags over'],['the Rhine','Ridge 9','the Coast','the Pacific','Hill 52','the Channel']],
  animation:[['The Little','Whiskers and the','Professor Hoot and the','A Tale of the','The Brave','Princess'],['Teapot','Dragon','Toy Soldier','Moonfox','Bumblebee','Lantern']],
- scifi:[['Invaders from','The Robot of','Rocket to','Attack of the','Beyond','Star'],['Planet X','Mars','the Moon','Saucer Men','the Nebula','Raiders']],
- disaster:[['The Towering','Tidal','Inferno at','Avalanche at','Flight','Quake at'],['Wave','Tower','Station 9','the Summit','Zero','Bay City']]
+ scifi:[['Invaders from','Rocket to','Beyond','The Robot of'],['Planet X','Mars','the Moon','the Nebula','Saturn'],['Attack of the','Return of the'],['Saucer Men','Star Raiders','Moon Creatures','Robot Army'],['Star'],['Raiders','Voyage','Patrol','Colony']],
+ disaster:[['The Towering','The Killer'],['Wave','Blaze','Storm'],['Tidal'],['Wave','Fury'],['Inferno at','Avalanche at','Quake at','Panic at'],['Station 9','the Summit','Bay City','Tower One','Lake Placer'],['Flight'],['Zero','409','Into Fire']]
 };
-const mkTitle=g=>{const t=TITLES[g]||TITLES.comedy;return pick(t[0])+' '+pick(t[1])};
+const allTitles=g=>{const t=TITLES[g]||TITLES.comedy,out=[];for(let i=0;i<t.length;i+=2)t[i].forEach(a=>t[i+1].forEach(b=>out.push(a+' '+b)));return out};
+// Skips titles already on your filmography or a rival's current slate.
+const mkTitle=(g,s=S)=>{const used=new Set(s?[...(s.films||[]).map(f=>f.title),...(s.rivals||[]).flatMap(r=>[r.plan?.title,r.last?.title]),s.draft?.title]:[]),all=allTitles(g),free=all.filter(x=>!used.has(x));return pick(free.length?free:all)};
 const starName=()=>pick(FIRST)+' '+pick(LAST);
 const newStars=s=>{const gs=eraGenres(s);const out=[];for(let i=0;i<4;i++){const p=1+Math.floor(Math.random()*5);out.push({name:starName(),power:p,spec:pick(gs).id})}return out};
 const starFee=(s,st)=>st.family&&!st.stage?K(2,s):Math.round(K(4+st.power*st.power*3,s)*(s.up.school?.8:1)*(AFX(s).fee||1)*(s.flags&&s.flags.starCut?1.3:1)*(1-s.influence/600)*(1+Math.min(4,st.jobs||0)*.08-(st.found?.18:0)));
@@ -315,7 +318,7 @@ function newTurn(s,first){
  let hot=s.trend&&Math.random()<.3&&gs.some(g=>g.id===s.trend.hot)?s.trend.hot:pick(weighted);
  let cold=pick(gs.filter(g=>g.id!==hot)).id;
  s.trend={hot,cold};
- s.rivals.forEach((r,i)=>{const g=Math.random()<.4?hot:pick(gs).id;let w=pick(WINDOWS).id;r.plan={genre:g,win:w,title:mkTitle(g)}});
+ s.rivals.forEach((r,i)=>{const g=Math.random()<.4?hot:pick(gs).id;let w=pick(WINDOWS).id;r.plan={genre:g,win:w,title:mkTitle(g,s)}});
  ageCast(s);trade(s);if(s.starEra!==era(s)){s.stars=s.stars.filter(x=>x.family||x.found||x.jobs||x.term||unavailable(x)).concat(newStars(s));s.starEra=era(s)}
  while(s.stars.length<3)s.stars.push({name:starName(),power:1+Math.floor(Math.random()*5),spec:pick(gs).id});
  ageCast(s);s.lostProspects=(s.prospects||[]).length;s.prospects=[];
@@ -726,11 +729,15 @@ function trade(s){
  })
 }
 
-// Difficulty. Matinee keeps the original, gentler numbers.
+// Difficulty, by level.
 // BIG: Prestige and Super-production sales multiplier, and their review bonus (a Feature gets .35).
 // RIVALS: grosses follow yours, so trimming your sales alone barely changes who wins; these set the race itself.
 const BIG={sales:[.88,.78],quality:[.35,.35]};
-const RIVALS_EDGE={Matinee:{gross:.8,awards:0},Studio:{gross:1.3,awards:.8},Mogul:{gross:1.3,awards:.2}};
+const RIVALS_EDGE={Matinee:{gross:.8,awards:-1.8},Studio:{gross:1.1,awards:-1.9},Mogul:{gross:1.1,awards:-1.3}};
+// Critics: past a decent picture, each extra bit of quality counts for less, so five stars stay special.
+const CRITICS_CURVE={top:5,ease:5.5,luck:1.2};
+const critics=q=>q<=5?q:5+CRITICS_CURVE.top*(1-Math.exp(-(q-5)/CRITICS_CURVE.ease));
+const PAR=4.2; // the quality at which ticket sales are neither helped nor hurt
 function resolve(s){
  const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier),big=ti>1&&s.level!=='Matinee',edge=RIVALS_EDGE[s.level]||RIVALS_EDGE.Studio;
  const c=draftCost(s,d);const star=d.lead&&d.lead[0]==='s'?s.stars[+d.lead.slice(1)]:null;const unk=d.lead&&d.lead[0]==='u'?d.unk[+d.lead.slice(1)]:null;const pitch=d.pitches?d.pitches[d.plot]:null;const locId=d.locs?d.locs[d.loc]:'backlot';const notes=[];
@@ -751,7 +758,7 @@ function resolve(s){
  const sf=d.style&&hasTech(s,d.style)?STYLE_FX[d.style]:null;if(sf){q+=((sf.q&&sf.q[g.id])||0)+(sf.all||0)}if(fam(s,'felix'))q+=.7*(1-g.ideal);if(fam(s,'lottie')&&['romance','musical'].includes(g.id))q+=.6;
  if(star){q+=star.power*.3+(star.spec===g.id?.6:0)+(s.flags.starCut?.4:0)}
  if(unk){q+=unk.t*.25-.3}
- if(pitch){q+=pitch.v;if(pitch.v>.8)notes.push('Critics loved the story.');else if(pitch.v<-.3)notes.push('The script had problems.')}
+ if(pitch)q+=pitch.v;
  const lb=locBonus(s,locId,g.id);q+=lb;if(locId!=='backlot'&&lb>=1)notes.push('Shooting on location in '+LOCS.find(x=>x.id===locId).name.replace(/^(The|An?) /,'the ').toLowerCase()+' paid off.');
  if(hasStaff(s,'director'))q+=.6;
  if(e>=1&&!s.up.sound){q-=2.5;notes.push('Audiences laughed at a silent picture in the age of sound.')}
@@ -769,7 +776,7 @@ function resolve(s){
  if(star&&partner&&['Friends','Married'].includes(s.bonds[keyPair(star,partner)]?.status))q+=.55;
  if(d.extra)notes.unshift('Negotiated expenses '+money(d.extra)+'.');
  if(s.year>=2000&&d.fx>=40)q+=.65;
- q+=R(-.9,.9);q=clamp(q,.5,10);
+ const lucky=R(-1,1)*CRITICS_CURVE.luck;q=clamp(critics(q)+lucky,.5,10);if(pitch){if(pitch.v>.8&&q>=6)notes.push('Critics loved the story.');else if(pitch.v<-.3)notes.push(q>=7.5?'A strong cast and crew rescued a shaky script.':'The script had problems.')}
  let found=null;if(unk&&unk.t>=4){found=unk.name;notes.unshift(unk.name+' steals the show! A new star is born.');s.stars.push({name:unk.name,power:3,spec:g.id,found:1,born:s.year-22,jobs:1})}
  if(match<.5)notes.push(g.ideal>=.6?'Critics wanted more star power for '+an(g.name.toLowerCase())+'.':g.ideal<=.4?'The effects felt cheap for '+an(g.name.toLowerCase())+'.':'The money went to the wrong places.');
  const tired=s.films.slice(-2).filter(f=>f.genre===g.id).length;
@@ -783,7 +790,7 @@ function resolve(s){
  s.rivals.forEach(r=>{if(r.plan.win===d.win){clash*=.88;if(r.plan.genre===g.id){clash*=.82;clashers.push(r.name)}}});
  if(clashers.length)notes.push(clashers.join(' and ')+' opened '+an(g.name.toLowerCase())+' the same week.');
  let extra=(AFX(s).gross||1)*(fam(s,'mae')?1.05:1)*(s.up.euro?1.1:1)*(s.flags.merch&&['adventure','scifi','animation'].includes(g.id)?1.15:1);
- let gross=c.budget*Math.pow(q/5,1.7)*ap*hype*fameF*winMult(s,d.win,g.id)*clash*extra*R(.85,1.15);
+ let gross=c.budget*Math.pow(q/PAR,1.7)*ap*hype*fameF*winMult(s,d.win,g.id)*clash*extra*R(.85,1.15);
  if(m.cut){gross*=1-m.cut;notes.push('The theater chain took its cut.')}
  if(e===3&&ti<2){gross*=hasTech(s,'wide')?.925:.85;notes.push('Small pictures struggled to pull families away from their TV sets.')}
  if(s.flags.ruling)gross*=s.flags.ruling;
@@ -1323,7 +1330,7 @@ function playShoot(fast){
 function viewEvent(s){
  const c=currentEvent(s);if(!c){s.phase='lot';return viewLot(s)}
  const res=s.event.result;
- return header(s)+`<div class="wrap modal"><div class="card">${c.title?`<h2 style="font-size:clamp(28px,5vw,40px);color:var(--gold);margin-bottom:12px">${c.title}</h2><p class="muted" style="margin-top:0">${ERAS[era(s)].blurb}</p>`:''}
+ return header(s)+`<div class="wrap modal"><div class="card">${c.title?`<h2 style="font-size:clamp(28px,5vw,40px);color:var(--gold);margin-bottom:12px">${c.title}</h2>${s.event.era!=null?`<p class="muted" style="margin-top:0">${ERAS[era(s)].blurb}</p>`:''}`:''}
  <div class="evt">${portrait(c.look)}<div><h3 style="font-size:24px">${esc(c.who)}</h3><div class="muted">${c.role}</div><p>${c.text}</p>
  ${res?`<p style="font-size:18px"><b>${esc(res)}</b></p><button class="go" id="evdone">Back to the lot</button>`:
  c.opts.map((o,i)=>{const cost=o.cost?o.cost(s):0;const ok=!o.cost||cost<=s.money;return `<div style="margin:10px 0"><button class="${i?'':'go'}" data-o="${i}" ${ok?'':'disabled'} style="width:100%;text-align:left">${o.label}${ok?'':' (can’t afford)'}</button><div class="muted" style="margin-top:4px">${o.detail(s)}</div></div>`}).join('')}
