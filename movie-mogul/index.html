@@ -726,8 +726,13 @@ function trade(s){
  })
 }
 
+// Difficulty. Matinee keeps the original, gentler numbers.
+// BIG: Prestige and Super-production sales multiplier, and their review bonus (a Feature gets .35).
+// RIVALS: grosses follow yours, so trimming your sales alone barely changes who wins; these set the race itself.
+const BIG={sales:[.88,.78],quality:[.35,.35]};
+const RIVALS_EDGE={Matinee:{gross:.8,awards:0},Studio:{gross:1.3,awards:.8},Mogul:{gross:1.3,awards:.2}};
 function resolve(s){
- const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier);
+ const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier),big=ti>1&&s.level!=='Matinee',edge=RIVALS_EDGE[s.level]||RIVALS_EDGE.Studio;
  const c=draftCost(s,d);const star=d.lead&&d.lead[0]==='s'?s.stars[+d.lead.slice(1)]:null;const unk=d.lead&&d.lead[0]==='u'?d.unk[+d.lead.slice(1)]:null;const pitch=d.pitches?d.pitches[d.plot]:null;const locId=d.locs?d.locs[d.loc]:'backlot';const notes=[];
  if(!pitch.bid&&d.pitches.some(x=>x.bid)){
  const buyer=s.rivals.find(r=>r.plan.genre===d.genre);
@@ -738,7 +743,7 @@ function resolve(s){
  }
  const prod=d.st+d.fx;const ratio=prod?d.st/prod:.5;
  const match=clamp(1-Math.abs(ratio-g.ideal)*1.8,0,1);
- let q=1+4*match+2*Math.min(1,(prod/100)/.75)+ti*.35;
+ let q=1+4*match+2*Math.min(1,(prod/100)/.75)+(big?BIG.quality[ti-2]:ti*.35);
  q+=lvl(s,'fx')*.75*(1-g.ideal)+lvl(s,'school')*.7*g.ideal;
  q+=(AFX(s).genres&&AFX(s).genres[g.id])||0;
  if(s.origin==='chi'&&g.id==='gangster')q+=.6;q+=crewBonus(s,g);
@@ -792,7 +797,7 @@ function resolve(s){
  const franchise=!d.kind?1:d.kind==='Spin-off'?(s.films[d.root].genre!==g.id?1.24:1.05):d.kind==='Remake'?(s.year-s.films[d.root].year>=15?1.35:.86):recentSeries?.93:1.32;
  if(d.kind)notes.push(d.kind+' audience demand ×'+franchise.toFixed(2)+'.');
  const history=e===1?(g.id==='comedy'?1.2:['gangster','horror'].includes(g.id)?.88:1):s.year>=1940&&s.year<=1945&&g.id==='war'?1.25:e===4&&director===1&&!d.kind?1.25:1;
- const scale=[.76,.66,.49,.36][ti]*(s.level==='Matinee'?1.42:s.level==='Mogul'?.78:1);
+ const scale=[.76,.66,.49,.36][ti]*(big?BIG.sales[ti-2]:1)*(s.level==='Matinee'?1.42:s.level==='Mogul'?.78:1);
  gross*=scale*reception*franchise*history*cuts[d.problem][d.cut?1:3]*[1.16,.78,1.12,1][d.plot]*(director===2?1.2:1);
  const bundle=d.pack&&star&&director;
  if(bundle)gross*=1.12;
@@ -825,7 +830,7 @@ function resolve(s){
  const recent=s.films.slice(-4,-1).concat([{gross}]);const avg=recent.reduce((a,f)=>a+f.gross,0)/recent.length;
  s.rivals.forEach((r,i)=>{const p=r.plan;let rg=Math.max(60000*mult(s)*(1+s.films.length*.08),.72*avg)*(.75+r.fame/200)*R(.45,1.7)*(p.genre===s.trend.hot?1.5:p.genre===s.trend.cold?.6:1)*(p.win===d.win?.9:1);const hires=people(s).filter(x=>x.owner===i||x.away===i);
  if(hires.length)notes.push(r.name+' booked '+hires.map(x=>x.name).join(', ')+'.');
- rg=Math.round(rg*(1+Math.min(.45,hires.length*.12))*(i===0?1.14:i===1?.86:R(.65,1.45))*(s.level==='Mogul'?1.2:s.level==='Matinee'?.8:1)*(r.owner?1.14:1));r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.q=clamp(Math.min(1.5,hires.filter(x=>x.dir).length*.6)+(i===1?R(6,10):R(4,9.5))+(r.fame-40)/20+s.films.length*.05,1,10);r.last={title:p.title,gross:rg};season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
+ rg=Math.round(rg*(1+Math.min(.45,hires.length*.12))*(i===0?1.14:i===1?.86:R(.65,1.45))*edge.gross*(r.owner?1.14:1));r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.q=clamp(Math.min(1.5,hires.filter(x=>x.dir).length*.6)+(i===1?R(6,10):R(4,9.5))+(r.fame-40)/20+s.films.length*.05+edge.awards,1,10);r.last={title:p.title,gross:rg};season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
  season.sort((a,b)=>b.gross-a.gross);
  // awards night and box office crown
  const lv=d.lead?leadVal(s,d,d.lead):0;const awards=AWARD_CATS.map((cat,ci)=>{
