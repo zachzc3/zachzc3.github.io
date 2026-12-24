@@ -47,6 +47,7 @@ header h1 span{color:var(--acc)}
 .st em,.mini em{display:block;height:100%;border-radius:6px;transition:width .4s}
 .hi{background:var(--hi)}.md{background:var(--md)}.lo{background:var(--lo)}
 .st b{text-align:right;font-size:14px}
+.st.rule em{background:#9277d6}.st.rule span{font-weight:700}
 .ill{margin:2px 0 0;color:var(--lo);font-size:14px;font-weight:700}
 nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;gap:4px;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
 nav button{background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;font-weight:700;min-height:52px;cursor:pointer;border-radius:12px;padding:4px}
@@ -1510,7 +1511,7 @@ function countryOf(L){return W(L).countries.find(c=>c[0]===L.country)||W(L).coun
 function nameBank(w,cn){const c=w.countries.find(x=>x[0]===cn);if(c&&c[2])return{m:c[2],f:c[3],l:c[4]};if(w.names)return w.names;const u=WORLDS[0].countries[0];return{m:u[2],f:u[3],l:u[4]};}
 function rndName(w,cn,sex){const b=nameBank(w,cn);return pick(sex==="m"?b.m:b.f)+" "+pick(b.l);}
 function an(t){t=t.toLowerCase();return (/^(?!uni|use|eu|one)[aeiou]/.test(t)?"an ":"a ")+t;}
-function first(n){return n.split(" ")[0]==="Comrade"?n.split(" ").slice(0,2).join(" "):n.split(" ")[0];}
+function first(n){return n.split(" ")[0].match(/^(Comrade|Admiral)$/)?n.split(" ").slice(0,2).join(" "):n.split(" ")[0];}
 function moveCountry(L,cn){const c=W(L).countries.find(x=>x[0]===cn)||pick(W(L).countries);L.country=c[0];L.city=pick(c[1]);}
 let RID=1;
 function mkRel(L,role,o){const sex=o.sex||(ch(0.5)?"m":"f");const r=Object.assign({id:"r"+(L.nid++),role,sex,name:o.name||rndName(W(L),L.country,sex),age:o.age||0,close:o.close==null?rr(45,85):o.close,alive:true,gone:false},o);r.sex=sex;L.rel.push(r);return r;}
@@ -1520,11 +1521,12 @@ function kids(L){return L.rel.filter(r=>r.role==="Son"||r.role==="Daughter");}
 // The log. A line is text plus any changes it caused, split by \u0001. A line starting with \u0002 is the situation and choice behind the next line.
 // SNAP is how the life looked before the current action (set on every click); lg() compares against it. null = don't show changes.
 let SNAP=null,CHANGES=[];
-function snap(L){return {id:L.id,world:L.world,s:Object.assign({},L.s),cash:L.cash,job:L.job&&L.job.t,perf:L.job&&L.job.perf,close:Object.fromEntries(L.rel.map(r=>[r.id,r.close]))};}
+function snap(L){return {id:L.id,world:L.world,s:Object.assign({},L.s),cash:L.cash,fav:favor(L),job:L.job&&L.job.t,perf:L.job&&L.job.perf,close:Object.fromEntries(L.rel.map(r=>[r.id,r.close]))};}
 function changes(L,t){
   const o=SNAP;if(!o||o.id!==L.id)return [];
   const out=[],put=(d,n)=>{if(d)out.push((d>0?"+":"-")+Math.abs(d)+" "+n);};
   STATS.forEach(([k,n])=>put(L.s[k]-o.s[k],n));
+  if(L.world===o.world&&o.fav!=null)put(favor(L)-o.fav,W(L).rule.long);
   if(L.job&&L.job.t===o.job)put(L.job.perf-o.perf,"Performance");
   const moved=L.rel.filter(r=>r.id in o.close&&r.close!==o.close[r.id]);if(moved.length===1)put(moved[0].close-o.close[moved[0].id],"Closeness");
   const d=Math.round(L.cash-o.cash),m=fmt(L,Math.abs(d));if(d&&L.world===o.world&&!t.includes(m))out.push((d>0?"+":"-")+m);
@@ -1555,7 +1557,7 @@ function newLife(o){
     const ns=rr(0,2);for(let i=0;i<ns;i++){const sx=ch(0.5)?"m":"f";mkRel(L,sx==="m"?"Brother":"Sister",{sex:sx,age:rr(1,10),name:first(rndName(w,c[0],sx))+" "+last});}
   }
   if(o.family)o.family.forEach(r=>{r.id="r"+(L.nid++);L.rel.push(r);});
-  if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short);}
+  if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(w.rule?" "+w.rule.intro:""));}
   else{lg(L,"You are now living as "+L.name+", age "+L.age+", in "+L.city+".");}
   return L;
 }
@@ -1639,6 +1641,7 @@ function fx(L,o,t){
   for(const k in o){
     if(k==="cash"){g=Math.round(W(L).cost*o.cash);if(g<0)g=-Math.min(-g,Math.max(L.cash,0));L.cash+=g;}
     else if(k==="flag")L.flags[o.flag]=1;
+    else if(k==="favor")addFavor(L,o.favor);
     else if(k==="ach")(L.won=L.won||[]).push(o.ach);
     else if(k==="job"){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,o.job);}
     else add(L,k,o[k]);
@@ -1686,23 +1689,23 @@ addEvents("prime",["A celebrity apologised for their previous apology.","Coffee 
 ]);
 addEvents("cats",["Parliament was adjourned because a moth got in.","The glass of water on the edge of the table has been knocked off the table.","Dogs applied for diplomatic recognition. The Council pretended not to hear.","Scientists proved that the food bowl was, in fact, half empty.","A national day of mourning was held for a discontinued flavour of treat.","The red dot was sighted again. All flights are grounded."],[
   ["ct_show",8,45,0.07,{},"Your cat has entered you in the National Human Show.",[
-    ["Strut your stuff",0.5,{loo:5,rep:8,hap:6},"You won Best in Breed at the National Human Show. The judge scratched you behind the ear.",{hap:-5},"You sneezed during the coat inspection at the National Human Show and were disqualified."],
+    ["Strut your stuff",0.5,{loo:5,rep:8,hap:6,favor:6},"You won Best in Breed at the National Human Show. The judge scratched you behind the ear.",{hap:-5},"You sneezed during the coat inspection at the National Human Show and were disqualified."],
     ["Refuse to be brushed",{hap:3,rep:-4},"You hid under the sofa until the National Human Show was over. Your cat respected that."]]],
   ["ct_vase",5,70,0.08,{},"The cat of the house pushed a priceless vase off a shelf. She is looking at you.",[
-    ["Take the blame",{rep:-4,hap:3,flag:"vase"},"You took the blame for the broken vase. She blinked at you, slowly. She will remember this."],
-    ["Point at the cat",0.2,{rep:10},"Against all precedent, the court found the cat guilty of breaking the vase.",{rep:-8,hap:-5},"You accused a cat of breaking a vase. In a cat court. You were sent to bed without dinner."]]],
-  ["ct_vase2",20,90,0.15,{need:"vase"},"The cat you once covered for is on the Feline Council now. She offers you a favour.",[
+    ["Take the blame",{rep:-4,hap:3,favor:8,flag:"vase"},"You took the blame for the broken vase. She blinked at you, slowly. She will remember this."],
+    ["Point at the cat",0.2,{rep:10},"Against all precedent, the court found the cat guilty of breaking the vase.",{rep:-8,hap:-5,favor:-15},"You accused a cat of breaking a vase. In a cat court. You were sent to bed without dinner."]]],
+  ["ct_vase2",20,90,0.15,{need:"vase"},"The cat you once covered for is on the Feline Council now. She offers you a favor.",[
     ["Ask for money",{cash:1.5,hap:6},"The councillor you covered for knocked {$} off a table in your direction."],
-    ["Ask for a good word",{rep:18},"The councillor you covered for called you 'one of the good ones'. Doors opened. They were then banned."]]],
+    ["Ask for a good word",{rep:18,favor:15},"The councillor you covered for called you 'one of the good ones'. Doors opened. They were then banned."]]],
   ["ct_vet",4,60,0.07,{},"Your cat says you're going to the park. The carrier suggests the vet.",[
     ["Go quietly",{hea:8,hap:-3},"It was the vet, not the park. You got a clean bill of health and a cone."],
     ["Bolt",0.4,{hap:8},"You escaped the trip to the vet and lived behind the shed for two glorious days.",{hea:4,hap:-6},"You bolted from the vet's waiting room and got stuck in a cat flap. They wormed you anyway."]]],
   ["ct_box",6,80,0.08,{},"A very good box has been left on your street. It's exactly your size.",[
     ["Sit in it",{hap:9},"You sat in the box. It fit. For one afternoon you understood everything."],
-    ["Give it to a cat",{rep:8,hap:2},"You gave the good box to a passing magistrate. It's the kindest thing anyone has done for her."]]],
+    ["Give it to a cat",{rep:8,hap:2,favor:8},"You gave the good box to a passing magistrate. It's the kindest thing anyone has done for her."]]],
   ["ct_dog",14,65,0.05,{},"A dog in a trench coat offers you a role in the Canine Resistance.",[
-    ["Join up",0.45,{cash:0.6,hap:8},"You smuggled tennis balls for the Canine Resistance and were paid {$}.",{rep:-14,hap:-4},"The dog in the trench coat was three cats in a trench coat. You're on a list now."],
-    ["Report it",{rep:7},"You reported the dog in the trench coat. The Council thanked you with a dead mouse."]]],
+    ["Join up",0.45,{cash:0.6,hap:8},"You smuggled tennis balls for the Canine Resistance and were paid {$}.",{rep:-14,hap:-4,favor:-18},"The dog in the trench coat was three cats in a trench coat. You're on a list now."],
+    ["Report it",{rep:7,favor:9},"You reported the dog in the trench coat. The Council thanked you with a dead mouse."]]],
   ["ct_lap",18,60,0.08,{job:"Professional lap"},"A duchess fell asleep on you at a party and didn't wake for six hours. She wants to hire you.",[
     ["Take the job",{job:"Professional lap",hap:6},"The duchess hired you as a professional lap. You may never stand up again."],
     ["Your legs are numb",{hap:1},"You turned the duchess down and got the feeling back in your legs by Thursday."]]],
@@ -2917,6 +2920,90 @@ addEvents("soccer",["A goalkeeper was thanked in a presidential address.","Baseb
   ["sn_evening",45,95,0.09,{},{hap:8},"You watched the kids play until they couldn't see the ball any more, and then until they couldn't see each other, and still nobody went in."]
 ]);
 
+// ===== World rules: something only one Earth keeps score of =====
+// A world with a rule gets a sixth bar (0 to 100). L.rule remembers it per world, so it's still there if you come back.
+// jobs = the least favor each job needs. Fall 20 below that and you can lose it.
+WM.cats.rule={n:"Favor",long:"Council favor",start:40,
+  intro:"Here, the Feline Council's favor decides what a human may do.",
+  jobs:{"Can opener technician":30,"Council page":45,"Cat therapist":45,"Box architect":45,"Royal treat taster":65,"Voice of the Humans":80}};
+WM.cats.jobs.push(J("Council page",32000,0,10),J("Voice of the Humans",140000,1,40));
+WM.cats.taste=["Admiral Fluff, the tabby who raised you up in the world, has been stealing from the Feline Council.",["Expose her","keep quiet"]];
+function favor(L){const r=W(L).rule;return r?(L.rule&&L.rule[L.world]!=null?L.rule[L.world]:r.start):null;}
+function addFavor(L,d){const v=favor(L);if(v==null)return;(L.rule=L.rule||{})[L.world]=clamp(v+d);}
+function favorNeed(L,j){const r=W(L).rule;return r&&r.jobs[j[0]]||0;}
+const fluff=L=>L.rel.find(r=>r.cat&&r.alive&&!r.gone),patron=L=>{const f=fluff(L);return f&&f.role==="Patron"?f:null;};
+function rescueOdds(L){const v=favor(L);return v==null||v<50?0:Math.min(0.85,(v-30)/100+(patron(L)?0.15:0));}
+// Caught breaking the law: the Council may step in, at a price.
+function councilSaves(L){
+  if(!ch(rescueOdds(L)))return "";
+  addFavor(L,-25);const f=patron(L);
+  return "You were caught, but "+(f&&ch(0.5)?"Admiral Fluff walked into the courtroom and sat on the evidence.":"a councillor sat on the evidence until everybody gave up and went home.")+" You're free, and you owe them.";
+}
+function ruleYear(L){
+  const v=favor(L);if(v==null||L.age<6)return;
+  const rest=patron(L)?50:40;if(ch(0.5))addFavor(L,v>rest?-1:v<rest?1:0);// favor fades, and so do grudges
+  if(L.job&&!L.jail&&v<favorNeed(L,[L.job.t])-20&&ch(0.35)){SNAP=snap(L);const t=L.job.t;L.jobsHeld.push(t);L.job=null;add(L,"hap",-9);lg(L,"The Council had a quiet word with your employer. You're no longer "+an(t)+".");SNAP=null;}
+  else if(v<25&&L.age>=18&&L.cash>0&&ch(0.25)){SNAP=snap(L);const g=Math.min(L.cash,Math.round(W(L).cost*0.15));L.cash-=g;add(L,"hap",-3);lg(L,"You're out of favor with the Council. You were fined "+fmt(L,g)+" for "+pick(["using a door in the wrong direction","sitting in somebody's sunbeam","an unlicensed sneeze","looking at a cat in a tone"])+".");SNAP=null;}
+}
+function ruleHtml(L){
+  const v=favor(L);if(v==null)return "";const odds=Math.round(rescueOdds(L)*100);
+  return '<div class="card"><small>The Feline Council</small><b>'+(v<25?"You're out of favor":v<50?"They tolerate you":v<75?"One of the good ones":"The Council's favorite human")+'</b><p>'+(v<25?"Good jobs are closed to you, and you can be fined for almost anything.":"Favor opens better jobs. ")+(v<25?"":odds?"If you're caught breaking the law, there's a "+odds+"% chance a councillor steps in.":"At 50% you can call in favors, and a councillor might help if you're caught breaking the law.")+'</p></div>';
+}
+WM.cats.acts.push(
+  {n:"Bring the Council a gift",d:"A dead mouse is traditional. Favor up.",min:7,cost:0.04,f:L=>{addFavor(L,rr(5,9));return pick(["The Council sniffed your gift and knocked it off the table. That means yes.","Your gift was accepted. The box it came in was accepted more.","The Council ignored your gift until you'd left. Then there was a scuffle."]);}},
+  {n:"Hold doors for a councillor",d:"All day. She may not go through. Favor up, happiness down.",min:10,f:L=>{addFavor(L,rr(4,8));add(L,"hap",-3);return "You held the door for six hours. She looked at the gap, and at you, and sat down in it.";}},
+  {n:"Close a door",d:"It's against the law. It feels wonderful.",min:8,f:L=>{add(L,"hap",9);if(ch(0.5))return "You closed a door and stood behind it for a whole minute. Nobody ever knew.";addFavor(L,-12);return "You closed a door. A paw appeared under it at once, and then a warrant.";}},
+  {n:"Call in a favor",d:"Spends favor. You need at least 50%.",min:16,req:L=>favor(L)>=50,sub:L=>[
+    {l:"Ask for money (25 favor)",f:L=>{addFavor(L,-25);const g=Math.round(W(L).cost*1.2);L.cash+=g;return "A councillor pushed "+fmt(L,g)+" off a high shelf in your direction.";}},
+    {l:"Ask for a good word (15 favor)",f:L=>{addFavor(L,-15);add(L,"rep",14);return "A councillor rubbed her cheek on you in public. People have started to nod at you.";}}
+  ].concat(L.job?[{l:"Ask for a pay rise (20 favor)",f:L=>{addFavor(L,-20);const was=L.job.pay;raisePay(L,1.25);return L.job.pay>was?"A councillor sat on your boss until they agreed. You now earn "+fmt(L,L.job.pay)+".":"A councillor sat on your boss, but you're already at the top of the pay scale.";}}]:[])}
+);
+// ----- Admiral Fluff: one life-long story. What you did at 16 decides what you can prove at 22. -----
+function getFluff(L){return fluff(L)||mkRel(L,"Patron",{sex:"f",name:"Admiral Fluff",age:24+L.age,close:60,cat:1});}
+const told=L=>{(L.tales=L.tales||[]).push("cats");},prize=(L,id)=>(L.won=L.won||[]).push(id);
+const out=(L,close)=>{const f=getFluff(L);f.role="Former patron";f.close=close;};
+WM.cats.ev=WM.cats.ev.filter(e=>e.id!=="ct_adopt").concat([
+  {id:"cf_adopt",a:[4,7],p:0.8,once:1,self:1,req:L=>!L.jail&&!L.seen.ct_adopt&&!L.rel.some(r=>r.cat),t:"A tabby in a small naval hat walks in, inspects every room and sits down on your bed. Admiral Fluff has adopted your family. You belong to her now.",c:[
+    {l:"Salute",f:L=>{getFluff(L).close=72;addFavor(L,8);add(L,"hap",6);return "You saluted Admiral Fluff. She returned it with a slow blink, which is the highest honour a cat can give.";}},
+    {l:"Ask what she's admiral of",f:L=>{getFluff(L);add(L,"sma",4);add(L,"hap",4);return "'The bath,' said Admiral Fluff. You've had a healthy respect for it ever since.";}}]},
+  {id:"cf_school",a:[12,15],p:0.8,once:1,self:1,req:L=>!L.jail&&(!!patron(L)||!!L.seen.ct_adopt),t:"Admiral Fluff has been to see the head of the best academy in the Dominion and left something on the desk. You've got a place. 'You'll owe me a favor,' she says.",c:[
+    {l:"Take the place",f:L=>{const f=getFluff(L);f.close=clamp(f.close+8);L.flags.academy=1;add(L,"sma",12);add(L,"rep",8);add(L,"hap",-3);addFavor(L,10);return "You went to the academy. The Latin was hard, the sunbeams were assigned by rank, and you now owe Admiral Fluff a favor.";}},
+    {l:"Turn it down",f:L=>{const f=getFluff(L);f.close=clamp(f.close-12);add(L,"hap",5);addFavor(L,-5);return "You stayed with your friends and owed nobody anything. Admiral Fluff washed one paw for a very long time.";}}]},
+  {id:"cf_parcel",a:[16,19],p:0.6,once:1,self:1,req:L=>!L.jail&&!!patron(L),t:"Admiral Fluff wants a sealed crate taken across town after dark. It clinks. 'Don't open it,' she says, without being asked.",c:[
+    {l:"Deliver it",f:L=>{const f=getFluff(L);f.close=clamp(f.close+10);L.flags.courier=1;const g=Math.round(W(L).cost*0.2);L.cash+=g;return "You delivered the crate and were paid "+fmt(L,g)+". You signed for it in your own name, which will matter one day.";}},
+    {l:"Look inside",f:L=>{L.flags.peeked=1;add(L,"sma",4);add(L,"hap",-3);return "The crate was full of tuna, and every tin was stamped 'Property of the Feline Council'. You closed it, delivered it and kept one label.";}},
+    {l:"Say no",f:L=>{const f=getFluff(L);f.close=clamp(f.close-12);add(L,"rep",3);return "You said no. Admiral Fluff looked at you, and then at a point just behind you, until you left.";}}]},
+  {id:"cf_ledger",a:[22,26],p:0.8,once:1,self:1,req:L=>!L.jail&&!!patron(L),t:L=>"Admiral Fluff's ledger is open on her desk. Nine thousand tins of Council tuna are missing, all signed for with one paw print."+(L.flags.peeked?" You still have the label from that crate.":L.flags.courier?" One of the deliveries is signed with your name.":"")+(L.flags.academy?" She got you into the academy. You owe her.":""),c:[
+    {l:"Expose her",f:L=>{told(L);out(L,5);L.flags.fexposed=1;add(L,"hap",-10);add(L,"rep",10);addFavor(L,L.flags.peeked?35:L.flags.courier?5:22);
+      if(L.flags.courier){const g=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.4));L.cash-=g;return "You gave the ledger to the Council. Admiral Fluff lost her hat. Your own name was in it too, and that cost you "+(g?fmt(L,g):"a very long apology")+".";}
+      return L.flags.peeked?"You gave the Council the ledger and the label you'd kept. It was over in an hour. Admiral Fluff put her hat on the table and didn't look at you.":"You gave the ledger to the Council. Admiral Fluff put her hat on the table and didn't look at you.";}},
+    {l:"Stay quiet",f:L=>{const f=getFluff(L);f.close=clamp(f.close+12);L.flags.fquiet=1;add(L,"hap",-4);return "You shut the ledger and said nothing. A tin of tuna appeared on your doorstep the next morning, and every morning after that.";}},
+    {l:"Ask for a share",f:L=>{const f=getFluff(L);f.close=clamp(f.close+6);L.flags.fquiet=L.flags.fshare=1;const g=Math.round(W(L).cost*2);L.cash+=g;add(L,"hap",3);return "'I wondered when you'd ask,' said Admiral Fluff. Your share came to "+fmt(L,g)+". The ledger has two sets of prints in it now.";}},
+    {l:"Talk her into putting it back",f:L=>{const f=getFluff(L);if(ch(f.close>=75?0.85:f.close>=50?0.4:0.1)){f.close=clamp(f.close+15);L.flags.fmended=1;add(L,"hap",-6);return "She listened, because it was you. You spent a year of evenings putting back nine thousand tins, one crate at a time.";}
+      f.close=clamp(f.close-20);L.flags.fquiet=1;return "'You've read too many books,' said Admiral Fluff. The tuna stayed where it was. You know, and now she knows you know.";}}]},
+  // stayed quiet
+  {id:"cf_audit",a:[25,60],p:0.2,once:1,self:1,req:L=>!L.jail&&!!L.flags.fquiet&&!!patron(L),t:"The Council's auditors are at your door with clipboards. They've found a hole in the tuna, and they'd like to know what you know about Admiral Fluff.",c:[
+    {l:"Tell them everything",f:L=>{told(L);out(L,5);L.flags.fexposed=1;add(L,"hap",-10);addFavor(L,-10);const j=L.job&&L.job.t;if(j){L.jobsHeld.push(j);L.job=null;}return "You told the auditors everything. They thanked you, then asked why it had taken so long. Admiral Fluff lost her hat"+(j?" and you lost your job.":".");}},
+    {l:"Lie for her",f:L=>{told(L);const f=getFluff(L);if(ch(clamp(45+favor(L)/4-(L.flags.fshare?20:0)-(L.flags.courier?12:0))/100)){f.close=clamp(f.close+25);L.flags.fgrand=1;addFavor(L,20);return "You looked the auditors in the eye and blamed the dogs. It worked. Admiral Fluff came out of it with a bigger hat.";}
+      out(L,40);L.jail=rr(2,4);if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-15);add(L,"hap",-15);addFavor(L,-30);return "The auditors had seen the ledger. You and Admiral Fluff were both convicted, and you got "+L.jail+" years. She got a smaller cell, and preferred it.";}},
+    {l:"Say it was you",f:L=>{told(L);getFluff(L).close=100;L.flags.fgrand=1;L.jail=1;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-10);add(L,"hap",-6);addFavor(L,-15);return "You said you'd eaten nine thousand tins of tuna yourself. You got a year. Admiral Fluff sat outside the prison wall every night of it.";}}]},
+  {id:"cf_grand",a:[27,85],p:0.2,once:1,self:1,req:L=>!L.jail&&!!L.flags.fgrand&&!!patron(L),t:"Grand Admiral Fluff has a seat on the Council. She hasn't forgotten who kept her there. 'Ask,' she says.",c:[
+    {l:L=>L.job&&L.job.t==="Voice of the Humans"?"Ask for a lifetime's thanks":"Ask to speak for the humans",f:L=>{prize(L,"s_voice");addFavor(L,40);add(L,"hap",12);if(L.job&&L.job.t==="Voice of the Humans"){add(L,"rep",15);return "She had your face carved on a scratching post outside Parliament. It's a great honour, and it's wearing away nicely.";}
+      if(L.job)L.jobsHeld.push(L.job.t);setJob(L,"Voice of the Humans");return "You're the Voice of the Humans now, with a desk, a bell and a seat near the radiator. You both know what it cost.";}},
+    {l:"Ask for one closed door",f:L=>{prize(L,"s_voice");add(L,"hap",20);add(L,"rep",12);return "The Council voted all night. By law, every human may now close one door, once a year, on Admiral's Day. People weep when they talk about it.";}}]},
+  // exposed her
+  {id:"cf_cold",a:[23,60],p:0.2,once:1,self:1,req:L=>!L.jail&&!!L.flags.fexposed,t:"Every cat on your street turns its back as you walk past, one after another, all the way to the corner. Admiral Fluff had a lot of friends.",c:[
+    {l:"Hold your head up",f:L=>{add(L,"rep",6);add(L,"hap",-6);return "You walked the whole street without hurrying. At the corner, one kitten was still looking at you.";}},
+    {l:"Offer them all dinner",f:L=>{const g=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.15));L.cash-=g;addFavor(L,8);add(L,"hap",2);return "You fed forty-one cats"+(g?" for "+fmt(L,g):" on borrowed tuna")+". They haven't forgiven you, but they've stopped knocking over your bins.";}}]},
+  {id:"cf_night",a:[28,90],p:0.14,once:1,self:1,req:L=>!L.jail&&!!L.flags.fexposed&&!!fluff(L),t:"It's snowing, and there's a scratch at the door. It's Admiral Fluff, older and thinner, without her hat. She doesn't say anything.",c:[
+    {l:"Leave the door open",f:L=>{prize(L,"s_hat");const f=getFluff(L);f.role="Patron";f.close=85;add(L,"hap",18);addFavor(L,-6);return "You left the door open and went back to your chair. After an hour there was a weight on your lap. 'Permission to come aboard,' said Admiral Fluff.";}},
+    {l:"Shut it",f:L=>{getFluff(L).close=0;add(L,"hap",-10);addFavor(L,6);return "You shut the door, which is illegal, and nobody reported you. In the morning there were paw prints going away.";}}]},
+  // put it back
+  {id:"cf_retire",a:[28,85],p:0.16,once:1,self:1,req:L=>!L.jail&&!!L.flags.fmended&&!!patron(L),t:"Admiral Fluff is retiring with a spotless record. She stops in front of you at the ceremony and takes off her hat.",c:[
+    {l:"Put it on",f:L=>{told(L);prize(L,"s_hat");add(L,"hap",15);add(L,"rep",15);addFavor(L,30);return "The hat is tiny and sits on one side. Every cat in the hall stood up. 'Nine thousand tins,' she said quietly, 'and nobody ever counted them but you.'";}},
+    {l:"Put it back on her",f:L=>{told(L);prize(L,"s_hat");const f=getFluff(L);f.close=100;add(L,"hap",20);addFavor(L,15);return "You set the hat back between her ears. 'Admiral of what, though?' she asked. 'The bath,' you said.";}}]}
+]);
+
 // ===== Actions =====
 // this year's two crushes, kept on the life so their names hold still
 function crushes(L){if(!L.crush||L.crush.age!==L.age)L.crush={age:L.age,f:rndName(W(L),L.country,"f"),m:rndName(W(L),L.country,"m")};return L.crush;}
@@ -2938,7 +3025,7 @@ function babyTry(L,p){
 }
 function adopt(L){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:rr(0,6),close:rr(70,95),name:first(rndName(W(L),L.country,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",14);return "You adopted "+first(k.name)+", age "+k.age+". Welcome home.";}
 
-function canApply(L,j){return jobOk(L,j)&&L.ed.lvl>=j[2]&&(L.age>=18||(L.age>=16&&j[2]===0));}
+function canApply(L,j){return jobOk(L,j)&&(favor(L)||0)>=favorNeed(L,j)&&L.ed.lvl>=j[2]&&(L.age>=18||(L.age>=16&&j[2]===0));}
 function applyJob(L,j){
   if(L.jail)return "You can't apply from a cell.";
   if(!canApply(L,j))return "You need "+["",W(L).sch[1]+" diploma",W(L).sch[3]+" certificate",W(L).sch[2]+" degree"][j[2]]+" for that.";
@@ -2962,7 +3049,7 @@ function cross(L,wid){
   if(L.year<w.born[0]&&w.grp!=="era"){const ny=Math.max(L.year,w.born[0]+L.age);jump=" The seam also flung you forward in time: it is now "+w.yr(ny)+".";L.year=ny;}
   if(!L.visited.includes(w.id))L.visited.push(w.id);
   if(back)return "You stepped through the seam and back into "+L.city+", "+L.country+"."+reunite(L,w.id)+" Your money became "+fmt(L,kept)+"."+jump;
-  return "You stepped through the seam and out into "+L.city+", "+L.country+". This is Earth-"+w.num+", "+w.name+". "+w.short+" Your money became "+fmt(L,kept)+" in the local currency."+jump;
+  return "You stepped through the seam and out into "+L.city+", "+L.country+". This is Earth-"+w.num+", "+w.name+". "+w.short+(w.rule?" "+w.rule.intro:"")+" Your money became "+fmt(L,kept)+" in the local currency."+jump;
 }
 function riftEvent(L){
   const opts=WORLDS.filter(w=>w.id!==L.world&&w.grp!=="era").sort(()=>Math.random()-0.5).slice(0,3);
@@ -3046,7 +3133,7 @@ GEN.push(
 );
 
 function crimeDo(L,c){
-  const w=W(L);if(ch(c[2])){const y=Math.max(1,Math.round(c[2]*8+rr(0,3)));L.jail=y;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-20);add(L,"hap",-20);L.flags.crimes=(L.flags.crimes||0)+1;return "You were caught. The court sentenced you to "+y+" year"+(y>1?"s":"")+".";}
+  const w=W(L);if(ch(c[2])){const ok=councilSaves(L);if(ok)return ok;const y=Math.max(1,Math.round((c[2]*8+rr(0,3))*(w.rule&&favor(L)<25?1.5:1)));addFavor(L,-10);L.jail=y;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-20);add(L,"hap",-20);L.flags.crimes=(L.flags.crimes||0)+1;return "You were caught. The court sentenced you to "+y+" year"+(y>1?"s":"")+".";}
   const g=Math.round(c[1]*rr(70,130)/100);L.cash+=g;add(L,"hap",3);L.flags.crimes=(L.flags.crimes||0)+1;return "You got away with it and pocketed "+fmt(L,g)+".";
 }
 
@@ -3171,9 +3258,10 @@ function die(L,cause){L.alive=false;L.cause=cause;lg(L,"You died at age "+L.age+
 function ageUp(L){
   const w=W(L);const q=[];SNAP=null;
   L.age++;L.year++;L.done=[];
+  ruleYear(L);
   // relatives age & mortality
   L.rel.forEach(r=>{if(!r.alive)return;r.age++;r.close=clamp(r.close-rr(0,3));
-    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
+    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(!(r.cat&&L.age<30)&&ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
     else if(r.age>105){r.alive=false;r.age=r.died||r.age;}
     else if(!r.died&&ch(Math.min(r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5),0.5)))r.died=r.age;});// you only find out if you get in touch
   // school
@@ -3267,7 +3355,7 @@ function continueAs(L,k){
   L.rel.filter(r=>r.alive&&r.gone&&!r.died&&/Spouse|Son|Daughter/.test(r.role)&&homeOf(r)).forEach(r=>fam.push({role:r.role==="Spouse"?(r.sex==="f"?"Mother":"Father"):r.sex==="m"?"Brother":"Sister",sex:r.sex,name:r.name,age:r.age,close:r.close,alive:true,gone:true,left:r.left,from:homeOf(r),then:r.then}));
   const N=newLife({world:L.world,country:L.country,sex:k.sex,name:k.name,age:k.age,year:L.year,cash:inheritance,noParents:true,family:fam,gen:L.gen+1,
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
-  N.city=L.city;N.homes=Object.assign({},L.homes);
+  N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,Math.round((favor(L)-W(L).rule.start)/2));// a family's name counts for something
   if(k.age>=5&&k.age<12)N.ed.in="pri";else if(k.age>=12&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
   lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");
   return N;
@@ -3600,7 +3688,7 @@ function render(){
   $("app").hidden=false;const w=W(L);theme(w);
   $("banner").innerHTML=art(w)+'<div class="bt"><div class="bg">'+globe(w,46)+'</div><div><b>'+esc(eN(w))+' <small>'+esc(w.name)+'</small></b><span>'+esc(L.city)+", "+esc(L.country)+" · "+esc(yearStr(L))+'</span></div></div>';
   $("who").innerHTML='<div class="av">'+face(L)+'</div><div class="wn"><h2>'+esc(L.name)+'</h2><p>'+esc(statusLine(L))+'</p></div><div class="wm"><span>Age</span><b>'+L.age+'</b></div><div class="wm"><span>Bank</span><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div>';
-  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
+  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
   $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("");
   const lg_=$("log");lg_.scrollTop=lg_.scrollHeight;
   $("bCareer").querySelector("span").textContent=schoolStatus(L)?"School":"Career";
@@ -3678,6 +3766,8 @@ const ACH=[
   ["s_soup","What Kind?","The Continental Empire: get a recipe from Moscow."],
   ["s_horse","It Was the Horse","Tesla's World: solve a mystery live on the radio."],
   ["s_sauce","Seconds, Please","The Dry Century: stay out of an argument about sauce."],
+  ["s_hat","Permission to Come Aboard","Feline Dominion: stay on good terms with an admiral, one way or another."],
+  ["s_voice","Nine Thousand Tins","Feline Dominion: be owed a very large favor."],
   ["s_fly","Bright Lights","Bugworld: ride something you raised yourself."]
 ]]];
 const ACHS=ACH.flatMap(g=>g[1]);
@@ -3806,7 +3896,8 @@ function bind(map){$("shB").querySelectorAll("[data-a]").forEach(b=>b.onclick=()
 
 function openActs(){
   const L=S.cur;if(!L.alive)return;
-  if(L.jail){const m={};let h='<p class="note">You are in prison. '+L.jail+' year'+(L.jail>1?"s":"")+' left.</p>'+row({a:"behave",t:"Keep your head down",d:"Good behaviour might shorten your sentence."})+row({a:"escape",t:"Attempt an escape",d:"Risky. Very risky."})+row({a:"lift",t:"Work out in the yard",d:"Health up."});
+  if(L.jail){const m={};let h='<p class="note">You are in prison. '+L.jail+' year'+(L.jail>1?"s":"")+' left.</p>'+row({a:"behave",t:"Keep your head down",d:"Good behaviour might shorten your sentence."})+row({a:"escape",t:"Attempt an escape",d:"Risky. Very risky."})+row({a:"lift",t:"Work out in the yard",d:"Health up."})+(favor(L)!=null?row({a:"pardon",t:"Ask the Council for a pardon",d:favor(L)<40?"You need at least 40% Council favor.":"Costs 30 favor. You'd be out today.",off:favor(L)<40}):"");
+    m.pardon=()=>{addFavor(L,-30);L.jail=0;add(L,"hap",8);const t="A councillor strolled in, sat on your sentence and refused to move. You're free.";lg(L,t);after(t,openActs);};
     m.behave=()=>{if(L.done.includes("behave"))return after(null);L.done.push("behave");let t="You kept your head down.";if(ch(0.3)&&L.jail>1){L.jail--;t="Good behaviour took a year off your sentence.";}lg(L,t);after(t,openActs);};
     m.escape=()=>{if(L.done.includes("escape"))return after(null);L.done.push("escape");let t;if(ch(0.15)){L.jail=0;add(L,"rep",-10);t="You tunnelled out with a spoon! You're free, technically.";}else{L.jail+=2;add(L,"hea",-10);t="Guards caught you halfway over the wall. Two more years.";}lg(L,t);after(t,openActs);};
     m.lift=()=>{if(L.done.includes("lift"))return after(null);L.done.push("lift");add(L,"hea",rr(3,7));const t="You did push-ups until your arms gave out.";lg(L,t);after(t,openActs);};
@@ -3817,7 +3908,7 @@ function openActs(){
   const gen=acts.filter(a=>!a.k.startsWith("w")&&ok(a)),own=acts.filter(a=>a.k.startsWith("w")&&ok(a));
   let h='';
   if(L.age>=5){const gs=mgList(L);h+='<h4>Play a minigame</h4>'+gs.map(g=>{const dn=L.done.includes("mg:"+g.k);return row({a:"mg_"+g.k,t:g.n,d:g.d,off:dn,r:dn?"Played":"Play"});}).join("");gs.forEach(g=>m["mg_"+g.k]=()=>mgStart(L,g));}
-  if(own.length)h+='<h4>Only in '+esc(w.name)+'</h4>'+own.map(r).join("");
+  if(own.length)h+='<h4>Only in '+esc(w.name)+'</h4>'+ruleHtml(L)+own.map(r).join("");
   h+='<h4>Everyday</h4>'+gen.map(r).join("");
   if(!gen.length&&!own.length)h='<p class="note">You are a baby. Your main activity is being adorable.</p>';
   acts.forEach(a=>m[a.k]=()=>{
@@ -3851,7 +3942,7 @@ function openCareer(){
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
     h+='<h4>Jobs in '+esc(L.country)+'</h4>';
     w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
-      h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":"")):(L.age<18?"18+":need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
+      h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% Council favor":need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
       m["j"+i]=()=>{L.done.push("apply:"+j[0]);const t=applyJob(L,j);lg(L,t);after(t,openCareer);};});
   }else if(!L.job&&!sc)h+='<p class="note">You can start applying for jobs at 16.</p>';
   sheet(sc?"School":"Career",h);bind(m);
@@ -3871,7 +3962,7 @@ function openAssets(){
 
 function openPeople(){
   const L=S.cur;if(!L.alive)return;const m={};let h="";
-  const grp=[["Family",r=>/Mother|Father|Brother|Sister/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Friends and exes",r=>/Friend|Ex/.test(r.role)]];
+  const grp=[["Family",r=>/Mother|Father|Brother|Sister/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Patron",r=>/patron/i.test(r.role)],["Friends and exes",r=>/Friend|Ex/.test(r.role)]];
   const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+(r.double?" (this world's version)":"")+', '+r.age+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
   grp.forEach(([n,f])=>{const l=L.rel.filter(r=>r.alive&&!r.gone&&f(r));if(l.length){h+='<h4>'+n+'</h4>'+l.map(card).join("");l.forEach(r=>m[r.id]=()=>openPerson(r));}});
   const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
@@ -4014,7 +4105,7 @@ function blurbHtml(w){
 // A taste of the world: three of its jobs, and how its follow-up story begins.
 function tasteHtml(w){
   const j=w.jobs.map(x=>x[0]),n=j.length,three=[1,n>>1,n-1].map(i=>j[i].replace(/ \(.*\)$/,"")),end=w.ev.find(e=>e.self&&/2$/.test(e.id)),e=end&&w.ev.find(x=>x.id===end.id.slice(0,-1));
-  return '<p><b>You could be:</b> '+esc(three.join(", "))+'.</p>'+(e&&e.c?'<p><b>What would you do?</b> '+esc(e.t)+' <i>'+esc(e.c.map(c=>c.l).join(", or ").toLowerCase().replace(/^./,x=>x.toUpperCase()))+'?</i></p>':'');
+  return '<p><b>You could be:</b> '+esc(three.join(", "))+'.</p>'+(w.taste?'<p><b>What would you do?</b> '+esc(w.taste[0])+' <i>'+esc(w.taste[1].join(", or "))+'?</i></p>':e&&e.c?'<p><b>What would you do?</b> '+esc(e.t)+' <i>'+esc(e.c.map(c=>c.l).join(", or ").toLowerCase().replace(/^./,x=>x.toUpperCase()))+'?</i></p>':'');
 }
 function storyHtml(w){
   return '<p>'+esc(w.blurb)+'</p>'+tasteHtml(w)+(w.idea?'<p class="dim">Based on idea '+esc(w.idea)+' from the alternate history list.</p>':'')+(w.src?'<p><a href="'+esc(w.src)+'" target="_blank" rel="noopener">Read the original scenario</a></p>':'');
