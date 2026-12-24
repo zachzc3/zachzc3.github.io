@@ -181,6 +181,9 @@ const GENRES=[
 ];
 const G=id=>GENRES.find(g=>g.id===id);
 const an=w=>(/^[aeiou]/i.test(w)?'an ':'a ')+w;
+// "a comedy", but "a horror picture": some genre names don't work as nouns on their own.
+const GENRE_WORD={horror:'horror picture',gangster:'gangster picture',war:'war picture',animation:'animated picture',scifi:'science fiction picture',disaster:'disaster picture'};
+const aPicture=g=>an(GENRE_WORD[g.id]||g.name.toLowerCase());
 const eraGenres=s=>GENRES.filter(g=>era(s)>=g.from);
 const canMake=(s,g)=>era(s)>=g.from&&(!g.need||s.up[g.need]);
 const style=g=>g.ideal>=.65?'Star-driven':g.ideal<=.4?'Effects-driven':'Balanced';
@@ -309,10 +312,14 @@ const LANDMARKS=[
  {id:'l6a',era:6,name:'The first computer-drawn feature',genre:'animation',tier:2,q:8},
  {id:'l6b',era:6,name:'The doomed ocean liner epic',genre:'disaster',tier:3,q:8.5},
  {id:'l7a',era:7,name:'The caped crusader saga',genre:'adventure',tier:3,q:8.5,win:'summer'},
- {id:'l7b',era:7,name:'The fantasy epic nobody thought could be filmed',genre:'epic',tier:3,q:8.5},
+ {id:'l7b',era:7,name:'The fantasy epic nobody thought could be filmed',genre:'epic',tier:3,q:8},
  {id:'l8a',era:8,name:'The horror picture everyone argues about',genre:'horror',tier:2,q:8.5},
  {id:'l8b',era:8,name:'The mind-bending multiverse picture',genre:'scifi',tier:3,q:8.5}
 ];
+// In the Franchise Age rivals claim landmarks more slowly, so there is time to go for both.
+const LM_FRANCHISE=.7;
+// Franchise Age fans never tire of connected pictures, however close together they come.
+const fansKeen=(s,d)=>era(s)===7&&!!d.kind;
 const lmOwner=(s,l)=>(s.lm||{})[l.id];
 const openLms=s=>LANDMARKS.filter(l=>l.era===era(s)&&lmOwner(s,l)==null);
 const AWARD_CATS=['Best Picture','Best Performance','Best Effects'];
@@ -496,7 +503,7 @@ const erasText=[
  'New Wave • Original films by independent directors get 25% more bookings.',
  'Blockbusters • Summer spectacles, toy sales and home video drive demand.',
  'Global • Overseas distribution brings an extra 20%. From 2000, big effects budgets go further.',
- 'Franchises • Sequels, remakes and spin-offs earn 20% more.',
+ 'Franchises • Sequels, remakes and spin-offs earn 20% more, and fans never tire of them.',
  'Streaming • Streamers pay a guarantee for exclusive rights, but theaters crown the season’s winner.'
 ];
 const profiles=['Spectacle','Prestige','Experimental'];
@@ -898,17 +905,17 @@ function resolve(s){
  if(s.year>=2000&&d.fx>=40)q+=.65;
  const lucky=R(-1,1)*CRITICS_CURVE.luck;q=clamp(critics(q)+lucky,.5,10);if(pitch){if(pitch.v>.8&&q>=6)notes.push('Critics loved the story.');else if(pitch.v<-.3)notes.push(q>=7.5?'A strong cast and crew rescued a shaky script.':'The script had problems.')}
  let found=null;if(unk&&unk.t>=4){found=unk.name;notes.unshift(unk.name+' steals the show! A new star is born.');s.stars.push({name:unk.name,power:3,spec:g.id,found:1,born:s.year-22,jobs:1})}
- if(match<.5)notes.push(g.ideal>=.6?'Critics wanted more star power for '+an(g.name.toLowerCase())+'.':g.ideal<=.4?'The effects felt cheap for '+an(g.name.toLowerCase())+'.':'The money went to the wrong places.');
- const tired=s.films.slice(-2).filter(f=>f.genre===g.id).length;
+ if(match<.5)notes.push(g.ideal>=.6?'Critics wanted more star power for '+aPicture(g)+'.':g.ideal<=.4?'The effects felt cheap for '+aPicture(g)+'.':'The money went to the wrong places.');
+ const keen=fansKeen(s,d),tired=keen?0:s.films.slice(-2).filter(f=>f.genre===g.id).length;
  let ap=g.ap[e]*(s.trend.hot===g.id?1.6:s.trend.cold===g.id?.6:1)*(tired===1?.7:tired===2?.38:1);
- if(tired)notes.push('Audiences had seen '+an(g.name.toLowerCase())+' from you recently.');
+ if(tired)notes.push('Audiences had seen '+aPicture(g)+' from you recently.');
  if(s.trend.hot===g.id)notes.push(g.name+' was the hottest ticket in town.');
  let hype=.55+1.6*Math.pow(d.mk/100,.65)+(star?star.power*.05:0)+(m.hype||0)+(fam(s,'ezra')?.2:0)+(sf?((sf.hype&&sf.hype[g.id])||0)+(sf.hypeAll||0):0);
  const camp=d.camp&&hasTech(s,d.camp)?TECH.find(x=>x.id===d.camp):null;if(camp){hype+=camp.hype}
  const fameF=.7+s.fame/100*.7;
  let clash=1;const clashers=[];
  s.rivals.forEach(r=>{if(r.plan.win===d.win){clash*=.88;if(r.plan.genre===g.id){clash*=.82;clashers.push(r.name)}}});
- if(clashers.length)notes.push(clashers.join(' and ')+' opened '+an(g.name.toLowerCase())+' the same week.');
+ if(clashers.length)notes.push(clashers.join(' and ')+' opened '+aPicture(g)+' the same week.');
  let extra=(AFX(s).gross||1)*(fam(s,'mae')?1.05:1)*(s.up.euro?1.1:1)*(s.up.world?1.08:1)*(s.up.giant&&ti>1?1.1:1)*(s.flags.global?1.06:1)*(s.flags.heroes&&['adventure','scifi'].includes(g.id)?1.12:1)*(s.flags.merch&&['adventure','scifi','animation'].includes(g.id)?1.15:1);
  let gross=c.budget*Math.pow(q/PAR,1.7)*ap*hype*fameF*winMult(s,d.win,g.id)*clash*extra*R(.85,1.15);
  if(m.cut){gross*=1-m.cut;notes.push('The theater chain took its cut.')}
@@ -921,7 +928,7 @@ function resolve(s){
  const over=Math.round(c.budget*overhead);c.total+=over;s.money-=over;
  if(over)notes.push('Extra production costs including reshoots '+money(over)+'.');
  const recentSeries=s.films.slice(-2).some(x=>x.root===d.root||x===s.films[d.root]);
- const franchise=!d.kind?1:d.kind==='Spin-off'?(s.films[d.root].genre!==g.id?1.24:1.05):d.kind==='Remake'?(s.year-s.films[d.root].year>=15?1.35:.86):recentSeries?.93:1.32;
+ const franchise=!d.kind?1:d.kind==='Spin-off'?(s.films[d.root].genre!==g.id?1.24:1.05):d.kind==='Remake'?(s.year-s.films[d.root].year>=15?1.35:.86):recentSeries&&!keen?.93:1.32;
  if(d.kind)notes.push(d.kind+' audience demand ×'+franchise.toFixed(2)+'.');
  const history=e===1?(g.id==='comedy'?1.2:['gangster','horror'].includes(g.id)?.88:1):s.year>=1940&&s.year<=1945&&g.id==='war'?1.25:e===4&&director===1&&!d.kind?1.25:1;
  const scale=[.76,.66,.49,.36,.18][ti]*(big?BIG.sales[ti-2]:1)*(s.level==='Matinee'?1.42:s.level==='Mogul'?.78:1);
@@ -951,7 +958,7 @@ function resolve(s){
  let lmWon=null,lmMiss=null;const tryLm=openLms(s).find(l=>l.genre===g.id);
  if(tryLm){if(ti>=tryLm.tier&&q>=tryLm.q&&(!tryLm.win||tryLm.win===d.win)){s.lm[tryLm.id]='you';lmWon=tryLm.name;s.fame=clamp(s.fame+8,0,100)}
   else lmMiss=ti<tryLm.tier?'it needed a '+TIERS[tryLm.tier].name.toLowerCase()+' or bigger':tryLm.win&&tryLm.win!==d.win?'it had to open in the '+tryLm.win:'the reviews weren’t strong enough'}
- const rivalLm=[];if(s.year-ERAS[e].from>=2)openLms(s).forEach(l=>{const order=s.rivals.map((r,i)=>i).sort(()=>Math.random()-.5);for(const i of order){if(Math.random()<.05+s.rivals[i].fame/1000){s.lm[l.id]=i;s.rivals[i].fame=clamp(s.rivals[i].fame+5,5,95);rivalLm.push(s.rivals[i].name+' made '+l.name.toLowerCase()+'.');break}}});
+ const rivalLm=[];if(s.year-ERAS[e].from>=2)openLms(s).forEach(l=>{const order=s.rivals.map((r,i)=>i).sort(()=>Math.random()-.5);for(const i of order){if(Math.random()<(.05+s.rivals[i].fame/1000)*(e===7?LM_FRANCHISE:1)){s.lm[l.id]=i;s.rivals[i].fame=clamp(s.rivals[i].fame+5,5,95);rivalLm.push(s.rivals[i].name+' made '+l.name.toLowerCase()+'.');break}}});
  // rivals release
  const season=[{name:s.studio,title:d.title,gross,you:true}];
  const recent=s.films.slice(-4,-1).concat([{gross}]);const avg=recent.reduce((a,f)=>a+f.gross,0)/recent.length;
@@ -1374,7 +1381,7 @@ function goalsHTML(s){
  const left=Math.ceil((goalEnd(gs[0])-s.year)/3);
  return `<section class="card" style="margin:12px 0"><h3 class="sec" style="margin-top:0">Grand ambitions</h3><p class="muted" style="margin-top:0">${GOAL_PTS} legacy points each. ${left===1?'This is your last picture':`You have ${left} pictures`} to finish them. Miss one and the rival who came closest takes the points.</p>
  <div class="goals">${gs.map(g=>{const o=(s.goals||{})[g.id],n=goalCount(s,g);return `<div><b>${g.name}</b> <span class="${o==='you'?'good':o!=null?'bad':'muted'}">${o==='you'?'Done!':o!=null?'Lost to '+esc(s.rivals[o].name):`${n} of ${g.need} ${g.unit}`}</span><div class="prog" style="height:8px;margin:6px 0" aria-hidden="true"><i style="width:${100*n/g.need}%"></i></div><span class="muted">${g.desc}${o==null?` Closest rival: ${esc(s.rivals[goalRival(s,g)].name)}.`:''}</span></div>`}).join('')}</div></section>`}
-function lmHTML(s){const cur=LANDMARKS.filter(l=>l.era===era(s));return cur.map(l=>{const o=lmOwner(s,l);return `<div style="display:flex;gap:10px;align-items:flex-start;margin:10px 0"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 3 L30 10 V24 L17 31 L4 24 V10Z" fill="${o==null?'#5e1628':o==='you'?'#f2c14e':RIVALS[o].color}" stroke="#f2c14e" stroke-width="2"/></svg><div><b>${l.name.replace(/^./,c=>c.toUpperCase())}</b><br><span class="muted">${o==null?`${an(G(l.genre).name.toLowerCase()).replace(/^a/,'A')}, ${TIERS[l.tier].name.toLowerCase()} or bigger, with rave reviews${l.win?', opening in the '+l.win:''}. Still up for grabs.`:o==='you'?'Yours!':'Claimed by '+esc(s.rivals[o].name)+'.'}</span></div></div>`}).join('')+`<p class="muted">Your landmarks so far: ${LANDMARKS.filter(l=>lmOwner(s,l)==='you').map(l=>l.name).join(', ')||'none yet'}.</p>`}
+function lmHTML(s){const cur=LANDMARKS.filter(l=>l.era===era(s));return cur.map(l=>{const o=lmOwner(s,l);return `<div style="display:flex;gap:10px;align-items:flex-start;margin:10px 0"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 3 L30 10 V24 L17 31 L4 24 V10Z" fill="${o==null?'#5e1628':o==='you'?'#f2c14e':RIVALS[o].color}" stroke="#f2c14e" stroke-width="2"/></svg><div><b>${l.name.replace(/^./,c=>c.toUpperCase())}</b><br><span class="muted">${o==null?`${aPicture(G(l.genre)).replace(/^a/,'A')}, made as ${an(TIERS[l.tier].name.toLowerCase())} or bigger, with rave reviews${l.win?', opening in the '+l.win:''}. Still up for grabs.`:o==='you'?'Yours!':'Claimed by '+esc(s.rivals[o].name)+'.'}</span></div></div>`}).join('')+`<p class="muted">Your landmarks so far: ${LANDMARKS.filter(l=>lmOwner(s,l)==='you').map(l=>l.name).join(', ')||'none yet'}.</p>`}
 function trophySVG(c){return `<svg width="34" height="52" viewBox="0 0 34 52" aria-hidden="true"><circle cx="17" cy="8" r="6" fill="${c}"/><path d="M11 14 h12 l-2 22 h-8Z" fill="${c}"/><rect x="7" y="36" width="20" height="5" fill="${c}"/><rect x="4" y="41" width="26" height="8" rx="2" fill="#5e1628"/></svg>`}
 function shelfHTML(s){const t=s.trophies||[];return (t.length?`<div class="row" style="gap:4px">${t.map(x=>`<span title="${esc(x.cat+', '+x.year)}">${trophySVG('#f2c14e')}</span>`).join('')}</div><ul style="margin:8px 0 0;padding-left:18px">${t.slice(-3).reverse().map(x=>`<li>${esc(x.cat)}, ${x.year}: “${esc(x.title)}”</li>`).join('')}</ul>`:'<p class="muted">No Golden Reel trophies yet. Every release is up for Best Picture, Best Performance and Best Effects.</p>')+`<p class="muted">Box office crowns: <b>${s.crowns||0}</b> (top earner of the season)</p>`}
 function viewResearch(s){
@@ -1400,7 +1407,7 @@ function viewLot(s){
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
   <p>Meanwhile audiences are tired of ${G(t.cold).name.toLowerCase()} pictures.</p>
   <p style="margin-top:10px"><b>Coming soon from the rivals</b></p>
-  <ul>${s.rivals.map(x=>`<li>${esc(x.name)}: ${an(G(x.plan.genre).name.toLowerCase())}, “${esc(x.plan.title)}”, this ${x.plan.win}</li>`).join('')}</ul>
+  <ul>${s.rivals.map(x=>`<li>${esc(x.name)}: ${aPicture(G(x.plan.genre))}, “${esc(x.plan.title)}”, this ${x.plan.win}</li>`).join('')}</ul>
   <p style="margin-top:10px;font-style:italic">${esc(s.news||'')}</p>
  </div>
 <div class="card">${s.area?`<p class="muted" style="margin-top:0">Home: ${AREAS.find(x=>x.id===s.area).name}${s.family&&s.family.length?' · Family: '+s.family.map(id=>FAMILY.find(x=>x.id===id).name).join(', '):''}</p>`:''}<h3 class="sec" style="margin-top:0">The race for the crown</h3>${legacyHTML(r.all)}
@@ -1419,7 +1426,7 @@ const splitNow=d=>`Stars ${d.st}% · Effects ${d.fx}% · Marketing ${d.mk}%${spl
 function viewMake(s){
  const d=s.draft||(s.draft=defaultDraft(s)),c=draftCost(s,d),e=era(s);
  const tired=g=>s.films.slice(-2).filter(f=>f.genre===g).length;
- const gcards=eraGenres(s).map(g=>{const ok=canMake(s,g);return `<button class="opt ${d.genre===g.id?'on':''}" data-g="${g.id}" ${ok?'':'disabled'}><b>${g.name}</b><small>${ok?style(g):'Needs the Animation wing'}</small>${s.trend.hot===g.id?'<span class="tag hot">Hot</span>':''}${s.trend.cold===g.id?'<span class="tag cold">Cooling off</span>':''}${tired(g.id)?'<span class="tag tired">Done it lately</span>':''}${openLms(s).some(l=>l.genre===g.id)?'<span class="tag hot">Landmark</span>':''}</button>`}).join('');
+ const gcards=eraGenres(s).map(g=>{const ok=canMake(s,g);return `<button class="opt ${d.genre===g.id?'on':''}" data-g="${g.id}" ${ok?'':'disabled'}><b>${g.name}</b><small>${ok?style(g):'Needs the Animation wing'}</small>${s.trend.hot===g.id?'<span class="tag hot">Hot</span>':''}${s.trend.cold===g.id?'<span class="tag cold">Cooling off</span>':''}${tired(g.id)&&!(g.id===d.genre&&fansKeen(s,d))?'<span class="tag tired">Done it lately</span>':''}${openLms(s).some(l=>l.genre===g.id)?'<span class="tag hot">Landmark</span>':''}</button>`}).join('');
  const tcards=tiersFor(s).map(t=>`<button class="opt ${d.tier===t.id?'on':''}" data-t="${t.id}"><b>${t.name}</b><small>${money(K(t.base,s))}${t.lot&&!t.from?'':' · '+t.note}</small></button>`).join('');
  const nextTier=TIERS.find(t=>lvl(s,'lot')<t.lot);
  if(!d.pitches){genPlot(s,d);genCast(s,d)}
@@ -1449,7 +1456,7 @@ function viewMake(s){
  <div class="sec">Release window</div><div class="choices">${wcards}</div>
  <div class="sec">Fine-tune</div><p class="muted" style="margin-top:0">Optional. These are already set, so change only what you want to.</p>
  ${auto?'':story+place}${fold('crew','Director and cast',`${esc(names(s)[d.dir||0])} · ${d.partner?'with '+esc(s.stars[+d.partner].name):'ensemble cast'}`,crewPanel(s,d))}
- ${fold('money','Where money goes',`<span id="split">${splitNow(d)}</span>`,`<p class="muted" style="margin-top:0">${an(G(d.genre).name.toLowerCase()).replace(/^a/,'A')} is ${style(G(d.genre)).toLowerCase()}. Marketing sells opening weekend; the rest makes the picture good.</p>${sl('st','Stars',d.st)}${sl('fx','Effects',d.fx)}${sl('mk','Marketing',d.mk)}`)}
+ ${fold('money','Where money goes',`<span id="split">${splitNow(d)}</span>`,`<p class="muted" style="margin-top:0">${aPicture(G(d.genre)).replace(/^a/,'A')} is ${style(G(d.genre)).toLowerCase()}. Marketing sells opening weekend; the rest makes the picture good.</p>${sl('st','Stars',d.st)}${sl('fx','Effects',d.fx)}${sl('mk','Marketing',d.mk)}`)}
  ${(()=>{const sts=TECH.filter(t=>t.b==='dir'&&hasTech(s,t.id));if(!sts.length)return '';const nm=d.style?TECH.find(t=>t.id===d.style).name:'A steady hand';if(auto)return `<div class="sec">Directing style</div><p class="muted" style="margin-top:0">Your director chose: <b>${d.style?TECH.find(t=>t.id===d.style).name:'a steady hand, no special style'}</b>.</p>`;return fold('style','Directing style',nm,`<div class="choices"><button class="opt ${!d.style?'on':''}" data-sty=""><b>A steady hand</b><small>No special style</small></button>${sts.map(t=>{const v=styleScore(t.id,d.genre);return `<button class="opt ${d.style===t.id?'on':''}" data-sty="${t.id}"><b>${t.name}</b><small>${esc(t.desc)}</small>${v>.4?'<span class="tag hot">Great fit</span>':''}</button>`}).join('')}</div>`)})()}
  ${(()=>{const cs=TECH.filter(t=>t.b==='media'&&hasTech(s,t.id));if(!cs.length)return '';return fold('camp','Ad campaign',d.camp?(x=>`${x.name} · ${money(K(x.camp,s))}`)(TECH.find(t=>t.id===d.camp)):'No campaign',`<div class="choices"><button class="opt ${!d.camp?'on':''}" data-camp=""><b>No campaign</b><small>Free</small></button>${cs.map(t=>`<button class="opt ${d.camp===t.id?'on':''}" data-camp="${t.id}"><b>${t.name}</b><small>${money(K(t.camp,s))} · ${esc(t.desc)}</small></button>`).join('')}</div>`)})()}
  ${modernChoices(s,d)}
@@ -1461,7 +1468,7 @@ let anim=null;
 function viewPremiere(s){
  const L=s.last,f=L.film;const mx=Math.max(...L.weeks);
  return `<div id="pending">${s.before}</div><div class="wrap" style="max-width:900px">
- <div class="marquee"><div class="muted">${esc(s.studio)} presents</div><h1>${esc(f.title)}</h1><div class="muted">${an(G(f.genre).name.toLowerCase()).replace(/^a/,'A')} · ${f.year}${f.star?' · starring '+esc(f.star):''}</div></div>
+ <div class="marquee"><div class="muted">${esc(s.studio)} presents</div><h1>${esc(f.title)}</h1><div class="muted">${aPicture(G(f.genre)).replace(/^a/,'A')} · ${f.year}${f.star?' · starring '+esc(f.star):''}</div></div>
  <div class="card" style="margin-top:14px;text-align:center"><div class="muted">${f.exclusive?'Opening payout':'Opening weekend'}</div><div class="ticker" id="tick">$0</div></div>
  <div class="reviews" style="margin-top:14px">${L.reviews.map((r,i)=>`<div class="review" id="rv${i}"><div class="muted">${r.by}</div><div class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div><div>“${esc(r.q)}”</div></div>`).join('')}</div>
  <div class="card" style="margin-top:14px"><div class="muted">${f.exclusive?'Weekly streaming payouts':'Weekly box office'}</div><div class="weeks">${L.weeks.map((w,i)=>`<div id="wk${i}" data-h="${Math.max(4,w/mx*100)}"></div>`).join('')}</div><div class="wlab">${L.weeks.map((w,i)=>`<span>Wk ${i+1}<br><b id="amount${i}"></b></span>`).join('')}</div></div>
