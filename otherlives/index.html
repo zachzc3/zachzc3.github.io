@@ -1517,7 +1517,7 @@ function attendCollege(L,c,aid){
     else{const pay=Math.max(0,L.cash);L.cash-=pay;L.loan+=fee-pay;L.loanPay=Math.max(L.loanPay,Math.round(L.loan/12));msg+=" Student loans cover "+fmt(L,fee-pay)+".";}}
   if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}
   if(c[1]!==L.country){if(W(L).countries.some(x=>x[0]===c[1])){moveCountry(L,c[1]);msg+=" You moved to "+L.city+", "+L.country+".";}else msg+=" You moved abroad to study.";}
-  L.ed.in="uni";L.ed.yrs=yrs;L.ed.college=c[0];L.ed.tier=c[2];add(L,"hap",10);
+  if(L.ed.lvl===3&&!L.ed.subs)L.ed.any=1;L.ed.sub=null;L.ed.in="uni";L.ed.yrs=yrs;L.ed.college=c[0];L.ed.tier=c[2];add(L,"hap",10);
   return msg;
 }
 function applyColleges(L,picked){
@@ -1581,7 +1581,7 @@ function changes(L,t){
 function logLines(L){if(!L.log.length||L.log[L.log.length-1].age!==L.age)L.log.push({age:L.age,yr:yearStr(L),lines:[]});return L.log[L.log.length-1].lines;}
 function lg(L,t){CHANGES=changes(L,t);logLines(L).push([t].concat(CHANGES).join("\u0001"));if(SNAP)SNAP=snap(L);}
 function hasA(L,k){return L.assets.some(a=>a.k===k);}
-function eduName(L){if(L.ed.lvl===3&&L.ed.college)return L.ed.college+" degree";return ["No diploma",(L.ed.hs||W(L).sch[1])+" diploma",W(L).sch[3]+" certificate",W(L).sch[2]+" degree"][L.ed.lvl];}
+function eduName(L){if(L.ed.lvl===3&&L.ed.college)return L.ed.college+" degree"+degreeText(L);return ["No diploma",(L.ed.hs||W(L).sch[1])+" diploma",W(L).sch[3]+" certificate",W(L).sch[2]+" degree"+degreeText(L)][L.ed.lvl];}
 function setJob(L,t){const j=W(L).jobs.find(x=>x[0]===t);if(!j)return;L.job={t:j[0],pay:j[1],perf:60,yrs:0,dg:j[4]||1};L.retired=false;}
 function tok(L,s){if(typeof s==="function")s=s(L);const p=partner(L);return s.replace(/\{city\}/g,L.city).replace(/\{country\}/g,L.country).replace(/\{ride\}/g,W(L).lab.ride).replace(/\{partner\}/g,p?first(p.name):"your partner").replace(/\{any\}/g,()=>first(rndName(W(L),L.country,ch(0.5)?"m":"f")));}
 
@@ -3211,16 +3211,18 @@ function babyTry(L,p){
 }
 function adopt(L){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:rr(0,6),close:rr(70,95),name:first(rndName(W(L),L.country,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",14);return "You adopted "+first(k.name)+", age "+k.age+". Welcome home.";}
 
-function canApply(L,j){return jobOk(L,j)&&(favor(L)||0)>=favorNeed(L,j)&&L.ed.lvl>=j[2]&&(L.age>=18||(L.age>=16&&j[2]===0));}
+function canApply(L,j){return jobOk(L,j)&&!lacksSub(L,j)&&(favor(L)||0)>=favorNeed(L,j)&&L.ed.lvl>=j[2]&&(L.age>=18||(L.age>=16&&j[2]===0));}
 function applyJob(L,j){
   if(L.jail)return "You can't apply from a cell.";
+  if(lacksSub(L,j))return "You need a degree in "+DEGREES[needSub(j)][0]+" for that.";
   if(!canApply(L,j))return "You need "+["",W(L).sch[1]+" diploma",W(L).sch[3]+" certificate",W(L).sch[2]+" degree"][j[2]]+" for that.";
   let p;
   if(j[3]<=20&&j[1]>=150000)p=0.03+L.s.loo/600+L.s.rep/800;
   else p=0.35+(L.s.sma-j[3])/120+L.s.loo/500;
   if(L.s.sma<j[3])p-=0.25;
   if(L.ed.lvl===3&&L.ed.tier&&j[2]===3)p+=(4-L.ed.tier)*0.06;
-  if(ch(clamp(p*100,3,92)/100)){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,j[0]);return "You got the job! You're now "+an(j[0])+", earning "+fmt(L,j[1])+" a year.";}
+  p+=subOdds(L,j);
+  if(ch(clamp(p*100,3,92)/100)){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,j[0]);if(subOdds(L,j)>0&&j[2]===3){L.job.perf=70;if(!(L.won||[]).includes("s_put"))prize(L,"s_put");}return "You got the job! You're now "+an(j[0])+", earning "+fmt(L,j[1])+" a year.";}
   return "You didn't get the "+j[0].toLowerCase()+" job. They went with another candidate.";
 }
 
@@ -3420,7 +3422,7 @@ function enrol(L,kind){
   else if(L.cash>=fee*yrs){L.cash-=fee*yrs;msg="You enrolled at "+(kind==="uni"?w.sch[2]:w.sch[3])+" and paid "+fmt(L,fee*yrs)+" in fees.";}
   else{L.loan+=fee*yrs;L.loanPay=Math.max(L.loanPay,Math.round(L.loan/12));msg="You enrolled at "+(kind==="uni"?w.sch[2]:w.sch[3])+" with a loan of "+fmt(L,fee*yrs)+".";}
   if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}
-  L.ed.in=kind;L.ed.yrs=yrs;if(kind==="uni"){L.ed.college=null;L.ed.tier=null;}return msg;
+  L.ed.in=kind;L.ed.yrs=yrs;if(kind==="uni"){if(L.ed.lvl===3&&!L.ed.subs)L.ed.any=1;L.ed.sub=null;L.ed.college=null;L.ed.tier=null;}return msg;
 }
 const SCHOOL_EV={id:"s_grad",self:1,t:L=>"You've finished "+schN(L,2)+". What's next?",c:[
   {l:"Go to university",f:L=>{if(W(L).colleges){L._apply=1;return "You started your college applications.";}return enrol(L,"uni");}},
@@ -3792,16 +3794,16 @@ const stageOf=L=>({pri:0,uni:3,trade:4})[L.ed.in]??(L.ed.in==="sec"?(L.age>=high
 const TRAITS=[// what they're like, what it does to grades and stress each year
   ["smells of soup",0,0],["is strict, and always right",4,5],["never shouts, which is worse",3,2],["talks about nothing but boats",-3,-3],["knows everything, and says so",4,1],["gives everybody a gold star",1,-5],
   ["once met somebody famous",-1,0],["sets homework about the homework",3,5],["falls asleep at half past two",-4,-4],["cries at poems",0,-4],["has been here since the school was built",1,0],["is new, and more scared than you are",-1,-3],["marks everything in green, for calm",1,-3],["can hear a sweet being unwrapped two rooms away",2,3]];
-const SUBJECTS=["Maths","Science","History","Languages","Art"],PROFS=["Philosophy","Statistics","Economics","Ancient History","Very Small Things","Other People's Poems","Law","Bridges"];
+const SUBJECTS=["Maths","Science","History","Languages","Art"];
 const tName=(L,t)=>{if(t.p)return "Professor "+(REAL.includes(L.world)?t.n.split(" ").pop():t.n);const s=sysOf(L),h=s?s[t.x==="f"?6:5]:"full",l=t.n.split(" ").pop();return h==="full"?t.n:h===""?first(t.n):h[0]==="-"?l+h:h+l;};
 const subj=(L,t)=>t.s==="Maths"&&sysOf(L)===SYSTEMS.us?"Math":t.s,they2=t=>t.x==="f"?["she","her","her"]:["he","him","his"];
 function teachers(L){// whoever teaches you now. A new year or a new school brings new ones
-  const st=stageOf(L);if(st==null)return L.tch?L.tch.list:[];
-  const s=sysOf(L),key=[L.world,st,st===0&&!(s&&s[4])?L.age:0].join(":");if(L.tch&&L.tch.key===key)return L.tch.list;
+  const st=stageOf(L);if(st==null)return L.tch?L.tch.list:[];if(st===3&&!L.ed.sub)return L.tch&&L.tch.list[0].p?L.tch.list:[];
+  const s=sysOf(L),key=[L.world,st,st===0&&!(s&&s[4])?L.age:st===3?L.ed.sub:0].join(":");if(L.tch&&L.tch.key===key)return L.tch.list;
   if(L.tch)L.old=(L.old||[]).concat(L.tch.list.map(t=>({...t,w:L.tch.key.split(":")[0],at:L.age,nm:t.nm}))).sort((a,b)=>Math.abs(b.k-50)-Math.abs(a.k-50)).slice(0,6);
-  const used=new Set(L.rel.map(r=>first(r.name))),tr=TRAITS.map((_,i)=>i).sort(()=>Math.random()-0.5),pr=PROFS.slice().sort(()=>Math.random()-0.5);
-  const subs=st===0?["Everything"]:st===1?["Maths","Science","History","Art"]:st===2?SUBJECTS:st===3?pr.slice(0,3):["Practical Work"];
-  L.tch={key,list:subs.map((sub,i)=>{const x=ch(0.5)?"m":"f";let n;for(let j=0;j<20;j++){n=rndName(W(L),L.country,x);if(!used.has(first(n)))break;}used.add(first(n));const t={n,x,s:sub,q:tr[i],k:rr(40,55),a:rr(26,58),p:st===3?1:0};t.nm=tName(L,t);return t;})};
+  const used=new Set(L.rel.map(r=>first(r.name))),tr=TRAITS.map((_,i)=>i).sort(()=>Math.random()-0.5);
+  const subs=st===0?["Everything"]:st===1?["Maths","Science","History","Art"]:st===2?SUBJECTS:st===3?topicsOf(L):["Practical Work"];
+  L.tch={key,list:subs.map((sub,i)=>{const x=ch(0.5)?"m":"f";let n;const last=()=>"/"+n.split(" ").pop();for(let j=0;j<60;j++){n=rndName(W(L),L.country,x);if(!used.has(last())&&(j>30||!used.has(first(n))))break;}used.add(first(n)).add(last());const t={n,x,s:sub,q:tr[i],k:rr(40,55),a:rr(26,58),p:st===3?1:0};t.nm=tName(L,t);return t;})};
   return L.tch.list;
 }
 const like=(t,v)=>{t.k=clamp(t.k+v);};
@@ -3868,9 +3870,77 @@ SCHOOL.push(
     {l:"Pretend to be somebody else",f:L=>{const t=oldOne(L);add(L,"hap",-6);return "You told "+t.nm+" that you were somebody else. "+cap1(they2(t)[0])+" said to say hello to you, if you ever met.";}}]});
 function teachStory(L,q){
   if(L.jail)return;const go=id=>{L.seen[id]=1;q.push(SCHOOL.find(e=>e.id===id));};
-  if(L.ed.in==="uni"){teachers(L);if(!L.seen.t_uni1&&L.ed.yrs<=3)go("t_uni1");else if(!L.seen.t_uni2&&L.ed.yrs<=2&&ch(0.6))go("t_uni2");}
+  if(L.ed.in==="uni"){teachers(L);if(!L.seen.t_uni1&&L.ed.yrs<=3)go("t_uni1");else if(L.ed.sub&&!L.seen["d_"+L.ed.sub]&&L.ed.yrs<=2)go("d_"+L.ed.sub);else if(!L.seen.t_uni2&&L.ed.yrs<=2&&ch(0.6))go("t_uni2");}
   else if(L.age>=35&&!L.seen.t_again&&oldOne(L).w&&ch(0.05))go("t_again");
 }
+
+// ===== What you study at university =====
+// L.ed.sub is what you're studying now, L.ed.subs what you've finished: [[key, name]]. The keys are the kinds of job in KIND, plus "think" and "local".
+const DEGREES={make:["Engineering",["Bridges","Very Small Things","What Went Wrong"]],heal:["Medicine",["Bones","Rashes","Bedside Manner"]],guard:["Law",["Loopholes","Contracts","Objections"]],sell:["Business",["Handshakes","Statistics","Economics"]],lead:["Politics",["Speeches","Committees","Apologies"]],
+  show:["Drama",["Voice","Falling Over","Other People's Poems"]],roam:["Exploration",["Maps","Weather","Getting Lost"]],think:["Philosophy",["Philosophy","Ancient History","Sitting Quietly"]],local:["",["Ancient History","Footnotes","Field Trips"]]};
+const lessonOf=L=>LESSON[L.world]||"Science",subName=(L,k)=>DEGREES[k]&&DEGREES[k][0]||lessonOf(L),topicsOf=L=>{const d=DEGREES[L.ed.sub][1];return L.ed.sub==="local"?[lessonOf(L),d[1],d[2]]:d;};
+const hasSub=(L,k)=>(L.ed.subs||[]).some(x=>x[0]===k),needSub=j=>j[2]<3?null:/lawyer|referee/i.test(j[0])?"guard":/engineer|architect/i.test(j[0])?"make":kindOf(j[0])==="heal"?"heal":null;
+const lacksSub=(L,j)=>{const k=needSub(j);return !!(k&&L.ed.lvl===3&&L.ed.subs&&!L.ed.any&&!hasSub(L,k));};// degrees from before there were subjects count for everything
+const subOdds=(L,j)=>!L.ed.subs||L.ed.lvl<3?0:hasSub(L,kindOf(j[0]))?0.15:j[2]<3?0:L.ed.any||hasSub(L,"think")||hasSub(L,"local")?0:-0.08;
+const degreeText=L=>L.ed.subs&&L.ed.subs.length?" in "+L.ed.subs.map(x=>x[1]).join(" and "):"";
+const undecided=L=>L.alive&&!L.jail&&L.ed.in==="uni"&&!L.ed.sub;
+function subInfo(L,k){
+  if(k==="think")return "No jobs need it. You'll be happier.";if(k==="local")return "The local speciality. Good for your standing.";
+  const js=W(L).jobs.filter(j=>jobOk(L,j)),name=l=>l.slice(0,3).map(j=>j[0].replace(/ \(.*/,"")).join(", "),a=js.filter(j=>needSub(j)===k),b=js.filter(j=>kindOf(j[0])===k&&!a.includes(j)).sort((x,y)=>y[2]-x[2]||y[1]-x[1]);
+  return (a.length?"Opens "+name(a)+". ":"")+(b.length?"Helps with "+name(b.slice(0,a.length?1:2))+". ":"")+(a.length||b.length?"":"Not much call for it here. ")+(k==="heal"?"Takes six years.":"");
+}
+function takeSub(L,k){
+  L.ed.sub=k;if(k==="heal")L.ed.yrs+=2;teachers(L);const n=subName(L,k);
+  return "You're going to study "+n+". "+({make:"You've been given a hard hat, and a talk about the last person who had it.",heal:"You can already spell most of the bones.",guard:"You've started saying 'allegedly' at supper.",sell:"You've shaken hands with everybody, twice.",lead:"You've been put on a committee about committees.",show:"You told everybody by coming down the stairs slowly.",roam:"You were late, because you couldn't find the building.",think:"Your family asked what it was for. So did your professor."}[k]||"There are three of you.");
+}
+function openSubject(){
+  const L=S.cur,m={},t={};if(!undecided(L))return openCareer();
+  let h='<p class="lead">You\'ll study one thing at '+esc(schoolStatus(L))+'. Some jobs won\'t take you without the right degree.</p>';
+  Object.keys(DEGREES).filter(k=>!hasSub(L,k)).forEach(k=>{h+=row({a:"su_"+k,t:subName(L,k),d:subInfo(L,k)});m["su_"+k]=()=>{const x=takeSub(L,k);lg(L,x);after(x,openCareer);};});
+  sheet("What will you study?",h);bind(m);
+}
+function studyYear(L){// each birthday at university
+  if(L.ed.in!=="uni")return;if(!L.ed.sub){L.ed.sub="think";lg(L,"You never did choose a subject, so you've been put down for Philosophy.");}
+  if(L.ed.sub==="think")add(L,"hap",3);if(L.ed.sub==="local")add(L,"rep",2);
+}
+function finishSub(L){if(!L.ed.sub)return;if(!hasSub(L,L.ed.sub))(L.ed.subs=L.ed.subs||[]).push([L.ed.sub,subName(L,L.ed.sub)]);L.ed.sub=null;if(L.ed.subs.length>1)prize(L,"s_twice");}
+[["make",L=>"Your bridge is being tested today. It's made of string. "+T1(L).N+" is standing on it.",[
+  {l:"Ask for a jump",f:L=>{const {N,W,w}=T1(L);if(ch(0.4+L.s.sma/250)){add(L,"rep",6);add(L,"hap",8);return "You asked "+N+" to jump on your string bridge. It held. "+W+" won't get off it.";}add(L,"sma",3);add(L,"hap",-4);return "You asked "+N+" to jump on your string bridge. It was a very short fall, and a very long essay.";}},
+  {l:"Stand under it",f:L=>{add(L,"rep",5);add(L,"hap",4);return "You stood under your own bridge while "+T1(L).N+" walked across. You've never believed in string so hard.";}},
+  {l:"Check the plans",f:L=>{add(L,"sma",5);return "You checked the plans for your bridge. You'd been holding them upside down. It turns out that it's stronger that way.";}}]],
+["heal",()=>"Your first patient has a sore foot. You've only done heads.",[
+  {l:"Start with the head",f:L=>{add(L,"sma",2);add(L,"hap",7);return "You started with your first patient's head, and asked it what was wrong. It said 'My foot.' You got full marks for listening.";}},
+  {l:"Look it up",f:L=>{add(L,"sma",5);return "You looked up feet in a book, in front of your first patient. The patient held the page for you.";}},
+  {l:"Say that it's serious",f:L=>{add(L,"rep",7);add(L,"hap",2);return "You told your first patient that it was serious, and took a stone out of the shoe. You're said to have saved the leg.";}}]],
+["guard",()=>"Your first client is accused of stealing a ladder. He's brought it with him.",[
+  {l:"Say that it followed him",f:L=>{if(ch(0.3+L.s.sma/250)){add(L,"rep",8);add(L,"hap",8);return "You told the court that the ladder had followed your client. There's no law against that. There is now, and it's named after you.";}add(L,"hap",-3);add(L,"sma",3);return "You told the court that the ladder had followed your client. The judge asked the ladder. You lost.";}},
+  {l:"Ask him to leave it outside",f:L=>{add(L,"sma",4);return "You asked your client to leave the ladder outside. Somebody stole it. You've two cases now.";}},
+  {l:"Tell him to own up",f:L=>{add(L,"rep",4);add(L,"hap",4);return "You told your client to own up about the ladder. He did, and was let off with a warning and a stepladder.";}}]],
+["sell",()=>"Your homework is to sell one glove. Nobody wants one glove.",[
+  {l:"Say that it's lucky",f:L=>{const g=money(L,0.02);L.cash+=g;add(L,"hap",6);add(L,"rep",-2);return "You sold your one glove as a lucky glove, for "+fmt(L,g)+". The buyer won a raffle the same day. The prize was a glove.";}},
+  {l:"Sell it to your professor",f:L=>{const {t,N,W}=T1(L);like(t,10);add(L,"sma",3);add(L,"hap",4);return "You sold your one glove to "+N+", who'd set the homework. "+W+" has ninety gloves, and no idea how you all keep doing it.";}},
+  {l:"Give it away",f:L=>{add(L,"rep",6);return "You gave your one glove away, to somebody with one hand cold. You failed the homework. You're the only one that anybody remembers.";}}]],
+["lead",()=>"You're standing for student council. The other candidate is a mop, and it's ahead.",[
+  {l:"Debate it",f:L=>{if(ch(0.3+L.s.rep/250)){add(L,"rep",10);add(L,"hap",7);return "You debated the mop, and won by one vote. It took it very well.";}add(L,"hap",-5);add(L,"sma",3);return "You debated the mop. People said that it listened more. The floors have never been cleaner.";}},
+  {l:"Run it as your deputy",f:L=>{add(L,"rep",8);add(L,"hap",6);return "You asked the mop to be your deputy. You won everything. It's the only one in the office who's never let you down.";}},
+  {l:"Step aside",f:L=>{add(L,"hap",3);add(L,"sma",3);return "You stepped aside for the mop. You wrote all of its speeches. They were short.";}}]],
+["show",L=>"You're playing a tree. "+T1(L).N+" says that you're so good at it that nobody can see you.",[
+  {l:"Stay a tree",f:L=>{like(T1(L).t,14);add(L,"hap",6);return "You stayed a tree for the whole play. A bird sat on you in the second half. You didn't bow, because trees don't.";}},
+  {l:"Say something",f:L=>{add(L,"rep",7);add(L,"hap",5);return "You were playing a tree, and you said 'Rain, I think.' The audience stood up and clapped. It's in all the versions now.";}},
+  {l:"Fall over",f:L=>{add(L,"rep",3);add(L,"hap",8);add(L,"hea",-2);return "You were playing a tree, and you fell over. Somebody in the third row shouted 'Timber.' It ran for six more weeks.";}}]],
+["roam",()=>"You've been left in a field with a map, and told to get home. It's a map of somewhere else.",[
+  {l:"Follow it anyway",f:L=>{add(L,"hap",8);add(L,"hea",2);return "You followed the wrong map all day, and got home first. You've no idea how, and nor has the map.";}},
+  {l:"Draw a new one",f:L=>{add(L,"sma",5);add(L,"rep",3);return "You drew a new map on the back of the wrong one. The university uses it now. There's a hill on it named after your sandwich.";}},
+  {l:"Ask somebody",f:L=>{add(L,"sma",2);add(L,"hap",4);return "You'd been left with the wrong map, so you asked somebody the way. You were failed for it, and then given a prize for it.";}}]],
+["think",()=>"The final exam has one question on it. It says 'Why?'",[
+  {l:"Write 'Why not?'",f:L=>{if(ch(0.5)){add(L,"rep",6);add(L,"hap",9);return "You answered the exam with 'Why not?', and left after a minute. You came top.";}add(L,"hap",-3);add(L,"sma",3);return "You answered the exam with 'Why not?', and left after a minute. So had everybody, every year, since it was set.";}},
+  {l:"Write for three hours",f:L=>{add(L,"sma",6);return "You wrote about 'Why?' for three hours. You came second. You don't mind, and you can prove it.";}},
+  {l:"Hand it back blank",f:L=>{add(L,"hap",7);add(L,"rep",2);return "You handed 'Why?' back blank. "+T1(L).N+" looked at it for a week, and has retired to think about it.";}}]],
+["local",L=>"You're the only one who's turned up for "+lessonOf(L)+". "+T1(L).N+" has made forty handouts.",[
+  {l:"Take all forty",f:L=>{like(T1(L).t,16);add(L,"sma",4);return "You took all forty of "+T1(L).N+"'s handouts, and read them. They were all different.";}},
+  {l:"Bring some friends",f:L=>{like(T1(L).t,12);add(L,"rep",7);return "You brought nine friends to "+T1(L).N+"'s class the next week. Two of them teach it now.";}},
+  {l:"Suggest lunch",f:L=>{like(T1(L).t,14);add(L,"hap",8);return "You asked "+T1(L).N+" to go for lunch. You learned more in one lunch than in a whole year, mostly about lunch.";}}]]
+].forEach(([k,t,c])=>SCHOOL.push({id:"d_"+k,self:1,t,c}));
 
 // ===== The family shop: one decision, two generations =====
 // L.shop = {n: whose name is over the door, gen, v: trade 0-100, at: your age when it became yours, who: how you answered the job question,
@@ -4651,7 +4721,7 @@ function ageUp(L){
     else if(L.age>=11&&L.ed.in==="pri"){L.ed.in="sec";lg(L,"You moved up to "+schN(L,1)+".");}
     else if(L.age===highAt(L)&&L.ed.in==="sec")lg(L,"You moved up to "+schN(L,2)+".");
     else if(L.age>=18&&L.ed.in==="sec"){reference(L);L.ed.hs=schN(L,2);L.ed.in=null;L.ed.lvl=1;lg(L,"You graduated from "+schN(L,2)+".");leaveSchool(L,q);q.push(SCHOOL_EV);}
-    else if(L.ed.in==="uni"||L.ed.in==="trade"){L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){if(L.ed.in==="uni")reference(L);const k=L.ed.in;L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+"!");add(L,"hap",8);}}
+    else if(L.ed.in==="uni"||L.ed.in==="trade"){studyYear(L);L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in,sub=k==="uni"&&L.ed.sub?", in "+subName(L,L.ed.sub):"";if(k==="uni"){reference(L);finishSub(L);}L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+sub+"!");add(L,"hap",8);}}
     if(inSchool(L)){newTeachers(L);add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
   oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);
@@ -5175,6 +5245,8 @@ const ACH=[
   ["s_letter","Never Sent","Deliver something your parent couldn't."],
   ["s_sign","Both Names","Put somebody else's name over the door."],
   ["s_three","Behind the Same Counter","Keep a shop in the family for three generations."],
+  ["s_put","Put to Good Use","Get a job that your degree was for."],
+  ["s_twice","Just One More","Finish two different degrees."],
   ["s_chalk","Good Morning, Everybody","Meet an old teacher again, and be honest."],
   ["s_notes","Special Delivery","Get two of your teachers married."],
   ["s_page","Page 212","Get the credit for your idea at university."],
@@ -5467,15 +5539,15 @@ function openCareer(){
   if(L.jail){sheet("Career",'<p class="note">You can\'t work from a prison cell. '+L.jail+' year'+(L.jail>1?"s":"")+' to go.</p>');return;}
   if(L.age<5){sheet("Career",'<p class="note">You are '+L.age+'. Your career is napping, and you are excellent at it.</p>');return;}
   const sc=schoolStatus(L);
-  h+='<div class="card"><small>Education</small><b>'+esc(sc?"Studying at "+sc:eduName(L))+'</b></div>';
-  const kid=inSchool(L);if(sc&&!kid)h+=teachHtml(L,m);if(kid){h+=schoolHtml(L,m);commits(L).forEach(x=>m["c_"+x[0]]=()=>toggleCommit(L,x[0]));}
+  h+='<div class="card"><small>Education</small><b>'+esc(sc?"Studying "+(L.ed.in==="uni"&&L.ed.sub?subName(L,L.ed.sub)+" ":"")+"at "+sc:eduName(L))+'</b></div>';
+  const kid=inSchool(L);if(undecided(L)){h+=row({a:"subj",t:"Choose what to study",d:"You can't start until you do."});m.subj=openSubject;}if(sc&&!kid)h+=teachHtml(L,m);if(kid){h+=schoolHtml(L,m);commits(L).forEach(x=>m["c_"+x[0]]=()=>toggleCommit(L,x[0]));}
   if(sc){h+=row({a:"hard",t:"Study hard",d:kid?"Grades and smarts up. So is stress.":"Smarts up, happiness down a little."})+row({a:"skip",t:"Skip class",d:kid?"Stress down. So are grades and smarts.":"Fun now, smarts down."});if(L.age>=16)h+=row({a:"drop",t:"Drop out",d:"Leave "+sc+"."});
     m.hard=()=>after(study(L,true)?(lg(L,"You studied hard all year."),"You studied hard all year."):null,openCareer);
     m.skip=()=>after(study(L,false)?(lg(L,"You skipped a lot of class."),"You skipped class and spent the days outdoors."):null,openCareer);
     m.drop=()=>{const t=dropOut(L);lg(L,t);after(t,openCareer);};}
   if(!sc&&L.age>=16&&L.ed.lvl<1){const dn=L.done.includes("back");h+=row({a:"back",t:"Go back to "+schN(L,2),d:dn?"You already tried that this year.":L.age<17?"Finish at 18 and earn your diploma.":"One more year to earn your diploma.",off:dn});m.back=()=>{const t=backToSchool(L);if(t)lg(L,t);after(t,openCareer);};}
-  if(!sc&&L.age>=18){if(L.ed.lvl>=1&&L.ed.lvl<3)h+=w.colleges?row({a:"apply",t:"Apply to universities",d:L.flags.appliedYear===L.year?"You already applied this year.":"Pick them by prestige. Odds depend on your smarts and standing.",off:L.flags.appliedYear===L.year}):row({a:"uni",t:"Enrol at "+w.sch[2],d:"Four years. Opens the best jobs."});m.apply=()=>openApply();if(L.ed.lvl>=1&&L.ed.lvl<2)h+=row({a:"trade",t:"Enrol at "+w.sch[3],d:"Two years. Skilled work."});
-    m.uni=()=>{const t=enrol(L,"uni");lg(L,t);after(t,openCareer);};m.trade=()=>{const t=enrol(L,"trade");lg(L,t);after(t,openCareer);};}
+  if(!sc&&L.age>=18){if(L.ed.lvl===3&&(L.ed.subs||[]).length<3)h+='<h4>Study something else</h4>';if(L.ed.lvl>=1&&(L.ed.subs||[]).length<3)h+=w.colleges?row({a:"apply",t:"Apply to universities",d:L.flags.appliedYear===L.year?"You already applied this year.":"Pick them by prestige. Odds depend on your smarts and standing.",off:L.flags.appliedYear===L.year}):row({a:"uni",t:"Enrol at "+w.sch[2],d:L.ed.lvl===3?"Four more years, and another degree.":"Four years. Opens the best jobs."});m.apply=()=>openApply();if(L.ed.lvl>=1&&L.ed.lvl<2)h+=row({a:"trade",t:"Enrol at "+w.sch[3],d:"Two years. Skilled work."});
+    m.uni=()=>{const t=enrol(L,"uni");lg(L,t);after(t,openSubject);};m.trade=()=>{const t=enrol(L,"trade");lg(L,t);after(t,openCareer);};}
   if(L.job){const j=L.job;h+='<div class="card"><small>Your job</small><b>'+esc(j.t)+'</b><p>'+esc(fmt(L,j.pay))+' a year · '+j.yrs+' yr</p><div class="st"><span>Performance</span><i><em class="'+(j.perf<25?"lo":j.perf<50?"md":"hi")+'" style="width:'+j.perf+'%"></em></i><b>'+j.perf+'%</b></div></div>'+
     row({a:"work",t:"Work harder",d:"Performance up, energy down."})+row({a:"raise",t:"Ask for a raise",d:j.pay>=payCap(L)?"You're at the top of the pay scale for this job.":"Better when performance is high.",off:j.pay>=payCap(L)})+row({a:"quit",t:"Quit"})+(L.age>=60?row({a:"retire",t:"Retire",d:"Pension of 40% of your pay."}):"");
     m.work=()=>{const t=workHard(L);if(t)lg(L,t);after(t,openCareer);};m.raise=()=>{const t=askRaise(L);if(t)lg(L,t);after(t,openCareer);};
@@ -5484,7 +5556,7 @@ function openCareer(){
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
     h+='<h4>Jobs in '+esc(L.country)+'</h4>';
     w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
-      h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
+      h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":subOdds(L,j)>0?"Your degree helps":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:lacksSub(L,j)?"Needs a degree in "+DEGREES[needSub(j)][0]:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
       m["j"+i]=()=>{L.done.push("apply:"+j[0]);const t=applyJob(L,j);lg(L,t);after(t,openCareer);};});
   }else if(!L.job&&!sc)h+='<p class="note">You can start applying for jobs at 16.</p>';
   sheet(sc?"School":"Career",h);bind(m);
@@ -5551,7 +5623,7 @@ function openRecords(){
 function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
-  if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
+  if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(undecided(L))openSubject();else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
   if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
@@ -5562,7 +5634,7 @@ function nextEv(){
     $("evN").onclick=nextEv;$("evN").focus();});
 }
 function ageBtn(){
-  const L=S.cur;if(!L||!L.alive||Q.length)return;closeSheet();
+  const L=S.cur;if(!L||!L.alive||Q.length)return;if(undecided(L))return openSubject();closeSheet();
   const q=ageUp(L);Q=q.slice();save();render();
   const ab=$("age");ab.classList.remove("pop");void ab.offsetWidth;ab.classList.add("pop");
   if(!L.alive){deathScreen();return;}
@@ -5712,7 +5784,7 @@ function openApply(){
     let h2=yes.length?'<p class="lead">You got into '+yes.length+' of '+res.length+'.</p>':'<p class="note">No acceptances this time. You can apply again next year, or look at work and trade school.</p>';
     h2+=res.map((r,k)=>r.ok?row({a:"at"+k,t:r.c[0],d:"Accepted · "+TIER[r.c[2]]+(r.aid?" · "+(r.aid>=1?"full scholarship":Math.round(r.aid*100)+"% scholarship"):"")+" · about "+fmt(L,collegeCost(L,r.c))+" a year",r:"Attend"}):'<p class="dim">'+esc(r.c[0])+': not accepted</p>').join("");
     if(yes.length)h2+='<button class="btn wide" data-a="skip">Not this year</button>';
-    sheet("Decisions are in",h2);const mm={skip:()=>{closeSheet();}};res.forEach((r,k)=>{if(r.ok)mm["at"+k]=()=>{const t=attendCollege(L,r.c,r.aid);lg(L,t);closeSheet();after(t);};});bind(mm);};
+    sheet("Decisions are in",h2);const mm={skip:()=>{closeSheet();}};res.forEach((r,k)=>{if(r.ok)mm["at"+k]=()=>{const t=attendCollege(L,r.c,r.aid);lg(L,t);closeSheet();after(t,openSubject);};});bind(mm);};
 }
 
 // ----- boot -----
