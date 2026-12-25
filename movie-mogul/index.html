@@ -511,11 +511,18 @@ const loanName=s=>s.level==='Mogul'?'the bank’s one-time loan':'a bank loan';
 const loanLine=s=>s.loans?`${bankAgain(s)?`The bank won’t lend again until ${bankAgain(s)}`:'You’ve used your bank loan'}, so that could close the studio.`:`You’d need ${loanName(s)}.`;
 // A star who costs more than the picture itself.
 const overpaid=(s,d,fee)=>fee>draftCost(s,d).budget;
-// Warn before rolling when a flop would sink the studio and a cheaper picture would be safer.
+// The share of your cash a picture can take before a star who costs more than it is worth stopping for.
+const STAR_STAKE=.6;
+// Warn before rolling when a flop would sink the studio and a cheaper picture would be safer,
+// or when a star who costs more than the picture makes it take most of your cash.
 function rollWarning(s){
  const d=s.draft,c=draftCost(s,d);if(c.total>s.money||finished(s)||c.total<=cheapestCost(s)*1.25)return '';
- const left=afterFlop(s,c.total);if(left>=nextCheapest(s))return '';
- const save=c.fee-unkFee(s);
+ const left=afterFlop(s,c.total),save=c.fee-unkFee(s);
+ if(left>=nextCheapest(s)){
+  const star=d.lead?.[0]==='s'&&s.stars[+d.lead.slice(1)];
+  if(!star||!overpaid(s,d,c.fee)||c.total<=s.money*STAR_STAKE)return '';
+  return `<b>That’s a lot to bet on ${d.partner?'two stars':'one star'}.</b><br>${d.partner?'Your two stars cost':esc(star.name)+' costs'} ${money(c.fee)}, more than the film’s own ${money(c.budget)} budget. This picture takes ${money(c.total)} of your ${money(s.money)}, and if it earns back only half, you’d have about ${money(left)} left after running costs. An unknown would save up to ${money(save)}.`;
+ }
  return `<b>A flop could sink you.</b><br>This picture costs ${money(c.total)}. If it earns back only half, you’d have ${left>0?'about '+money(left):'nothing'} left after running costs, too little to make another. ${loanLine(s)}${overpaid(s,d,c.fee)?` Your star costs more than the film. A cheaper star, or an unknown, would save up to ${money(save)}.`:save>c.budget*.25?` A cheaper star, or an unknown, would save up to ${money(save)}.`:' A cheaper picture would be safer.'}`;
 }
 const incomeNames=s=>{const l=[s.up.radio||s.up.tv?'broadcasting':'',s.up.park?'park':'',s.up.stream?'streaming':'',earnings(s)?'film library':'',cultureIncome(s)?'toys and parks abroad':''].filter(Boolean);return l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]||'rights'};
