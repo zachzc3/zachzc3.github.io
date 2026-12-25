@@ -521,6 +521,8 @@ function hit(mx, my) {
   let drag = null, moved = false;
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const pointers = new Map();
+  // Up or down swipes scroll the page, sideways drags move the map, two fingers do both.
+  for (const t of ['touchstart', 'touchmove']) cv.addEventListener(t, e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, pos(e)); drag = {p: pos(e), ox: MAP.ox, oy: MAP.oy}; moved = false; });
   cv.addEventListener('pointermove', e => {
     const m = pos(e);
@@ -529,6 +531,7 @@ function hit(mx, my) {
       pointers.set(e.pointerId, m);
       const now = [...pointers.values()];
       const d0 = Math.hypot(prev[0][0] - prev[1][0], prev[0][1] - prev[1][1]), d1 = Math.hypot(now[0][0] - now[1][0], now[0][1] - now[1][1]);
+      MAP.ox += (now[0][0] + now[1][0] - prev[0][0] - prev[1][0]) / 2; MAP.oy += (now[0][1] + now[1][1] - prev[0][1] - prev[1][1]) / 2;
       if (d0 > 0) zoomAt((now[0][0] + now[1][0]) / 2, (now[0][1] + now[1][1]) / 2, d1 / d0);
       moved = true; return;
     }
@@ -545,9 +548,11 @@ function hit(mx, my) {
     else tip.style.display = 'none';
   });
   const end = e => {
+    if (e.type === 'pointercancel' && drag && pointers.size === 1) { MAP.ox = drag.ox; MAP.oy = drag.oy; requestAnimationFrame(paintMap); }
     pointers.delete(e.pointerId);
-    if (drag && !moved && pointers.size === 0) { const q = hit(...pos(e)); if (q) { MAP.focus = q.s.id; requestAnimationFrame(paintMap); openShow(q.s); } }
+    if (e.type === 'pointerup' && drag && !moved && pointers.size === 0) { const q = hit(...pos(e)); if (q) { MAP.focus = q.s.id; requestAnimationFrame(paintMap); openShow(q.s); } }
     if (pointers.size === 0) drag = null;
+    else if (drag) drag = {p: [...pointers.values()][0], ox: MAP.ox, oy: MAP.oy};
   };
   cv.addEventListener('pointerup', end);
   cv.addEventListener('pointercancel', end);
@@ -1061,17 +1066,28 @@ function paintPlaces() {
   let drag = null, moved = false;
   const pos = e => { const r = pcv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const hitP = (mx, my) => { let b = null, bd = 1e9; for (const q of PLs.drawn || []) { const dd = Math.hypot(q.x - mx, q.y - my); if (dd < q.r + 4 && dd < bd) { bd = dd; b = q; } } return b; };
-  pcv.addEventListener('pointerdown', e => { pcv.setPointerCapture(e.pointerId); drag = {p: pos(e), ox: PLs.ox, oy: PLs.oy}; moved = false; });
+  const pts = new Map();
+  for (const t of ['touchstart', 'touchmove']) pcv.addEventListener(t, e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
+  pcv.addEventListener('pointerdown', e => { pcv.setPointerCapture(e.pointerId); pts.set(e.pointerId, pos(e)); drag = {p: pos(e), ox: PLs.ox, oy: PLs.oy}; moved = false; });
   pcv.addEventListener('pointermove', e => {
     const m = pos(e);
+    if (pts.has(e.pointerId) && pts.size === 2) {
+      const a = [...pts.values()]; pts.set(e.pointerId, m); const b = [...pts.values()];
+      const d0 = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), d1 = Math.hypot(b[0][0] - b[1][0], b[0][1] - b[1][1]);
+      PLs.ox += (b[0][0] + b[1][0] - a[0][0] - a[1][0]) / 2; PLs.oy += (b[0][1] + b[1][1] - a[0][1] - a[1][1]) / 2;
+      if (d0 > 0) zoomP((b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2, d1 / d0);
+      moved = true; return;
+    }
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, m);
     if (drag) { const dx = m[0] - drag.p[0], dy = m[1] - drag.p[1]; if (Math.abs(dx) + Math.abs(dy) > 4) moved = true; if (moved) { PLs.ox = drag.ox + dx; PLs.oy = drag.oy + dy; requestAnimationFrame(paintPlaces); } return; }
     const q = hitP(...m), tip = $('plTip');
     pcv.style.cursor = q ? 'pointer' : 'grab';
     if (q) { tip.style.display = 'block'; tip.innerHTML = `<b>${esc(q.dt.s.t)}</b><small>${esc(q.dt.place)}, ${yspan(q.dt.a, q.dt.b)} in the story · ${logo(q.dt.s.ng, 1)}aired ${esc(yrs(q.dt.s))}</small>`; tip.style.left = Math.min(m[0] + 14, pcv.clientWidth - 270) + 'px'; tip.style.top = (m[1] + 14) + 'px'; }
     else tip.style.display = 'none';
   });
-  const end = e => { if (drag && !moved) { const q = hitP(...pos(e)); if (q) openShow(q.dt.s); } drag = null; };
+  const end = e => { if (e.type === 'pointercancel' && drag && pts.size === 1) { PLs.ox = drag.ox; PLs.oy = drag.oy; requestAnimationFrame(paintPlaces); } pts.delete(e.pointerId); if (e.type === 'pointerup' && drag && !moved && !pts.size) { const q = hitP(...pos(e)); if (q) openShow(q.dt.s); } drag = pts.size ? {p: [...pts.values()][0], ox: PLs.ox, oy: PLs.oy} : null; };
   pcv.addEventListener('pointerup', end);
+  pcv.addEventListener('pointercancel', end);
   pcv.addEventListener('pointerleave', () => { $('plTip').style.display = 'none'; });
   const zoomP = (x, y, f) => { const k = Math.max(PLs.k0 * .7, Math.min(PLs.k0 * 30, PLs.k * f)); f = k / PLs.k; PLs.ox = x - (x - PLs.ox) * f; PLs.oy = y - (y - PLs.oy) * f; PLs.k = k; requestAnimationFrame(paintPlaces); };
   pcv.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = pos(e); zoomP(x, y, Math.exp(-e.deltaY * .0015)); }, {passive: false});
