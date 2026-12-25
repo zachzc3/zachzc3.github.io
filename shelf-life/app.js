@@ -16,10 +16,14 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 const store = {get(k, d) { try { const v = localStorage.getItem('shelf-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('shelf-' + k, JSON.stringify(v)); } catch (e) {} }};
 const cssColor = (v, fb) => { const e = document.createElement('i'); e.style.color = `var(${v}${fb ? ', ' + fb : ''})`; e.style.display = 'none'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
 
+const fold = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').toLowerCase();
+const slug = s => fold(s).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+let MINE = store.get('mine', {}); if (!MINE || typeof MINE !== 'object') MINE = {}; // book slug -> 'r' (read) or 'w' (want to read)
+
 // ---------- covers, photos and live Wikipedia lookups ----------
 function cover(b, i) {
   const g = b.g == null ? '#bdbdbd' : GC[b.g];
-  return `<div class="cv" style="--g:${g}"><span class="k">${esc(b.g == null ? '' : GS[b.g])}</span><div class="m"><div class="ct">${esc(b.t)}</div><div class="ca">${esc(b.a)}</div></div><span class="o"></span>${b.w ? `<img alt="" loading="lazy" data-w="${esc(b.w)}">` : ''}</div>`;
+  return `<div class="cv" style="--g:${g}"${b.k ? ` data-k="${esc(b.k)}"${MINE[b.k] ? ` data-m="${MINE[b.k]}"` : ''}` : ''}><span class="k">${esc(b.g == null ? '' : GS[b.g])}</span><div class="m"><div class="ct">${esc(b.t)}</div><div class="ca">${esc(b.a)}</div></div><span class="o"></span>${b.w ? `<img alt="" loading="lazy" data-w="${esc(b.w)}">` : ''}<span class="mk"></span></div>`;
 }
 function pic(a) {
   const st = AU.get(a.n), g = st && st.top != null ? GC[st.top] : '#f26b21';
@@ -27,10 +31,10 @@ function pic(a) {
   const m = (ini[0] || '') + (ini.length > 1 ? ini[ini.length - 1] : '');
   return `<div class="pic" style="--g:${g}">${esc(m)}${a.w ? `<img alt="" loading="lazy" data-w="${esc(a.w)}">` : ''}</div>`;
 }
-const WI = new Map(); let wikiOff = false, wikiBusy = false;
+const WI = new Map(); let wikiOff = false, wikiBusy = false, wikiFails = 0;
 function applyWiki() {
   for (const img of document.querySelectorAll('img[data-w]:not([src])')) { const w = WI.get(img.dataset.w); if (w && w.img) img.src = w.img; }
-  const sum = document.querySelector('[data-sum]'); if (sum && !sum.textContent) { const w = WI.get(sum.dataset.sum); if (w && w.ex) sum.textContent = w.ex; }
+  for (const sum of document.querySelectorAll('[data-sum]')) if (!sum.textContent) { const w = WI.get(sum.dataset.sum); if (w && w.ex) sum.textContent = w.ex; }
 }
 function loadWiki(extra) {
   if (wikiOff || wikiBusy) return;
@@ -40,7 +44,7 @@ function loadWiki(extra) {
   if (!titles.length) return;
   wikiBusy = true;
   const u = 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages%7Cpageprops%7Cextracts&exintro=1&explaintext=1&exsentences=3&exlimit=max&piprop=thumbnail&pithumbsize=400&pilicense=any&ppprop=disambiguation&titles=' + encodeURIComponent(titles.join('|'));
-  fetch(u).then(r => r.json()).then(j => {
+  fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(j => {
     const q = j.query || {}, map = {}, pg = {};
     for (const n of (q.normalized || []).concat(q.redirects || [])) map[n.from] = n.to;
     for (const p of q.pages || []) pg[p.title] = p;
@@ -51,8 +55,8 @@ function loadWiki(extra) {
       if (dis || !/^https:\/\/upload\.wikimedia\.org\//.test(img)) img = '';
       WI.set(t, {img, ex: !dis && p && p.extract ? p.extract : ''});
     }
-    wikiBusy = false; applyWiki(); loadWiki();
-  }).catch(() => { wikiOff = true; wikiBusy = false; });
+    wikiBusy = false; wikiFails = 0; applyWiki(); loadWiki();
+  }).catch(() => { wikiBusy = false; if (++wikiFails >= 3) wikiOff = true; else setTimeout(() => loadWiki(titles), 2500 * wikiFails); });
 }
 document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.w) { t.removeAttribute('src'); t.removeAttribute('data-w'); } }, true);
 const afterRender = () => requestAnimationFrame(() => { applyWiki(); loadWiki(); });
@@ -71,7 +75,24 @@ const pct = (arr, v) => { let lo = 0, eq = 0; for (const x of arr) { if (x < v) 
 const bp = b => pct(PCT.b, b.r), fp = f => pct(PCT.f, mr(f));
 function verdict(b, f) { if (mr(f) == null) return null; const d = bp(b) - fp(f); return d > 10 ? 'b' : d < -10 ? 'm' : 't'; }
 const WIN = {b: 'Book wins', m: 'Movie wins', t: 'Tie'};
-function openBook(i) {
+const markBtns = (b, cls) => ['w', 'r'].map(m => `<button type="button" class="${cls}" data-mark="${m}" data-mk="${esc(b.k)}" aria-pressed="${MINE[b.k] === m}"${cls ? '' : ` aria-label="${m === 'r' ? 'Read' : 'Want to read'}: ${esc(b.t)}"`}>${m === 'r' ? (cls ? "I've read it" : 'Read') : (cls ? 'Want to read' : 'Want')}</button>`).join('');
+// Books alike: genre first, then a shared place, the same author, era, and how widely read each is.
+function likeness(a, b) {
+  let s = a.g === b.g ? 4 : 0;
+  if (a.a === b.a) s += 1.5;
+  const at = p => p.w || p.n, pa = (a.p || []).map(at);
+  if ((b.p || []).some(p => pa.includes(at(p)))) s += 1.5;
+  s += 2.5 * Math.exp(-Math.abs(a.y - b.y) / 35);
+  if (a.l && b.l) s += .8;
+  if (a.h && b.h) s += .4;
+  return s + Math.min(1, (b.n || 0) / 3000) + ((b.r || 3.8) - 3.8);
+}
+function alike(i, n) {
+  const per = new Map(), out = [];
+  for (const [j] of B.map((b, j) => [j, likeness(B[i], b)]).filter(x => x[0] !== i).sort((p, q) => q[1] - p[1])) { const c = per.get(B[j].a) || 0; if (c >= 2) continue; per.set(B[j].a, c + 1); out.push(j); if (out.length === n) break; }
+  return out;
+}
+function drawBook(i) {
   const b = B[i]; if (!b) return;
   const pl = (b.p || []).filter(p => p.n).map(p => `<li>${esc(p.n)}${p.y0 != null ? ', ' + esc(yrs(p.y0, p.y1)) : ''}</li>`).join('');
   const wl = (b.p || []).filter(p => p.w).map(p => esc(p.w)).join(', ');
@@ -80,16 +101,17 @@ function openBook(i) {
   $('dBody').innerHTML = `<div class="dtop"><div>${cover(b)}</div><div><h3 id="dTitle">${esc(b.t)}</h3>
    <p style="margin:0 0 6px">by <button type="button" class="alink" data-au="${esc(b.a)}">${esc(b.a)}</button></p>
    <p class="sm" style="margin:0 0 10px">${esc(yr(b.y))} · ${esc(G[b.g])}${b.h ? ' · ' + (b.h === 1 ? 'one of the most assigned books in US high schools' : 'often assigned in US high schools') : ''}</p>
-   <p data-sum="${esc(b.w || '')}" style="margin:0"></p></div></div>
+   <div class="marks">${markBtns(b, 'btn')}</div><p data-sum="${esc(b.w || '')}" style="margin:0"></p></div></div>
    <div class="kv">${b.r ? `<div><span>Goodreads</span><b>${b.r.toFixed(2)}</b>${b.n ? ` <span>${kN(b.n)} ratings</span>` : ''}</div>` : ''}${b.s ? `<div><span>Copies sold</span><b>${milS(b.s)}</b><span>${b.sw ? 'Wikipedia estimate' : 'reported estimate'}</span></div>` : ''}${b.c ? `<div><span>Critics' score</span><b>${b.c}</b><span>${b.l.length} list${b.l.length > 1 ? 's' : ''} or prizes</span></div>` : ''}${best ? `<div><span>US top 10 of the year</span><b>${esc(best)}</b></div>` : ''}</div>
    ${b.l ? `<p class="sm" style="margin:0 0 10px">On: ${b.l.split('').map(c => esc(LISTS[c])).join(', ')}</p>` : ''}
    ${pl ? `<h3 style="font-size:16px;margin-top:14px">Where it's set</h3><ul style="margin:0;padding-left:20px">${pl}</ul>` : ''}${wl ? `<p class="sm">Set in a made-up world: ${wl}</p>` : ''}
    ${films ? `<h3 style="font-size:16px;margin-top:14px">On screen</h3><ul style="margin:0;padding-left:20px">${films}</ul><p class="sm" style="margin-top:4px">${b.r && hasAd(b) ? `The book rates higher on Goodreads than ${bp(b)}% of the adapted books here; the winner is whichever version ranks higher on its own site (movies judged on ${SRC[adSrc][0]}).` : ''}</p>` : ''}
+   <h3 style="font-size:16px;margin-top:18px">More like this</h3><div class="like">${alike(i, 6).map(tile).join('')}</div>
    ${b.w ? `<p style="margin-top:14px"><a rel="noopener" target="_blank" href="https://en.wikipedia.org/wiki/${encodeURIComponent(b.w.replace(/ /g, '_'))}">Read more on Wikipedia</a></p>` : ''}`;
   if (!dlg.open) dlg.showModal(); dlg.querySelector('.sheet').scrollTop = 0;
   if (b.w) loadWiki([b.w]); afterRender();
 }
-function openAuthor(name) {
+function drawAuthor(name) {
   const a = AM.get(name); if (!a) return;
   const st = AU.get(name) || {books: [], best: [], gc: []};
   const bks = st.books.map(i => B[i]);
@@ -119,16 +141,31 @@ document.addEventListener('click', e => {
   if (t.closest('#gBody') && !t.closest('.tli')) return;
   if (t.dataset.b != null) openBook(+t.dataset.b); else openAuthor(t.dataset.au);
 });
-const row = (i, sub, v, n) => { const b = B[i]; return `<li data-b="${i}">${n != null ? `<span class="n">${n}</span>` : '<span></span>'}<div>${cover(b)}</div><div><div class="tt">${esc(b.t)}</div><div class="sub">${esc(b.a)}${sub ? ' · ' + esc(sub) : ''}</div></div><span class="v">${esc(v || '')}</span></li>`; };
+
+// ---------- my shelf marks ----------
+function setMark(k, m) {
+  if (MINE[k] === m) delete MINE[k]; else MINE[k] = m;
+  store.set('mine', MINE);
+  for (const c of document.querySelectorAll('.cv[data-k]')) if (c.dataset.k === k) { if (MINE[k]) c.dataset.m = MINE[k]; else delete c.dataset.m; }
+  for (const b of document.querySelectorAll('[data-mk]')) if (b.dataset.mk === k) b.setAttribute('aria-pressed', MINE[k] === b.dataset.mark);
+  if (current === 'my-shelf') renderMine();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-mark]'); if (b) setMark(b.dataset.mk, b.dataset.mark); });
+addEventListener('storage', e => { if (e.key === 'shelf-mine') { MINE = store.get('mine', {}) || {}; done.clear(); RENDER[current](); done.add(current); } });
+const row = (i, sub, v, n) => { const b = B[i]; return `<li data-b="${i}">${n != null ? `<span class="n">${n}</span>` : '<span></span>'}<div>${cover(b)}</div><div><button type="button" class="tt lk">${esc(b.t)}</button><div class="sub">${esc(b.a)}${sub ? ' · ' + esc(sub) : ''}</div></div><span class="v">${esc(v || '')}</span></li>`; };
 const tile = i => { const b = B[i]; return `<button type="button" class="bk" data-b="${i}">${cover(b)}<div class="t">${esc(b.t)}</div><div class="s">${esc(b.a)}</div></button>`; };
 
 // ---------- browse ----------
-function renderBrowse() {
+function renderHero() {
   const pool = B.map((b, i) => i).filter(i => B[i].r >= 4 && B[i].n >= 400);
   const hi = pool[Math.floor(Math.random() * pool.length)], hb = B[hi];
-  $('hero').innerHTML = `<button type="button" class="bk" data-b="${hi}">${cover(hb)}</button><div><span class="chip" style="--g:${GC[hb.g]}">${esc(G[hb.g])}</span><h3>${esc(hb.t)}</h3><p class="by">${esc(hb.a)} · ${esc(yr(hb.y))}</p><p data-sum="${esc(hb.w || '')}"></p><p class="sm">${[hb.r ? `★ ${hb.r.toFixed(2)} on Goodreads` : '', hb.s ? milS(hb.s) + ' copies sold' : '', hb.f ? 'Filmed ' + hb.f[0].y : ''].filter(Boolean).join(' · ')}</p><button type="button" class="btn pri" data-b="${hi}">Open the book</button> <button type="button" class="btn" id="heroNext">Show me another</button></div>`;
-  $('heroNext').onclick = () => { renderBrowse(); };
+  $('hero').innerHTML = `<button type="button" class="bk" data-b="${hi}">${cover(hb)}</button><div><span class="chip" style="--g:${GC[hb.g]}">${esc(G[hb.g])}</span><h3>${esc(hb.t)}</h3><p class="by">${esc(hb.a)} · ${esc(yr(hb.y))}</p><p data-sum="${esc(hb.w || '')}"></p><p class="sm">${[hb.r ? `★ ${hb.r.toFixed(2)} on Goodreads` : '', hb.s ? milS(hb.s) + ' copies sold' : '', hb.f ? 'Filmed ' + hb.f[0].y : '', (hb.p || []).some(p => p.n || p.w) ? 'Set in ' + (hb.p[0].n || hb.p[0].w) : ''].filter(Boolean).join(' · ')}</p><div class="gbtns"><button type="button" class="btn pri" data-b="${hi}">Open the book</button><button type="button" class="btn" id="heroNext">Show me another</button></div></div>`;
+  $('heroNext').onclick = () => { renderHero(); $('heroNext').focus(); };
   if (hb.w) loadWiki([hb.w]);
+  afterRender();
+}
+function renderBrowse() {
+  renderHero();
   const all = B.map((b, i) => i), by = f => (p, q) => (f(B[q]) ?? -1e9) - (f(B[p]) ?? -1e9);
   const shelves = [
     ['The biggest sellers of all time', 'copies sold', all.filter(i => B[i].s).sort(by(b => b.s))],
@@ -149,8 +186,97 @@ function renderBrowse() {
 }
 $('shelves').addEventListener('click', e => { const b = e.target.closest('[data-sc]'); if (!b) return; const r = $('row' + b.dataset.sc); r.scrollBy({left: +b.dataset.d * r.clientWidth * .85, behavior: 'smooth'}); });
 
+// ---------- all books ----------
+let bkMore = 60;
+const eachBook = f => B.map((b, i) => i).filter(i => f(B[i]));
+const markTile = i => `<div>${tile(i)}<div class="qm">${markBtns(B[i], '')}</div></div>`;
+function renderBooks() {
+  const t = fold($('bkFind').value.trim()), g = +$('bkGenre').value, era = $('bkEra').value, only = $('bkOnly').value, s = $('bkSort').value;
+  const [lo, hi] = era ? era.split(',').map(Number) : [-1e9, 1e9];
+  const ok = {'': () => true, new: b => !MINE[b.k], prize: b => b.c, film: b => b.f, school: b => b.h}[only];
+  const list = eachBook(b => (g < 0 || b.g === g) && b.y >= lo && b.y <= hi && ok(b) && (!t || b.q.includes(t)));
+  const num = f => (p, q) => (f(B[q]) ?? -1e9) - (f(B[p]) ?? -1e9);
+  list.sort(s === 't' ? (p, q) => B[p].t.replace(/^(The|A|An) /, '').localeCompare(B[q].t.replace(/^(The|A|An) /, '')) : num({n: b => b.n, r: b => b.r, c: b => b.c, s: b => b.s, new: b => b.y, old: b => -b.y}[s]));
+  $('bkCount').textContent = list.length ? `${list.length} book${list.length === 1 ? '' : 's'}` : 'No books match. Try fewer filters.';
+  $('bkGrid').innerHTML = list.slice(0, bkMore).map(markTile).join('');
+  $('bkMoreP').hidden = list.length <= bkMore;
+  $('bkMore').textContent = `Show ${Math.min(60, list.length - bkMore)} more of ${list.length - bkMore}`;
+  afterRender();
+}
+['bkFind', 'bkGenre', 'bkEra', 'bkOnly', 'bkSort'].forEach(id => $(id).addEventListener('input', () => { bkMore = 60; renderBooks(); }));
+$('bkMore').onclick = () => { const at = bkMore; bkMore += 60; renderBooks(); $('bkGrid').children[at]?.querySelector('button').focus({preventScroll: true}); };
+
+// ---------- my shelf ----------
+function renderMine() {
+  const read = eachBook(b => MINE[b.k] === 'r'), want = eachBook(b => MINE[b.k] === 'w');
+  const pop = l => l.slice().sort((p, q) => (B[q].n || 0) - (B[p].n || 0));
+  if (!read.length && !want.length) {
+    $('myBody').innerHTML = `<p style="max-width:60ch">Nothing here yet. Mark the ones you've read below to see how far you are through the school shelf and the critics' lists, and what to read next.</p><h3 style="margin-top:22px">Start with the ones most people have read</h3><div class="bgrid">${pop(eachBook(() => true)).slice(0, 18).map(markTile).join('')}</div><p style="margin-top:22px"><a href="#books">See all ${B.length} books</a></p>`;
+    return afterRender();
+  }
+  let html = `<div class="facts"><div class="fact"><b>${read.length}</b><span>read, of ${B.length} here</span></div><div class="fact"><b>${want.length}</b><span>want to read</span></div>`;
+  if (read.length) {
+    const old = read.reduce((p, q) => B[q].y < B[p].y ? q : p), rated = read.filter(i => B[i].r);
+    if (rated.length) html += `<div class="fact"><b>${(rated.reduce((s, i) => s + B[i].r, 0) / rated.length).toFixed(2)}</b><span>average Goodreads rating of what you've read</span></div>`;
+    html += `<div class="fact"><b>${esc(B[old].t)}</b><span>the oldest you've read (${esc(yr(B[old].y))})</span></div>`;
+  }
+  html += '</div>';
+  const grid = (t, l) => l.length ? `<h3 style="margin-top:26px">${t}</h3><div class="bgrid">${l.map(markTile).join('')}</div>` : '';
+  html += grid('Want to read', pop(want));
+  if (read.length) {
+    // Suggestions: score every unmarked book by its closest matches among those read.
+    const sc = eachBook(b => !MINE[b.k]).map(i => [i, read.map(j => likeness(B[j], B[i])).sort((p, q) => q - p).slice(0, 3).reduce((s, v) => s + v, 0)]).sort((p, q) => q[1] - p[1]);
+    const per = new Map(), next = [];
+    for (const [i] of sc) { if (per.has(B[i].a)) continue; per.set(B[i].a, 1); next.push(i); if (next.length === 6) break; }
+    html += grid("Because of what you've read", next);
+    const sets = [['High school staples', b => b.h === 1], ['Every school book', b => b.h], ['Sold 20 million or more', b => b.s >= 20], ...Object.entries(LISTS).map(([c, n]) => [n, b => (b.l || '').includes(c)])];
+    const prog = sets.map(([n, f]) => { const l = eachBook(f); return [n, l.filter(i => MINE[B[i].k] === 'r').length, l.length]; }).filter(x => x[2]);
+    const gen = G.map((g, k) => [g, read.filter(i => B[i].g === k).length, '']).filter(x => x[1]).sort((p, q) => q[1] - p[1]);
+    html += `<div class="split" style="margin-top:30px"><div class="card"><h3>How far through each list you are</h3><p class="note" style="margin-bottom:10px">Counts only the books on this site.</p><div class="bars">${prog.map(([n, a, b]) => `<div class="bar" style="cursor:default"><span>${esc(n)}</span><div class="tr"><i style="width:${a / b * 100}%"></i></div><b>${a} of ${b}</b></div>`).join('')}</div></div><div class="card"><h3>What you read</h3><div class="bars">${barsHTML(gen, gen[0][1], v => v)}</div></div></div>`;
+  }
+  html += grid('Read', pop(read));
+  // A click on a mark redraws this page, so put the focus back on the same button.
+  const f = document.activeElement, key = f && f.closest('#myBody') && f.dataset.mk ? [f.dataset.mk, f.dataset.mark] : null;
+  $('myBody').innerHTML = html;
+  if (key) [...$('myBody').querySelectorAll('[data-mk]')].find(b => b.dataset.mk === key[0] && b.dataset.mark === key[1])?.focus({preventScroll: true});
+  afterRender();
+}
+
+// ---------- search ----------
+const sDlg = $('sDlg');
+function openSearch() { if (sDlg.open || dlg.open || !B.length) return; $('sIn').value = ''; drawSearch(); sDlg.showModal(); $('sIn').focus(); }
+function drawSearch() {
+  const t = fold($('sIn').value.trim());
+  if (!t) { $('sOut').innerHTML = `<p class="sm" style="padding:8px">Try "Dickens", "Blade Runner", "Paris" or a best-seller from 1955.</p>`; return; }
+  const rank = s => { const k = fold(s); return k === t || k.replace(/^(the|a|an) /, '') === t ? 0 : k.replace(/^(the|a|an) /, '').startsWith(t) || k.startsWith(t) ? 1 : k.includes(' ' + t) ? 2 : k.includes(t) ? 3 : 9; };
+  const au = A.map(a => [a, rank(a.n)]).filter(x => x[1] < 9).sort((p, q) => p[1] - q[1] || (AU.get(q[0].n).books.length + AU.get(q[0].n).best.length) - (AU.get(p[0].n).books.length + AU.get(p[0].n).best.length)).slice(0, 5);
+  const bk = eachBook(b => b.q.includes(t)).map(i => { const b = B[i], film = (b.f || []).find(f => fold(f.t).includes(t)), pl = (b.p || []).find(p => fold(p.n || p.w).includes(t)); const r = Math.min(rank(b.t), fold(b.a).includes(t) ? 4 : 9, film ? 5 : 9, pl ? 6 : 9); return [i, r, r === 5 ? `filmed as ${film.t} (${film.y})` : r === 6 ? `set in ${pl.n || pl.w}` : '']; }).sort((p, q) => p[1] - q[1] || (B[q[0]].n || 0) - (B[p[0]].n || 0)).slice(0, 20);
+  const seen = new Set(), old = BEST.filter(r => r[4] < 0 && (fold(r[2]).includes(t) || String(r[0]) === t) && !seen.has(r[2] + r[3]) && seen.add(r[2] + r[3])).slice(0, 10);
+  let html = '';
+  if (au.length) html += '<h3>Authors</h3>' + au.map(([a]) => `<button type="button" class="sr" data-au="${esc(a.n)}">${pic(a)}<div><b>${esc(a.n)}</b><span>${AU.get(a.n).books.map(i => B[i].t).slice(0, 3).map(esc).join(', ')}</span></div></button>`).join('');
+  if (bk.length) html += '<h3>Books</h3>' + bk.map(([i, , why]) => `<button type="button" class="sr" data-b="${i}">${cover(B[i])}<div><b>${esc(B[i].t)}</b><span>${esc(B[i].a)}, ${esc(yr(B[i].y))}${why ? ' · ' + esc(why) : ''}</span></div></button>`).join('');
+  if (old.length) html += '<h3>On the yearly best-seller lists</h3>' + old.map(r => `<button type="button" class="sr" data-yr="${r[0]}">${cover({t: r[2], a: r[3]})}<div><b>${esc(r[2])}</b><span>${esc(r[3])} · #${r[1]} in ${r[0]}</span></div></button>`).join('');
+  $('sOut').innerHTML = html || '<p class="sm" style="padding:8px">Nothing here by that name.</p>';
+  $('sOut').scrollTop = 0; clearTimeout(sWait); sWait = setTimeout(afterRender, 300);
+}
+let sWait = null;
+$('sIn').addEventListener('input', drawSearch);
+$('sOpen').onclick = openSearch; $('sClose').onclick = () => sDlg.close();
+sDlg.addEventListener('click', e => {
+  if (e.target === sDlg) return sDlg.close();
+  const r = e.target.closest('.sr'); if (!r) return;
+  sDlg.close();
+  if (r.dataset.yr) { bsY = +r.dataset.yr; stopBest(); renderBest(); done.add('best-sellers'); location.hash = '#best-sellers'; }
+});
+sDlg.addEventListener('keydown', e => {
+  const l = [...$('sOut').querySelectorAll('.sr')], k = l.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') (l[k + 1] || l[k])?.focus(); else if (e.key === 'ArrowUp' && k >= 0) (l[k - 1] || $('sIn')).focus(); else if (e.key === 'Enter' && e.target === $('sIn') && l[0]) l[0].click(); else return;
+  e.preventDefault();
+});
+document.addEventListener('keydown', e => { if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !dlg.open) { e.preventDefault(); openSearch(); } });
+
 // ---------- authors ----------
-function barsHTML(items, max, fmt) { return items.map(([label, v, attr]) => `<div class="bar" ${attr || ''}><span>${esc(label)}</span><div class="tr"><i style="width:${Math.max(2, v / max * 100)}%"></i></div><b>${esc(fmt(v))}</b></div>`).join(''); }
+function barsHTML(items, max, fmt) { return items.map(([label, v, attr]) => `<div class="bar" ${attr || 'style="cursor:default"'}>${attr ? `<button type="button" class="lk">${esc(label)}</button>` : `<span>${esc(label)}</span>`}<div class="tr"><i style="width:${Math.max(2, v / max * 100)}%"></i></div><b>${esc(fmt(v))}</b></div>`).join(''); }
 function renderAuthors() {
   const top = A.filter(a => a.s).sort((p, q) => q.s - p.s).slice(0, 15);
   $('auTop').innerHTML = barsHTML(top.map(a => [a.n, a.s, `data-au="${esc(a.n)}"`]), top[0].s, v => (v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, '') + ' billion' : Math.round(v) + 'M'));
@@ -182,23 +308,24 @@ function setBestYear(y) {
   $('bsRange').value = bsY; $('bsYear').textContent = bsY;
   const rows = BY.get(bsY) || [];
   $('bsListTitle').textContent = `The best-selling novels of ${bsY}`;
-  $('bsBoard').innerHTML = rows.map(r => r[4] >= 0 ? row(r[4], yr(B[r[4]].y) !== String(bsY) ? 'published ' + yr(B[r[4]].y) : '', '', r[1]) : `<li ${AM.has(r[3]) ? `data-au="${esc(r[3])}"` : ''}><span class="n">${r[1]}</span><div>${cover({t: r[2], a: r[3]})}</div><div><div class="tt">${esc(r[2])}</div><div class="sub">${esc(r[3])}</div></div><span></span></li>`).join('');
+  $('bsBoard').innerHTML = rows.map(r => r[4] >= 0 ? row(r[4], yr(B[r[4]].y) !== String(bsY) ? 'published ' + yr(B[r[4]].y) : '', '', r[1]) : `<li ${AM.has(r[3]) ? `data-au="${esc(r[3])}"` : ''}><span class="n">${r[1]}</span><div>${cover({t: r[2], a: r[3]})}</div><div>${AM.has(r[3]) ? `<button type="button" class="tt lk">${esc(r[2])}</button>` : `<div class="tt">${esc(r[2])}</div>`}<div class="sub">${esc(r[3])}</div></div><span></span></li>`).join('');
   const d = Math.floor(bsY / 10) * 10, c = new Map();
   for (const r of BEST) if (r[0] >= d && r[0] <= d + 9) c.set(r[3], (c.get(r[3]) || 0) + 1);
   const top = [...c].sort((p, q) => q[1] - p[1]).slice(0, 10);
   $('bsDecTitle').textContent = `Who ruled the ${d}s`;
   $('bsDecNote').textContent = `Books each author put in the yearly top 10 from ${d} to ${Math.min(d + 9, 2024)}.`;
   $('bsDec').innerHTML = barsHTML(top.map(([n, v]) => [n, v, AM.has(n) ? `data-au="${esc(n)}"` : '']), top[0] ? top[0][1] : 1, v => v);
-  $('bsStrip').innerHTML = bsTop.map(n => { const per = new Array(125).fill(0); let tot = 0; for (const r of BEST) if (r[3] === n) { per[r[0] - 1900]++; tot++; } return `<div class="srow" ${AM.has(n) ? `data-au="${esc(n)}"` : ''}><span>${esc(n)}</span><div class="cells">${per.map((v, k) => `<i class="${v ? 'on' + Math.min(3, v) : ''}${k === bsY - 1900 ? ' now' : ''}"></i>`).join('')}</div><b style="text-align:right">${tot}</b></div>`; }).join('');
+  $('bsStrip').innerHTML = bsTop.map(n => { const per = new Array(125).fill(0); let tot = 0; for (const r of BEST) if (r[3] === n) { per[r[0] - 1900]++; tot++; } return `<div class="srow" ${AM.has(n) ? `data-au="${esc(n)}"` : ''}>${AM.has(n) ? `<button type="button" class="lk">${esc(n)}</button>` : `<span>${esc(n)}</span>`}<div class="cells">${per.map((v, k) => `<i class="${v ? 'on' + Math.min(3, v) : ''}${k === bsY - 1900 ? ' now' : ''}"></i>`).join('')}</div><b style="text-align:right">${tot}</b></div>`; }).join('');
   afterRender();
 }
 $('bsRange').addEventListener('input', e => setBestYear(+e.target.value));
 $('bsPrev').onclick = () => setBestYear(bsY - 1); $('bsNext').onclick = () => setBestYear(bsY + 1);
+function stopBest() { clearInterval(bsTimer); bsTimer = null; $('bsPlay').textContent = 'Play'; }
 $('bsPlay').onclick = () => {
-  if (bsTimer) { clearInterval(bsTimer); bsTimer = null; $('bsPlay').textContent = 'Play'; return; }
+  if (bsTimer) return stopBest();
   if (bsY >= 2024) setBestYear(1900);
   $('bsPlay').textContent = 'Pause';
-  bsTimer = setInterval(() => { if (bsY >= 2024) { $('bsPlay').click(); return; } setBestYear(bsY + 1); }, 650);
+  bsTimer = setInterval(() => { if (bsY >= 2024) return stopBest(); setBestYear(bsY + 1); }, 650);
 };
 
 // ---------- critics vs readers ----------
@@ -245,7 +372,7 @@ function renderSchool() {
   const s = $('scSort').value;
   const list = B.map((b, i) => i).filter(i => B[i].h && B[i].r && (!scW || B[i].h === scW)).sort((p, q) => s === 'y' ? B[p].y - B[q].y : s === 'n' ? (B[q].n || 0) - (B[p].n || 0) : B[q].r - B[p].r);
   const rs = list.map(i => B[i].r).sort((p, q) => p - q), q1 = rs[Math.floor(rs.length * .2)], q3 = rs[Math.floor(rs.length * .8)];
-  $('scBars').innerHTML = list.map(i => { const b = B[i]; const col = b.r <= q1 ? 'var(--bad)' : b.r >= q3 ? 'var(--good)' : 'var(--or)'; return `<div class="bar" data-b="${i}"><span><b>${esc(b.t)}</b> <span class="sm">${esc(b.a)}, ${esc(yr(b.y))}${b.f ? ' · filmed' : ''}</span></span><div class="tr"><i style="width:${Math.max(3, (b.r - 3) / 1.65 * 100)}%;background:${col}"></i></div><b>${b.r.toFixed(2)}</b></div>`; }).join('');
+  $('scBars').innerHTML = list.map(i => { const b = B[i]; const col = b.r <= q1 ? 'var(--bad)' : b.r >= q3 ? 'var(--good)' : 'var(--or)'; return `<div class="bar" data-b="${i}"><span><button type="button" class="lk sm-t">${esc(b.t)}</button> <span class="sm">${esc(b.a)}, ${esc(yr(b.y))}${b.f ? ' · filmed' : ''}</span></span><div class="tr"><i style="width:${Math.max(3, (b.r - 3) / 1.65 * 100)}%;background:${col}"></i></div><b>${b.r.toFixed(2)}</b></div>`; }).join('');
 }
 $('scWhich').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; scW = +b.dataset.k; renderSchool(); });
 $('scSort').addEventListener('input', renderSchool);
@@ -269,7 +396,7 @@ function drawAdapt() {
   const d = i => bp(B[i]) - fp(B[i].f[0]);
   const list = B.map((b, i) => i).filter(i => hasAd(B[i]) && (g < 0 || B[i].g === g) && (!t || B[i].t.toLowerCase().includes(t) || B[i].f.some(f => f.t.toLowerCase().includes(t)) || B[i].a.toLowerCase().includes(t)))
     .sort((p, q) => s === 'b' ? d(q) - d(p) : s === 'm' ? d(p) - d(q) : s === 'f' ? mr(B[q].f[0]) - mr(B[p].f[0]) : B[q].f[0].y - B[p].f[0].y);
-  $('adList').innerHTML = (list.length ? '' : '<p class="empty">No books match.</p>') + list.slice(0, adMore).map(i => { const b = B[i], f = b.f[0], w = verdict(b, f); return `<div class="vs" data-b="${i}"><div>${cover(b)}</div><div><b>${esc(b.t)}</b><span class="win ${w}">${WIN[w]}</span><div class="sm">${esc(b.a)}, ${esc(yr(b.y))} · ${esc(f.t)} (${f.y})${b.f.length > 1 ? ` and ${esc(b.f[1].t)} (${b.f[1].y})` : ''}</div></div><div class="two"><div><span>Book</span><div class="tr"><i style="width:${b.r / 5 * 100}%;background:var(--or)"></i></div><b>${b.r.toFixed(2)}</b></div><div><span>Movie</span><div class="tr"><i style="width:${mr(f) / SRC[adSrc][1] * 100}%;background:var(--ink)"></i></div><b>${mr(f).toFixed(SRC[adSrc][2])}</b></div></div></div>`; }).join('') + (list.length > adMore ? `<p><button type="button" class="btn" id="adMoreBtn">Show ${Math.min(60, list.length - adMore)} more of ${list.length - adMore}</button></p>` : '');
+  $('adList').innerHTML = (list.length ? '' : '<p class="empty">No books match.</p>') + list.slice(0, adMore).map(i => { const b = B[i], f = b.f[0], w = verdict(b, f); return `<div class="vs" data-b="${i}"><div>${cover(b)}</div><div><button type="button" class="lk sm-t">${esc(b.t)}</button><span class="win ${w}">${WIN[w]}</span><div class="sm">${esc(b.a)}, ${esc(yr(b.y))} · ${esc(f.t)} (${f.y})${b.f.length > 1 ? ` and ${esc(b.f[1].t)} (${b.f[1].y})` : ''}</div></div><div class="two"><div><span>Book</span><div class="tr"><i style="width:${b.r / 5 * 100}%;background:var(--or)"></i></div><b>${b.r.toFixed(2)}</b></div><div><span>Movie</span><div class="tr"><i style="width:${mr(f) / SRC[adSrc][1] * 100}%;background:var(--ink)"></i></div><b>${mr(f).toFixed(SRC[adSrc][2])}</b></div></div></div>`; }).join('') + (list.length > adMore ? `<p><button type="button" class="btn" id="adMoreBtn">Show ${Math.min(60, list.length - adMore)} more of ${list.length - adMore}</button></p>` : '');
   if ($('adMoreBtn')) $('adMoreBtn').onclick = () => { adMore += 60; drawAdapt(); };
   afterRender();
 }
@@ -411,7 +538,7 @@ function drawTL() {
   $('gBody').innerHTML = `<div class="score"><span><b>${t.placed.length - 1}</b>placed</span><span><b>${Math.max(best, t.placed.length - 1)}</b>best</span></div>
    ${t.over ? `<div class="msg no" aria-live="polite">Not quite. ${esc(cur.t)} goes where it's outlined: ${esc(fmt(cur))}. You placed ${t.placed.length - 1}.</div><div class="gbtns" style="margin-bottom:14px"><button type="button" class="btn pri" data-g="tagain">Play again</button></div>`
     : `<div class="place"><div>${cover(cur)}</div><div><span class="sm">Place this book</span><h3 style="margin:2px 0">${esc(cur.t)}</h3><p class="sm" style="margin:0">${esc(cur.a)}${GM.stat === 's' ? ', ' + esc(yr(cur.y)) : ''}</p></div></div><div class="msg ok" aria-live="polite">${t.ok ? 'Right!' : ''}</div>`}
-   <div class="tl"><span class="sm">${GM.stat === 'y' ? 'Latest' : 'Most copies'}</span>${placed.map((i, k) => slot(k) + `<div class="tli ${i === t.last ? 'new' : ''}" data-b="${i}">${cover(B[i])}<div><div style="font-weight:700">${esc(B[i].t)}</div><div class="sm">${esc(B[i].a)}</div></div><b>${esc(GM.stat === 's' ? milS(B[i].s) : yr(B[i].y))}</b></div>`).join('')}${slot(placed.length)}${t.over ? '' : ''}<span class="sm">${GM.stat === 'y' ? 'Earliest' : 'Fewest copies'}</span></div>`;
+   <div class="tl"><span class="sm">${GM.stat === 'y' ? 'Latest' : 'Most copies'}</span>${placed.map((i, k) => slot(k) + `<div class="tli ${i === t.last ? 'new' : ''}" data-b="${i}">${cover(B[i])}<div><button type="button" class="lk sm-t">${esc(B[i].t)}</button><div class="sm">${esc(B[i].a)}</div></div><b>${esc(GM.stat === 's' ? milS(B[i].s) : yr(B[i].y))}</b></div>`).join('')}${slot(placed.length)}${t.over ? '' : ''}<span class="sm">${GM.stat === 'y' ? 'Earliest' : 'Fewest copies'}</span></div>`;
   if (t.over) { const el = document.querySelector(`.tli[data-b="${t.cur}"]`); if (el) el.classList.add('bad'); }
   afterRender();
 }
@@ -447,17 +574,49 @@ let hot = null;
 try { hot = window.claude && window.claude.hot; } catch (e) {}
 
 // ---------- routing ----------
-const VIEWS = ['browse', 'authors', 'best-sellers', 'critics', 'school', 'adaptations', 'map', 'games'];
-const RENDER = {browse: renderBrowse, authors: renderAuthors, 'best-sellers': renderBest, critics: renderCritics, school: renderSchool, adaptations: renderAdapt, map: renderMap, games: renderGames};
+const VIEWS = ['browse', 'books', 'my-shelf', 'authors', 'best-sellers', 'critics', 'school', 'adaptations', 'map', 'games'];
+const RENDER = {browse: renderBrowse, books: renderBooks, 'my-shelf': renderMine, authors: renderAuthors, 'best-sellers': renderBest, critics: renderCritics, school: renderSchool, adaptations: renderAdapt, map: renderMap, games: renderGames};
 let current = null; const done = new Set();
-function show() {
-  let v = location.hash.slice(1); if (!VIEWS.includes(v)) v = 'browse';
-  current = v;
-  for (const x of VIEWS) $('v-' + x).hidden = x !== v;
-  for (const a of $('nav').children) { if (a.getAttribute('href') === '#' + v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
-  if (!done.has(v) || v === 'map' || v === 'critics') { RENDER[v](); done.add(v); } else afterRender();
+// Books and authors have their own addresses (#book/dune, #author/frank-herbert) and open over whichever view is showing.
+// history.state.d counts how many of them were opened in a row, so closing goes back to the view underneath.
+const isDeep = () => /^#(book|author)\//.test(location.hash);
+function go(hash, draw) {
+  try { history.pushState({d: (isDeep() && history.state && history.state.d || 0) + 1}, '', hash); } catch (e) { return draw(); }
+  show();
 }
-addEventListener('hashchange', () => { if (dlg.open) dlg.close(); show(); });
+function openBook(i) { if (B[i]) go('#book/' + B[i].k, () => drawBook(i)); }
+function openAuthor(n) { if (AM.has(n)) go('#author/' + slug(n), () => drawAuthor(n)); }
+dlg.addEventListener('close', () => {
+  document.title = 'Shelf Life';
+  if (isDeep()) history.go(-(history.state && history.state.d || 1));
+});
+function show() {
+  let h = location.hash.slice(1); try { h = decodeURIComponent(h); } catch (e) {}
+  const m = h.match(/^(book|author)\/(.+)$/);
+  if (m) {
+    const i = m[1] === 'book' ? B.findIndex(b => b.k === m[2]) : -1, a = m[1] === 'author' ? A.find(a => slug(a.n) === m[2]) : null;
+    if (i < 0 && !a) { history.replaceState(null, '', '#' + (current || 'browse')); return showView(current || 'browse'); }
+    if (!(history.state && history.state.d)) { const to = location.hash; history.replaceState(null, '', '#' + (current || 'browse')); history.pushState({d: 1}, '', to); } // arrived by link
+    if (!current) showView('browse');
+    if (a) drawAuthor(a.n); else drawBook(i);
+    document.title = (a ? a.n : B[i].t) + ' · Shelf Life';
+    return;
+  }
+  if (dlg.open) dlg.close();
+  showView(VIEWS.includes(h) ? h : 'browse');
+}
+function showView(v) {
+  if (v === current) return;
+  const first = current == null;
+  if (bsTimer) stopBest(); if (MP.timer) stopMapPlay();
+  current = v;
+  document.body.classList.toggle('inner', v !== 'browse');
+  for (const x of VIEWS) $('v-' + x).hidden = x !== v;
+  for (const a of $('nav').children) { if (a.getAttribute('href') === '#' + v) { a.setAttribute('aria-current', 'page'); $('nav').scrollLeft = a.offsetLeft - $('nav').offsetLeft - ($('nav').clientWidth - a.offsetWidth) / 2; } else a.removeAttribute('aria-current'); }
+  if (!first) { const bar = document.querySelector('.navbar'), top = $('main').offsetTop - bar.offsetHeight; if (scrollY > top) scrollTo(0, top); }
+  if (!done.has(v) || ['map', 'critics', 'my-shelf', 'books'].includes(v)) { RENDER[v](); done.add(v); } else afterRender();
+}
+addEventListener('hashchange', () => { if (sDlg.open) sDlg.close(); show(); });
 let rz = null;
 new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (current === 'critics') drawCritics(); if (current === 'map') paintMap(); }, 80); }).observe($('main'));
 
@@ -465,6 +624,8 @@ new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(() => { if (current
 function boot(state) {
   fetch('data.json?v=3').then(r => r.json()).then(d => {
     G = d.genres; B = d.books; A = d.authors; BEST = d.best;
+    const titles = new Map(); for (const b of B) titles.set(slug(b.t), (titles.get(slug(b.t)) || 0) + 1);
+    for (const b of B) { b.k = slug(b.t); if (titles.get(b.k) > 1) b.k += '-' + slug(b.a); b.q = fold([b.t, b.a, ...(b.f || []).map(f => f.t), ...(b.p || []).map(p => p.n || p.w)].join(' | ')); }
     for (const a of A) AM.set(a.n, a);
     for (const a of A) AU.set(a.n, {books: [], best: [], gc: []});
     B.forEach((b, i) => { if (!AU.has(b.a)) { const a = {n: b.a}; A.push(a); AM.set(b.a, a); AU.set(b.a, {books: [], best: [], gc: []}); } AU.get(b.a).books.push(i); });
@@ -472,6 +633,7 @@ function boot(state) {
     for (const l of BY.values()) l.sort((p, q) => p[1] - q[1]);
     for (const [n, s] of AU) { const c = new Map(); let sum = 0, k = 0; for (const i of s.books) { c.set(B[i].g, (c.get(B[i].g) || 0) + 1); if (B[i].r) { sum += B[i].r; k++; } } s.gc = [...c].sort((p, q) => q[1] - p[1]); s.top = s.gc.length ? s.gc[0][0] : null; s.avg = k ? sum / k : null; }
     $('auGenre').innerHTML += G.map((g, k) => `<option value="${k}">${esc(g)}</option>`).join('');
+    $('bkGenre').innerHTML += G.map((g, k) => `<option value="${k}">${esc(g)}</option>`).join('');
     $('adGenre').innerHTML += G.map((g, k) => `<option value="${k}">${esc(g)}</option>`).join('');
     mapPoints();
     setPCT();
