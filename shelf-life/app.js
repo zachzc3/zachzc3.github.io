@@ -18,6 +18,8 @@ const cssColor = (v, fb) => { const e = document.createElement('i'); e.style.col
 
 const fold = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').toLowerCase();
 const slug = s => fold(s).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+// Other names people know a book by, for search and guessing.
+const ALSO = {'Nineteen Eighty-Four': '1984', "Harry Potter and the Sorcerer's Stone": "Harry Potter and the Philosopher's Stone", 'The Golden Compass': 'Northern Lights', "Alice's Adventures in Wonderland": 'Alice in Wonderland', 'Frankenstein': 'The Modern Prometheus', 'Moby-Dick': 'Moby Dick', 'One Hundred Years of Solitude': '100 Years of Solitude', 'Catch-22': 'Catch 22', 'Slaughterhouse-Five': 'Slaughterhouse 5'};
 let MINE = store.get('mine', {}); if (!MINE || typeof MINE !== 'object') MINE = {}; // book slug -> 'r' (read) or 'w' (want to read)
 
 // ---------- covers, photos and live Wikipedia lookups ----------
@@ -155,6 +157,41 @@ addEventListener('storage', e => { if (e.key === 'shelf-mine') { MINE = store.ge
 const row = (i, sub, v, n) => { const b = B[i]; return `<li data-b="${i}">${n != null ? `<span class="n">${n}</span>` : '<span></span>'}<div>${cover(b)}</div><div><button type="button" class="tt lk">${esc(b.t)}</button><div class="sub">${esc(b.a)}${sub ? ' · ' + esc(sub) : ''}</div></div><span class="v">${esc(v || '')}</span></li>`; };
 const tile = i => { const b = B[i]; return `<button type="button" class="bk" data-b="${i}">${cover(b)}<div class="t">${esc(b.t)}</div><div class="s">${esc(b.a)}</div></button>`; };
 
+// ---------- the bookshelf ----------
+const spineF = (b, w, h) => Math.max(11, Math.min(20, w * .56, (h - 78) / (b.t.length * .47))).toFixed(1); // shrink long titles to fit
+const spine = (i, mark, gap, tab) => { const b = B[i], w = Math.round(24 + Math.sqrt(Math.min(1, (b.n || 20) / 9000)) * 38), h = Math.round(158 + Math.max(0, Math.min(1, ((b.r || 3.8) - 3.3) / 1.3)) * 84); return `<div class="spw${gap ? ' gap' : ''}"><button type="button" class="sp v${Math.floor(hash(b.t + b.a) * 4)}" data-b="${i}" tabindex="${tab ? 0 : -1}" aria-label="${esc(b.t)}, ${esc(b.a)}, ${esc(yr(b.y))}" style="--w:${w}px;--h:${h}px;--f:${spineF(b, w, h)}px;--g:${GC[b.g]}"><b>${esc(b.t)}</b><i></i></button>${mark ? `<em>${esc(mark)}</em>` : ''}</div>`; };
+const period = y => y < 0 ? 'BC' : y < 1500 ? 'Before 1500' : y < 1800 ? '1500–1799' : y < 1900 ? (y < 1850 ? '1800–1849' : '1850–1899') : Math.floor(y / 10) * 10 + 's';
+const SHELVE = {
+  y: [(p, q) => B[p].y - B[q].y, b => period(b.y)],
+  g: [(p, q) => B[p].g - B[q].g || B[p].y - B[q].y, b => G[b.g]],
+  r: [(p, q) => (B[q].r || 0) - (B[p].r || 0), b => b.r ? '★ ' + (Math.floor(b.r * 10 + 1e-6) / 10).toFixed(1) : 'No rating'],
+  n: [(p, q) => (B[q].n || 0) - (B[p].n || 0), b => b.n >= 5000 ? '5 million+ ratings' : b.n >= 1000 ? '1 million+' : b.n >= 500 ? '500,000+' : b.n >= 100 ? '100,000+' : 'Under 100,000'],
+};
+function spinesHTML(list, how) {
+  const [cmp, label] = SHELVE[how]; let last = null;
+  return list.slice().sort(cmp).map((i, k) => { const l = label(B[i]), m = l !== last; last = l; return spine(i, m ? l : '', m && k > 0, k === 0); }).join('');
+}
+function renderSpines() {
+  const how = $('spSort').value, el = $('spines');
+  el.innerHTML = spinesHTML(B.map((b, i) => i), how);
+  el.scrollLeft = 0;
+  $('spInfo').textContent = 'Scroll along the shelf and pull out a book.';
+  // By year, start at the turn of the 20th century instead of Gilgamesh; the rest is a scroll to the left.
+  if (how === 'y') { const at = [...el.querySelectorAll('em')].find(e => e.textContent === '1900s'); if (at) el.scrollLeft = at.parentNode.offsetLeft; }
+}
+$('spSort').addEventListener('input', renderSpines);
+for (const ev of ['pointerover', 'focusin']) $('spines').addEventListener(ev, e => { const s = e.target.closest('.sp'); if (!s) return; const b = B[+s.dataset.b]; $('spInfo').innerHTML = `<b>${esc(b.t)}</b> by ${esc(b.a)}, ${esc(yr(b.y))}${b.r ? ` · ★ ${b.r.toFixed(2)}` : ''}`; });
+document.addEventListener('keydown', e => { // one tab stop per shelf, arrows move along it
+  const s = e.target.closest && e.target.closest('.sp'); if (!s || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const l = [...s.closest('.spines').querySelectorAll('.sp')], k = l.indexOf(s), n = l[e.key === 'Home' ? 0 : e.key === 'End' ? l.length - 1 : k + (e.key === 'ArrowRight' ? 1 : -1)];
+  e.preventDefault(); if (!n) return; s.tabIndex = -1; n.tabIndex = 0; n.focus();
+});
+function renderDaily() {
+  const m = mysToday(), n = mysNo();
+  $('daily').innerHTML = `<h3>Mystery book #${n}</h3><p>${m.over ? (m.won ? `You got today's in ${m.g.length}. A new one arrives at midnight.` : "Today's got away. A new one arrives at midnight.") : m.g.length ? `${6 - m.g.length} ${m.g.length === 5 ? 'guess' : 'guesses'} left on today's book.` : 'One famous book a day. Six guesses, and every guess tells you how close you are.'}</p><a href="#games" id="dailyGo">${m.over ? 'See the answer' : m.g.length ? 'Keep guessing' : 'Play today'}</a>`;
+  $('dailyGo').onclick = () => { GM.mode = 'mys'; MY.free = null; done.delete('games'); };
+}
+
 // ---------- browse ----------
 function renderHero() {
   const pool = B.map((b, i) => i).filter(i => B[i].r >= 4 && B[i].n >= 400);
@@ -165,7 +202,7 @@ function renderHero() {
   afterRender();
 }
 function renderBrowse() {
-  renderHero();
+  renderSpines(); renderHero(); renderDaily();
   const all = B.map((b, i) => i), by = f => (p, q) => (f(B[q]) ?? -1e9) - (f(B[p]) ?? -1e9);
   const shelves = [
     ['The biggest sellers of all time', 'copies sold', all.filter(i => B[i].s).sort(by(b => b.s))],
@@ -234,7 +271,7 @@ function renderMine() {
     const gen = G.map((g, k) => [g, read.filter(i => B[i].g === k).length, '']).filter(x => x[1]).sort((p, q) => q[1] - p[1]);
     html += `<div class="split" style="margin-top:30px"><div class="card"><h3>How far through each list you are</h3><p class="note" style="margin-bottom:10px">Counts only the books on this site.</p><div class="bars">${prog.map(([n, a, b]) => `<div class="bar" style="cursor:default"><span>${esc(n)}</span><div class="tr"><i style="width:${a / b * 100}%"></i></div><b>${a} of ${b}</b></div>`).join('')}</div></div><div class="card"><h3>What you read</h3><div class="bars">${barsHTML(gen, gen[0][1], v => v)}</div></div></div>`;
   }
-  html += grid('Read', pop(read));
+  html += read.length ? `<h3 style="margin-top:26px">Read</h3><div class="spines">${spinesHTML(read, 'y')}</div><div class="bgrid" style="margin-top:16px">${pop(read).map(markTile).join('')}</div>` : '';
   // A click on a mark redraws this page, so put the focus back on the same button.
   const f = document.activeElement, key = f && f.closest('#myBody') && f.dataset.mk ? [f.dataset.mk, f.dataset.mark] : null;
   $('myBody').innerHTML = html;
@@ -498,16 +535,17 @@ function mapHit(e) {
 function stopMapPlay() { clearInterval(MP.timer); MP.timer = null; $('mpPlay').textContent = 'Play'; }
 
 // ---------- games ----------
-const GM = {mode: 'hl', stat: 's', set: 'all', hl: null, tl: null};
+const GM = {mode: 'mys', stat: 's', set: 'all', hl: null, tl: null};
 const STATS = {s: ['Copies sold', b => b.s, b => mil(b.s)], r: ['Goodreads rating', b => b.r, b => b.r.toFixed(2)], y: ['Year published', b => b.y, b => yr(b.y)]};
 const SETS = {all: () => true, old: b => b.y < 1950, new: b => b.y >= 1950, kids: b => b.g === 7 || b.g === 8, school: b => !!b.h};
 const same = (st, a, b) => st === 's' ? Math.abs(a - b) <= Math.max(a, b) * .05 : st === 'r' ? Math.abs(a - b) < .015 : a === b;
 const pool = () => B.map((b, i) => i).filter(i => SETS[GM.set](B[i]) && STATS[GM.stat][1](B[i]) != null && (GM.stat !== 'r' || B[i].n >= 20));
 const bestKey = () => `best-${GM.mode}-${GM.stat}-${GM.set}`;
 function renderGames() {
-  const modes = [['hl', 's', 'Higher or Lower: copies sold'], ['hl', 'r', 'Higher or Lower: Goodreads'], ['hl', 'y', 'Higher or Lower: year'], ['tl', 'y', 'Timeline: year published'], ['tl', 's', 'Timeline: copies sold']];
-  $('gMode').innerHTML = modes.map(m => `<button type="button" data-m="${m[0]}" data-s="${m[1]}" aria-pressed="${GM.mode === m[0] && GM.stat === m[1]}">${esc(m[2])}</button>`).join('');
-  $('gSet').value = GM.set;
+  const modes = [['mys', 's', 'Mystery book'], ['hl', 's', 'Higher or Lower: copies sold'], ['hl', 'r', 'Higher or Lower: Goodreads'], ['hl', 'y', 'Higher or Lower: year'], ['tl', 'y', 'Timeline: year published'], ['tl', 's', 'Timeline: copies sold']];
+  $('gMode').innerHTML = modes.map(m => `<button type="button" data-m="${m[0]}" data-s="${m[1]}" aria-pressed="${GM.mode === m[0] && (m[0] === 'mys' || GM.stat === m[1])}">${esc(m[2])}</button>`).join('');
+  $('gSetL').hidden = GM.mode === 'mys'; $('gSet').value = GM.set;
+  if (GM.mode === 'mys') return drawMys();
   $('gNote').textContent = GM.mode === 'hl'
     ? `Is the second book's ${STATS[GM.stat][0].toLowerCase()} higher or lower than the first? The winner stays for the next round.${GM.stat === 's' ? ' Sales are rough public estimates, so books within 5% count either way.' : GM.stat === 'r' ? ' Ratings are approximate; a dead heat counts either way.' : ' The same year counts either way.'}`
     : `Place each book on your timeline, ${GM.stat === 'y' ? 'latest at the top and earliest at the bottom' : 'biggest seller at the top'}. One wrong placement ends the run.${GM.stat === 's' ? ' Sales are rough estimates, so books within 5% count either way.' : ''}`;
@@ -568,6 +606,99 @@ $('gBody').addEventListener('click', e => {
   }
 });
 
+// ---------- mystery book: one a day, six guesses ----------
+const MY = {free: null, note: ''};
+const dayNo = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
+const mysNo = () => dayNo() - Date.UTC(2026, 11, 23) / 864e5;
+let mysPool = null;
+function mysBooks() { // well-known books only, in one fixed shuffled order so none repeats until all have been used
+  if (!mysPool) mysPool = eachBook(b => b.n >= 250 && b.r && (b.p || []).length).sort((p, q) => hash('mystery ' + B[p].k) - hash('mystery ' + B[q].k));
+  return mysPool;
+}
+const mysAnswer = () => { const p = mysBooks(); return MY.free ? MY.free.a : p[((mysNo() % p.length) + p.length) % p.length]; };
+const byKey = k => B.findIndex(b => b.k === k);
+const mysLoad = () => MY.free || mysToday();
+function mysToday() { const m = store.get('mys', null); return m && m.day === dayNo() ? m : {day: dayNo(), g: [], over: false, won: false}; }
+function miles(a, b) { const r = Math.PI / 180, s = Math.sin((b.la - a.la) * r / 2) ** 2 + Math.cos(a.la * r) * Math.cos(b.la * r) * Math.sin((b.lo - a.lo) * r / 2) ** 2; return 7918 * Math.asin(Math.min(1, Math.sqrt(s))); }
+// Each clue is [label, text, how close: y exact, c close, n no].
+function clues(g, a) {
+  const arrow = d => d > 0 ? ' ↑' : d < 0 ? ' ↓' : '';
+  const dy = a.y - g.y, dr = g.r ? Math.round((a.r - g.r) * 100) / 100 : null;
+  const real = b => (b.p || []).filter(p => p.la != null), made = b => (b.p || []).filter(p => p.w).map(p => p.w);
+  let set;
+  if (real(g).length && real(a).length) {
+    let best = Infinity, at = null; for (const p of real(g)) for (const q of real(a)) { const d = miles(p, q); if (d < best) { best = d; at = p; } }
+    set = [at.n, best < 15 ? 'y' : best < 500 ? 'c' : 'n', best < 15 ? 'same place' : `${(best < 100 ? Math.round(best) : Math.round(best / 10) * 10).toLocaleString()} miles off`];
+  } else if (made(g).length && made(a).length) { const s = made(g).some(w => made(a).includes(w)); set = [made(g)[0], s ? 'y' : 'c', s ? 'same world' : 'a different made-up world']; }
+  else set = [real(g).length ? real(g)[0].n : made(g)[0] || 'Unknown', 'n', real(a).length ? 'it\'s set in a real place' : 'it\'s set in a made-up world'];
+  const film = !!g.f === !!a.f;
+  return [
+    ['Author', g.a, g.a === a.a ? 'y' : 'n', g.a === a.a ? 'same author' : 'someone else'],
+    ['Genre', G[g.g], g.g === a.g ? 'y' : 'n', g.g === a.g ? 'same genre' : 'another genre'],
+    ['Published', yr(g.y) + arrow(dy), !dy ? 'y' : Math.abs(dy) <= 10 ? 'c' : 'n', !dy ? 'same year' : dy > 0 ? 'it\'s newer' : 'it\'s older'],
+    ['Goodreads', dr == null ? 'No rating' : g.r.toFixed(2) + arrow(dr), dr === 0 ? 'y' : dr != null && Math.abs(dr) <= .1 ? 'c' : 'n', dr == null ? '' : !dr ? 'same rating' : dr > 0 ? 'it\'s higher' : 'it\'s lower'],
+    ['Setting', set[0], set[1], set[2]],
+    ['On screen', g.f ? 'Yes' : 'No', film ? 'y' : 'n', film ? 'same' : a.f ? 'it was filmed' : 'no well-known film'],
+  ];
+}
+function drawMys(focus) {
+  const m = mysLoad(), ai = mysAnswer(), a = B[ai], st = store.get('mysStats', {played: 0, won: 0, streak: 0, best: 0});
+  $('gNote').textContent = 'Name the book in six guesses. Each guess is compared with the mystery book, and the arrows say which way to go.';
+  const left = 6 - m.g.length, letters = a.t.replace(/^(The|A|An) /, '');
+  const hint = m.over ? '' : left <= 1 ? `Last guess. The author is ${a.a}.` : left <= 3 ? `Hint: the title starts with ${letters[0].toUpperCase()}${letters !== a.t ? ' (after “' + a.t.split(' ')[0] + '”)' : ''}.` : '';
+  const guesses = m.g.map(k => B[byKey(k)]).filter(Boolean);
+  const pips = Array.from({length: 6}, (_, k) => `<i class="${k < m.g.length ? (m.won && k === m.g.length - 1 ? 'w' : 'u') : ''}"></i>`).join('');
+  $('gBody').innerHTML = `<div class="mys"><h3 style="font:400 28px/1.1 'DM Serif Display',Georgia,serif">${MY.free ? 'Practice book' : 'Mystery book #' + mysNo()}</h3>
+   <div class="pips" role="img" aria-label="${m.g.length} of 6 guesses used">${pips}</div>
+   ${m.over ? `<div class="rev"><div>${cover(a)}</div><div><div class="msg ${m.won ? 'ok' : 'no'}" style="margin:0" aria-live="polite">${m.won ? `Got it in ${m.g.length}!` : 'Out of guesses. It was:'}</div><h3>${esc(a.t)}</h3><p style="margin:0">${esc(a.a)}, ${esc(yr(a.y))}</p><div class="gbtns">${MY.free ? '' : '<button type="button" class="btn pri" data-my="share">Share result</button>'}<button type="button" class="btn" data-bk="${ai}">About this book</button><button type="button" class="btn" data-my="free">${MY.free ? 'Another practice book' : 'Practice with a random book'}</button>${MY.free ? '<button type="button" class="btn" data-my="day">Today\'s book</button>' : ''}</div></div></div>`
+    : `${hint ? `<p class="mhint">${esc(hint)}</p>` : ''}<div class="mbox"><input type="search" id="mIn2" autocomplete="off" placeholder="Guess a title or author" aria-label="Guess ${m.g.length + 1} of 6: type a title or author"><div id="mList"></div></div>`}
+   ${guesses.length ? '<div class="key"><span><i style="background:#1f7a44"></i>Match</span><span><i style="background:#e8b93c"></i>Close: within 10 years, 0.1 stars or 500 miles</span></div>' : ''}
+   ${guesses.slice().reverse().map(g => `<div class="gs"><h3>${esc(g.t)} <span>${esc(g.a)}</span></h3><div class="cl">${clues(g, a).map(c => `<div class="${c[2]}"><span>${c[0]}</span>${esc(c[1])}<span>${esc(c[3])}</span></div>`).join('')}</div></div>`).join('')}
+   ${MY.free || !st.played ? '' : `<div class="score" style="margin-top:20px"><span><b>${st.played}</b>played</span><span><b>${Math.round(st.won / st.played * 100)}%</b>solved</span><span><b>${st.streak}</b>day streak</span><span><b>${st.best}</b>best streak</span></div>`}</div>`;
+  const inp = $('mIn2');
+  if (inp) { inp.addEventListener('input', () => mysSuggest(m)); if (focus) inp.focus(); }
+  else if (focus) $('gBody').querySelector('.rev .btn').focus();
+  afterRender();
+}
+function mysSuggest(m) {
+  const t = fold($('mIn2').value.trim());
+  const l = !t ? [] : eachBook(b => !m.g.includes(b.k) && fold([b.t, ALSO[b.t], b.a].join(' | ')).includes(t)).sort((p, q) => fold(B[q].t).replace(/^(the|a|an) /, '').startsWith(t) - fold(B[p].t).replace(/^(the|a|an) /, '').startsWith(t) || (B[q].n || 0) - (B[p].n || 0)).slice(0, 7);
+  $('mList').innerHTML = l.map(i => `<button type="button" class="sr" style="grid-template-columns:minmax(0,1fr)" data-guess="${i}"><div><b>${esc(B[i].t)}</b><span>${esc(B[i].a)}</span></div></button>`).join('') || (t ? '<p class="sm" style="padding:6px 8px;margin:0">Not one of the books on this site.</p>' : '');
+}
+function mysGuess(i) {
+  const m = mysLoad(); if (m.over || m.g.includes(B[i].k)) return drawMys(true);
+  m.g.push(B[i].k); m.won = i === mysAnswer(); m.over = m.won || m.g.length >= 6;
+  if (!MY.free) {
+    store.set('mys', m);
+    if (m.over) {
+      const s = store.get('mysStats', {played: 0, won: 0, streak: 0, best: 0}), kept = s.last === m.day - 1;
+      s.played++; if (m.won) { s.won++; s.streak = kept ? s.streak + 1 : 1; s.last = m.day; s.best = Math.max(s.best, s.streak); } else s.streak = 0;
+      store.set('mysStats', s);
+    }
+    done.delete('browse');
+  }
+  drawMys(true);
+}
+function mysShare() {
+  const m = mysLoad(), a = B[mysAnswer()], sq = {y: '🟩', c: '🟨', n: '⬜'};
+  const text = `Shelf Life mystery book #${mysNo()}: ${m.won ? m.g.length : 'X'}/6\n` + m.g.map(k => clues(B[byKey(k)], a).map(c => sq[c[2]]).join('')).join('\n');
+  if (window.shareProject) window.shareProject('Shelf Life', text); else if (navigator.clipboard) navigator.clipboard.writeText(text);
+}
+$('gBody').addEventListener('click', e => {
+  const g = e.target.closest('[data-guess]'); if (g) return mysGuess(+g.dataset.guess);
+  const b = e.target.closest('[data-my]'); if (!b) return;
+  if (b.dataset.my === 'share') return mysShare();
+  if (b.dataset.my === 'day') MY.free = null;
+  else { const p = mysBooks().filter(i => i !== mysAnswer()); MY.free = null; const today = mysAnswer(), q = p.filter(i => i !== today); MY.free = {a: q[Math.floor(Math.random() * q.length)], g: [], over: false, won: false}; }
+  drawMys(true);
+});
+$('gBody').addEventListener('keydown', e => {
+  if (!$('mIn2')) return;
+  const l = [...$('mList').querySelectorAll('.sr')], k = l.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') (l[k + 1] || l[k])?.focus(); else if (e.key === 'ArrowUp' && k >= 0) (l[k - 1] || $('mIn2')).focus(); else if (e.key === 'Enter' && e.target === $('mIn2') && l[0]) l[0].click(); else return;
+  e.preventDefault();
+});
+
 // ---------- state across reloads ----------
 const snap = () => {};
 let hot = null;
@@ -625,7 +756,7 @@ function boot(state) {
   fetch('data.json?v=3').then(r => r.json()).then(d => {
     G = d.genres; B = d.books; A = d.authors; BEST = d.best;
     const titles = new Map(); for (const b of B) titles.set(slug(b.t), (titles.get(slug(b.t)) || 0) + 1);
-    for (const b of B) { b.k = slug(b.t); if (titles.get(b.k) > 1) b.k += '-' + slug(b.a); b.q = fold([b.t, b.a, ...(b.f || []).map(f => f.t), ...(b.p || []).map(p => p.n || p.w)].join(' | ')); }
+    for (const b of B) { b.k = slug(b.t); if (titles.get(b.k) > 1) b.k += '-' + slug(b.a); b.q = fold([b.t, ALSO[b.t], b.a, ...(b.f || []).map(f => f.t), ...(b.p || []).map(p => p.n || p.w)].join(' | ')); }
     for (const a of A) AM.set(a.n, a);
     for (const a of A) AU.set(a.n, {books: [], best: [], gc: []});
     B.forEach((b, i) => { if (!AU.has(b.a)) { const a = {n: b.a}; A.push(a); AM.set(b.a, a); AU.set(b.a, {books: [], best: [], gc: []}); } AU.get(b.a).books.push(i); });
