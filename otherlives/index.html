@@ -1578,7 +1578,13 @@ function freshNews(L,list){
 }
 function jobOk(L,j){return !j[5]||(L.year>=j[5][0]&&L.year<=j[5][1]);}
 function itemOk(L,it){return it[2]==null||L.year>=it[2];}
-function add(L,k,v){L.s[k]=clamp((L.s[k]||0)+v);}
+// Good things do less for you the happier you already are. Bad things always land in full.
+const CONTENT=55;
+function cheer(h,v){let n=0;for(let i=0;i<v;i++)n+=h+n<=CONTENT?1:Math.max(0.12,1-(h+n-CONTENT)/38);return Math.max(1,Math.round(n));}
+function add(L,k,v){
+  const h=L.s[k]||0,up=k==="hap"&&v>0?cheer(h,v):v;L.s[k]=clamp(h+up);
+  if(up!==v&&SNAP&&SNAP.id===L.id)SNAP.more=(SNAP.more||0)+Math.min(v,100-h)-Math.min(up,100-h);// what it meant, for the obituary
+}
 function fmt(L,n){const w=W(L);const neg=n<0;const s=Math.abs(Math.round(n)).toLocaleString("en-US");const p=w.cur[0],q=w.cur[1];return (neg?"-":"")+(p?p+s:s+" "+q);}
 function yearStr(L){return W(L).yr(L.year);}
 function countryOf(L){return W(L).countries.find(c=>c[0]===L.country)||W(L).countries[0];}
@@ -3403,6 +3409,45 @@ function relList(L,r){
 }
 function doRel(L,r,a){const key="rel:"+r.id+":"+a.k;if(L.done.includes(key))return null;L.done.push(key);const t=tok(L,a.f());lg(L,t);return t;}
 
+// ===== Setbacks =====
+// Each comes once a life at most, never within three years of another, and neither answer is free.
+const bill=(L,x)=>{const g=Math.max(1,Math.round(W(L).cost*x));L.cash-=g;return fmt(L,g);};
+const oldie=L=>parents(L).find(r=>r.alive&&!r.gone&&r.age>=68);
+const HARD=[
+  {id:"h_cuts",a:[22,64],p:0.05,req:L=>!!L.job,t:"There isn't enough money at work, and there's a list of who's going. You're on it.",c:[
+    {l:"Offer to take less pay",f:L=>{L.job.pay=Math.round(L.job.pay*0.8);add(L,"hap",-6);return "You kept your job by taking a fifth less for it. You now earn "+fmt(L,L.job.pay)+" a year. They've thanked you with a card.";}},
+    {l:"Argue your case",f:L=>{if(ch(0.45)){L.job.perf=clamp(L.job.perf+10);add(L,"hap",-3);return "You argued your way off the list of people losing their jobs. Somebody else is on it now, and they used to sit next to you.";}const t=L.job.t;loseJob(L);add(L,"hap",-14);return "You argued your case, and lost your job as "+an(t)+" anyway. You had to carry your things out past everybody.";}}]},
+  {id:"h_roof",a:[22,90],p:0.05,req:L=>hasA(L,"home"),t:"The roof has come in over the bed. It could've been worse. It could've been an hour later.",c:[
+    {l:"Get it done properly",f:L=>"You had the roof done properly. It cost "+bill(L,0.5)+", and it's the best thing you own that nobody ever looks at."},
+    {l:"Do it yourself",f:L=>{if(ch(0.4)){add(L,"sma",3);add(L,"hea",-3);return "You mended the roof yourself, for "+bill(L,0.1)+" and one thumbnail. It holds. You go out and look at it when it rains.";}add(L,"hea",-12);add(L,"hap",-7);return "You mended the roof yourself, and then came through it. The second repair cost "+bill(L,0.5)+".";}}]},
+  {id:"h_thief",a:[20,90],p:0.045,req:L=>L.cash>W(L).cost*0.3,t:"You've come home to an open door. They've taken the money, and the box of letters that was under it.",c:[
+    {l:"Pay for the letters back",f:L=>{const g=Math.round(L.cash*0.1);L.cash-=g;add(L,"hap",-4);return "The thieves kept your money and sold you your own letters back, for another "+fmt(L,g)+" on top. You've read every one of them since.";}},
+    {l:"Change the locks and move on",f:L=>{const g=Math.round(L.cash*0.08);L.cash-=g;add(L,"hap",-10);return "The thieves got away with "+fmt(L,g)+" and all your letters. You changed the locks. You still check them twice.";}}]},
+  {id:"h_back",a:[30,66],p:0.05,req:L=>!!L.job,t:"Your back's gone. You were picking up a spoon.",c:[
+    {l:"Stop and rest",f:L=>{L.job.perf=clamp(L.job.perf-14);add(L,"hap",-4);return "You rested your back for three months without pay, which cost you "+bill(L,0.25)+". You know that ceiling very well now.";}},
+    {l:"Work through it",f:L=>{add(L,"hea",-13);add(L,"hap",-5);L.job.perf=clamp(L.job.perf+4);return "You worked all year with a bad back. Nobody noticed, and that was the plan. It's never quite been right since.";}}]},
+  {id:"h_row",a:[22,85],p:0.055,req:L=>!!partner(L),t:L=>"You and "+first(partner(L).name)+" have stopped arguing. You've stopped talking, too. It's been eleven days.",c:[
+    {l:"Go first",f:L=>{const r=partner(L);if(!r)return "The house is very quiet.";r.close=clamp(r.close+4);add(L,"hap",-6);return "You spoke first. You and "+first(r.name)+" were up until three, and some of it was hard to hear. You're both still here.";}},
+    {l:"Wait for them",f:L=>{const r=partner(L);if(!r)return "The house is very quiet.";r.close=clamp(r.close-22);add(L,"hap",-9);return "You waited for "+first(r.name)+" to speak first. It took five weeks, and it was about the bins.";}}]},
+  {id:"h_lean",a:[20,75],p:0.05,t:"Bread's doubled in price, and so has everything that goes on it.",c:[
+    {l:"Go without",f:L=>{add(L,"hap",-9);add(L,"hea",-4);return "You went without, the year that bread doubled. You can still make a soup out of almost anything, and you'd rather not.";}},
+    {l:"Pay it",f:L=>{add(L,"hap",-2);return "You paid double for bread all year. It came to "+bill(L,0.4)+" more than you'd planned, and there was nothing to show for it but breakfast.";}}]},
+  {id:"h_care",a:[30,70],p:0.09,req:L=>!!oldie(L),t:L=>{const r=oldie(L);return r?"Your "+r.role.toLowerCase()+", "+first(r.name)+", has left the stove on again, and can't manage alone any more.":"Somebody in the family can't manage alone any more.";},c:[
+    {l:"Move them in with you",f:L=>{const r=oldie(L);add(L,"hap",-7);add(L,"hea",-3);if(L.job)L.job.perf=clamp(L.job.perf-10);if(!r)return "You made up the spare bed.";r.close=clamp(r.close+25);return "Your "+r.role.toLowerCase()+" moved in with you. It's been the hardest year you've had. You've also heard all the stories now, some of them nine times.";}},
+    {l:"Pay somebody to help",f:L=>{const r=oldie(L);add(L,"hap",-3);if(!r)return "You paid "+bill(L,0.6)+" for help.";r.close=clamp(r.close-8);return "You paid "+bill(L,0.6)+" for somebody to look in on your "+r.role.toLowerCase()+". They get on very well. You try not to mind.";}}]},
+  {id:"h_alone",a:[28,80],p:0.06,req:L=>!partner(L)&&L.rel.filter(r=>r.alive&&!r.gone&&r.close>50).length<3,t:"It's your birthday. Nobody's remembered. It's nearly bedtime.",c:[
+    {l:"Tell somebody",f:L=>{if(ch(0.55)){const r=mkRel(L,"Friend",{age:Math.max(18,L.age+rr(-4,4))});add(L,"hap",3);return "You told a stranger that it was your birthday. "+first(r.name)+" went out, and came back with a bun and a match. You've been friends ever since.";}add(L,"hap",-9);return "You told somebody that it was your birthday. 'Oh,' they said, 'happy birthday,' and there wasn't any more after that.";}},
+    {l:"Go to bed",f:L=>{add(L,"hap",-8);return "You went to bed early on your birthday. In the morning you were a year older, and the washing-up was still there.";}}]},
+  {id:"h_fall",a:[64,92],p:0.08,t:"You've had a fall. You were on the floor for an hour, and you got to know the underneath of the table.",c:[
+    {l:"Get a stick",f:L=>{add(L,"hap",-8);add(L,"hea",-3);return "You've got a stick now. You hated it for a month. It turns out that people move.";}},
+    {l:"Tell nobody",f:L=>{add(L,"hea",-12);add(L,"hap",-2);return "You told nobody about your fall. The bruise was the shape of a small country. You go down the stairs sideways now.";}}]},
+  {id:"h_pass",a:[26,60],p:0.05,req:L=>!!L.job&&L.job.yrs>=3,t:"The better job at work went to somebody who started in the spring. You're the one training them.",c:[
+    {l:"Train them well",f:L=>{L.job.perf=clamp(L.job.perf+6);add(L,"rep",5);add(L,"hap",-10);return "You trained the person who got your promotion, and you did it well. They tell everybody so. It doesn't help as much as they think.";}},
+    {l:"Stop trying so hard",f:L=>{L.job.perf=clamp(L.job.perf-20);add(L,"hap",-3);return "You stopped trying so hard after you were passed over. You go home on time. They've started to notice, and not kindly.";}}]}
+];
+HARD.forEach(e=>{const q=e.req;Object.assign(e,{self:1,once:1,hard:1,req:L=>!L.jail&&L.age-(L.hurt||0)>=3&&(!q||!!q(L))});e.c.forEach(c=>{const f=c.f;c.f=L=>{L.hurt=L.age;return f(L);};});});
+GEN.push(...HARD);
+
 // ===== Money =====
 const PAY_CAP=2,POOR=0.15,BANKRUPT_YRS=7;
 function payCap(L){const j=W(L).jobs.find(x=>x[0]===L.job.t);return j?j[1]*PAY_CAP:L.job.pay;}
@@ -4801,6 +4846,12 @@ function causeOf(L){
 }
 function die(L,cause){L.alive=false;L.cause=cause;lg(L,"You died at age "+L.age+" from "+cause+".");chumBye(L);}
 
+// Being miserable wears you down. It says so once when it starts, and once when it lifts.
+function glumYear(L){
+  if(L.age<13||L.jail)return;const h=L.s.hap;
+  if(h<30){add(L,"hea",-rr(1,2));if(L.job)L.job.perf=clamp(L.job.perf-4);if(!L.glum){L.glum=1;lg(L,"You haven't been yourself this year. It's starting to show in your health"+(L.job?" and your work":"")+".");}}
+  else if(L.glum&&h>=45){L.glum=0;lg(L,"You're feeling more like yourself again.");}
+}
 function ageUp(L){
   const w=W(L);const q=[];SNAP=null;
   L.lull=L.done.length||L.age<18?0:(L.lull||0)+1;L.age++;L.year++;L.done=[];boxYear(L);
@@ -4808,7 +4859,7 @@ function ageUp(L){
   // relatives age & mortality
   L.rel.forEach(r=>{if(!r.alive)return;r.age++;r.close=clamp(r.close-rr(0,3));
     if(L.pal&&r.id===L.pal.id&&L.pal.end&&!r.gone&&L.age>L.pal.end&&ch(0.5))return chumGone(L,r);
-    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(!((r.cat||r.plot)&&L.age<32)&&!chumKeep(L,r)&&ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
+    if(!r.gone){let p=r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5);if(!((r.cat||r.plot)&&L.age<32)&&!chumKeep(L,r)&&ch(Math.min(p,0.5))){r.alive=false;SNAP=snap(L);add(L,"hap",r.close>50?-20:-8);if(r.close>50&&L.age<75)L.grief=2;lg(L,"Your "+r.role.toLowerCase()+" "+first(r.name)+" died at "+r.age+".");SNAP=null;}}
     else if(r.age>105){r.alive=false;r.age=r.died||r.age;}
     else if(!r.died&&ch(Math.min(r.age<60?0.002:0.003*Math.exp((r.age-60)/7.5),0.5)))r.died=r.age;});// you only find out if you get in touch
   // school
@@ -4833,7 +4884,8 @@ function ageUp(L){
   else{L.cash+=income;L.fin=null;}
   // stats drift
   const s=L.s;
-  s.hap=clamp(s.hap+(50-s.hap)*0.05+(hasA(L,"home")?1:0)+(partner(L)?1:0)+(L.flags.dog||L.flags.cat?1:0)+(L.cash<0?-2:0));
+  s.hap=clamp(s.hap+(50-s.hap)*(s.hap>50?0.08:0.05)+(hasA(L,"home")?1:0)+(partner(L)?1:0)+(L.flags.dog||L.flags.cat?1:0)+(L.cash<0?-2:0)-(L.ill&&L.age>12?2:0)-(L.grief>0?3:0));
+  if(L.grief>0)L.grief--;glumYear(L);
   if(L.age>40)add(L,"hea",-rr(0,L.age>65?4:2));
   if(L.age>35)add(L,"loo",-rr(0,1));
   if(L.ill){add(L,"hea",-rr(2,6));if(L.illY==null)L.illY=L.year;if(L.year-L.illY>=3||ch(L.age<18?0.6:0.4)){L.illY=null;lg(L,"You recovered from "+L.ill+".");L.ill=null;}}
@@ -4844,7 +4896,7 @@ function ageUp(L){
   // events
   (w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});
   const pool=GEN.concat(w.ev||[]).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&(!e.req||e.req(L)));
-  const hits=[];pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<(L.age<18&&q.length?(chap?0:1):2)&&ch(e.p))hits.push(e);});
+  const hits=[];pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<(L.age<18&&q.length?(chap?0:1):2)&&!(e.hard&&hits.some(x=>x.hard))&&ch(e.p))hits.push(e);});
   hits.forEach(e=>{if(e.once)L.seen[e.id]=1;if(e.c)q.push(e);else{SNAP=snap(L);lg(L,tok(L,e.f(L)));SNAP=null;}});
   if(L.age>=10&&ch(0.012))q.push(riftEvent(L));
   lull(L,q);// last, and only in an empty year: going through takes away things that other events count on
@@ -5478,7 +5530,7 @@ const BIG_STORY=/^(t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|ech
 const NOBLE=["shield","shared","gave","cover","partner","asked","saved","half"],SHABBY=["blamed","denied","caught","silent","kept","sack","shut","served"];
 function weigh(L,e,t,was,won){
   if(!e.self||!was||was.id!==L.id||t.length>260||/^(rift|bankrupt|s_grad|s_meet|q_lull)$/.test(e.id))return;
-  const d=k=>L.s[k]-was.s[k],good=d("hap")+(d("rep")+d("hea")+d("sma"))*0.5,bad=-(d("hap")+d("rep")*0.6),story=BIG_STORY.test(e.id);
+  const d=k=>L.s[k]-was.s[k],good=d("hap")+(was.more||0)+(d("rep")+d("hea")+d("sma"))*0.5,bad=-(d("hap")+d("rep")*0.6),story=BIG_STORY.test(e.id);
   // The numbers don't always know what was right, so the big stories say so themselves.
   const y=/^s_(copy|study|told)$/.test(e.id)?L.sc&&L.sc.y:/^k_(sib|hire|rival)$/.test(e.id)?L.shop&&L.shop.y:"";
   const kind=(L.won||[]).length>won||NOBLE.includes(y)?"p":SHABBY.includes(y)?"r":good>=7?"p":bad>=4?"r":"";if(!kind)return;
@@ -5517,7 +5569,7 @@ function obitHtml(L,m){
 // ===== Death card: a picture of a finished life, to share or save =====
 // The happiest line in the life log that makes sense on its own (answers to older events don't, so they're skipped).
 function bestMoment(L){
-  let top=null,max=9;
+  let top=null,max=4;
   L.log.forEach(y=>y.lines.forEach((t,i)=>{
     if(/^(\u0002|News:|History:)/.test(t)||(y.lines[i-1]||"")[0]==="\u0002")return;
     const [x,...c]=t.split("\u0001"),v=c.reduce((n,k)=>{const m=/^\+(\d+) (Happiness|Health|Smarts|Looks|Standing)/.exec(k);return n+(m?+m[1]:0);},0);
