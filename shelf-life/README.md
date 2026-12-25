@@ -3,7 +3,7 @@
 About 500 famous books and the people who wrote them. No build step for the page itself: open `index.html` (it loads `app.js`, `data.json` and, for the map, `geo.json`).
 
 ## Views
-- **Browse:** a featured book and Netflix-style shelves. Covers and summaries load live from each book's Wikipedia article; every book also has a drawn cover, used wherever Wikipedia can't be reached.
+- **Browse:** every book as a spine on one long shelf (by year, genre, rating or most read), the daily mystery book, a featured book and Netflix-style shelves. Covers and summaries load live from each book's Wikipedia article; every book also has a drawn cover, used wherever Wikipedia can't be reached.
 - **All books:** every book, filtered by genre, era, prizes, film or school, with quick "want to read" and "read" marks.
 - **My shelf:** your marks, progress through the school and critics' lists, and suggestions. Kept in this browser only (`localStorage`, key `shelf-mine`, by the book's address).
 - **Authors:** all-time best-selling fiction authors, most yearly best-sellers, and every author with a career timeline.
@@ -12,7 +12,7 @@ About 500 famous books and the people who wrote them. No build step for the page
 - **High school shelf:** books most assigned in US high schools and how readers rate them.
 - **Book vs. movie:** each side ranked against the others on its own site (Goodreads vs. IMDb).
 - **Map:** where each story is set, by year in the story.
-- **Games:** Higher or Lower (copies sold, Goodreads, year) and Timeline (year published, copies sold).
+- **Games:** Mystery book (one a day, same for everyone on that date, six guesses, plus practice), Higher or Lower (copies sold, Goodreads, year) and Timeline (year published, copies sold).
 
 Search (the button, or `/`) covers books, authors, movies, places and the yearly best-seller lists. Every book and author has its own address, such as `#book/dune` and `#author/frank-herbert`; these come from the title or name, so renaming one in the data breaks old links and marks.
 
