@@ -9,7 +9,7 @@ const MAX_CHOPS = 16;
 
 let P = null, sel = null, chopSel = null, view = [0, 1], arm = false;
 const missing = new Set(), undoStack = [];
-const layer = () => P.layers.find(l => l.id === sel);
+const layer = () => P?.layers.find(l => l.id === sel);
 const dur = l => { const a = l && ENGINE.audio[l.sid]; return a ? a.ch[0].length / a.sr : 0; };
 ENGINE.bind(() => P);
 
@@ -439,6 +439,8 @@ addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); de
 addEventListener("resize", drawWave); matchMedia("(prefers-color-scheme:dark)").addEventListener("change", drawWave);
 
 (async () => {
+  // render() needs FINDER and PARTS, which load after this file.
+  if (document.readyState === "loading") await new Promise(ok => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   let song = null; try { song = await STORE.getSong(); } catch (e) {}
   song = clean(song || DEMO.project()); await Promise.all(song.samples.map(loadAudio)); P = song;
   STORE.sweep(P.samples.map(s => s.id)).catch(() => {});
