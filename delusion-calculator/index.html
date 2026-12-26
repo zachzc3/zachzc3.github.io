@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Delusion calculator</title>
-<meta name="claude:search" content="A dating standards calculator, also called a female or male delusion calculator. Pick men or women and a U.S. state, metro area or the whole country, then set age, height, income, education and other standards to see what percent of real people meet all of them. A red panel shows the result over a crowd of 1,000 with the matches lit up, followed by what each standard costs a state map colored by the odds and a ranking of places. It also suggests small compromises, compares two places side by side, ranks the visitor against others and makes a shareable result card.">
+<meta name="claude:search" content="A dating standards calculator, also called a female or male delusion calculator. Pick men or women and a U.S. state, metro area or the whole country, then set age, height, income, education and other standards to see what percent of real people meet all of them. A red panel shows the result over a crowd of 1,000 with the matches lit up, followed by what each standard costs a state map colored by the odds and a ranking of places. It also suggests small compromises, compares two places side by side, ranks the visitor against others, counts their competition and makes a shareable result card.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23d92b1c'/><circle cx='16' cy='11' r='5' fill='%23ffe14d'/><path d='M6 27q0-9 10-9t10 9z' fill='%23ffe14d'/></svg>">
 <meta name="description" content="See what share of real men or women meet your dating standards, from age and height to income and education, in any state, 187 metro areas or the whole U.S.">
 <meta property="og:type" content="website">
@@ -73,6 +73,7 @@ summary{cursor:pointer;min-height:44px;align-items:center;margin:0;list-style:no
 .you{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:28px 56px;max-width:1240px}.you form{padding:0}.big{font-size:clamp(56px,8vw,88px);color:var(--act)}#yout{display:grid;gap:14px;align-content:start}
 .vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:end;max-width:980px}
 #vout,#vwhy{display:grid;gap:16px;max-width:980px}#vsay{font-size:20px;font-weight:600;max-width:46ch}h3{font:800 22px/1.1 Gabarito,system-ui,sans-serif;margin:12px 0 0}
+.big small{font-size:.42em;display:block;margin-top:4px;color:var(--ink)}#kpic{display:flex;flex-wrap:wrap;gap:3px;align-content:start}#kpic svg{width:20px;height:26px;fill:var(--line)}#kpic .hit{fill:var(--act)}#kpic .tie{fill:var(--mute)}#kpic p{flex-basis:100%;font-size:15px;margin-top:6px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:14px}.duo div{background:var(--field);padding:18px;border-radius:12px;display:grid;gap:4px;align-content:start}.duo .win{background:var(--red);color:#fff}
 .duo b{font:800 clamp(34px,7vw,72px)/1 Gabarito,system-ui,sans-serif;letter-spacing:-.02em}.duo strong{overflow-wrap:anywhere}
 .pairs{display:grid;gap:18px}.pairs h4{margin:0 0 6px;font-size:17px}.pairs p{display:grid;grid-template-columns:minmax(84px,190px) minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:15px;margin:3px 0}
@@ -160,6 +161,11 @@ a{color:var(--act)}
   <label><span class="lab"><span>Your income</span><output id="oyi"></output></span><div class="range"><input type="range" id="yinc" min="0" max="30"></div></label>
   <label><span class="lab">Your education</span><select id="yedu"><option value="0">No high school diploma</option><option value="1">High school or GED</option><option value="2">Some college or associate</option><option value="3">Bachelor’s degree</option><option value="4">Graduate degree</option></select></label>
  </form><div id="yout" aria-live="polite"><p class="big" id="yb">…</p><p id="yt"></p><div class="bars" id="ybars"></div></div></div></section>
+<section id="compsec"><h2>Your competition</h2>
+ <p class="mute">How many singles of your own sex and age there are for each single person who meets your standards. It uses your answers above.</p>
+ <div class="you"><div aria-live="polite"><p class="big" id="kb">…</p><p id="kt"></p></div><div id="kpic" aria-hidden="true"></div></div>
+ <div class="bars" id="kbars"></div>
+ <p class="mute" id="kn">The survey can’t tell who is looking, who is straight or who shares your taste, so treat this as how crowded the field is, not your chances.</p></section>
 <section id="vssec"><h2>Compare two places</h2>
  <p class="mute">Your standards in both places. Changing the first one also changes the place at the top.</p>
  <div class="vs"><label><span class="lab">First place</span><select id="va"></select></label><button type="button" class="btn" id="vswap">Swap</button><label><span class="lab">Second place</span><select id="vb"></select></label></div>
@@ -285,7 +291,7 @@ async function update() {
   $('mp').textContent = head; $('mt').textContent = `of ${who()}. ${LEVEL[lv][1]}`;
   text = `${head} of ${who()} in ${inPlace(p)} meet my standards: ${L.map(l => l[0]).join(', ') || 'none'}. Verdict: ${LEVEL[lv][1].toLowerCase()}.`;
   crowd(lit);
-  clearTimeout(later); later = setTimeout(() => { if (t == ticket) { costs(rows, p, s, r, L); compromise(rows, p, s); you(); versus(); paintMap(); if (ranked) rank(ranked); } }, 120);
+  clearTimeout(later); later = setTimeout(() => { if (t == ticket) { costs(rows, p, s, r, L); compromise(rows, p, s); you(); rivals(); versus(); paintMap(); if (ranked) rank(ranked); } }, 120);
 }
 let later;
 // what dropping each standard would do
@@ -375,12 +381,38 @@ async function you() {
   $('yt').textContent = `of ${them} match or beat you on height, income and education all at once.` + (beat.few ? ' That’s too few for the survey to measure.' : b < .5 ? ` That’s about 1 in ${num(1 / b)}.` : '');
   $('ybars').innerHTML = [['Taller than', 1 - share({ h0: h })], ['Earn more than', 1 - share({ inc: me.inc })], ['More educated than', 1 - share({ edu: me.edu })]].map(([l, x]) => { x = Math.max(0, x); return `<div class="bar"><b>${l}</b><b>${x < .005 ? '0%' : x > .995 ? '99%+' : Math.round(x * 100) + '%'}</b><i><u style="width:${x * 100}%"></u></i></div>`; }).join('');
 }
-const setMe = d => { if (!meta) return; Object.assign(me, d); try { localStorage.setItem('delusion-me', JSON.stringify(me)); } catch {} you(); };
+// Your competition: singles of your sex within five years of your age, per single match
+let kTicket = 0;
+async function rivals() {
+  if (!seen) return;
+  const t = ++kTicket, s = me.sex ?? 1 - sex, want = sex, h = me.h ?? [69, 64][s], p = place(), W = ['men', 'women'], ONE = ['man', 'woman'];
+  const say = (b, x) => { $('kb').textContent = b; $('kt').textContent = x; $('kpic').replaceChildren(); $('kbars').replaceChildren(); };
+  if (s == want) return say('—', `The survey doesn’t ask about orientation, so it can’t count your competition when you’re ${ONE[s] == 'man' ? 'a man looking for men' : 'a woman looking for women'}.`);
+  let A, B; try { [A, B] = await Promise.all([load(id, s), load(id, want)]); } catch { if (t == kTicket) say('…', 'Couldn’t load the records. Change any answer to try again.'); return; }
+  if (t != kTicket) return;
+  const mine = { ...Calc.open, a0: Math.max(18, me.age - 5), a1: Math.min(80, me.age + 5), st: 2 }, ages = `aged ${mine.a0} to ${mine.a1}`;
+  const all = Calc.run(A, mine, p, s, meta), peers = Calc.run(A, { ...mine, h0: h, inc: me.inc, edu: me.edu }, p, s, meta);
+  const m = Calc.run(B, { ...q, st: Math.max(q.st, 2) }, p, want, meta), free = Calc.run(B, { ...Calc.open, a0: q.a0, a1: q.a1, st: 2 }, p, want, meta);   // only single matches count
+  const n1 = x => x >= 9.5 ? num(x) : x.toFixed(1);
+  if (m.few) return say(`Over ${num(all.people / (m.hi * m.total))}`, `single ${W[s]} ${ages} in ${inPlace(p)} for every single ${ONE[want]} who meets your standards. There are too few matches to measure exactly.`);
+  const x = all.people / m.people, y = peers.people / m.people, z = all.people / free.people;
+  $('kb').innerHTML = x >= 1 ? `${n1(x)} to 1` : `1 to ${n1(1 / x)}`;
+  $('kt').textContent = (x >= 1 ? `There are ${n1(x)} single ${W[s]} ${ages} in ${inPlace(p)} for every single ${ONE[want]} who meets your standards` : `You’re outnumbered in a good way: ${n1(1 / x)} single ${W[want]} in ${inPlace(p)} meet your standards for every single ${ONE[s]} ${ages}`)
+    + `: about ${num(all.people)} ${W[s]} and ${num(m.people)} ${W[want]}. ` + (x >= 1 ? `Likely range ${n1(all.people / (m.hi * m.total))} to ${n1(all.people / (m.lo * m.total))}. ` : '')
+    + (peers.few ? 'Too few of them match or beat you on height, income and education to measure.' : `About ${num(peers.people)} of those ${W[s]} match or beat you on height, income and education all at once, or ${y >= .095 ? n1(y) : 'fewer than 0.1'} per match.`);
+  // one figure per rival, up to 150, with those who match or beat you in gray
+  const body = '<circle cx="10" cy="6" r="5"/><path d="M1 26q0-13 9-13t9 13z"/>', fig = (c, n) => `<svg viewBox="0 0 20 26" class="${c}">${body}</svg>`.repeat(n);
+  const hits = x >= 1 ? 1 : Math.min(150, Math.round(1 / x)), N = x >= 1 ? Math.round(x) : 1, shown = Math.min(150, N), ties = peers.few ? 0 : Math.min(shown, Math.round(shown * y / x));
+  $('kpic').innerHTML = fig('hit', hits) + fig('tie', ties) + fig('', shown - ties) + `<p>${hits > 1 ? `${hits} matches` : 'One match'} in red${ties ? `, ${ties} who match or beat you in gray` : ''}, ${ties ? 'the other ' : ''}${shown - ties} ${ties ? '' : `single ${shown == 1 ? ONE[s] : W[s]} your age `}faded${N > shown ? `. Another ${num(N - shown)} don’t fit` : ''}.</p>`;
+  const top = Math.max(x, y, z), bar = (l, v, few) => `<div class="bar"><b>${l}</b><b>${few ? 'Too rare' : v >= .095 ? n1(v) : '&lt;0.1'}</b><i><u style="width:${few ? 0 : v / top * 100}%"></u></i></div>`;
+  $('kbars').innerHTML = bar(`Single ${W[s]} your age, per match`, x) + bar('Only those who match or beat you, per match', y, peers.few) + bar(`With no standards but age, per single ${ONE[want]}`, z);
+}
+const setMe = d => { if (!meta) return; Object.assign(me, d); try { localStorage.setItem('delusion-me', JSON.stringify(me)); } catch {} you(); rivals(); };
 $('yf').addEventListener('submit', e => e.preventDefault());
 $('yf').addEventListener('input', e => setMe({ [{ yage: 'age', yh: 'h', yinc: 'inc', yedu: 'edu' }[e.target.id]]: +e.target.value }));
 $('ysex').onclick = e => e.target.dataset.v && setMe({ sex: +e.target.dataset.v, h: null });
 $('yvs').onclick = e => e.target.dataset.v && setMe({ vs: +e.target.dataset.v });
-const yo = new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen) { seen = true; if (meta) you(); } }, { rootMargin: '500px' });
+const yo = new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen) { seen = true; if (meta) { you(); rivals(); } } }, { rootMargin: '500px' });
 // The state map. Darker is better odds, scaled from the lowest state to the highest.
 let mSeen = false, mTicket = 0, mRows = {}, shapes = null;
 const SMALL = [['s09', 'CT'], ['s44', 'RI'], ['s34', 'NJ'], ['s10', 'DE'], ['s24', 'MD'], ['s11', 'DC']];   // too small to tap, so they get a button too
