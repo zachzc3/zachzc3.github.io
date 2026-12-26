@@ -1093,7 +1093,7 @@ function resolve(s){
 // A studio wins outright by meeting a goal and holding it through two releases in a row (Power wins at once).
 // need: smallest total that counts. lead: how many times the best other studio's total it takes.
 const EMPIRE={from:1961,hold:2,
- eco:{name:'Economic',title:'The Tycoon',lead:3,need:0,steady:8,desc:'Be worth three times as much as any other studio, even ones you own. Cash, box office, fame, shares and studios all count. So does steady income from TV, parks, toys, streaming and your film library, at eight times what it pays you per release.'},
+ eco:{name:'Economic',title:'The Tycoon',lead:3,need:0,steady:8,desc:'Be worth three times as much as any other studio, even ones you own. Only what you built counts: cash, box office, fame, and steady income from TV, parks, toys, streaming and your film library, at eight times what it pays you per release. Shares and studios you take over don’t.'},
  prestige:{name:'Prestige',title:'The Legend',lead:1.35,need:50,rivalNeed:70,desc:'Earn 50 prestige, and 1.35 times as much as any other studio. Rivals need 70. Trophies are worth 1, grand ambitions 2 and landmark pictures 3. Festivals and honors add more.'},
  culture:{name:'Culture',title:'The Household Name',lead:2,need:155,rivalNeed:220,desc:'Win 155 million fans, and twice as many as any other studio. Rivals need 220 million. Hits, toys, parks, fan clubs, TV series and streaming all win fans.'},
  power:{name:'Power',title:'The Raider',desc:'Take over all three rival studios from the boardroom.'}};
@@ -1114,9 +1114,11 @@ const recentGross=l=>{const x=l.slice(-3);return x.length?x.reduce((a,f)=>a+f.gr
 const business=(s,gross,fame)=>Math.max(K(60,s),gross*4*(.6+fame/100));
 const rivalWorth=(s,i)=>Math.round(business(s,recentGross(s.rivals[i].log||[]),s.rivals[i].fame)*(s.rivals[i].stripped?.4:1))+(s.rivals[i].cash||0);
 // What you are worth, piece by piece.
-const worthLine=s=>{const w=worthParts(s);return `Your worth: cash ${money(w.cash)} · pictures and fame ${money(w.pictures)} · steady income ${money(w.steady)}${w.shares?` · studios and shares ${money(w.shares)}`:''}.`};
+const worthLine=s=>{const w=worthParts(s);return `What you built: cash ${money(w.cash)} · pictures and fame ${money(w.pictures)} · steady income ${money(w.steady)}.${w.shares?` Your shares and studios, worth ${money(w.shares)}, don’t count here.`:''}`};
 const worthParts=s=>({cash:Math.max(0,s.money),pictures:business(s,recentGross(s.films),s.fame),steady:steadyIncome(s)*EMPIRE.eco.steady,shares:s.rivals.reduce((a,r,i)=>a+rivalWorth(s,i)*(r.yours?1:empire(s).own[i]/100),0)});
 const worth=s=>Math.round(Object.values(worthParts(s)).reduce((a,b)=>a+b,0));
+// The Economic goal leaves out shares and studios, so buying rivals wins Power and building a business wins Economic.
+const builtWorth=s=>worth(s)-Math.round(worthParts(s).shares);
 const prestige=(s,i)=>{const own=o=>Object.values(o||{}).filter(x=>x===(i??'you')).length;return (i==null?(s.trophies||[]).length:s.rivals[i].tro||0)+3*own(s.lm)+2*own(s.goals)+(i==null?empire(s).honors||0:empire(s).rhonors?.[i]||0)};
 const fans=(s,i)=>i==null?empire(s).fans:empire(s).rfans[i];
 const backs=(s,i,seat)=>empire(s).paid[i].includes(seat.id)||seat.ok(s,i);
@@ -1127,7 +1129,7 @@ const backCost=s=>Math.round(worth(s)*BOARD.block/100);
 // How far along a studio is on one path: 1 means the goal is met. i==null is you.
 function progress(s,path,i){
  if(path==='power')return i==null?s.rivals.reduce((a,r,j)=>a+(r.yours?1:Math.min(.95,(empire(s).own[j]?votes(s,j):0)/BOARD.win)),0)/s.rivals.length:empire(s).raid?.by===i?empire(s).raid.pct/50:0;
- const f={eco:(s,i)=>i==null?worth(s):rivalWorth(s,i),prestige,culture:fans}[path],g=EMPIRE[path],mine=f(s,i);
+ const f={eco:(s,i)=>i==null?builtWorth(s):rivalWorth(s,i),prestige,culture:fans}[path],g=EMPIRE[path],mine=f(s,i);
  const other=Math.max(i==null?0:f(s),...s.rivals.map((r,j)=>j===i?0:f(s,j)));
  const need=i==null?g.need:g.rivalNeed||g.need; // rivals have further to go, so a goal you can reach by 1988 isn't theirs for free
  return Math.min(need?mine/need:9,other?mine/(g.lead*other):9);
@@ -1144,7 +1146,7 @@ const AIMS=[
  {path:'culture',want:'wants to be loved in every living room.',trick:'Upstage their fan convention',done:'Your stars turn up across the street. Their fans follow.'}];
 const AMBITION={from:1950,level:{Matinee:.4,Studio:.5,Mogul:.5},cash:1.2,fans:5,odds:.12,pts:2};
 const TRICK={from:1955,cost:35,risk:.25,fame:5,cash:.4,fans:.1,pts:3};
-const pathOf={eco:(s,i)=>i==null?worth(s):rivalWorth(s,i),prestige,culture:(s,i)=>fans(s,i)};
+const pathOf={eco:(s,i)=>i==null?builtWorth(s):rivalWorth(s,i),prestige,culture:(s,i)=>fans(s,i)};
 const pathOpen=(s,i)=>{const f=pathOf[AIMS[i].path];return clamp(2-f(s)/Math.max(1,f(s,i)),0,1)};
 const claimed=(s,p)=>empire(s).wins.find(w=>w.path===p);
 const myWins=s=>empire(s).wins.filter(w=>w.by==='you');
@@ -1358,7 +1360,7 @@ function empireLine(s,calm){
 }
 function viewEmpire(s){
  const e=empire(s),pct=v=>Math.min(100,Math.floor(v*100)),open=s.year>=BOARD.from,bar=(v,c)=>`<div class="prog" style="height:8px;margin:4px 0 10px" aria-hidden="true"><i style="width:${pct(v)}%${c?';background:'+c:''}"></i></div>`;
- const amounts={eco:i=>money(i==null?worth(s):rivalWorth(s,i)),prestige:i=>prestige(s,i)+' prestige',culture:i=>Math.round(fans(s,i))+'M fans',power:i=>i==null?s.rivals.filter(r=>r.yours).length+' of 3 studios':(e.raid?.by===i?e.raid.pct:0)+'% of your studio'};
+ const amounts={eco:i=>money(i==null?builtWorth(s):rivalWorth(s,i)),prestige:i=>prestige(s,i)+' prestige',culture:i=>Math.round(fans(s,i))+'M fans',power:i=>i==null?s.rivals.filter(r=>r.yours).length+' of 3 studios':(e.raid?.by===i?e.raid.pct:0)+'% of your studio'};
  const card=p=>{const c=claimed(s,p);if(c)return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="${c.by==='you'?'good':'bad'}">${c.by==='you'?'Yours':'Won by '+esc(s.rivals[c.by].name)} since ${c.year}.</p>${p==='culture'?'<button id="culture">Toys, parks and fans</button>':p==='prestige'?'<button id="awards">Awards and festivals</button>':''}</div>`;const rv=contenders(s).filter(i=>i!=null).map(i=>({i,v:progress(s,p,i)})).sort((a,b)=>b.v-a.v)[0],me=progress(s,p);
   return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="muted" style="margin-top:4px">${EMPIRE[p].desc}</p><div>You: <b>${pct(me)}%</b> <span class="muted">${amounts[p]()}</span></div>${bar(me)}${p==='eco'?`<p class="muted" id="worthparts">${worthLine(s)}</p>`:''}${rv?`<div>${esc(s.rivals[rv.i].name)}: <b>${pct(rv.v)}%</b> <span class="muted">${amounts[p](rv.i)}</span></div>${bar(rv.v,RIVALS[rv.i].color)}`:''}${p==='culture'?'<button id="culture">Toys, parks and fans</button>':p==='prestige'?'<button id="awards">Awards and festivals</button>':''}${p==='power'?'':`${holdNote(s,p)?`<p class="good">${holdNote(s,p)}</p>`:''}${rv&&holdNote(s,p,rv.i)?`<p class="bad">${esc(s.rivals[rv.i].name)}:${holdNote(s,p,rv.i)}</p>`:''}`}</div>`};
  const room=s.rivals.map((r,i)=>{
