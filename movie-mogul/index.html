@@ -49,6 +49,8 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
 .paper ul{margin:6px 0 0;padding-left:18px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .muted{color:var(--mute);font-size:14px}
+.guide{margin:0 0 12px}.guide summary{cursor:pointer;color:var(--gold);min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}.guide summary::-webkit-details-marker{display:none}.guide summary::before{content:'+';font-size:20px}.guide[open] summary::before{content:'−'}.guide summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.guide ol{margin:0;padding-left:22px}.guide li{margin:6px 0}.gold{color:var(--gold)}
+.coach{border:2px solid var(--gold);border-radius:12px;background:var(--panel2);padding:12px 16px;margin:0 0 14px}.coach p{margin:4px 0 0}.coach .row{margin-top:10px}.coach.tip{margin:0 0 10px;padding:8px 14px;border-width:0 0 0 4px;border-radius:0 10px 10px 0}.coach.tip p{margin:0}
 .sec{margin:18px 0 8px;font-family:Limelight,serif;font-size:22px;color:var(--gold)}
 .choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .opt{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px}
@@ -1118,7 +1120,7 @@ const worthLine=s=>{const w=worthParts(s);return `What you built: cash ${money(w
 const worthParts=s=>({cash:Math.max(0,s.money),pictures:business(s,recentGross(s.films),s.fame),steady:steadyIncome(s)*EMPIRE.eco.steady,shares:s.rivals.reduce((a,r,i)=>a+rivalWorth(s,i)*(r.yours?1:empire(s).own[i]/100),0)});
 const worth=s=>Math.round(Object.values(worthParts(s)).reduce((a,b)=>a+b,0));
 // The Economic goal leaves out shares and studios, so buying rivals wins Power and building a business wins Economic.
-const builtWorth=s=>worth(s)-Math.round(worthParts(s).shares);
+const builtWorth=s=>{const w=worthParts(s);return Math.round(w.cash+w.pictures+w.steady)};
 const prestige=(s,i)=>{const own=o=>Object.values(o||{}).filter(x=>x===(i??'you')).length;return (i==null?(s.trophies||[]).length:s.rivals[i].tro||0)+3*own(s.lm)+2*own(s.goals)+(i==null?empire(s).honors||0:empire(s).rhonors?.[i]||0)};
 const fans=(s,i)=>i==null?empire(s).fans:empire(s).rfans[i];
 const backs=(s,i,seat)=>empire(s).paid[i].includes(seat.id)||seat.ok(s,i);
@@ -1356,13 +1358,33 @@ function empireLine(s,calm){
  const e=empire(s),top=calm?'':alarms(s)[0];if(top)return top;
  const left=PATHS.filter(p=>!claimed(s,p)),mine=myWins(s).length,all=contenders(s).flatMap(i=>left.map(p=>({i,p,v:progress(s,p,i)})));
  if(e.raid&&e.raid.pct<20)return `${s.rivals[e.raid.by].name} holds ${e.raid.pct}% of your studio. You can buy it back in the boardroom.`;
+ if(!s.films.length)return `Four ways to win, from ${EMPIRE.from}. See how each one works.`;
  const best=all.filter(x=>x.i==null).sort((a,b)=>b.v-a.v)[0];if(!best)return mine===4?'All four paths are yours.':`Every path is taken. You won ${mine} of 4.`;return `${e.wins.length?`You have won ${mine} of 4 paths.`:'Four ways to win.'} Your closest is ${EMPIRE[best.p].name}, ${Math.min(100,Math.floor(best.v*100))}% there.`;
+}
+// How to win each path, in the order that works best. Steps with done() get ticked off, and the first one you can do now is the next step.
+const GUIDE={
+ eco:[['Build the Radio division. It pays you with every release.',1929,s=>s.up.radio],['Build the TV division. It pays even more.',1950,s=>s.up.tv],
+  ['Sell TV series, toy lines and rides from your old pictures. Look in Film library & rights, in the Studio archive on your lot.',1950,s=>earnings(s)>0],
+  ['Build the Animation wing, then the Theme park.',1955,s=>s.up.park],['Keep some cash. It counts too, and every hit adds more.']],
+ prestige:[['Claim landmark pictures. Pick a genre tagged Landmark, make a feature or bigger, and aim for rave reviews.',1925,s=>Object.values(s.lm).includes('you')],
+  ['Run an awards campaign before a strong picture.',1934],['Send your best picture to a festival when you greenlight it.',1946],
+  ['Give a lifetime honor to a veteran after every second release.',1955,s=>laurels(s).honored.length>0],['Start a repertory label.',LABEL.from,s=>laurels(s).label]],
+ culture:[['Make hits. Every one wins fans, and you need them for everything below.',1925,s=>hitFilms(s).length>0],
+  ['Start a fan club for each of your best hits, up to '+CLUB.max+'.',CLUB.from,s=>culture(s).clubs.length>=CLUB.max],['Launch toys from a fresh hit with every release.',TOY.from,s=>culture(s).toys.length>0],
+  ['Build the Animation wing, then the Theme park.',1955,s=>s.up.park],['Open parks abroad, built around genres the locals love.',REGIONS[0].year,s=>Object.keys(culture(s).parks).length>0]],
+ power:[['Buy 10% of a rival in the boardroom below. You can do that once per rival between pictures.',BOARD.from,s=>empire(s).own.some(Boolean)],
+  ['Win over the board. Being richer, more prestigious or more popular than that studio earns you votes for free.',BOARD.from,s=>s.rivals.some((r,i)=>r.yours||SEATS.some(x=>backs(s,i,x)))],
+  ['Finish one takeover before you spread out. It pays you part of that studio’s box office.',BOARD.from,s=>s.rivals.some(r=>r.yours)],
+  ['Take over the other two.',BOARD.from,s=>s.rivals.every(r=>r.yours)],['Buy back your own shares if a rival starts collecting them.',BOARD.from]]};
+function guide(s,p){
+ const l=GUIDE[p].map(([text,from,done])=>({text,from:from||0,done:done&&!!done(s),goal:!!done})),next=l.find(x=>x.goal&&!x.done&&x.from<=s.year);
+ return `<details class="guide" data-fold="guide-${p}" ${openFolds.has('guide-'+p)?'open':''}><summary>How to win this</summary><ol>${l.map(x=>`<li class="${x.done?'muted':''}">${x.done?'<b class="good">Done.</b> ':x===next?'<b class="gold">Next: </b>':''}${x.text}${x.from>s.year?` <span class="muted">From ${x.from}.</span>`:''}</li>`).join('')}</ol></details>`;
 }
 function viewEmpire(s){
  const e=empire(s),pct=v=>Math.min(100,Math.floor(v*100)),open=s.year>=BOARD.from,bar=(v,c)=>`<div class="prog" style="height:8px;margin:4px 0 10px" aria-hidden="true"><i style="width:${pct(v)}%${c?';background:'+c:''}"></i></div>`;
  const amounts={eco:i=>money(i==null?builtWorth(s):rivalWorth(s,i)),prestige:i=>prestige(s,i)+' prestige',culture:i=>Math.round(fans(s,i))+'M fans',power:i=>i==null?s.rivals.filter(r=>r.yours).length+' of 3 studios':(e.raid?.by===i?e.raid.pct:0)+'% of your studio'};
  const card=p=>{const c=claimed(s,p);if(c)return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="${c.by==='you'?'good':'bad'}">${c.by==='you'?'Yours':'Won by '+esc(s.rivals[c.by].name)} since ${c.year}.</p>${p==='culture'?'<button id="culture">Toys, parks and fans</button>':p==='prestige'?'<button id="awards">Awards and festivals</button>':''}</div>`;const rv=contenders(s).filter(i=>i!=null).map(i=>({i,v:progress(s,p,i)})).sort((a,b)=>b.v-a.v)[0],me=progress(s,p);
-  return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="muted" style="margin-top:4px">${EMPIRE[p].desc}</p><div>You: <b>${pct(me)}%</b> <span class="muted">${amounts[p]()}</span></div>${bar(me)}${p==='eco'?`<p class="muted" id="worthparts">${worthLine(s)}</p>`:''}${rv?`<div>${esc(s.rivals[rv.i].name)}: <b>${pct(rv.v)}%</b> <span class="muted">${amounts[p](rv.i)}</span></div>${bar(rv.v,RIVALS[rv.i].color)}`:''}${p==='culture'?'<button id="culture">Toys, parks and fans</button>':p==='prestige'?'<button id="awards">Awards and festivals</button>':''}${p==='power'?'':`${holdNote(s,p)?`<p class="good">${holdNote(s,p)}</p>`:''}${rv&&holdNote(s,p,rv.i)?`<p class="bad">${esc(s.rivals[rv.i].name)}:${holdNote(s,p,rv.i)}</p>`:''}`}</div>`};
+  return `<div class="card"><h3 style="font-size:22px">${EMPIRE[p].name}</h3><p class="muted" style="margin-top:4px">${EMPIRE[p].desc}</p>${guide(s,p)}<div>You: <b>${pct(me)}%</b> <span class="muted">${amounts[p]()}</span></div>${bar(me)}${p==='eco'?`<p class="muted" id="worthparts">${worthLine(s)}</p>`:''}${rv?`<div>${esc(s.rivals[rv.i].name)}: <b>${pct(rv.v)}%</b> <span class="muted">${amounts[p](rv.i)}</span></div>${bar(rv.v,RIVALS[rv.i].color)}`:''}${p==='culture'?'<button id="culture">Toys, parks and fans</button>':p==='prestige'?'<button id="awards">Awards and festivals</button>':''}${p==='power'?'':`${holdNote(s,p)?`<p class="good">${holdNote(s,p)}</p>`:''}${rv&&holdNote(s,p,rv.i)?`<p class="bad">${esc(s.rivals[rv.i].name)}:${holdNote(s,p,rv.i)}</p>`:''}`}</div>`};
  const room=s.rivals.map((r,i)=>{
   if(r.yours)return `<div class="card"><h3 style="font-size:22px">${esc(r.name)}</h3><p class="good">${r.stripped?'Broken up. Only the name is left.':`Yours. It pays you 10% of its box office with every release: ${money(Math.round((r.last?.gross||0)*.1))} last time.`}</p></div>`;
   const v=votes(s,i),bought=e.bought.includes(i),bc=blockCost(s,i),sc=bribeCost(s,i);
@@ -1763,11 +1785,12 @@ function viewTitle(){
  return `<div class="wrap"><div class="hero"><div>
  <h1>Movie Mogul</h1><p style="color:var(--gold);letter-spacing:.24em">DIRECTOR’S CUT • HOLLYWOOD POWER</p>
  <p style="font-size:19px;max-width:34em">It’s 1925, and your family of showpeople is heading to California. Make pictures that catch the trend, race three rival studios for landmark pictures and awards, survive strikes and television, and grow your lot into a theme park by 1988. Then play on to 2030 if you dare.</p>
- <p><label>Difficulty <select id="level"><option>Matinee</option><option selected>Studio</option><option>Mogul</option></select></label></p><p class="muted">Matinee gives you more forgiving sales. On Studio, about one picture in six loses money. Mogul brings tougher rivals and larger risks.</p><label class="muted" for="sname">Name your studio</label>
+ <p><label>Difficulty <select id="level"><option>Matinee</option><option selected>Studio</option><option>Mogul</option></select></label></p><p class="muted">Matinee gives you more forgiving sales. On Studio, about one picture in six loses money. Mogul brings tougher rivals and larger risks.</p><p><label style="display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer"><input type="checkbox" id="learn" ${tutSeen()?'':'checked'} style="width:22px;height:22px;accent-color:var(--gold)"> Show me how to play</label></p><label class="muted" for="sname">Name your studio</label>
  <div class="row" style="margin-top:6px"><input type="text" id="sname" maxlength="28" value="Lanternfish Pictures" style="max-width:320px"><button class="go" id="start">Open the gates</button></div>
  ${saved?`<p style="margin-top:14px"><button id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p>`:''}
  <div class="card" style="margin-top:20px"><h3 style="color:var(--gold);font-size:20px">How it plays</h3>
- <p class="muted" style="margin:6px 0 0">Pick a genre and read the trend. Split the budget: star-driven genres want stars, effects-driven ones want effects. Marketing fills seats on opening weekend. Dodge rival releases, answer the oddballs who knock on your door, and spend your profits to grow the lot.</p></div>
+ <p class="muted" style="margin:6px 0 0">Pick a genre and read the trend. Split the budget: star-driven genres want stars, effects-driven ones want effects. Marketing fills seats on opening weekend. Dodge rival releases, answer the oddballs who knock on your door, and spend your profits to grow the lot.</p>
+ <p style="margin:12px 0 0"><b class="gold">Four ways to win</b></p><p class="muted" style="margin:4px 0 0">Get rich (Economic), win trophies and festivals (Prestige), win fans with toys and parks (Culture), or take over all three rivals (Power). “Your empire” on your lot shows how to win each one.</p></div>
  </div><div><div class="scenebox">${studioSVG({studio:'Lanternfish Pictures',year:1980,films:new Array(9).fill({}),up:{sound:1,color:1,fx:3,lot:2,anim:1,radio:1,park:1,school:1,tv:1,euro:1,museum:1,world:1,digital:1}},{labels:false})}</div></div></div></div>`;
 }
 
@@ -2026,6 +2049,33 @@ function viewEnd(s){
 }
 
 /* ---------- render + events ---------- */
+/* ---------- the tutorial: tips through your first picture ---------- */
+const TUT='movie-mogul-tutorial';
+const tutSeen=()=>{try{return localStorage.getItem(TUT)==='done'}catch(e){return false}};
+function endTutorial(s){s.tut=0;try{localStorage.setItem(TUT,'done')}catch(e){}}
+function coach(s){
+ const first=!s.films.length,hot=G(s.trend.hot).name;
+ return {
+  setup:[1,'Welcome to Hollywood','Pick where you come from, where to build and who comes along. No choice is wrong. Cheaper land leaves you more cash for pictures.'],
+  lot:first?[2,'This is your lot',`Everything starts here. The Daily Reel, further down, says what audiences want: ${hot.toLowerCase()} is hot right now. Press “Greenlight a picture” to make your first one.`]
+   :[6,'Now grow the lot','Spend some of your profits in “Build and hire”, but keep enough for your next picture. The Sound stage is a good first buy, because silent pictures lose badly once the Talkies arrive. Then open “Your empire” to see the four ways to win, and pick one to aim for.'],
+  make:[3,'Make your first picture','Follow the tips below, then press “Roll camera!” at the bottom.'],
+  talks:[4,'A production meeting','Things go wrong on every set. Each choice shows what it costs and what it does.'],
+  shoot:[4,'Your picture is shooting','When it wraps, review the rough cut. You get one last choice there.'],
+  decision:[4,'One last choice','Quality wins better reviews. The sales number multiplies your tickets, so ×1.12 means 12% more.'],
+  premiere:[5,'Opening night','Watch the reviews and ticket sales come in, then find Cost and Profit. Hits also bring fame, which sells your next picture. Three years pass between pictures.'],
+  event:[0,'Someone wants a word','Visitors turn up between pictures. Each choice says what it costs, so check your bank balance before you say yes.'],
+  offer:[0,'A rival wants your star','Read the price first. Losing a star is fine if the money is better spent on your next picture.']}[s.phase];
+}
+function showCoach(s){
+ if(s.films.length&&s.phase==='make'||s.films.length>1&&s.phase==='lot'){endTutorial(s);return}
+ const c=coach(s),w=app.querySelector('.wrap');if(!c||!w)return;
+ const last=s.phase==='lot'&&s.films.length;
+ w.insertAdjacentHTML('beforebegin',`<div class="wrap" style="padding-bottom:0"><aside class="coach" aria-label="Tutorial"><b class="gold">${c[1]}</b>${c[0]?` <span class="muted">Step ${c[0]} of 6</span>`:''}<p>${c[2]}</p><div class="row"><button id="tutdone">${last?'Got it':'Skip the tutorial'}</button></div></aside></div>`);
+ if(s.phase!=='make')return;
+ const tips={Genre:`Start with ${G(s.trend.hot).name.toLowerCase()}. The genre tagged Hot sells the most tickets.`,Lead:'Pick someone cheap. A big star can cost more than your whole first picture.',Budget:'A feature is a good first picture. A B-picture is safer but earns less.','Release window':'Pick a season where no rival is marked “Same genre!”. A higher season number means more tickets.','Fine-tune':'Skip this for now. It’s already set up for you.'};
+ app.querySelectorAll('.sec').forEach(x=>{const m=tips[x.textContent.trim()];if(m)x.insertAdjacentHTML('afterend',`<div class="coach tip"><p>${m}</p></div>`)});
+}
 function render(){
  const scroll=window.scrollY,keep=S&&S.phase==='make'&&document.getElementById('roll');
  const archiveOpen=[...app.querySelectorAll('.vault details')].map(x=>x.open);
@@ -2035,7 +2085,7 @@ function render(){
  if(S.phase==='lot'&&S.bid)S.phase='offer';
  if(S.phase==='lot')rivalNews(S);
  const v={agency,empire:viewEmpire,culture:viewCulture,awards:viewAwards,crown:viewCrown,offer:offerScreen,talks,decision,research:viewResearch,setup:viewSetup,lot:viewLot,make:viewMake,shoot:viewShoot,premiere:viewPremiere,event:viewEvent,build:viewBuild,end:viewEnd}[S.phase]||viewLot;
- app.innerHTML=v(S);save();
+ app.innerHTML=v(S);if(S.tut)showCoach(S);save();
  if(S.phase==='premiere')playPremiere(S.last.seen);
  if(S.phase==='shoot')playShoot(false);
  app.querySelectorAll('.vault details').forEach((x,i)=>{if(archiveOpen[i]&&S.phase==='lot')x.open=true});
@@ -2091,9 +2141,10 @@ app.addEventListener('change',e=>{
 app.addEventListener('click',e=>{
  const pl=e.target.closest('[data-plot]');if(pl&&S&&S.phase==='lot'){S.phase='build';render();return}
  const b=e.target.closest('button');if(!b||b.disabled)return;const s=S;
- if(b.id==='start'){const n=(document.getElementById('sname').value||'').trim()||'Lanternfish Pictures';const go=()=>{S=fresh(n);S.level=document.querySelector('#level').value;render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
+ if(b.id==='start'){const n=(document.getElementById('sname').value||'').trim()||'Lanternfish Pictures';const go=()=>{const learn=document.getElementById('learn').checked;S=fresh(n);S.level=document.querySelector('#level').value;S.tut=learn?1:0;render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
  if(b.id==='cont'){S=load();render();return}
  if(!s)return;
+ if(b.id==='tutdone'){endTutorial(s);b.closest('.coach').parentElement.remove();app.querySelectorAll('.coach').forEach(x=>x.remove());save();return}
  const rolling=b.id==='roll'&&s.phase==='make',warn=spendAnyway?'':rolling?rollWarning(s):cashWarning(s,spendOf(s,b));
  if(warn){confirmBox(warn,()=>{spendAnyway=true;try{b.click()}finally{spendAnyway=false}},rolling?'Roll anyway':'Spend it anyway',rolling?'Change the picture':'Keep the cash',true);return}
  if(s.phase==='setup'){const st=s.setup;
