@@ -49,7 +49,7 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
 .paper ul{margin:6px 0 0;padding-left:18px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .muted{color:var(--mute);font-size:14px}
-.guide{margin:0 0 12px}.guide summary{cursor:pointer;color:var(--gold);min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}.guide summary::-webkit-details-marker{display:none}.guide summary::before{content:'+';font-size:20px}.guide[open] summary::before{content:'−'}.guide summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.guide ol{margin:0;padding-left:22px}.guide li{margin:6px 0}.gold{color:var(--gold)}
+.guide{margin:0 0 12px}.guide summary{cursor:pointer;color:var(--gold);min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}.guide summary::-webkit-details-marker{display:none}.guide summary::before{content:'+';font-size:20px}.guide[open] summary::before{content:'−'}.guide summary:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.guide ul{margin:0;padding-left:22px}.guide li{margin:6px 0}.gold{color:var(--gold)}
 .coach{border:2px solid var(--gold);border-radius:12px;background:var(--panel2);padding:12px 16px;margin:0 0 14px}.coach p{margin:4px 0 0}.coach .row{margin-top:10px}.coach.tip{margin:0 0 10px;padding:8px 14px;border-width:0 0 0 4px;border-radius:0 10px 10px 0}.coach.tip p{margin:0}
 .sec{margin:18px 0 8px;font-family:Limelight,serif;font-size:22px;color:var(--gold)}
 .choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -1361,24 +1361,32 @@ function empireLine(s,calm){
  if(!s.films.length)return `Four ways to win, from ${EMPIRE.from}. See how each one works.`;
  const best=all.filter(x=>x.i==null).sort((a,b)=>b.v-a.v)[0];if(!best)return mine===4?'All four paths are yours.':`Every path is taken. You won ${mine} of 4.`;return `${e.wins.length?`You have won ${mine} of 4 paths.`:'Four ways to win.'} Your closest is ${EMPIRE[best.p].name}, ${Math.min(100,Math.floor(best.v*100))}% there.`;
 }
-// How to win each path, in the order that works best. Steps with done() get ticked off, and the first one you can do now is the next step.
+// How to win each path. Each step: what to do, the year it opens, whether it's finished for good, and whether you can do it right now.
+// Every open step is marked Now, so one that takes decades never hides the others.
+const PAYDAY=['Build the Radio division, then the TV division. They pay you with every release, which covers everything else here.',1929,s=>s.up.radio&&s.up.tv];
 const GUIDE={
- eco:[['Build the Radio division. It pays you with every release.',1929,s=>s.up.radio],['Build the TV division. It pays even more.',1950,s=>s.up.tv],
-  ['Sell TV series, toy lines and rides from your old pictures. Look in Film library & rights, in the Studio archive on your lot.',1950,s=>earnings(s)>0],
-  ['Build the Animation wing, then the Theme park.',1955,s=>s.up.park],['Keep some cash. It counts too, and every hit adds more.']],
- prestige:[['Claim landmark pictures. Pick a genre tagged Landmark, match the size it asks for, and aim for rave reviews. Later ones need bigger pictures, so grow your back lot.',1925,s=>Object.values(s.lm).includes('you')],
-  ['Run an awards campaign before a strong picture.',1934],['Send your best picture to a festival when you greenlight it.',1946],
-  ['Give a lifetime honor to a veteran after every second release.',1955,s=>laurels(s).honored.length>0],['Start a repertory label.',LABEL.from,s=>laurels(s).label]],
- culture:[['Make hits. Every one wins fans, and you need them for everything below.',1925,s=>hitFilms(s).length>0],
-  ['Start a fan club for each of your best hits, up to '+CLUB.max+'.',CLUB.from,s=>culture(s).clubs.length>=CLUB.max],['Launch toys from a fresh hit with every release.',TOY.from,s=>culture(s).toys.length>0],
-  ['Build the Animation wing, then the Theme park.',1955,s=>s.up.park],['Open parks abroad, built around genres the locals love.',REGIONS[0].year,s=>Object.keys(culture(s).parks).length>0]],
- power:[['Buy 10% of a rival in the boardroom below. You can do that once per rival between pictures.',BOARD.from,s=>empire(s).own.some(Boolean)],
-  ['Win over the board. Being richer, more prestigious or more popular than that studio earns you votes for free.',BOARD.from,s=>s.rivals.some((r,i)=>r.yours||SEATS.some(x=>backs(s,i,x)))],
-  ['Finish one takeover before you spread out. It pays you part of that studio’s box office.',BOARD.from,s=>s.rivals.some(r=>r.yours)],
-  ['Take over the other two.',BOARD.from,s=>s.rivals.every(r=>r.yours)],['Buy back your own shares if a rival starts collecting them.',BOARD.from]]};
+ eco:[['Make hits. Box office, fame and cash all count.',1925],['Build the Radio division. It pays you with every release.',1929,s=>s.up.radio],['Build the TV division. It pays even more.',1950,s=>s.up.tv],
+  ['Turn old hits into TV series and rides. You need the TV division or the Theme park first. Then look in Film library & rights, in the Studio archive on your lot.',1950,null,s=>s.films.some(f=>theaterHit(f)&&[0,1,2].some(i=>eligible(s,f,i)))],
+  ['Build the Animation wing, then the Theme park.',1955,s=>s.up.park]],
+ prestige:[['Make the best pictures you can, because every trophy counts. Spend your know-how in Research, and cast stars who are best in the genre once you can afford them.',1925],PAYDAY,
+  ['Hire a Staff director in Build and hire. It makes every picture better.',STAFF.find(x=>x.id==='director').year,s=>hasStaff(s,'director')],
+  ['Claim landmark pictures. Pick a genre tagged Landmark, match the size it asks for, and aim for rave reviews. Later ones need bigger pictures, so grow your back lot.',1925,null,s=>openLms(s).length>0],
+  ['Run an awards campaign before every strong picture.',VOTES.from,null,s=>!laurels(s).votes],['Send a strong picture to a festival when you greenlight it. Pick a genre the jury loves, so it says “A great fit”.',FESTS[0].year],
+  ['Go for the Grand ambitions listed on your lot. Each one you reach is worth 2 prestige.',AMBITION.from,null,s=>GOALS.some(g=>g.era===era(s)&&s.year<goalEnd(g)&&(s.goals||{})[g.id]==null)],
+  ['Give a lifetime honor after every second release. It takes someone aged '+HONOR.age+' or older who has made at least '+HONOR.jobs+' pictures, so keep hiring the same people.',HONOR.from,null,s=>honorReady(s)&&veterans(s).length>0],['Start a repertory label.',LABEL.from,s=>laurels(s).label]],
+ culture:[['Make hits. Every one wins fans, and you need them for everything below.',1925],PAYDAY,
+  ['Launch toys from a fresh hit with every release.',TOY.from,null,s=>!culture(s).launch&&toyFilms(s).length>0],
+  ['Start a fan club for each of your best hits, up to '+CLUB.max+'.',CLUB.from,s=>culture(s).clubs.length>=CLUB.max,s=>hitFilms(s).some(x=>!culture(s).clubs.includes(x.j))],
+  ['Build the Animation wing, then the Theme park.',1955,s=>s.up.park],['Open parks abroad, built around genres the locals love. You need a Theme park first.',REGIONS[0].year,s=>REGIONS.every(g=>culture(s).parks[g.id]),s=>s.up.park&&REGIONS.some(g=>s.year>=g.year&&!culture(s).parks[g.id]&&parkFilms(s,g).length)],
+  ['Hold a fan convention after every second release. You need a fan club first.',CLUB.con,null,s=>culture(s).clubs.length>0&&conReady(s)]],
+ power:[['Make hits. Being richer, more prestigious or more popular than a rival wins you board votes for free.',1925],PAYDAY,
+  ['Buy 10% of the rival you’re closest to taking over, every time you can. Look in the boardroom below.',BOARD.from,s=>s.rivals.every(r=>r.yours)],
+  ['Put spare money into the other rivals too. You can buy from each of them once between pictures.',BOARD.from,s=>s.rivals.filter(r=>!r.yours).length<2],
+  ['Call the vote as soon as you have '+BOARD.win+' votes.',BOARD.from,s=>s.rivals.every(r=>r.yours),s=>s.rivals.some((r,i)=>!r.yours&&empire(s).own[i]&&votes(s,i)>=BOARD.win)],
+  ['Buy back your own shares if a rival collects them. At 50% it takes you over.',BOARD.from,null,s=>!!empire(s).raid]]};
 function guide(s,p){
- const l=GUIDE[p].map(([text,from,done])=>({text,from:from||0,done:done&&!!done(s),goal:!!done})),next=l.find(x=>x.goal&&!x.done&&x.from<=s.year);
- return `<details class="guide" data-fold="guide-${p}" ${openFolds.has('guide-'+p)?'open':''}><summary>How to win this</summary><ol>${l.map(x=>`<li class="${x.done?'muted':''}">${x.done?'<b class="good">Done.</b> ':x===next?'<b class="gold">Next: </b>':''}${x.text}${x.from>s.year?` <span class="muted">From ${x.from}.</span>`:''}</li>`).join('')}</ol></details>`;
+ const l=GUIDE[p].map(([text,from,done,ready])=>({text,from,done:!!(done&&done(s)),now:s.year>=from&&(!ready||!!ready(s))}));
+ return `<details class="guide" data-fold="guide-${p}" ${openFolds.has('guide-'+p)?'open':''}><summary>How to win this</summary><p class="muted" style="margin:0 0 6px">Do everything marked Now that you can afford. Keep enough cash for your next picture.</p><ul>${l.map(x=>`<li class="${x.done||!x.now?'muted':''}">${x.done?'<b class="good">Done.</b> ':x.now?'<b class="gold">Now: </b>':s.year<x.from?`<b>From ${x.from}: </b>`:'<b>Later: </b>'}${x.text}</li>`).join('')}</ul></details>`;
 }
 function viewEmpire(s){
  const e=empire(s),pct=v=>Math.min(100,Math.floor(v*100)),open=s.year>=BOARD.from,bar=(v,c)=>`<div class="prog" style="height:8px;margin:4px 0 10px" aria-hidden="true"><i style="width:${pct(v)}%${c?';background:'+c:''}"></i></div>`;
