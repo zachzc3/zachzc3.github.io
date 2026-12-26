@@ -1715,9 +1715,9 @@ const GEN=[
     {l:"Let's do it",f:L=>babyTry(L,0.8)},
     {l:"Not yet",f:L=>{const p=partner(L);p.close=clamp(p.close-6);return "{partner} was disappointed, but understood.";}}]},
   {id:"g_propose",a:[19,70],p:0.12,req:L=>{const p=partner(L);return p&&p.role==="Partner"&&p.close>65;},t:"{partner} gets down on one knee and asks you to marry them.",c:[
-    {l:"Say yes",f:L=>{const p=partner(L);p.role="Spouse";add(L,"hap",15);L.flags.married=(L.flags.married||0)+1;return "You married "+first(p.name)+" in a small ceremony in "+L.city+".";}},
+    {l:"Say yes",f:L=>{const p=partner(L);wedNow(L,p);add(L,"hap",5);return "You said yes to "+first(p.name)+", who then couldn't get up again. It was the knee.";}},
     {l:"Say no",f:L=>{const p=partner(L);p.close=clamp(p.close-30);add(L,"hap",-5);return "It was a long, quiet ride home.";}}]},
-  {id:"g_cheatp",a:[18,80],p:0.025,req:L=>partner(L),f:L=>{const p=partner(L);p.role="Ex";p.close=10;add(L,"hap",-20);return "You discovered "+first(p.name)+" had been unfaithful. You ended it.";}},
+  {id:"g_cheatp",a:[18,80],p:0.025,req:L=>!!partner(L)&&partner(L).role==="Partner",f:L=>{const p=partner(L);p.role="Ex";p.close=10;add(L,"hap",-20);return "You discovered "+first(p.name)+" had been unfaithful. You ended it.";}},
   {id:"g_crisis",a:[40,55],p:0.04,once:1,t:"You wake up one morning and wonder what you've done with your life.",c:[
     {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1]});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
     {l:"Take up painting",f:L=>{add(L,"hap",6);add(L,"sma",3);return "Your watercolours are bad, but they're yours.";}},
@@ -3281,7 +3281,7 @@ function cross(L,wid){
   const from=W(L);const w=WM[wid];
   L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;r.from=from.id;r.then=r.age;}});
   (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
-  Object.assign(hm(L),{in:0,neg:null,deal:null});L.job=null;L.retired=false;L.assets=[];L.shop=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
+  Object.assign(hm(L),{in:0,neg:null,deal:null});L.job=null;L.retired=false;L.assets=[];L.shop=null;L.cr=null;L.pr=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
   const kept=Math.max(0,Math.round(L.cash*0.3)),pocket=pocketBox(L);
   L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
@@ -3374,8 +3374,8 @@ GEN.push(
 );
 
 function crimeDo(L,c){
-  const w=W(L);if(ch(c[2])){const ok=favor(L)!=null&&w.rule.saves&&w.rule.saves(L);if(ok)return ok;const y=Math.max(1,Math.round((c[2]*8+rr(0,3))*(w.id==="cats"&&favor(L)<25?1.5:1)));if(w.id!=="spacewest")addFavor(L,-10);L.jail=y;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-20);add(L,"hap",-20);L.flags.crimes=(L.flags.crimes||0)+1;return "You were caught. The court sentenced you to "+y+" year"+(y>1?"s":"")+".";}
-  const g=Math.round(c[1]*rr(70,130)/100);L.cash+=g;add(L,"hap",3);L.flags.crimes=(L.flags.crimes||0)+1;return "You got away with it and pocketed "+fmt(L,g)+".";
+  const w=W(L);if(ch(c[2])){const ok=favor(L)!=null&&w.rule.saves&&w.rule.saves(L);if(ok)return ok;const y=Math.max(1,Math.round((c[2]*4+rr(0,2))*(w.id==="cats"&&favor(L)<25?1.5:1)));if(w.id!=="spacewest")addFavor(L,-10);L.jail=y;if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}add(L,"rep",-20);add(L,"hap",-20);L.flags.crimes=(L.flags.crimes||0)+1;return "You were caught. The court sentenced you to "+y+" year"+(y>1?"s":"")+".";}
+  const g=Math.round(c[1]*rr(70,130)/100);L.cash+=g;add(L,"hap",3);L.flags.crimes=(L.flags.crimes||0)+1;L.flags.pulled=(L.flags.pulled||0)+1;return "You got away with it and pocketed "+fmt(L,g)+".";
 }
 
 // generic activities, shown alongside the world's own
@@ -3391,7 +3391,7 @@ function genActs(L){
     {k:"friend",n:"Make a friend",d:"Someone to call.",min:5,f:L=>{if(ch(0.6)){const r=mkRel(L,"Friend",{age:clamp(L.age+rr(-3,3),5,110)});add(L,"hap",5);return "You hit it off with "+r.name+".";}return "You tried, but it didn't click with anyone.";}},
     {k:"lotto",n:"Buy a lottery ticket",d:"Costs "+fmt(L,c*0.001)+". Long odds.",cost:0.001,min:18,f:L=>{if(ch(0.002)){const g=c*rr(80,400);L.cash+=g;add(L,"hap",30);L.flags.lotto=1;return "YOU WON THE JACKPOT: "+fmt(L,g)+"!";} if(ch(0.05)){const g=Math.round(c*0.02);L.cash+=g;return "You won a small prize: "+fmt(L,g)+".";} return "Not a winner. Not even close.";}},
     {k:"move",n:"Move to another country",d:"Costs "+fmt(L,c*0.3)+". Fresh start in this world.",cost:0.3,min:18,sub:L=>W(L).countries.filter(x=>x[0]!==L.country).map(x=>({l:x[0],f:L=>{if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}moveCountry(L,x[0]);add(L,"hap",5);return "You packed up and moved to "+L.city+", "+L.country+".";}}))},
-    {k:"crime",n:"Shady dealings",d:"Fast money. Real risk.",min:14,sub:L=>W(L).crimes.map(cr=>({l:cr[0]+" ("+Math.round(cr[2]*100)+"% risk)",f:L=>crimeDo(L,cr)}))},
+    {k:"crime",n:"Shady dealings",d:"Fast money. Real risk. Do it well, and somebody might notice.",min:14,sub:L=>W(L).crimes.map(cr=>({l:cr[0]+" ("+Math.round(cr[2]*100)+"% risk)",f:L=>crimeDo(L,cr)}))},
     {k:"rift",n:"Search for a rift",d:"Rumours say the walls between worlds are thin here.",min:16,f:L=>{if(ch(0.12)){L._rift=1;return "You followed a hum only you could hear down an alley, and there it was.";} add(L,"hap",-1);return "You spent nights wandering the city, listening. Nothing.";}}
   ];
 }
@@ -3416,10 +3416,10 @@ function relList(L,r){
   if(L.age>=18&&L.cash>0&&(r.role==="Mother"||r.role==="Father"||r.role==="Son"||r.role==="Daughter"||r.role==="Brother"||r.role==="Sister"))o.push({k:"gift",l:"Give them money",f:()=>{const g=Math.round(Math.max(L.cash,0)*0.05);L.cash-=g;r.close=clamp(r.close+10);return "You gave "+first(r.name)+" "+fmt(L,g)+". They hugged you.";}});
   o.push(...kidActs(L,r));
   if(!(/^(Son|Daughter)$/.test(r.role)&&r.age<18))o.push({k:"argue",l:"Pick a fight",f:()=>{r.close=clamp(r.close-rr(8,20));add(L,"hap",-3);return "You argued with "+first(r.name)+" about nothing important.";}});
-  if(r.role==="Partner"&&L.age>=18)o.push({k:"propose",l:"Propose",f:()=>{if(ch(r.close/110)){r.role="Spouse";L.flags.married=(L.flags.married||0)+1;add(L,"hap",15);const c=Math.round(W(L).cost*0.3);L.cash-=c;return first(r.name)+" said yes! The wedding cost "+fmt(L,c)+" and was worth every coin.";} r.close=clamp(r.close-20);return first(r.name)+" said they aren't ready.";}});
+  if(r.role==="Partner"&&L.age>=18)o.push({k:"propose",l:"Propose",f:()=>{if(ch(r.close/110)){wedNow(L,r);add(L,"hap",5);return first(r.name)+" said yes, and then asked what the question was, to be sure.";} r.close=clamp(r.close-20);return first(r.name)+" said they aren't ready.";}});
   if(r.role==="Spouse"&&(r.sex!==L.sex||L.age<25))o.push({k:"baby",l:r.sex===L.sex?"Apply to adopt":"Try for a baby",f:()=>babyTry(L,0.55)});
   if(r.role==="Spouse"&&L.age>=25)o.push({k:"adopt",l:"Adopt a child",f:()=>adopt(L)});
-  if(r.role==="Partner"||r.role==="Spouse")o.push({k:"break",l:r.role==="Spouse"?"Divorce":"Break up",f:()=>{const wasS=r.role==="Spouse";r.role="Ex";r.close=clamp(r.close-40);add(L,"hap",-10);if(wasS){const c=Math.round(Math.max(L.cash,0)*0.4);L.cash-=c;return "The divorce was final. It cost you "+fmt(L,c)+".";}return "You and "+first(r.name)+" went your separate ways.";}});
+  if(r.role==="Partner"||r.role==="Spouse")o.push({k:"break",l:r.role==="Spouse"?"Divorce":"Break up",f:()=>{const wasS=r.role==="Spouse";add(L,"hap",-10);if(wasS){const c=splitUp(L,r,0.4);r.close=clamp(r.close-30);return "The divorce was final. It cost you "+fmt(L,c)+".";}r.role="Ex";r.close=clamp(r.close-40);return "You and "+first(r.name)+" went your separate ways.";}});
   return o;
 }
 function doRel(L,r,a){const key="rel:"+r.id+":"+a.k;if(L.done.includes(key))return null;L.done.push(key);const t=tok(L,a.f());lg(L,t);return t;}
@@ -3605,6 +3605,397 @@ function takeAfter(L,N,k){// carrying on as your child: they're who you raised
   if(m)lg(N,"What you remember about "+nm+": '"+cap1((L.sex==="f"?"she ":"he ")+m[0])+".'");
 }
 
+// ===== Marriage =====
+// Kept on the person you married, so that a second marriage gets its own story.
+// r.mg = {n: nature, w: what they want, at: your age at the wedding (old: 1 if it was before this was kept), how, vow, seen, mem: [[age, text, good]], t: when you last made an effort, got, sec}
+const SPOUSE=[// what they're like, how it shows, what they love, what they can't stand
+  ["a planner","There's a list for everything. You're on it, twice.","mend","trip"],
+  ["a dreamer","The kettle's boiled dry again. There was a very good cloud.","trip","mend"],
+  ["a worrier","Checks the door, then checks that you've checked it.","note","trip"],
+  ["a joker","Has never once answered the door in the same voice.","cook","note"],
+  ["quiet","Says about nine things a day. They're all worth having.","note","cook"],
+  ["stubborn","Has been right since the wedding, and has kept a record.","mend","note"]];
+const NICE={trip:["Take them out for the day","A picnic, and no plan."],note:["Leave them a note","Where they'll find it."],mend:["Mend the thing","You know which thing."],cook:["Cook something","Something with more than one pan."]};
+const WANTS=[["to write a book","0.3","The book's finished. It's about a marriage. You come out of it quite well, apart from chapter nine."],["to go back and study","0.5","The course is finished. There was a hat. There's been a good deal of correcting you since."],["to open a very small café","0.8","The café's been open for years now. It's got three tables, and there's always somebody at yours."],["to spend a year somewhere else","0.6","You had your year away. You've got one plate from it, and nobody's allowed to use it."]];
+const VOWS={truth:"to always tell the truth",bins:"to do the bins",bed:"never to go to bed angry"};
+const spouse=L=>L.rel.find(r=>r.alive&&!r.gone&&r.role==="Spouse");
+function mg(L,r){return r.mg||(r.mg={n:Math.floor(mix(L,"mn"+r.id)*SPOUSE.length),w:Math.floor(mix(L,"mw"+r.id)*WANTS.length),at:L.age,old:1,seen:{},mem:[],t:L.age});}
+const keep=(L,r,t,good)=>{const m=mg(L,r).mem;m.push([L.age,t,good?1:0]);if(m.length>9)m.shift();};
+const wedWord=c=>c<22?"Hanging by a thread":c<40?"Going through a rough patch":c<62?"Getting along":c<82?"Happy":"Still holding hands";
+function wedNow(L,r){r.role="Spouse";L.flags.married=(L.flags.married||0)+1;const g=mg(L,r);g.at=L.age;delete g.old;g.seen={};g.t=L.age;Q.unshift(wedEv(L,"v_day"));}
+function splitUp(L,r,share){
+  r.role="Ex";r.close=clamp(r.close-10);if(r.mg)r.mg.end=L.age;kids(L).filter(k=>k.alive&&!k.gone&&k.age<18).forEach(k=>{k.close=clamp(k.close-6);});
+  const c=Math.round(Math.max(L.cash,0)*share);L.cash-=c;return c;
+}
+const widowOf=L=>L.rel.filter(r=>!r.alive&&!r.gone&&r.role==="Spouse"&&r.mg).pop(),exOf=L=>L.rel.filter(r=>r.alive&&!r.gone&&r.role==="Ex"&&r.mg&&r.mg.end).pop();
+function wedEv(L,id){
+  const r=(id==="v_chair"?widowOf(L):id==="v_ex"?exOf(L):spouse(L))||partner(L)||{name:"Somebody",sex:"f",close:50,id:"x",mg:{n:0,w:0,at:L.age,seen:{},mem:[],t:0}},g=mg(L,r),N=first(r.name),t=they(r),T=cap1(t[0]),want=WANTS[g.w];
+  const like=d=>{r.close=clamp(r.close+d);g.t=L.age;},up=(...x)=>{for(let i=0;i<x.length;i+=2)add(L,x[i],x[i+1]);},mem=(x,ok)=>keep(L,r,x,ok),pay=x=>{const c=Math.round(W(L).cost*x);L.cash-=c;return fmt(L,c);},ev=(tx,c)=>({id,self:1,t:tx,c});
+  if(id==="v_day")return ev("You and "+N+" are getting married. There's only the small matter of how.",[
+    {l:"Small, with people you like",f:L=>{like(9);up("hap",17);g.how="with a small wedding";mem("You had a small wedding.",1);Q.unshift(wedEv(L,"v_vow"));return "You married "+N+" in front of eleven people and somebody's dog. It came to "+pay(0.2)+". Everybody could hear, and everybody cried, and the dog left early.";}},
+    {l:"Everybody you've ever met",f:L=>{like(5);up("hap",15,"rep",6);g.how="with an enormous wedding";mem("You had an enormous wedding.",1);Q.unshift(wedEv(L,"v_vow"));return "You married "+N+" in front of three hundred people. It came to "+pay(0.9)+". You've since met somebody who was there, and had thought that it was a concert.";}},
+    {l:"Run away, and do it on a Tuesday",f:L=>{like(13);up("hap",18);parents(L).forEach(p=>{p.close=clamp(p.close-7);});g.how="on a Tuesday";mem("You ran away and got married on a Tuesday.",1);Q.unshift(wedEv(L,"v_vow"));return "You ran away with "+N+", and got married on a Tuesday. It came to "+pay(0.03)+". The witnesses were a window cleaner and his ladder."+(parents(L).length?" Your family found out by postcard.":"");}}]);
+  if(id==="v_vow")return ev(N+"'s promised to love you, and to stop humming. Now it's your turn, and everybody's looking.",[
+    {l:"Promise to always tell the truth",f:L=>{g.vow="truth";like(5);return "You promised "+N+" that you'd always tell the truth. "+T+" asked what you thought of the hat. It was a long day.";}},
+    {l:"Promise to do the bins",f:L=>{g.vow="bins";like(6);up("hap",3);return "You promised "+N+" that you'd do the bins, for as long as you both should live. It got the biggest cheer of the day.";}},
+    {l:"Promise never to go to bed angry",f:L=>{g.vow="bed";like(5);return "You promised "+N+" that you'd never go to bed angry. You've been up until four twice already.";}}]);
+  if(id==="v_want")return ev(N+"'s been quiet all evening. 'I've always wanted "+want[0]+",' "+t[0]+" says, to the teapot.",[
+    {l:"'Then do it'",f:L=>{like(16);up("hap",7);g.got=L.age;mem("You backed "+t[1]+" when "+t[0]+" wanted "+want[0]+".",1);return "You told "+N+" to go and do it. It'll cost about "+pay(+want[1])+". "+T+"'s started already. "+T+"'d started last week, it turns out, and was working up to telling you.";}},
+    {l:"'When things are easier'",f:L=>{like(-6);mem("You said that it'd have to wait.",0);return "You told "+N+" that it'd be better when things were easier. "+T+" nodded, and washed up a cup that was already clean.";}},
+    {l:"'You?'",f:L=>{like(-17);up("hap",-4);mem("You laughed at what "+t[0]+" wanted.",0);return "You said 'You?' to "+N+". You'd meant it kindly. There isn't a kind way to say it. You've tried it out loud since, in the garden.";}}]);
+  if(id==="v_got")return ev(want[2]+" "+N+" wants to know what you think.",[
+    {l:"Say that you're proud",f:L=>{like(14);up("hap",14);prize(L,"s_want");mem("You told "+t[1]+" that you were proud.",1);return "You told "+N+" that you were proud. "+T+" said 'of what?', so that you'd have to say it again. You said it again.";}},
+    {l:"Say that you always knew",f:L=>{like(9);up("hap",11);return "You told "+N+" that you'd always known "+t[0]+" could do it. You hadn't. "+T+" knows that you hadn't. It was the right thing to say.";}}]);
+  if(id==="v_work")return ev(N+"'s been offered the job that "+t[0]+"'s always hoped for. It's four hundred miles away. "+T+"'s put the letter on the table, and gone to look at something in the other room.",[
+    {l:"Go with "+t[1],f:L=>{const j=L.job?L.job.t:"";if(j)loseJob(L);like(20);up("hap",3);mem("You gave up your job, and went with "+t[1]+".",1);return "You moved for "+N+"'s job"+(j?", and gave up being "+an(j):"")+". The first night, you ate on the floor, off a box. "+T+" kept saying thank you to the box.";}},
+    {l:"Ask "+t[1]+" to stay",f:L=>{like(-13);up("hap",-2);mem("You asked "+t[1]+" to turn down the job.",0);return "You asked "+N+" to stay, and "+t[0]+" did. "+T+" says that it's fine. "+T+"'s kept the letter. It's in the drawer with the string.";}},
+    {l:"Do it by train",f:L=>{if(ch(0.5)){like(10);up("hap",6);return pay(0.15)+" went on trains. "+N+"'s home every Friday, and you've both started dressing up for it.";}like(-14);up("hap",-7);return pay(0.15)+" went on trains. "+N+"'s home every Friday, asleep. You've had some very good talks with "+t[2]+" coat.";}}]);
+  if(id==="v_box")return ev("There's a biscuit tin at the back of the cupboard. It's full of money. It isn't yours. "+N+"'s written 'NOT BISCUITS' on the lid.",[
+    {l:"Ask about it",f:L=>{if(r.close>45){like(8);up("hap",6);return "You asked "+N+" about the money in the biscuit tin. It was for you. It was for your birthday. You've had to act surprised, and you were told that it needed work.";}like(-9);up("hap",-6);return "You asked "+N+" about the money in the biscuit tin. 'It's in case,' "+t[0]+" said. You asked in case of what. "+T+" put the lid back on.";}},
+    {l:"Put some more in",f:L=>{like(7);up("hap",7);return "You put "+pay(0.05)+" in "+N+"'s secret tin, and said nothing. A week later there was a biscuit in it.";}},
+    {l:"Borrow a bit",f:L=>{const c=Math.round(W(L).cost*0.08);L.cash+=c;like(-12);mem("You borrowed from the tin.",0);return "You borrowed "+fmt(L,c)+" from "+N+"'s secret tin. The lid says 'I COUNT IT' now.";}}]);
+  if(id==="v_dish")return ev("It's about the plates. It isn't about the plates. "+N+"'s holding one up to the light. 'What,' "+t[0]+" says, 'is this?'",[
+    {l:"'Egg'",f:L=>{like(ch(0.5)?6:-6);up("hap",3);return "You told "+N+" that it was egg. There was a silence. One of you laughed first, and you've never agreed about who.";}},
+    {l:"Wash all of them again",f:L=>{like(7);return "You washed every plate in the house again, slowly, with "+N+" watching. "+T+" dried. You were both humming by the end, and nobody was allowed to mention it.";}},
+    {l:"Say what it's really about",f:L=>{like(12);up("hap",-3);mem("You had it out, over the plates.",1);return "You and "+N+" said what it was really about. It took until two in the morning. The plate's on the wall now, with the egg.";}}]);
+  if(id==="v_mum")return ev(N+"'s mother's come to stay for a week. That was in March. She's just had her piano delivered.",[
+    {l:"Learn the piano",f:L=>{like(12);up("hap",7,"sma",2);return "You learned the piano from "+N+"'s mother. She hits your knuckles with a ruler. She's told everybody that you're the only one with any sense.";}},
+    {l:"Ask "+N+" to say something",f:L=>{like(-6);up("hap",3);return "You asked "+N+" to say something to "+t[2]+" mother. "+T+" said, 'More tea?' You've bought a set of earplugs, and so has the piano's other neighbour.";}},
+    {l:"Say something yourself",f:L=>{if(ch(0.5)){like(4);up("hap",9);return "You told "+N+"'s mother that it might be time to go home. 'I wondered who'd say it,' she said. 'I had money on you.' The piano's still here.";}like(-14);up("hap",-3);return "You told "+N+"'s mother that it might be time to go home. She went. She writes to "+N+" every day. You're in the letters, as 'some people'.";}}]);
+  if(id==="v_lunch")return ev("There's somebody new who laughs at all of your jokes. "+N+" used to. They've asked if you'd like to have lunch. It's only lunch.",[
+    {l:"Go home for lunch",f:L=>{like(13);up("hap",5);mem("You went home for lunch.",1);return "You went home for lunch. "+N+" was standing up, eating out of the pan. You told the joke. "+T+" said that "+t[0]+"'d heard it. "+T+" laughed anyway, at the wrong bit.";}},
+    {l:"Tell "+N+" about it",f:L=>{like(g.vow==="truth"?14:6);up("hap",2);return "You told "+N+" about the person who laughs at your jokes. 'All of them?' "+t[0]+" said. You're having them round for supper, so that "+N+" can see it happen.";}},
+    {l:"Have lunch",f:L=>{g.sec=L.age;up("hap",9);like(-6);return "You had lunch. It was only lunch. You had it again the week after. You haven't mentioned it at home, and you've noticed that you haven't.";}}]);
+  if(id==="v_sec")return ev(N+"'s found a receipt. It's for two lunches. "+T+"'s put it on your plate, where the supper usually goes."+(g.vow==="truth"?" 'You promised me one thing,' "+t[0]+" says.":""),[
+    {l:"Tell "+t[1]+" all of it",f:L=>{g.sec=0;const hard=g.vow==="truth"?-4:-12;like(hard);up("hap",-8);mem("You told "+t[1]+" the truth about the lunches.",1);return "You told "+N+" all of it. "+T+" asked what you'd eaten. That was the part that "+t[0]+" minded, in the end: you'd had the soup. It was "+t[2]+" soup.";}},
+    {l:"Say that it was work",f:L=>{g.sec=0;if(ch(0.3)){like(-4);up("hap",-5);return "You told "+N+" that the lunches were work. "+T+" said 'All right.' It was a very small 'all right'. You've heard it every day since.";}like(-30);up("hap",-13);mem("You lied about the lunches.",0);return "You told "+N+" that the lunches were work. "+T+" turned the receipt over. There was a heart on the back. You hadn't seen the back.";}}]);
+  if(id==="v_ten")return ev("It's your anniversary. You know that because "+N+"'s wearing the good shirt, and has been looking at you since breakfast. You've got nothing. You've got a cabbage.",[
+    {l:"Give "+t[1]+" the cabbage",f:L=>{if(ch(0.65)){like(14);up("hap",11);mem("You gave "+t[1]+" a cabbage.",1);return "You gave "+N+" a cabbage for your anniversary, with a ribbon on it. "+T+" cried laughing. It's been a cabbage every year since. They're getting bigger.";}like(-8);return "You gave "+N+" a cabbage for your anniversary, with a ribbon on it. "+T+" made it into soup, and then ate it looking at you.";}},
+    {l:"Admit it",f:L=>{like(4);up("hap",3);return "You told "+N+" that you'd forgotten your anniversary. 'So had I,' "+t[0]+" said. 'I've been trying to remember why I put this shirt on.'";}},
+    {l:"Run",f:L=>{like(7);up("hea",2);return "You said that you'd left something at the shop, and ran. You came back with flowers, a card with a dog on it, and "+pay(0.04)+" less. "+N+" had timed you.";}}]);
+  if(id==="v_ill")return ev(N+" isn't well. It isn't the kind that a hot drink's going to fix, though you've made four.",[
+    {l:"Stop everything, and stay",f:L=>{like(20);up("hap",-5);if(L.job)L.job.perf=clamp(L.job.perf-12);mem("You looked after "+t[1]+" when "+t[0]+" was ill.",1);return "You stopped everything and looked after "+N+". It was a long winter. One morning, "+t[0]+" said that your soup was terrible, and you had to go and stand in the hall for a minute.";}},
+    {l:"Pay for the best there is",f:L=>{like(8);up("hap",-3);return "You paid "+pay(0.6)+" for the best doctor there was. "+N+"'s better. The doctor said that it was mostly luck. The bill didn't.";}},
+    {l:"Keep busy",f:L=>{like(-16);up("hap",-7);mem("You kept busy when "+t[0]+" was ill.",0);return "You kept busy while "+N+" was ill. You painted the whole house. "+T+" got better, and looked at the walls, and didn't say anything about the colour.";}}]);
+  if(id==="v_night")return ev("'You go out at night,' says "+N+". 'You take a torch and a sandwich. I'm not going to ask twice.'",[
+    {l:"Tell "+t[1],f:L=>{like(g.vow==="truth"?12:3);if(ch(0.35)){crewAll(L,6);up("hap",10);mem("You told "+t[1]+" about the crew.",1);return "You told "+N+" about the crew. "+T+" was quiet for a long time. 'The roof?' "+t[0]+" said. 'In those shoes?' "+T+"'s been a great help with the planning.";}up("hap",-4);return "You told "+N+" about the crew. "+T+" said that "+t[0]+"'d hoped it was a dance class. "+T+" sits up until you're back, with the light on.";}},
+    {l:"Say that it's a dance class",f:L=>{like(-9);mem("You said that it was a dance class.",0);return "You told "+N+" that you've been going to a dance class. "+T+"'s delighted. "+T+"'s asked you to show "+t[1]+". You've had to start going to a dance class.";}},
+    {l:"Stop going",f:L=>{like(18);up("hap",9,"rep",3);if(inCrew(L))crewEnd(L,2);mem("You left the crew for "+t[1]+".",1);return "You left the crew for "+N+". You've given "+t[1]+" the torch. "+T+" uses it to look at you, sometimes, to check that you're there.";}}]);
+  if(id==="v_wait")return ev("You're home from prison. "+(r.close>45?N+"'s kept your side of the bed exactly as it was. There's a book on it, open at your page.":N+"'s in the kitchen. Your side of the bed's got boxes on it."),[
+    {l:"Say sorry",f:L=>{like(12);up("hap",8);return "You told "+N+" that you were sorry. '"+(r.close>55?"I know. You talk in your sleep, and I could hear it from here":"I know. I'd still like you to move the boxes")+",' "+t[0]+" said.";}},
+    {l:"Promise that it's over",f:L=>{like(15);up("hap",6);if(inCrew(L))crewEnd(L,2);mem("You promised that it was over.",1);return "You promised "+N+" that it was over. "+T+" made you say it again, to the photograph of "+t[2]+" mother. You meant it both times.";}},
+    {l:"Ask what's for supper",f:L=>{like(ch(0.5)?8:-10);up("hap",4);return "You asked "+N+" what was for supper. "+T+" looked at you for some time, and then got a second plate down. It'd been at the front of the cupboard all along.";}}]);
+  if(id==="v_rough")return ev("You and "+N+" have become very polite. You said 'after you' on the stairs this morning, and "+t[0]+" said 'no, please'."+(g.vow==="bed"?" You promised never to go to bed angry. You've been going to bed at different times instead.":""),[
+    {l:"Go and talk to somebody",f:L=>{if(ch(0.7)){like(28);up("hap",9);mem("You went and talked to somebody together.",1);return "You and "+N+" paid "+pay(0.15)+" to talk to a woman with a very soft chair. She hardly said anything. You both talked all the way home, and then sat outside in the dark, still talking.";}like(5);up("hap",-4);return "You and "+N+" paid "+pay(0.15)+" to talk to a woman with a very soft chair. You both told her that it was fine. She wrote for a long time.";}},
+    {l:"Spend some time apart",f:L=>{if(ch(0.5)){like(24);up("hap",3);mem("You had some time apart, and came back.",1);return "You and "+N+" spent a month apart. On the last day, you both turned up early, at the same corner, with the same cake.";}like(-12);up("hap",-7);return "You and "+N+" spent a month apart. It was very peaceful. That was what worried you.";}},
+    {l:"Carry on being polite",f:L=>{like(-8);up("hap",-5);mem("You let it go quiet.",0);return "You and "+N+" carried on being polite. You could've been a hotel.";}}]);
+  if(id==="v_other")return ev(N+"'s got something to tell you. "+T+"'s made tea for it, and put it down in front of you, and moved it, twice. There's been somebody else.",[
+    {l:"Ask "+t[1]+" why",f:L=>{if(ch(0.65)){like(24);up("hap",-6);mem("There was somebody else, and you got through it.",1);return "You asked "+N+" why. "+T+" said that "+t[0]+"'d been lonely, which you hadn't known you could be in a house with two people in it. It's over. It's going to take a while. You drank the tea.";}like(-6);up("hap",-13);mem("There was somebody else.",0);return "You asked "+N+" why. "+T+" didn't know. You'd been ready for any answer but that one.";}},
+    {l:"Say that you'd known",f:L=>{like(10);up("hap",-9);mem("There was somebody else, and you'd known.",0);return "You told "+N+" that you'd known since the spring. '"+(g.vow==="truth"?"You promised that you'd tell the truth":"You didn't say anything")+",' "+t[0]+" said. 'Neither did you,' you said. It's the most honest that the two of you have been in years.";}},
+    {l:"Ask "+t[1]+" to go",f:L=>{const c=splitUp(L,r,0.3);up("hap",-14);return "You asked "+N+" to go, and "+t[0]+" went. It cost you "+fmt(L,c)+". The tea was still warm. You washed up both cups, and then didn't know which one to put away.";}}]);
+  if(id==="v_go")return ev(N+"'s in the hall with a suitcase. "+T+"'s put "+t[2]+" key on the table, very gently, so that it wouldn't make a noise. It made a noise.",[
+    {l:"Ask "+t[1]+" to stay",f:L=>{const good=g.mem.filter(x=>x[2]).length,bad=g.mem.length-good,last=g.mem.filter(x=>x[2]).pop();if(ch(clamp(30+good*9-bad*9,8,85)/100)){r.close=clamp(r.close+32);up("hap",10);mem("You asked "+t[1]+" to stay.",1);return "You asked "+N+" to stay. "+(last&&last[1].length<70?"'You did one good thing,' "+t[0]+" said, and then thought. 'You did a few.' ":"")+T+" put the suitcase down. It was empty. "+T+"'d wanted to see what you'd do.";}const c=splitUp(L,r,0.4);up("hap",-14);return "You asked "+N+" to stay. "+T+" said that it was the first thing you'd asked "+t[1]+" in a year. "+T+" went. It cost you "+fmt(L,c)+", and the good lamp.";}},
+    {l:"Carry the suitcase",f:L=>{const c=splitUp(L,r,0.25);r.close=clamp(r.close+18);up("hap",-8);return "You carried "+N+"'s suitcase to the corner. You were kind to each other the whole way there, which made it worse. You shared things out fairly. It came to "+fmt(L,c)+".";}},
+    {l:"Say nothing",f:L=>{const c=splitUp(L,r,0.4);up("hap",-15);return "You didn't say anything. "+N+" waited for a bit, in case. Then you heard the gate. It cost you "+fmt(L,c)+", and you've left the key where it was.";}}]);
+  if(id==="v_gold")return ev("You've been married for "+(L.age-g.at)+" years. "+N+"'s looking at you over the top of "+t[2]+" glasses. 'Would you do it again?' "+t[0]+" says.",[
+    {l:"'Yes'",f:L=>{like(12);up("hap",20);prize(L,"s_gold");mem("You said that you'd do it again.",1);return "You told "+N+" that you'd do it all again. 'Even the bins?' "+t[0]+" said. "+(g.vow==="bins"?"You've done the bins every week for "+(L.age-g.at)+" years. You said that you'd miss them.":"You thought about it. 'Even the bins,' you said.");}},
+    {l:"'I'd change the wedding'",f:L=>{like(7);up("hap",16);prize(L,"s_gold");return "You told "+N+" that you'd do it again, but you'd change the wedding. "+(g.how==="with an enormous wedding"?"'Fewer people,' you both said.":g.how==="on a Tuesday"?"'A Wednesday,' "+t[0]+" said.":"'More dogs,' "+t[0]+" said.")+" You did it again that afternoon, in the kitchen, with a teaspoon for a ring.";}},
+    {l:"'Ask me tomorrow'",f:L=>{like(9);up("hap",14);prize(L,"s_gold");return "You told "+N+" to ask you tomorrow. "+T+" does. "+T+"'s asked every morning since. You haven't answered yet. You're both hoping that you won't.";}}]);
+  if(id==="v_chair")return ev(N+"'s coat's still on the hook. You've been putting yours on the chair, so as not to move it.",[
+    {l:"Leave it where it is",f:L=>{up("hap",10);if(L.grief>0)L.grief--;return "You left "+N+"'s coat on the hook. You say good morning to it. In the pocket, there was a list, in "+t[2]+" writing. It said 'eggs', and your name.";}},
+    {l:"Wear it",f:L=>{up("hap",12);if(L.grief>0)L.grief--;return "You wore "+N+"'s coat out. It was too "+(ch(0.5)?"big":"small")+". Three people stopped you to tell you a story about "+t[1]+", and you hadn't heard any of them.";}},
+    {l:"Give it to somebody cold",f:L=>{up("hap",8,"rep",5);if(L.grief>0)L.grief--;return "You gave "+N+"'s coat to somebody who was cold. You see it, now and then, going round the corner ahead of you, and you walk a bit faster.";}}]);
+  // v_ex: years after a divorce
+  return ev("There's one free seat, and it's opposite "+N+". You were married, once. "+T+"'s got "+t[2]+" glasses on "+t[2]+" head, and is looking for them.",[
+    {l:"Tell "+t[1]+" where they are",f:L=>{r.close=clamp(r.close+20);up("hap",8);return "You told "+N+" where "+t[2]+" glasses were. 'You always knew,' "+t[0]+" said. You talked until they put the chairs up. It was a better evening than most of the ones when you were married.";}},
+    partner(L)?{l:"Say that you're happy now",f:L=>{r.close=clamp(r.close+8);up("hap",6);return "You told "+N+" that you were happy now. 'Good,' "+t[0]+" said, and seemed to mean it. 'Who does the bins?'";}}:{l:"Ask if "+t[0]+"'d like to start again",f:L=>{if(ch(clamp(20+r.close,15,75)/100)){r.role="Spouse";r.close=clamp(Math.max(r.close,45)+22);L.flags.married=(L.flags.married||0)+1;g.at=L.age;g.end=0;g.seen={v_day:1};g.t=L.age;up("hap",19);prize(L,"s_remarry");mem("You married "+t[1]+" again.",1);return "You asked "+N+" if "+t[0]+"'d like to start again. You got married on the Friday. The same people came, and brought back the presents.";}up("hap",-5);r.close=clamp(r.close+6);return "You asked "+N+" if "+t[0]+"'d like to start again. "+T+" thought about it properly, and said no, and held your hand while "+t[0]+" said it.";}},
+    {l:"Stand",f:L=>{up("hap",-4);return "You stood, for an hour, so as not to sit opposite "+N+". "+T+" got up to leave, and gave you "+t[2]+" seat. It was still warm.";}}]);
+}
+function wedStory(L,q){
+  if(L.age<18)return;const r=spouse(L);
+  if(r){const g=mg(L,r);if(L.age-g.t>=2&&!L.jail)r.close=clamp(r.close-rr(0,3));}
+  if(L.jail||q.length)return;
+  const no=(g,id)=>!g.seen[id],go=(g,id)=>{g.seen[id]=1;q.push(wedEv(L,id));};
+  if(!r){
+    const d=widowOf(L);if(d&&no(d.mg,"v_chair")&&!partner(L)&&ch(0.6))return go(d.mg,"v_chair");
+    const x=exOf(L);if(x&&no(x.mg,"v_ex")&&L.age>=x.mg.end+4&&ch(0.2))return go(x.mg,"v_ex");return;
+  }
+  const g=mg(L,r),yrs=L.age-g.at;
+  if(r.close<20&&(g.rough||0)&&L.age-g.rough>=1&&ch(0.5)){g.rough=0;return go(g,"v_go");}
+  if(r.close<38&&(!g.rough||L.age-g.rough>=6)&&ch(0.5)){g.rough=L.age;return go(g,"v_rough");}
+  if(L.pr&&L.pr.out===L.age-1&&L.pr.out>=g.at&&g.jail!==L.pr.out){g.jail=L.pr.out;return go(g,"v_wait");}
+  if(r.close<48&&yrs>=3&&no(g,"v_other")&&ch(0.07))return go(g,"v_other");
+  if(g.sec&&L.age>g.sec&&no(g,"v_sec")&&ch(0.5))return go(g,"v_sec");
+  if(inCrew(L)&&L.cr.jobs&&no(g,"v_night")&&ch(0.4))return go(g,"v_night");
+  if(g.got&&no(g,"v_got")&&L.age>=g.got+5&&ch(0.4))return go(g,"v_got");
+  if(!g.old&&yrs>=30&&no(g,"v_gold")&&r.close>=50&&ch(0.4))return go(g,"v_gold");
+  if(yrs<1||!ch(0.32))return;
+  const o=[];if(yrs>=2)o.push("v_want","v_want","v_dish","v_box");if(L.job&&L.age<60&&yrs>=2)o.push("v_work","v_lunch");if(L.age<50)o.push("v_mum");if(yrs>=8)o.push("v_ten");if(L.age>=40)o.push("v_ill");
+  const left=o.filter(id=>no(g,id));if(left.length)go(g,pick(left));
+}
+function wedHtml(L,r,m){
+  if(r.role!=="Spouse"||!r.alive||r.gone)return "";const g=mg(L,r),n=SPOUSE[g.n],yrs=L.age-g.at,key="wed:"+r.id,did=k=>L.done.includes(key+k),say=t=>{lg(L,t);after(t,()=>openPerson(r));};
+  m.nice=()=>{if(did("n"))return after(null);const mm={},t=they(r),N=first(r.name);sheet("Do something nice",Object.entries(NICE).map(([k,x])=>{mm[k]=()=>{L.done.push(key+"n");g.t=L.age;g.tried=Object.assign(g.tried||{},{[k]:1});const love=n[2]===k,hate=n[3]===k;r.close=clamp(r.close+(love?rr(12,16):hate?rr(-3,1):rr(4,8)));add(L,"hap",love?6:hate?-1:3);
+    say({trip:love?"You took "+N+" out for the day, with no plan at all. "+cap1(t[0])+" talked the whole way there and the whole way back.":hate?"You took "+N+" out for the day, with no plan. "+cap1(t[0])+" asked what the plan was, eleven times.":"You took "+N+" out for the day. It rained. You had a nice time under a table.",
+      note:love?"You left a note where "+N+" would find it. "+cap1(t[0])+" didn't say anything. It's in "+t[2]+" wallet, and it's been unfolded a lot.":hate?"You left a note where "+N+" would find it. It came back with the spelling corrected.":"You left "+N+" a note in a shoe. It was found by the foot first.",
+      mend:love?"You mended the thing. "+N+" went and opened it, and closed it, and opened it. 'You did it,' "+t[0]+" said.":hate?"You mended the thing. "+N+"'d liked the noise that it made.":"You mended the thing. "+N+" pointed out the other thing.",
+      cook:love?"You cooked something with four pans. "+N+" did a speech, and an encore, and asked to meet the chef.":hate?"You cooked something with four pans. "+N+" ate all of it, and then, much later, you heard "+t[1]+" making toast.":"You cooked "+N+" something with more than one pan. Most of it was the right colour."}[k]);};
+    return row({a:k,t:x[0],d:(g.tried||{})[k]?(n[2]===k?"They love this.":n[3]===k?"It didn't go down well.":"They quite like this."):x[1]});}).join(""),()=>openPerson(r));bind(mm);};
+  m.listen=()=>{if(did("l"))return after(null);L.done.push(key+"l");g.t=L.age;const N=first(r.name),t=they(r),low=r.close<45;r.close=clamp(r.close+(low?rr(9,15):rr(3,6)));add(L,"hap",low?-2:2);say(low?"You asked "+N+" what was wrong, and then didn't say anything until "+t[0]+"'d finished. It took a while. It was mostly true.":"You asked "+N+" how "+t[0]+" was, and listened to the answer. "+cap1(t[0])+" looked quite surprised.");};
+  const facts=[g.old?"":yrs<1?"Married this year"+(g.how?", "+g.how:""):"Married for "+yrs+" year"+(yrs>1?"s":""),g.vow?"You promised "+VOWS[g.vow]:"",g.seen.v_want?(g.got?"Wanted "+WANTS[g.w][0]+", and you said yes":"Wants "+WANTS[g.w][0]):""].filter(Boolean);
+  return '<div class="card"><small>How it\'s going</small><b>'+esc(wedWord(r.close))+'</b><p class="dim">'+esc(cap1(n[0])+". "+n[1])+'</p>'+(facts.length?'<p class="dim">'+esc(facts.join(". ")+".")+'</p>':"")+'</div>'+
+    row({a:"nice",t:"Do something nice",d:"It depends who you married.",off:did("n"),r:did("n")?"Done":""})+row({a:"listen",t:"Ask how they are, and listen",d:r.close<45?"It might not be easy to hear.":"It costs nothing.",off:did("l"),r:did("l")?"Done":""});
+}
+const wedLog=(L,r)=>r.mg&&r.mg.mem.length?'<h4>What you both remember</h4>'+r.mg.mem.slice().reverse().map(x=>'<p class="note">Age '+x[0]+'. '+esc(x[1])+'</p>').join(""):"";
+
+// ===== A life of crime =====
+// L.cr = {st: 1 in the crew, 2 gone straight, 3 over; heat, jobs, big: big jobs done, at: age of the last big one, insp: [name, sex], plan, rat, clue, out: age you got out, deal, hush}.
+// The crew are ordinary relationships with a plot: xA plans, xB opens things, xC gets you away. How close you are is how loyal they are.
+const CREW={xA:"does the planning",xB:"opens things",xC:"gets you away"};
+const mob=L=>L.rel.filter(r=>r.plot in CREW&&r.alive&&!r.gone&&/^Crew$/.test(r.role)),inCrew=L=>!!L.cr&&L.cr.st===1&&mob(L).length>0;
+const heat=(L,d)=>{L.cr.heat=clamp((L.cr.heat||0)+d);},heatWord=h=>h<20?"Nobody's looking":h<45?"Somebody's asked about you":h<70?"There's a file":"There's a man across the road, reading the same newspaper";
+const crewAll=(L,d)=>mob(L).forEach(r=>{r.close=clamp(r.close+d);});
+const skill=(L,k)=>{const r=mob(L).find(x=>x.plot===k);return r?45+mix(L,"sk"+r.id)*45:20;};
+const prizeOf=L=>{const c=W(L).cost;return Math.round(Math.min(c*40,Math.max(c*28,W(L).crimes[2][1])));};
+function crewUp(L){
+  L.cr={st:1,heat:15,jobs:0,big:0,insp:(x=>[rndName(W(L),L.country,x),x])(ch(0.5)?"m":"f")};
+  Object.keys(CREW).forEach((k,i)=>{const sex=ch(0.5)?"m":"f";let n,g=0;do n=rndName(W(L),L.country,sex);while(g++<20&&(first(n)===first(L.name)||mob(L).some(r=>first(r.name)===first(n))));mkRel(L,"Crew",{plot:k,sex,name:n,age:Math.max(19,L.age+[12,rr(-3,4),rr(-6,2)][i]),close:rr(48,62)});});
+}
+function crewEnd(L,st,role){mob(L).forEach(r=>{r.role=role||"Old crew";});L.cr.st=st;L.cr.out=L.age;L.cr.plan=null;}
+function nab(L,y){L.jail=y;loseJob(L);add(L,"rep",-18);add(L,"hap",-16);if(favor(L)!=null&&L.world!=="spacewest")addFavor(L,-10);L.flags.crimes=(L.flags.crimes||0)+1;L.cr.heat=30;L.cr.plan=null;L.cr.deal=1;return y+" year"+(y>1?"s":"");}
+// how likely the big job is to come off, from everything decided so far
+function oddsOf(L){
+  const p=L.cr.plan||{},m=mob(L),loyal=m.length?m.reduce((t,r)=>t+r.close,0)/m.length:20,way=p.way==="roof"?skill(L,"xB")*0.6+L.s.hea*0.4:p.way==="front"?L.s.loo*0.5+skill(L,"xA")*0.5:p.way==="under"?L.s.sma*0.6+skill(L,"xA")*0.4:50;
+  return clamp(20+way*0.4+loyal*0.26+(p.who==="all"?9:p.who==="two"?-4:0)-L.cr.heat*0.4+(p.n||0),8,90)/100;
+}
+const feels=x=>x<0.35?"It feels wrong.":x<0.5?"It feels shaky.":x<0.65?"It feels about even.":"It feels good.";
+function finish(L){// the night itself, after the last decision
+  const c=L.cr,p=c.plan||{},ok=ch(oddsOf(L)),n=p.who==="two"?2:mob(L).length+1;c.plan=null;c.at=L.age;
+  if(ok){const g=Math.round(prizeOf(L)*rr(85,115)/100/n);c.big++;c.jobs++;heat(L,35);crewAll(L,6);L.cash+=g;add(L,"hap",15);prize(L,"s_haul");return " You got away with it. Your share came to "+fmt(L,g)+". Nobody said anything for an hour, and then nobody could stop laughing.";}
+  if(p.wrong==="blame"){crewAll(L,28);return " It all went wrong, and you did what you'd said you'd do. They got away. You got "+nab(L,rr(2,4))+".";}
+  if(ch(p.wrong==="run"?0.55:0.35)){heat(L,25);crewAll(L,p.wrong==="run"?-10:10);add(L,"hap",-6);return p.wrong==="run"?" It all went wrong, and everybody ran. You got home at dawn with one shoe and no money. It was a week before you knew that they were all right.":" It all went wrong, and nobody got left behind. You came home with no money, and with everybody, which took up most of the room.";}
+  if(p.wrong!=="run")crewAll(L,10);return " It all went wrong. You were the last one out, and then you weren't out. You got "+nab(L,rr(2,3))+".";
+}
+function crimeEv(L,id){
+  const c=L.cr||{heat:0,insp:["Somebody","f"],jobs:0,big:0},by=k=>L.rel.find(r=>r.plot===k&&r.alive&&!r.gone)||mob(L)[0]||{name:"Somebody",sex:"f",close:50,plot:k,id:""},A=by("xA"),B=by("xB"),C=by("xC"),a=first(A.name),at=they(A),I=c.insp[0],i_=c.insp[1]==="f"?["she","her","her"]:["he","him","his"];
+  const ev=(tx,o)=>({id,self:1,t:tx,c:o}),up=(...x)=>{for(let i=0;i<x.length;i+=2)add(L,x[i],x[i+1]);},next=x=>{Q.unshift(crimeEv(L,x));},plan=o=>{c.plan=Object.assign(c.plan||{},o);},job=W(L).crimes[2][0];
+  if(id==="x_offer")return ev("Somebody's sat down opposite you. 'You're quite good,' they say. 'You're also by yourself, which is how people get caught. There are three of us. We've got a spare chair.'",[
+    {l:"Take the chair",f:L=>{crewUp(L);const m=mob(L).map(r=>first(r.name));up("hap",8);return "You joined a crew. "+m[0]+" does the planning, "+m[1]+" opens things, and "+m[2]+" gets everybody away. You've been asked what you do. You said, 'Me?'";}},
+    {l:"Say that you're only passing through",f:L=>{up("sma",2);return "You turned down a chair with a crew. 'They all say that,' you were told, and you were left with the bill.";}},
+    {l:"Report them",f:L=>{up("rep",7,"hap",-3);return "You reported a crew to the police. They took down everything that you said, and then asked, very politely, how you'd come to be so good at it.";}}]);
+  if(id==="x_way")return ev(a+" has unrolled the plans on the kitchen table, and put a cup on each corner. The job: "+job.toLowerCase()+". 'So,' "+at[0]+" says. 'How do we get in?'",[
+    {l:"Over the roof",f:L=>{plan({way:"roof"});next("x_who");return "You're going in over the roof. "+first(B.name)+" has started practising on yours.";}},
+    {l:"Through the front door, in uniform",f:L=>{plan({way:"front"});next("x_who");return "You're going in through the front door, in uniform. The uniforms are from a play. Yours says 'Second Admiral'.";}},
+    {l:"From underneath",f:L=>{plan({way:"under"});L.cash-=Math.round(W(L).cost*0.15);next("x_who");return "You're going in from underneath. You've rented the cellar next door, and told everybody that it's going to be a cheese shop. There's already a queue.";}}]);
+  if(id==="x_who")return ev("'Four's a crowd,' says "+a+", 'and two's a risk.' "+feels(oddsOf(L)),[
+    {l:"Everybody goes",f:L=>{plan({who:"all"});crewAll(L,4);next("x_wrong");return "Everybody's going on the job. "+first(C.name)+" has made sandwiches, and labelled them.";}},
+    {l:"Just you and "+a,f:L=>{plan({who:"two"});B.close=clamp(B.close-14);C.close=clamp(C.close-14);next("x_wrong");return "It's just going to be you and "+a+", and half each. "+first(B.name)+" and "+first(C.name)+" said that it was fine. They said it at the same time.";}}]);
+  if(id==="x_wrong")return ev("There's one thing left that nobody's said. "+first(C.name)+" says it. 'What if it goes wrong?'",[
+    {l:"'Everybody runs'",f:L=>{plan({wrong:"run"});next("x_night");return "You've agreed that if it goes wrong, everybody runs. Nobody looked at anybody else while you agreed it.";}},
+    {l:"'Nobody gets left behind'",f:L=>{plan({wrong:"stay"});crewAll(L,8);next("x_night");return "You've agreed that nobody gets left behind. "+first(B.name)+" said that it was a stupid rule, and went to find something for "+they(B)[2]+" eye.";}},
+    {l:"'Then it was only me'",f:L=>{plan({wrong:"blame"});crewAll(L,16);next("x_night");return "You told them that if it goes wrong, it was only ever you. "+a+" took "+at[2]+" glasses off, and cleaned them for a long time.";}}]);
+  if(id==="x_night"){const w=Math.floor(mix(L,"night"+L.age)*3);
+    if(w===0)return ev("It's the night. You're in. There's a guard, asleep in a chair, with a birthday hat on. "+feels(oddsOf(L)),[
+      {l:"Creep past",f:L=>{plan({n:L.s.hea>50?6:-6});return "You crept past the sleeping guard in the birthday hat."+finish(L);}},
+      {l:"Light the candle on the cake, and go",f:L=>{plan({n:ch(0.6)?10:-8});up("hap",3);return "You lit the sleeping guard's candle on the way past."+finish(L);}}]);
+    if(w===1)return ev("It's the night. You're in. There's a small child in pyjamas at the top of the stairs, holding a bear. 'Are you burglars?' the child says. "+feels(oddsOf(L)),[
+      {l:"Say yes",f:L=>{plan({n:ch(0.65)?12:-8});up("hap",3);return "You told the child in pyjamas that you were burglars. The child thought about it, and showed you where the key was."+finish(L);}},
+      {l:"Say that you've come about the stairs",f:L=>{plan({n:L.s.sma>55?8:-8});return "You told the child in pyjamas that you'd come about the stairs."+finish(L);}}]);
+    return ev("It's the night. You're in. The alarm's already ringing. It's been ringing since before you got here. "+feels(oddsOf(L)),[
+      {l:"Carry on, faster",f:L=>{plan({n:ch(0.5)?14:-10});return "You carried on with the alarm ringing. Another crew had been in ten minutes before, and had left the doors open for you."+finish(L);}},
+      {l:"Turn round and go home",f:L=>{c.plan=null;c.at=L.age;heat(L,4);crewAll(L,-3);up("sma",3);return "You turned round and went home. It was on the front page in the morning: four people, caught on the stairs, not you. "+a+" has had it framed.";}}]);}
+  if(id==="x_talk"){const m=mob(L),clue={xA:"It's in very neat handwriting, with a plan attached.",xB:"There are tiny scratches on the lock of your own front door.",xC:"There are wheel marks outside the police station, and you'd know those wheels anywhere."}[c.clue]||"";
+    return ev("Somebody's been talking. Inspector "+I+" knew what you'd had for supper. "+clue,m.map(r=>({l:"It's "+first(r.name)+", who "+CREW[r.plot],f:L=>{const n=first(r.name),t=they(r);r.role="Old crew";
+      if(r.id===c.rat){heat(L,-25);up("hap",-4,"sma",3);crewAll(L,5);return "You asked "+n+" how long "+t[0]+"'d been talking to the police. 'Since the winter,' "+t[0]+" said. 'They've got a heater.' "+cap1(t[0])+"'s gone. It's got a lot quieter.";}
+      r.close=clamp(r.close-45);heat(L,18);crewAll(L,-10);up("hap",-10);return "You told "+n+" that you knew. "+cap1(t[0])+" looked at you, put the keys on the table, and left. It wasn't "+n+". You found that out a week later, from the Inspector, who was very sorry.";}})).concat([{l:"Say nothing, and change the plan",f:L=>{heat(L,-8);crewAll(L,4);up("sma",2);return "You didn't say anything. You told each of them something different, and waited to see which one the police believed. They believed all of them. They're very tired.";}}]));}
+  if(id==="x_deal")return ev("Inspector "+I+" has come to see you in prison, with a cake. 'I only want the names,' "+i_[0]+" says. 'You'd be home on Friday.' There's nothing in the cake. You've checked.",[
+    {l:"Say nothing",f:L=>{c.hush=1;crewAll(L,25);up("hap",-3);prize(L,"s_quiet");return "You didn't say anything to Inspector "+I+". You had some cake. '"+(c.insp[1]==="f"?"My mother":"My father")+" was the same,' "+i_[0]+" said, and left you the rest of it.";}},
+    {l:"Give "+i_[1]+" the names",f:L=>{const n=mob(L).map(r=>first(r.name));mob(L).forEach(r=>{r.close=clamp(r.close-60);});crewEnd(L,3);c.told=1;letOut(L);up("hap",-10,"rep",-6);return "You gave Inspector "+I+" the names"+(n.length?": "+n.join(", "):"")+". You were home on Friday. You'd forgotten how loud a clock is.";}},
+    {l:"Give "+i_[1]+" the wrong names",f:L=>{if(ch(0.2+L.s.sma/250)){L.jail=Math.max(0,L.jail-2);crewAll(L,12);up("hap",8);return "You gave Inspector "+I+" three names, and got time off. They were the names of your old teachers. "+cap1(i_[0])+" went to see all of them, and says that it was very interesting.";}L.jail+=1;up("hap",-5);return "You gave Inspector "+I+" three names. One of them was "+i_[2]+" uncle. You got another year.";}}]);
+  if(id==="x_gate")return ev("You're out. There's somebody waiting across the road, with your old coat over one arm. It's "+a+". 'We kept your share,' "+at[0]+" says. 'It's been earning.'",[
+    {l:"Take it",f:L=>{const g=Math.round(prizeOf(L)*0.06);L.cash+=g;up("hap",14);A.close=clamp(A.close+10);return "You took your share: "+fmt(L,g)+", in an envelope with your name on it. It'd been counted so many times that it was soft.";}},
+    {l:"Take the coat, and say goodbye",f:L=>{crewEnd(L,2);up("hap",13,"rep",6);return "You took your coat, and said goodbye to "+a+". There was a sandwich in the pocket, with a label on it. You're out, and you're out.";}}]);
+  if(id==="x_knock")return ev("There's somebody at the door in a wet hat. It's Inspector "+I+". 'I was just passing,' "+i_[0]+" says, for the fourth time this month.",[
+    {l:"Ask "+i_[1]+" in for tea",f:L=>{if(ch(0.35+L.s.sma/250)){heat(L,-28);up("hap",5);return "You asked Inspector "+I+" in for tea. "+cap1(i_[0])+" stayed for three hours, and told you about "+i_[2]+" knees. "+cap1(i_[0])+"'s stopped passing.";}heat(L,12);up("hap",-4);return "You asked Inspector "+I+" in for tea. "+cap1(i_[0])+" admired your clock. "+cap1(i_[0])+"'d admired it before, when it was in the museum.";}},
+    {l:"Say that you're somebody else",f:L=>{heat(L,ch(0.4)?-15:10);return "You told Inspector "+I+" that you were your own cousin. 'You've got the same slippers,' "+i_[0]+" said, and wrote it down.";}},
+    {l:"Hide behind the sofa",f:L=>{heat(L,-4);up("hap",3);return "You hid behind the sofa until Inspector "+I+" went away. "+first(C.name)+" was already there. It's a good sofa.";}}]);
+  if(id==="x_quit")return ev("You've told "+a+" that you want to stop. "+cap1(at[0])+"'s putting the cups back in the cupboard, one at a time. 'And do what?' "+at[0]+" says.",[
+    {l:"'Something with a lunch break'",f:L=>{A.close=clamp(A.close+8);crewEnd(L,2);up("hap",9,"rep",4);return "You left the crew. "+a+" shook your hand, and then checked that you'd still got your watch. You had. It's how you know that "+at[0]+" meant it.";}},
+    {l:"Leave without saying any more",f:L=>{crewAll(L,-25);crewEnd(L,2);up("rep",3,"hap",-2);return "You left the crew without saying any more. You heard all the cups go at once.";}},
+    {l:"Stay a bit longer",f:L=>{crewAll(L,8);up("hap",2);return "You stayed with the crew. "+a+" got the cups out again. One of them's got your name on it. It always has.";}}]);
+  if(id==="x_back")return ev(a+"'s at your door, older, with a roll of paper under one arm. 'One more,' "+at[0]+" says. 'It's a lovely one.' It is. You can see it from here.",[
+    {l:"Say no",f:L=>{A.close=clamp(A.close+12);c.st=3;up("hap",15,"rep",4);prize(L,"s_out");return "You said no to one more job. "+a+" stood there for a bit. 'I hoped you would,' "+at[0]+" said. 'I'm too old for the roof.' You had supper, and you kept the drawing.";}},
+    {l:"Say yes",f:L=>{L.rel.forEach(r=>{if(r.plot in CREW&&r.alive&&!r.gone&&r.role==="Old crew")r.role="Crew";});c.st=1;c.heat=10;if(!L.jail)next("x_way");return "You said yes to one more job. You'd still got the gloves. You'd told everybody that they were for the garden.";}},
+    {l:"Look at it, and then say no",f:L=>{c.st=3;up("sma",4,"hap",9);prize(L,"s_out");return "You looked at the plans for an hour, moved one of the doors, and said no. "+a+" did it without you. It was the door that did it, "+at[0]+" said.";}}]);
+  if(id==="x_kid"){const k=young(L).find(x=>x.age>=6)||{name:"Somebody",sex:"f",close:50},t=they(k),K=first(k.name);return ev(K+"'s class has to stand up and say what their parents do. "+K+" has been watching you. 'You go out at night,' "+t[0]+" says, 'and you come back with other people's candlesticks.'",[
+    {l:"Tell "+t[1]+" the truth",f:L=>{k.close=clamp(k.close+10);if(ch(0.3))heat(L,15);up("hap",3);return "You told "+K+" the truth. "+T_(t)+" told the class that you're in candlesticks.";}},
+    {l:"Say that you're a dentist",f:L=>{k.close=clamp(k.close-6);up("sma",1);return "You told "+K+" that you're a dentist. You've had to look at eleven children's teeth. You're getting quite good.";}},
+    {l:"Decide to stop",f:L=>{k.close=clamp(k.close+14);crewEnd(L,2);up("hap",10,"rep",5);return "You left the crew that week. "+K+" stood up, and said that you used to have a job, and that now you were there at breakfast. The candlesticks went back by post.";}}]);}
+  // x_insp: years later, off duty
+  return ev("There's somebody on your bench in a hat you know. Inspector "+I+" retired years ago. 'Off the record,' "+i_[0]+" says. 'It'd be a kindness. Was it you?'",[
+    {l:"'Yes'",f:L=>{up("hap",17);prize(L,"s_off");c.st=3;return "You told Inspector "+I+" that it was you. "+cap1(i_[0])+" shut "+i_[2]+" eyes. 'I KNEW it was the cellar,' "+i_[0]+" said. You've met on that bench every Tuesday since.";}},
+    {l:"'What do you think?'",f:L=>{up("hap",11,"sma",2);c.st=3;return "You asked Inspector "+I+" what "+i_[0]+" thought. It took "+i_[1]+" two hours, with drawings. "+cap1(i_[0])+"'d got all of it right except for the sandwiches.";}},
+    {l:"'No'",f:L=>{up("hap",-3);c.st=3;return "You told Inspector "+I+" that it wasn't you. "+cap1(i_[0])+" nodded, and got up, and gave you back a glove. It'd been in a bag with a number on it for thirty years. It fits.";}}]);
+}
+const T_=t=>cap1(t[0]);
+function crimeStory(L,q){
+  const go=id=>{L.seen[id]=1;q.push(crimeEv(L,id));},no=id=>!L.seen[id],c=L.cr;
+  if(!c){if(L.age>=20&&L.age<=60&&!L.jail&&no("x_offer")&&!q.length&&ch((L.flags.pulled||0)>=2?0.7:L.flags.pulled?0.25:L.cash<0?0.03:0.004))go("x_offer");return;}
+  if(c.heat>0)heat(L,-6);
+  if(L.jail){if(c.deal&&c.st===1&&L.jail>1&&mob(L).length){c.deal=0;if(!q.length&&no("x_deal"))go("x_deal");}return;}
+  if(c.deal!=null&&c.hush&&c.st===1&&mob(L).some(r=>r.plot==="xA")){if(!no("x_gate"))c.hush=0;else if(!q.length){c.hush=0;return go("x_gate");}}
+  if(c.st===1&&!mob(L).length){crewEnd(L,2);lg(L,"There's nobody left in the crew but you. You put the chairs away.");return;}
+  if(q.length)return;const lead=L.rel.some(r=>r.plot==="xA"&&r.alive&&!r.gone);
+  if(c.st===1){
+    const m=mob(L),low=m.slice().sort((x,y)=>x.close-y.close)[0];
+    if(m.length>1&&no("x_talk")&&c.jobs>=2&&(low.close<42||c.heat>50)&&ch(0.3)){c.rat=low.id;c.clue=ch(0.75)?low.plot:pick(m).plot;return go("x_talk");}
+    if(c.heat>=60&&no("x_knock")&&ch(0.5))return go("x_knock");
+    if(no("x_kid")&&c.jobs&&young(L).some(k=>k.age>=6)&&ch(0.25))return go("x_kid");
+    if(c.heat>=70&&ch(0.18)){lg(L,"They came for you at six in the morning, and were very polite about it. You got "+nab(L,rr(1,2))+".");return;}
+  }
+  if(c.st===2&&no("x_back")&&lead&&c.jobs>1&&L.age>=c.out+5&&ch(0.25))return go("x_back");
+  if(no("x_insp")&&L.age>=62&&c.st>1&&!c.told&&(c.big||c.jobs>=3)&&ch(0.2))go("x_insp");
+}
+function openCrew(){
+  const L=S.cur,c=L.cr,m={},done=k=>L.done.includes(k),c1=W(L).cost,again=t=>{lg(L,t);if(Q.length){closeSheet();save();render();nextEv();}else after(t,inCrew(L)&&!L.jail?openCrew:openActs);};
+  const act=(k,f)=>m[k]=()=>{if(done(k))return after(null);L.done.push(k);again(f());},risk=clamp(2+c.heat*0.35,3,40),ready=!c.at||L.age>=c.at+3;
+  act("xjob",()=>{const g=mob(L);c.jobs++;L.flags.crimes=(L.flags.crimes||0)+1;if(ch(risk/100))return "You did a small job with the crew, and the police did one at the same time, in the same place. You got "+nab(L,rr(1,2))+".";const x=Math.round(c1*rr(30,75)/100);L.cash+=x;heat(L,16);crewAll(L,2);return pick(["You did a small job with the crew. "+first(pick(g).name)+" whistled the whole time.","You did a small job with the crew. You were home by ten.","You did a small job with the crew. Somebody'd left a note for the milkman, so you answered it."])+" Your share came to "+fmt(L,x)+".";});
+  act("xlow",()=>{heat(L,-24);crewAll(L,-2);return "You kept the crew quiet for a year. "+first(pick(mob(L)).name)+" has taken up pottery, and is good at it, and is worried.";});
+  act("xeat",()=>{const g=Math.round(c1*0.05);L.cash-=g;crewAll(L,rr(8,13));add(L,"hap",4);return "You took the crew out to supper, and paid, which they've asked for a receipt for.";});
+  m.xbig=()=>{if(done("xbig")||!ready)return;L.done.push("xbig");c.plan={};Q.unshift(crimeEv(L,"x_way"));closeSheet();save();render();nextEv();};
+  m.xquit=()=>{if(done("xquit"))return;L.done.push("xquit");Q.unshift(crimeEv(L,"x_quit"));closeSheet();save();render();nextEv();};
+  const R=(k,t,d,x,off)=>row({a:k,t,d,off:off||done(k),r:done(k)?"Done":x||""});
+  let h='<div class="card"><small>How close the police are</small><b>'+esc(heatWord(c.heat))+'</b><div class="st"><span>Heat</span><i><em style="width:'+c.heat+'%;background:'+(c.heat<45?"var(--hi)":c.heat<70?"var(--md)":"#d1495b")+'"></em></i><b>'+c.heat+'%</b></div></div><h4>The crew</h4>'+mob(L).map(r=>{m["p"+r.id]=()=>openPerson(r);return row({a:"p"+r.id,t:r.name,d:cap1(CREW[r.plot])+" · "+(r.close<35?"might talk":r.close<60?"all right, for now":"loyal"),r:r.close+"%"});}).join("")+'<h4>This year</h4>'+
+    R("xjob","Do a small job","About half a year's living costs. "+Math.round(risk)+"% chance of getting caught.")+R("xbig","Plan the big one",ready?W(L).crimes[2][0]+". Worth about "+fmt(L,prizeOf(L))+", before it's shared out.":"Too soon after the last one.","",!ready)+R("xlow","Lie low","Heat goes down.")+R("xeat","Take them out to supper","Keeps them loyal.",fmt(L,Math.round(c1*0.05)))+R("xquit","Go straight","If they'll let you. If you'll let you.");
+  sheet("The crew",h,openActs);bind(m);
+}
+
+// ===== Inside =====
+// L.pr = {in: 1 while you're in prison, mate: your cellmate's id, dig: how much of the tunnel is done (0-60), saved: 1 if you got their case opened again, out: age you got out}
+const INSIDE={
+  library:["The library","Good for the mind.",L=>{add(L,"sma",rr(2,5));return pick(["You worked in the prison library. It's four books and a cushion. You've read the cushion.","You worked in the prison library. Every whodunit had its last page missing, so you wrote them new ones. There've been arguments."]);}],
+  kitchen:["The kitchen","Keeps everybody friendly.",L=>{add(L,"hap",rr(3,6));const m=cellmate(L);if(m)m.close=clamp(m.close+4);return pick(["You worked in the prison kitchen. You found out what's in the stew. You've promised not to say.","You worked in the prison kitchen, and put salt in something for the first time in eleven years. A man cried."]);}],
+  laundry:["The laundry","Pays a little.",L=>{const g=Math.round(W(L).cost*0.05);L.cash+=g;return "You worked in the prison laundry, and earned "+fmt(L,g)+" and nine odd socks.";}]};
+const cellmate=L=>L.pr?L.rel.find(r=>r.id===L.pr.mate&&r.alive&&!r.gone):null;
+// the first look round: somebody's already got the top bunk
+function cell(L){
+  if(L.pr&&L.pr.in)return L.pr;const sex=ch(0.5)?"m":"f";let n,g=0;do n=rndName(W(L),L.country,sex);while(g++<20&&L.rel.some(r=>first(r.name)===first(n)));
+  L.pr={in:1,dig:0,mate:mkRel(L,"Cellmate",{sex,name:n,age:L.age<18?L.age+rr(0,1):Math.max(18,L.age+rr(-8,22)),close:rr(25,45)}).id};return L.pr;
+}
+function outCell(L){const c=L.pr;if(!c||!c.in)return;const m=cellmate(L);if(m)m.role="Old cellmate";c.in=0;c.out=L.age;}
+function letOut(L){L.jail=0;outCell(L);}
+const visitor=L=>L.rel.filter(r=>r.alive&&!r.gone&&r.age>=5&&isKin(r)).sort((a,b)=>b.close-a.close)[0];
+const CELL_IDS=["p_play","p_pud","p_mouse","p_snore","p_board","p_poem","p_floor","p_visit","p_chess","p_case","p_cake","p_open"];
+const cellNext=L=>CELL_IDS.filter(id=>!L.seen[id]&&(id!=="p_visit"||visitor(L))&&(!/^p_(snore|case)$/.test(id)||cellmate(L)));
+function cellEv(L,id){
+  const m=cellmate(L)||{name:"Somebody",sex:"m",close:50},M=first(m.name),t=they(m),T=cap1(t[0]),like=d=>{m.close=clamp(m.close+d);},up=(...x)=>{for(let i=0;i<x.length;i+=2)add(L,x[i],x[i+1]);},less=()=>{if(L.jail>1){L.jail--;return " It took a year off your sentence.";}return " It's gone on your file, in green.";},ev=(tx,o)=>({id,self:1,t:tx,c:o});
+  if(id==="p_play")return ev("The warden's written a play. It's four hours long, it's about a warden, and everybody's in it.",[
+    {l:"Ask for the lead",f:L=>{if(ch(0.3+L.s.loo/200)){up("hap",13,"rep",4);prize(L,"s_bow");return "You played the warden in the warden's play. There were three curtain calls. The real one was in the front row, mouthing all the words.";}up("hap",-3);return "You played the warden in the warden's play, and forgot the third hour. Nobody noticed. The warden noticed.";}},
+    {l:"Ask to be the wall",f:L=>{up("hap",7);like(5);return "You played a wall in the warden's play. A critic from outside said that you were the only one who seemed to believe it.";}},
+    {l:"Work the curtain",f:L=>{up("sma",2);if(L.pr)L.pr.dig=Math.min(60,(L.pr.dig||0)+15);return "You worked the curtain for the warden's play. It's a big curtain. Nobody asked where all the earth behind it had come from.";}}]);
+  if(id==="p_pud")return ev("They've taken pudding off the menu. It's gone very quiet in the dining hall. Two hundred spoons are being held the wrong way up.",[
+    {l:"Stand on a table",f:L=>{if(ch(0.55)){up("hap",11,"rep",4);like(8);return "You stood on a table and made a speech about pudding. It was back by Thursday. It's got your name on the menu.";}up("hea",-5,"hap",-4);return "You stood on a table and made a speech about pudding. It was a folding table.";}},
+    {l:"Go and talk to the cook",f:L=>{up("sma",2,"hap",6);return "You went and talked to the prison cook. Nobody'd ever said thank you. There's pudding again, and it's got custard on it.";}},
+    {l:"Say that you never liked it",f:L=>{up("hap",-6);like(-10);return "You said that you'd never liked the prison pudding. You ate by yourself until the spring.";}}]);
+  if(id==="p_mouse")return ev("There's a mouse in your cell. It's come through the wall, looked at the two of you, and sat down on the good chair.",[
+    {l:"Give it a crumb",f:L=>{up("hap",9);return "You gave the mouse in your cell a crumb. It comes every night at eight. It's the only visitor who doesn't have to sign in.";}},
+    {l:"Follow it",f:L=>{if(L.pr)L.pr.dig=Math.min(60,(L.pr.dig||0)+20);up("sma",2);return "You looked at where the mouse gets in. The wall's a good deal thinner there than it looks. You've hung a picture over it, of a mouse.";}},
+    {l:"Report it",f:L=>{up("hap",-3,"rep",2);return "You reported the mouse in your cell. They wrote it down as an extra prisoner. It gets its own supper now.";}}]);
+  if(id==="p_snore")return ev(M+" snores. It's not a small snore. Last night, the prison next door asked for quiet.",[
+    {l:"Learn to sleep through it",f:L=>{up("hea",-3);like(6);return "You learned to sleep through "+M+"'s snoring. Now you can't sleep without it, which'll be hard to explain to people.";}},
+    {l:"Turn "+t[1]+" over",f:L=>{up("hea",3);like(ch(0.7)?3:-8);return "You turned "+M+" over in the night. "+T+" stopped snoring, and started talking. You know a lot about "+t[2]+" aunt now.";}},
+    {l:"Join in",f:L=>{up("hap",9);like(9);return "You and "+M+" worked out a harmony. There's a waiting list for the cells on either side.";}}]);
+  if(id==="p_board")return ev("Three people are sitting behind a long table with your file. 'Are you sorry?' says the one in the middle, without looking up.",[
+    {l:"'Yes'",f:L=>{if(ch(0.5)){up("hap",5);return "You told the parole board that you were sorry. They believed you, which made you feel a bit sorry."+less();}up("hap",-4);return "You told the parole board that you were sorry. 'Everybody says that,' they said. You asked what the right answer was. They didn't know either.";}},
+    {l:"'I'm sorry that I got caught'",f:L=>{if(ch(0.35)){up("hap",10);return "You told the parole board that you were sorry you'd got caught. The one in the middle looked up, for the first time in years, and laughed."+less();}up("hap",-3);return "You told the parole board that you were sorry you'd got caught. It was written down, and underlined, and shown to the others.";}},
+    {l:"Ask if they're all right",f:L=>{up("hap",7,"rep",3);if(ch(0.45))return "You asked the parole board if they were all right. It took an hour. The one on the left is going to ring his brother."+less();return "You asked the parole board if they were all right. They weren't. They've asked if you'd come back next week.";}}]);
+  if(id==="p_poem")return ev("One of the guards is hanging about by your door. He's in love with the woman who brings the bread. He wants a poem. He's got as far as 'bread'.",[
+    {l:"Write him one",f:L=>{if(ch(0.35+L.s.sma/200)){up("hap",8,"sma",2);return "You wrote the guard a love poem. They're getting married. You'd have been best man, if you'd been able to get there."+less();}up("hap",3);return "You wrote the guard a love poem. She said that it was lovely, and asked who'd written it. She's been writing to you ever since. It's awkward.";}},
+    {l:"Tell him to say it himself",f:L=>{up("hap",7,"rep",3);return "You told the guard to use his own words. He said, 'I like it when it's you.' That was all it needed. You get the crusty end now.";}},
+    {l:"Ask what's in it for you",f:L=>{const g=Math.round(W(L).cost*0.04);L.cash+=g;up("hap",2);return "You wrote the guard a love poem for "+fmt(L,g)+". He's told the others. You've got nine on the go, and they all rhyme with 'keys'.";}}]);
+  if(id==="p_floor")return ev("A stone in your floor has just lifted up. There's a head under it, with a lamp on. 'Is this the post office?' it says.",[
+    {l:"Go with them",f:L=>{if(ch(0.4)){up("hap",15,"rep",-6);letOut(L);return "You climbed down the hole in your cell, and went with them. You came up in the post office. You bought a stamp, so as not to look suspicious. You're out.";}L.jail+=1;up("hea",-5,"hap",-6);return "You climbed down the hole in your cell, and went with them. You came up in the warden's office. It had been a left. You got another year.";}},
+    {l:"Tell them it's a left",f:L=>{up("hap",9);const g=Math.round(W(L).cost*0.12);L.cash+=g;return "You told the people under your floor that it was a left. A month later, an envelope came, with "+fmt(L,g)+" in it, and rather a lot of stamps.";}},
+    {l:"Put a rug over it",f:L=>{if(L.pr)L.pr.dig=60;up("sma",2);return "You put a rug over the hole in your floor, and said nothing. It's a very good hole. It'd be a shame to waste it.";}}]);
+  if(id==="p_visit"){const v=visitor(L)||{name:"Somebody",sex:"f",close:50,role:"Friend"},V=first(v.name),y=they(v),kid=/Son|Daughter/.test(v.role)&&v.age<16;return ev("It's visiting day. "+V+"'s on the other side of the glass, "+(kid?"holding up a drawing of you. You've got a very long neck in it, so that you can see out.":"in "+y[2]+" good coat. "+cap1(y[0])+"'s picked up the wrong end of the telephone."),[
+    {l:"Tell "+y[1]+" that it's not so bad",f:L=>{v.close=clamp(v.close+8);up("hap",7);return "You told "+V+" that prison wasn't so bad. "+cap1(y[0])+" looked at your shoes, which didn't match, and said that "+y[0]+"'d come back next month.";}},
+    {l:"Tell "+y[1]+" the truth",f:L=>{v.close=clamp(v.close+14);up("hap",9);return "You told "+V+" what it was really like. Neither of you said much after that. You both put a hand on the glass, and then both felt silly, and left them there.";}},
+    {l:"Ask "+y[1]+" not to come again",f:L=>{v.close=clamp(v.close-12);up("hap",-9);return "You asked "+V+" not to come again. "+cap1(y[0])+" came again. You wouldn't go down. "+cap1(y[0])+" left you a jumper.";}}]);}
+  if(id==="p_chess")return ev("There's a very old woman at the end table with a chessboard. She hasn't lost since she came in. Nobody's sure when that was. She's put out a second chair.",[
+    {l:"Play to win",f:L=>{if(ch(L.s.sma/170)){up("hap",13,"sma",4);return "You beat the old woman at chess. She looked at the board for a whole day. 'Good,' she said. 'I can go home, then.' She'd been free to leave for years.";}up("sma",4,"hap",2);return "You lost to the old woman at chess in six moves. You lost again the next day, in seven. You've been getting better all year.";}},
+    {l:"Let her talk",f:L=>{up("hap",7,"sma",3);return "You let the old woman at the chessboard talk. She told you how she'd been caught. It was a very good story. You were in it, slightly, as a baby.";}},
+    {l:"Move the pieces when she's not looking",f:L=>{up("hap",-4);return "You moved a piece when the old woman wasn't looking. She moved it back without opening her eyes. She's told everybody. She's told the mouse.";}}]);
+  if(id==="p_case")return ev(M+" says that "+t[0]+" didn't do it. Everybody in here says that. But "+t[0]+"'s got a box of papers under the bunk, and "+t[0]+"'s asked you to read them.",[
+    {l:"Read all of them",f:L=>{up("sma",4);if(ch(0.3+L.s.sma/200)){like(35);up("hap",13,"rep",5);if(L.pr)L.pr.saved=1;return "You read all of "+M+"'s papers. On page four hundred, "+t[0]+"'s in a photograph, at a wedding, in another town. They've opened the case again. "+T+"'s slept with the lamp on since, so as not to miss anything.";}like(18);return "You read all of "+M+"'s papers. You couldn't find anything. 'But you believe me,' "+t[0]+" said. You did. "+T+" said that it was nearly as good.";}},
+    {l:"Read the first page",f:L=>{like(3);return "You read the first page of "+M+"'s papers, and said that it sounded very unfair. The first page was a shopping list.";}},
+    {l:"Say that everybody says that",f:L=>{like(-16);up("hap",-3);return "You told "+M+" that everybody says that. "+T+" put the box back under the bunk. It was a while before you heard "+t[1]+" snore.";}}]);
+  if(id==="p_cake")return ev("A cake's come for you. It isn't for you. It's for somebody with nearly the same name, and it weighs about as much as a door.",[
+    {l:"Cut it",f:L=>{if(L.pr)L.pr.dig=Math.min(60,(L.pr.dig||0)+25);up("hap",5);return "You cut somebody else's cake, and broke a knife. There was a file in it, a rope, and a small folding shovel. It was also a very good cake.";}},
+    {l:"Take it to the right cell",f:L=>{up("rep",3,"hap",6);return "You took the cake to the right cell. He was gone by morning. He'd left you a slice, and a thank-you note, and a door-shaped hole.";}},
+    {l:"Give it to the guards",f:L=>{if(ch(0.6)){up("hap",3);return "You gave a suspiciously heavy cake to the guards. They were very grateful, once they'd been to the dentist."+less();}up("hap",-3);return "You gave a suspiciously heavy cake to the guards. They ate round the file, and asked if you'd made it yourself.";}}]);
+  if(id==="p_open")return ev("Somebody's left the front gate open. You can see the whole street. There's a man out there, selling ice cream.",[
+    {l:"Walk out",f:L=>{if(ch(0.35)){up("hap",13,"rep",-6);letOut(L);return "You walked out of the front gate of the prison. Nobody shouted. You had a strawberry one, and then you kept walking. You're out.";}L.jail+=1;up("hap",-6);return "You walked out of the front gate of the prison. The man selling ice cream was the warden. It's a test they do. You got another year, and a cone.";}},
+    {l:"Close it",f:L=>{up("rep",4,"hap",3);return "You closed the front gate of the prison. There was a draught."+less();}},
+    {l:"Ask for two scoops",f:L=>{up("hap",9);like(6);return "You leaned out of the prison gate, asked for two scoops, and went back in. "+M+" had the other one. "+T+" said that it was the best thing anybody'd ever stolen for "+t[1]+".";}}]);
+  // p_door: years later, on the outside
+  const o=L.rel.find(r=>L.pr&&r.id===L.pr.mate)||m,O=first(o.name),k=they(o),K=cap1(k[0]);
+  return ev("There's somebody on your doorstep with a small suitcase. It's "+O+", from the bunk above yours. 'They let me out,' "+k[0]+" says."+(L.pr&&L.pr.saved?" 'It was page four hundred.'":"")+" 'I didn't know anybody else's address.'",[
+    {l:"Let "+k[1]+" in",f:L=>{o.role="Friend";o.close=clamp(o.close+25);up("hap",15);prize(L,"s_bunk");return "You let "+O+" in. "+K+" was going to stay for a week. "+K+"'s got the room upstairs. You sleep better, now that somebody's snoring.";}},
+    {l:"Find "+k[1]+" somewhere to live",f:L=>{const g=Math.min(Math.max(0,L.cash),Math.round(W(L).cost*0.1));L.cash-=g;o.role="Friend";o.close=clamp(o.close+15);up("hap",10,"rep",3);return "You found "+O+" a room round the corner"+(g?", and paid the first month":"")+". "+K+" asked if they could put bars on the window. "+K+"'s joking. "+K+"'s mostly joking.";}},
+    {l:"Say that you've left all that behind",f:L=>{o.close=clamp(o.close-30);up("hap",-7);return "You told "+O+" that you'd left all that behind. 'Good,' "+k[0]+" said. 'That's good.' "+K+" left you something on the step. It was the spoon.";}}]);
+}
+function cellStory(L,q){
+  if(L.jail){if(!q.length&&ch(0.5)){cell(L);const o=cellNext(L);if(o.length){const id=pick(o);L.seen[id]=1;q.push(cellEv(L,id));}}return;}
+  if(L.pr&&L.pr.in)outCell(L);
+  if(L.pr&&!L.seen.p_door&&!q.length&&L.age>=L.pr.out+3&&L.age>=20&&(cellmate(L)||{close:0}).close>=50&&ch(0.2)){L.seen.p_door=1;q.push(cellEv(L,"p_door"));}
+}
+function openCell(){
+  const L=S.cur,c=cell(L),mt=cellmate(L),pd=favor(L)!=null&&W(L).rule.pardon,m={},did=k=>L.done.includes(k),odds=Math.min(75,15+(c.dig||0));
+  const say=t=>{lg(L,t);after(t,openActs);},act=(k,f)=>m[k]=()=>{if(did(k))return after(null);L.done.push(k);say(f());},R=(k,t,d,x)=>row({a:k,t,d,off:did(k),r:did(k)?"Done":x||""});
+  act("behave",()=>{if(ch(0.3)&&L.jail>1){L.jail--;return "Good behaviour took a year off your sentence.";}return "You kept your head down.";});
+  act("escape",()=>{if(ch(odds/100)){const dug=c.dig>=40;letOut(L);add(L,"rep",-10);if(dug)prize(L,"s_tunnel");return dug?"You went down your own tunnel, and came up in a flower bed. You put the flowers back. You're free, technically.":"You tunnelled out with a spoon! You're free, technically.";}L.jail+=1;c.dig=0;add(L,"hea",-10);return "Guards caught you halfway over the wall. One more year.";});
+  act("dig",()=>{if(ch(0.12)){c.dig=0;add(L,"hap",-5);return "They found your tunnel, and filled it in. They said that it was very straight.";}c.dig=Math.min(60,(c.dig||0)+rr(18,28));return c.dig>=60?"You've finished the tunnel. You can hear a street at the other end of it.":pick(["You dug a bit more of the tunnel, and carried it out to the yard in your socks.","You dug a bit more of the tunnel. You've gone round a pipe, and said sorry to it."]);});
+  act("lift",()=>{add(L,"hea",rr(3,7));return "You did push-ups until your arms gave out.";});
+  act("chat",()=>{const n=first(mt.name),h=they(mt);mt.close=clamp(mt.close+rr(8,14));add(L,"hap",rr(3,6));return pick(["You stayed up talking to "+n+". "+cap1(h[0])+"'s been in here for nine years, for something to do with a goat.","You and "+n+" played cards for matchsticks. You owe "+h[1]+" a house.",""+n+" told you the whole of a film, with the voices. It took three nights. You've since found out that there's no such film."]);});
+  act("learn",()=>{add(L,"sma",rr(3,6));if(L.age>=18&&L.ed.lvl<1){L.flags.cellbook=(L.flags.cellbook||0)+1;if(L.flags.cellbook>1){L.ed.in=null;L.ed.lvl=1;L.ed.hs=schN(L,2);add(L,"hap",12);return "You finished school, from a prison cell. They gave you the certificate through the hatch, and everybody banged on the pipes.";}return "You've started finishing school from your cell. One more year should do it.";}return pick(["You took a class in prison. It was map reading. It was very popular.","You took a class in prison. You can now say 'It wasn't me' in five languages."]);});
+  act("write",()=>{const f=L.rel.filter(r=>r.alive&&!r.gone&&isKin(r));f.forEach(r=>{r.close=clamp(r.close+rr(4,8));});add(L,"hap",3);const v=visitor(L);return v?"You wrote home every week. "+first(v.name)+" has kept all of the letters, even the one that was mostly about soup.":"You wrote home every week.";});
+  m.pjob=()=>{if(did("pjob"))return after(null);const mm={};sheet("Get a job inside",Object.entries(INSIDE).map(([k,x])=>{mm[k]=()=>{L.done.push("pjob");say(x[2](L));};return row({a:k,t:x[0],d:x[1]});}).join(""),openActs);bind(mm);};
+  m.look=()=>{if(did("look"))return after(null);L.done.push("look");const o=cellNext(L);if(!o.length)return say("You had a look round. Everything that's going to happen in here has happened. Somebody's painted a door, by itself, on a wall.");const id=pick(o);L.seen[id]=1;Q.unshift(cellEv(L,id));closeSheet();save();render();nextEv();};
+  if(pd)m.pardon=()=>{addFavor(L,-pd.cost);letOut(L);add(L,"hap",8);say(pd.say);};
+  if(mt)m.mate=()=>openPerson(mt);
+  const home=L.rel.some(r=>r.alive&&!r.gone&&isKin(r));
+  sheet("Prison",'<p class="note">You are in prison. '+L.jail+' year'+(L.jail>1?"s":"")+' left.</p>'+R("look","See what's going on","Something always is.")+
+    (mt?'<h4>Your cellmate</h4>'+row({a:"mate",t:mt.name,d:"Has the top bunk · "+(mt.close<35?"doesn't say much":mt.close<65?"all right, really":"your friend"),r:mt.close+"%"})+R("chat","Stay up talking","Passes the time."):"")+
+    '<h4>Passing the time</h4>'+R("pjob","Get a job inside","The library, the kitchen or the laundry.")+R("learn","Take a class",L.age>=18&&L.ed.lvl<1?"Two years of it, and you'll have finished school.":"Good for the mind.")+(home?R("write","Write home","Keeps you close to your family."):"")+R("lift","Work out in the yard","Health up.")+
+    '<h4>Getting out</h4>'+R("behave","Keep your head down","Good behaviour might shorten your sentence.")+R("dig","Dig a tunnel",c.dig>=60?"It's finished.":c.dig?"It's "+Math.round(c.dig/0.6)+"% done.":"You've got a spoon. It's a start.")+R("escape","Attempt an escape",odds+"% chance. Get caught, and it's another year.")+
+    (pd?row({a:"pardon",t:pd.t,d:favor(L)<pd.need?pd.no:pd.d,off:favor(L)<pd.need}):""));bind(m);
+}
+const isKin=r=>/^(Mother|Father|Brother|Sister|Son|Daughter|Spouse|Partner|Fianc.*)$/.test(r.role);
+
+// ===== Money troubles =====
+// What it costs goes up with what you've got, so it's felt by everybody and ruins nobody.
+const dent=(L,x,y)=>{const g=Math.round(Math.max(W(L).cost*x,Math.max(0,L.cash)*y));L.cash-=g;return fmt(L,g);};
+const wedder=L=>kids(L).find(k=>k.alive&&!k.gone&&k.age>=22&&k.age<=36),kinOf=L=>L.rel.find(r=>r.alive&&!r.gone&&/^(Brother|Sister|Friend)$/.test(r.role)&&r.age>=18);
+const rideOf=L=>L.assets.find(a=>a.k==="ride");
+const TIGHT=[
+  {id:"m_wed",a:[40,80],p:0.14,req:L=>!!wedder(L),t:L=>{const k=wedder(L);return (k?first(k.name):"Somebody")+" is getting married. There's a list. There's a second list, of things that were left off the first one.";},c:[
+    {l:"Pay for all of it",f:L=>{const k=wedder(L);if(k)k.close=clamp(k.close+12);add(L,"hap",10);return "You paid for the whole wedding. It came to "+dent(L,1,0.12)+". There was a swan. You're still not sure who asked for the swan.";}},
+    {l:"Pay for the cake",f:L=>{const k=wedder(L);if(k)k.close=clamp(k.close+4);add(L,"hap",6);return "You paid for the wedding cake, which was "+dent(L,0.15,0.01)+". It was a very good cake. You've mentioned it to everybody.";}},
+    {l:"Say that it's a lot of money",f:L=>{const k=wedder(L);if(k)k.close=clamp(k.close-14);add(L,"hap",-5);return "You said that a wedding was a lot of money. They had it in a field, for nothing, and it was perfect, and you were on table nine.";}}]},
+  {id:"m_lend",a:[24,80],p:0.07,req:L=>!!kinOf(L)&&L.cash>W(L).cost*0.5,t:L=>{const r=kinOf(L);return (r?first(r.name):"Somebody")+" needs to borrow some money. It's only until Friday.";},c:[
+    {l:"Lend it",f:L=>{const r=kinOf(L),n=r?first(r.name):"them",g=Math.round(Math.max(W(L).cost*0.25,L.cash*0.08));if(ch(r&&r.close>60?0.45:0.25)){if(r)r.close=clamp(r.close+10);add(L,"hap",7);return "You lent "+n+" the money, and it all came back, on a Friday. You both know that you'd given up on it.";}L.cash-=g;add(L,"hap",-5);return "You lent "+n+" "+fmt(L,g)+". There've been a lot of Fridays since.";}},
+    {l:"Give half, and don't ask for it back",f:L=>{const r=kinOf(L);if(r)r.close=clamp(r.close+12);add(L,"hap",4);return "You gave "+(r?first(r.name):"them")+" "+dent(L,0.12,0.04)+", and said not to pay it back. It's the only loan you've ever made that went to plan.";}},
+    {l:"Say no",f:L=>{const r=kinOf(L);if(r)r.close=clamp(r.close-14);add(L,"hap",-4);return "You told "+(r?first(r.name):"them")+" no. 'Of course,' was the answer, very quickly. You've gone over it a few times.";}}]},
+  {id:"m_ride",a:[20,85],p:0.08,req:L=>!!rideOf(L),t:"Your {ride} has made a noise. Then it made a different noise. Now it isn't making any.",c:[
+    {l:"Have it mended",f:L=>{const a=rideOf(L),g=Math.max(1,Math.round((a?a.cost:W(L).cost)*0.35));L.cash-=g;return "You had your {ride} mended for "+fmt(L,g)+". It's got a new noise. You've been told that the new noise is good.";}},
+    {l:"Sell it for parts",f:L=>{const a=rideOf(L);if(!a)return "You walked.";sellFor(L,a,0.15);add(L,"hap",-5);add(L,"hea",3);return "You sold your {ride} for parts, and you walk now. You passed a bit of it the other day, on somebody else's.";}}]},
+  {id:"m_tax",a:[28,85],p:0.09,req:L=>L.cash>W(L).cost*6,t:"There's a letter from the tax office. It's one line long. It says, 'We've been wondering about you.'",c:[
+    {l:"Pay what they ask",f:L=>{add(L,"hap",-2);return "You paid the tax office "+dent(L,0.5,0.1)+". They've sent a second letter, with a biscuit in it.";}},
+    {l:"Argue",f:L=>{if(ch(0.3+L.s.sma/300)){add(L,"hap",8);add(L,"sma",2);return "You argued with the tax office for a year, and won. They owed you a stamp. You've had it framed.";}add(L,"hap",-7);return "You argued with the tax office for a year, and lost "+dent(L,0.8,0.18)+". They were very nice about it, which made it worse.";}}]}
+];
+TIGHT.forEach(e=>{const q=e.req;Object.assign(e,{self:1,once:1,req:L=>!L.jail&&!!q(L)});});
+GEN.push(...TIGHT);
+
 // ===== Late years =====
 const youngOne=L=>L.rel.find(r=>r.alive&&!r.gone&&(r.role==="Son"||r.role==="Daughter")&&r.age>=18);
 const oldPal=L=>L.rel.find(r=>r.alive&&!r.gone&&r.role==="Friend"&&r.age>=60);
@@ -3642,17 +4033,26 @@ const PAY_CAP=2,POOR=0.15,BANKRUPT_YRS=7;
 function payCap(L){const j=W(L).jobs.find(x=>x[0]===L.job.t);return j?j[1]*PAY_CAP:L.job.pay;}
 function raisePay(L,m){L.job.pay=Math.max(L.job.pay,Math.min(payCap(L),Math.round(L.job.pay*m)));}
 function bankruptLeft(L){return L.bankruptY==null?0:Math.max(0,L.bankruptY+BANKRUPT_YRS-L.year);}
+const NEST=8;// savings beyond this many years of living costs start to leak away
+// what's spent out of what's left over: a good half of the first year's worth, then more and more of the rest
+function treats(over,c){const a=Math.min(over,c),b=Math.min(Math.max(0,over-c),c*3),d=Math.max(0,over-c*4);return a*0.6+b*0.75+d*0.88;}
+// the bills that come with what you've got: children at home, a home and a ride to keep up, and looking after yourself when you're old and unwell
+function bills(L,income){
+  const c=W(L).cost,sum=k=>L.assets.filter(a=>a.k===k).reduce((t,a)=>t+a.cost,0),n=Math.min(4,young(L).length);
+  return {kids:Math.round(n*(c*0.12+income*0.03)),keep:Math.round(sum("home")*0.012+sum("ride")*0.05),care:L.age>=70&&L.s.hea<50?Math.round(c*0.35):0};
+}
 // a year's income and spending. Earning more means spending more; being broke means getting by on less.
 function yearMoney(L,income){
   const w=W(L);let base=w.cost;
   if(hasA(L,"home"))base*=0.45;else if(hm(L).in&&parents(L).length)base*=0.25;
   const studying=L.ed.in==="uni"||L.ed.in==="trade";if(studying)base*=0.5;
+  const own=base,b=bills(L,income);base+=b.kids+b.keep+b.care;
   if(L.cash+income<base)base=Math.min(base,Math.max(w.cost*POOR,income*0.9));
   const loan=!studying&&L.loan>0?Math.min(L.loan,L.loanPay):0;
-  const extra=Math.max(0,income-base-loan)*0.45,interest=L.cash<0?Math.min(-L.cash,w.cost*3)*0.04:0;
-  L.cash+=income-Math.round(base+extra)-loan-Math.round(interest);
+  const extra=treats(Math.max(0,income-base-loan),w.cost),leak=Math.round(Math.max(0,L.cash-w.cost*NEST)*0.03),interest=L.cash<0?Math.min(-L.cash,w.cost*3)*0.04:0;
+  L.cash+=income-Math.round(base+extra)-loan-Math.round(interest)-leak;const cut=base/(own+b.kids+b.keep+b.care);
   if(loan){L.loan-=loan;if(L.loan<=0){L.loan=0;L.loanPay=0;lg(L,"You paid off your last loan.");}}
-  L.fin={inc:income,liv:Math.round(base+extra),loan,int:Math.round(interest)};
+  L.fin={inc:income,liv:Math.round(base+extra),loan,int:Math.round(interest),kids:Math.round(b.kids*cut),keep:Math.round(b.keep*cut),care:Math.round(b.care*cut),leak};
 }
 // money from a sale; a home pays off what's owed first
 function sellFor(L,a,share){const v=Math.round(a.cost*share);const owed=a.k==="home"?Math.min(L.loan,v):0;L.loan-=owed;if(!L.loan)L.loanPay=0;L.cash+=v-owed;L.assets=L.assets.filter(x=>x!==a);return owed;}
@@ -5066,7 +5466,7 @@ function ageUp(L){
     else if(L.ed.in==="uni"||L.ed.in==="trade"){studyYear(L);L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in,sub=k==="uni"&&L.ed.sub?", in "+subName(L,L.ed.sub):"";if(k==="uni"){reference(L);finishSub(L);}L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+sub+"!");add(L,"hap",8);}}
     if(inSchool(L)){newTeachers(L);add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
-  oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);kidStory(L,q);
+  oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);crimeStory(L,q);wedStory(L,q);kidStory(L,q);
   // work and money
   let income=0;
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
@@ -5090,11 +5490,11 @@ function ageUp(L){
   if(ch(0.35)){const n=freshNews(L,w.news);if(n)lg(L,"News: "+n);}
   // events
   (w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});
-  const pool=GEN.concat(w.ev||[]).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&(!e.req||e.req(L)));
+  const pool=(L.jail?[]:GEN.concat(w.ev||[])).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&(!e.req||e.req(L)));
   const hits=[];pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<(L.age<18&&q.length?(chap?0:1):2)&&!(e.hard&&hits.some(x=>x.hard))&&ch(e.p))hits.push(e);});
   hits.forEach(e=>{if(e.once)L.seen[e.id]=1;if(e.c)q.push(e);else{SNAP=snap(L);lg(L,tok(L,e.f(L)));SNAP=null;}});
   if(L.age>=10&&ch(0.012))q.push(riftEvent(L));
-  lull(L,q);// last, and only in an empty year: going through takes away things that other events count on
+  cellStory(L,q);lull(L,q);// last, and only in an empty year: going through takes away things that other events count on
   // death
   if(L.s.hea<=0||ch(deathP(L))){die(L,L.s.hea<=0&&L.ill?"complications from "+L.ill:causeOf(L));return [];}
   if(L.age>=100&&ch(0.4)){die(L,"old age, a full century of life");return [];}
@@ -5183,9 +5583,10 @@ function epitaph(L){
   const g=grave(L);const bits=[];
   if(g.worlds>1)bits.push("walked "+g.worlds+" worlds");
   if(g.job)bits.push("worked as "+an(g.job));
+  {const r=L.rel.filter(r=>r.role==="Spouse"&&!r.gone&&r.mg&&!r.mg.old).pop(),y=r?L.age-r.mg.at:0;if(r&&r.alive&&y>=20)bits.push("was married to "+first(r.name)+" for "+y+" years");}
   if(L.shop)bits.push("kept "+shopN(L));
   if(g.kids)bits.push("raised "+g.kids+" child"+(g.kids>1?"ren":""));
-  if(L.flags.crimes>2)bits.push("had a colourful record");
+  if(L.cr)bits.push(L.cr.told?"was in a crew, and told on it":L.cr.big?"pulled off the big one":L.cr.st>1?"was in a crew, and got out":"was in a crew");else if(L.flags.crimes>2)bits.push("had a colourful record");
   if(L.flags.lotto)bits.push("won the lottery once");
   if(L.flags.bankrupt)bits.push("went bankrupt"+(L.flags.bankrupt>1?" "+L.flags.bankrupt+" times":""));
   if(!bits.length)bits.push("lived quietly");
@@ -5194,7 +5595,7 @@ function epitaph(L){
 function heirs(L){return kids(L).filter(k=>k.alive&&!k.gone);}
 function continueAs(L,k){
   const last=k.name.split(" ").slice(-1)[0];
-  const inheritance=Math.max(0,Math.round(netWorth(L)/Math.max(1,heirs(L).length)));
+  const est=Math.max(0,netWorth(L)),tax=Math.round(Math.max(0,est-W(L).cost*10)*0.4),inheritance=Math.round((est-tax)/Math.max(1,heirs(L).length));// the first ten years' worth is free
   const fam=[];
   const p=L.rel.find(r=>r.alive&&!r.gone&&r.role==="Spouse");
   if(p)fam.push({role:p.sex==="f"?"Mother":"Father",sex:p.sex,name:p.name,age:p.age,close:70,alive:true,gone:false});
@@ -5205,7 +5606,7 @@ function continueAs(L,k){
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
   takeAfter(L,N,k);N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<11)N.ed.in="pri";else if(k.age>=11&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
-  N.fam=L.fam||L.id;face(L);N.skin=clamp(L.skin+rr(-1,1),0,4);N.hair=ch(0.65)?L.hair:rr(0,5);{const g=S.graves.find(x=>x.lid===L.id);if(g&&g.tree)g.tree.h=k.id;}lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");passShop(L,N);passBox(L,N);
+  N.fam=L.fam||L.id;face(L);N.skin=clamp(L.skin+rr(-1,1),0,4);N.hair=ch(0.65)?L.hair:rr(0,5);{const g=S.graves.find(x=>x.lid===L.id);if(g&&g.tree)g.tree.h=k.id;}lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+(tax?", after tax":"")+".");passShop(L,N);passBox(L,N);
   return N;
 }
 
@@ -5505,7 +5906,7 @@ function save(){if(S.cur&&S.cur.alive&&S.cur.ed.in)teachers(S.cur);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -5568,10 +5969,10 @@ const ACH=[
   ["palace","Lord of the Manor","Own the grandest home on your Earth.",L=>ownsTop(L,"home",W(L).homes)],
   ["wheels","Travelling in Style","Own the grandest way of getting around on your Earth.",L=>ownsTop(L,"ride",W(L).rides)],
   ["rich","Comfortable","Be worth 100 years of living costs.",L=>rich(L,100)],
-  ["richer","Ridiculous","Be worth 300 years of living costs.",L=>rich(L,300)],
+  ["richer","Ridiculous","Be worth 200 years of living costs.",L=>rich(L,200)],
   ["school","School of Life","Get rich (50 years of living costs) without finishing school.",L=>L.age>=18&&L.ed.lvl<1&&!L.ed.in&&rich(L,50)],
   ["broke","Back to Nothing","Go bankrupt.",L=>!!L.flags.bankrupt],
-  ["phoenix","Phoenix","Go bankrupt, then become worth 50 years of living costs.",L=>!!L.flags.bankrupt&&rich(L,50)],
+  ["phoenix","Phoenix","Go bankrupt, then become worth 30 years of living costs.",L=>!!L.flags.bankrupt&&rich(L,30)],
   ["jail","Doing Time","End up in prison.",L=>!!L.jail],
   ["full","Full Marks","Have all five stats at 90% or more at once.",L=>STATS.every(([k])=>L.s[k]>=90)],
   ["game","Perfect Game","Get a perfect result in any minigame."],
@@ -5670,6 +6071,16 @@ const ACH=[
   ["s_pan","The Good Saucepan","As a parent: see somebody off properly."],
   ["s_plates","It Was a Tuesday","As a parent: say sorry, years later."],
   ["s_ring","For No Reason","As a parent: get a phone call."],
+  ["s_tunnel","Flower Bed","In prison: leave by your own tunnel."],
+  ["s_bow","Three Curtain Calls","In prison: be good in the warden's play."],
+  ["s_bunk","The Top Bunk","After prison: open the door."],
+  ["s_want","Three Tables","Marriage: back them, and say so."],
+  ["s_gold","Even the Bins","Marriage: still be there after thirty years."],
+  ["s_remarry","Brought Back the Presents","Marriage: marry the same person twice."],
+  ["s_haul","Second Admiral","In a crew: get away with the big one."],
+  ["s_quiet","Nothing in the Cake","In a crew: don't say a word."],
+  ["s_out","One Fewer","In a crew: turn down one more."],
+  ["s_off","Off the Record","In a crew: tell the right person the truth."],
   ["s_wave","The Long Way Round","On the road: wave at a gate."],
   ["s_boots","Wrong Boots","In any job: work for somebody you trained."],
   ["s_fly","Bright Lights","Bugworld: ride something you raised yourself."]
@@ -5774,7 +6185,7 @@ async function copyText(t){
 
 // ===== Obituary: one proud moment and one regret, from choices you really made =====
 // Every answer to an event is weighed as it happens, and the strongest few are kept in L.picks = {p: proud, r: regrets}, each {t, a: age, v: weight}.
-const BIG_STORY=/^(c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
+const BIG_STORY=/^(v_(day|want|work|go|other|ill|gold|ex|night|sec)$|p_(door|case|visit)$|x_(deal|talk|back|insp|kid|gate)$|c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
 const NOBLE=["shield","shared","gave","cover","partner","asked","saved","half"],SHABBY=["blamed","denied","caught","silent","kept","sack","shut","served"];
 function weigh(L,e,t,was,won){
   if(!e.self||!was||was.id!==L.id||t.length>260||/^(rift|bankrupt|s_grad|s_meet|q_lull)$/.test(e.id))return;
@@ -5909,12 +6320,7 @@ function bind(map){$("shB").querySelectorAll("[data-a]").forEach(b=>b.onclick=()
 
 function openActs(){
   const L=S.cur;if(!L.alive)return;
-  if(L.jail){const m={},pd=favor(L)!=null&&W(L).rule.pardon;let h='<p class="note">You are in prison. '+L.jail+' year'+(L.jail>1?"s":"")+' left.</p>'+row({a:"behave",t:"Keep your head down",d:"Good behaviour might shorten your sentence."})+row({a:"escape",t:"Attempt an escape",d:"Risky. Very risky."})+row({a:"lift",t:"Work out in the yard",d:"Health up."})+(pd?row({a:"pardon",t:pd.t,d:favor(L)<pd.need?pd.no:pd.d,off:favor(L)<pd.need}):"");
-    m.pardon=()=>{addFavor(L,-pd.cost);L.jail=0;add(L,"hap",8);const t=pd.say;lg(L,t);after(t,openActs);};
-    m.behave=()=>{if(L.done.includes("behave"))return after(null);L.done.push("behave");let t="You kept your head down.";if(ch(0.3)&&L.jail>1){L.jail--;t="Good behaviour took a year off your sentence.";}lg(L,t);after(t,openActs);};
-    m.escape=()=>{if(L.done.includes("escape"))return after(null);L.done.push("escape");let t;if(ch(0.15)){L.jail=0;add(L,"rep",-10);t="You tunnelled out with a spoon! You're free, technically.";}else{L.jail+=2;add(L,"hea",-10);t="Guards caught you halfway over the wall. Two more years.";}lg(L,t);after(t,openActs);};
-    m.lift=()=>{if(L.done.includes("lift"))return after(null);L.done.push("lift");add(L,"hea",rr(3,7));const t="You did push-ups until your arms gave out.";lg(L,t);after(t,openActs);};
-    sheet("Prison",h);bind(m);return;}
+  if(L.jail)return openCell();
   const acts=allActs(L);const w=W(L);const m={};
   const ok=a=>(!a.min||L.age>=a.min)&&(!a.req||a.req(L));
   const gr=grounded(L),r=a=>{if(gr&&OUTDOORS.includes(a.k))return row({a:"x"+a.k,t:a.n,d:"Not while you're grounded.",off:true});const done=L.done.includes(a.k)||(a.once&&L.seen["act_"+a.k+L.world]);const cost=a.cost?Math.round(w.cost*a.cost):0;return row({a:a.k,t:a.n,d:a.d,off:done,r:done?"Done":(cost&&L.age>=18?fmt(L,cost):"")});};
@@ -5922,6 +6328,7 @@ function openActs(){
   let h='';
   if(L.age>=5){const gs=mgList(L);h+='<h4>Play a minigame</h4>'+gs.map(g=>{const dn=L.done.includes("mg:"+g.k);return row({a:"mg_"+g.k,t:g.n,d:g.d,off:dn,r:dn?"Played":"Play"});}).join("");gs.forEach(g=>m["mg_"+g.k]=()=>mgStart(L,g));}
   if(own.length)h+='<h4>Only in '+esc(w.name)+'</h4>'+ruleHtml(L)+own.map(r).join("");
+  if(inCrew(L)){h+='<h4>After dark</h4>'+row({a:"crew",t:"The crew",d:heatWord(L.cr.heat),r:"Open"});m.crew=openCrew;}
   h+=teenHtml(L,m)+'<h4>Everyday</h4>'+gen.map(r).join("");
   if(!gen.length&&!own.length)h='<p class="note">You are a baby. Your main activity is being adorable.</p>';
   acts.forEach(a=>m[a.k]=()=>{
@@ -5966,7 +6373,7 @@ function openCareer(){
 function openAssets(){
   const L=S.cur;if(!L.alive)return;const w=W(L);const m={};
   let h='<div class="grid3"><div class="card"><small>Bank</small><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div><div class="card"><small>Loans</small><b>'+esc(fmt(L,L.loan))+'</b></div><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div></div>';
-  if(L.fin){const f=L.fin;h+='<p class="note">Last year you took home '+esc(fmt(L,f.inc))+' and spent '+esc(fmt(L,f.liv))+' on living'+(f.loan?', '+esc(fmt(L,f.loan))+' on loans':'')+(f.int?', '+esc(fmt(L,f.int))+' on interest':'')+'. The more you earn, the more you spend.</p>';}
+  if(L.fin){const f=L.fin;h+='<p class="note">Last year you took home '+esc(fmt(L,f.inc))+' and spent '+esc(fmt(L,f.liv))+' on living'+(x=>x.length?', including '+esc(x.join(" and ")):'')([[f.kids,"the children"],[f.keep,"keeping up what you own"],[f.care,"being looked after"]].filter(x=>x[0]).map(x=>fmt(L,x[0])+" on "+x[1]))+(f.loan?', '+esc(fmt(L,f.loan))+' on loans':'')+(f.int?', '+esc(fmt(L,f.int))+' on interest':'')+'. The more you earn, the more you spend.'+(f.leak?' Big savings leak: fees, taxes and people you\'d forgotten were cousins took another '+esc(fmt(L,f.leak))+'.':'')+'</p>';}
   if(bankruptLeft(L))h+='<p class="note">You went bankrupt. No home loans for another '+bankruptLeft(L)+' year'+(bankruptLeft(L)>1?'s':'')+'.</p>';
   if(L.assets.length){h+='<h4>You own</h4>';L.assets.forEach((a,i)=>{h+=row({a:"s"+i,t:a.t,d:"Sell for "+fmt(L,a.cost*0.8),r:"Sell"});m["s"+i]=()=>{const t=sell(L,a);lg(L,t);after(t,openAssets);};});}
   if(L.age<18||over(L))h=h.replace(/$/,()=>boxHtml(L,m));
@@ -5978,7 +6385,7 @@ function openAssets(){
 
 function openPeople(){
   const L=S.cur;if(!L.alive)return;const m={};let h="";
-  const grp=[["Family",r=>/Mother|Father|Brother|Sister|Uncle|Aunt|Cousin/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Patron",r=>/patron/i.test(r.role)],["School",r=>/^(Classmate|Teacher)$/.test(r.role)],["Friends and exes",r=>/Friend|Rival|Ex|^Old |Trainee/.test(r.role)]];
+  const grp=[["Family",r=>/Mother|Father|Brother|Sister|Uncle|Aunt|Cousin/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Patron",r=>/patron/i.test(r.role)],["Crew",r=>r.role==="Crew"],["School",r=>/^(Classmate|Teacher)$/.test(r.role)],["Friends and exes",r=>/Friend|Rival|Ex|^Old |Trainee|Cellmate/.test(r.role)]];
   const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+(r.double?" (this world's version)":"")+', '+r.age+(isPar(r)?' · '+strictWord(L,r):/^(Son|Daughter)$/.test(r.role)&&r.age>2?' · '+esc(kidDoes(L,r)):'')+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
   grp.forEach(([n,f])=>{const l=L.rel.filter(r=>r.alive&&!r.gone&&f(r));if(l.length){h+='<h4>'+n+'</h4>'+l.map(card).join("");l.forEach(r=>m[r.id]=()=>openPerson(r));}});
   const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
@@ -6004,9 +6411,9 @@ function openLost(r){
 function openPerson(r){
   const L=S.cur;const acts=relActs(L,r);const m={};
   let h='<div class="card"><small>'+esc(r.role)+', age '+r.age+'</small><b>'+esc(r.name)+'</b><div class="st"><span>Closeness</span><i><em class="'+(r.close<30?"lo":r.close<60?"md":"hi")+'" style="width:'+r.close+'%"></em></i><b>'+r.close+'%</b></div></div>';
-  h+=kidHtml(L,r,m)+acts.map(a=>row({a:a.k,t:a.l,off:L.done.includes("rel:"+r.id+":"+a.k),r:L.done.includes("rel:"+r.id+":"+a.k)?"Done":""})).join("");
-  acts.forEach(a=>m[a.k]=()=>after(doRel(L,r,a),()=>openPerson(r)));
-  h+=chumLog(L,r);sheet(first(r.name),h,openPeople);bind(m);
+  h+=kidHtml(L,r,m)+wedHtml(L,r,m)+acts.map(a=>row({a:a.k,t:a.l,off:L.done.includes("rel:"+r.id+":"+a.k),r:L.done.includes("rel:"+r.id+":"+a.k)?"Done":""})).join("");
+  acts.forEach(a=>m[a.k]=()=>{const t=doRel(L,r,a);if(a.k==="propose"&&Q.length){closeSheet();save();render();nextEv();return;}after(t,()=>openPerson(r));});
+  h+=wedLog(L,r)+chumLog(L,r);sheet(first(r.name),h,openPeople);bind(m);
 }
 
 function openRecords(){
@@ -6026,7 +6433,7 @@ function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(undecided(L))openSubject();else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
-  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
+  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
