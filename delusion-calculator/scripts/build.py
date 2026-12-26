@@ -52,7 +52,8 @@ model = {'bands': BANDS, 'sex': []}
 for s in (0, 1):
     bs, ds, ns = b[b.sex == s], d[d.sex == s], nh[nh.sex == s]
     M = {}
-    for name, ok, y in [('bmi25', bs._BMI5 > 0, bs._BMI5 < 2500), ('bmi30', bs._BMI5 > 0, bs._BMI5 < 3000), ('nosmoke', bs._SMOKER3 <= 4, bs._SMOKER3 >= 3)]:
+    for name, ok, y in [('bmi25', bs._BMI5 > 0, bs._BMI5 < 2500), ('bmi30', bs._BMI5 > 0, bs._BMI5 < 3000), ('nosmoke', bs._SMOKER3 <= 4, bs._SMOKER3 >= 3),
+                        ('nobinge', bs._RFBING6 <= 2, bs._RFBING6 == 1), ('active', bs._TOTINDA <= 2, bs._TOTINDA == 1)]:
         q = bs[ok]; Y = y[ok].values.astype('f4'); w = (q._LLCPWT / q._LLCPWT.mean()).values.astype('f4')
         X = dummies([(q[f].values, n) for f, n in zip(F, NS)])
         beta = np.zeros(X.shape[1])
@@ -67,7 +68,7 @@ for s in (0, 1):
         inc = (g.x / g.w).unstack().reindex(columns=range(27)).ffill(axis=1).values
         eta = c + np.array(ab)[ds.band] + np.array(ra)[ds.race] + np.array(ed)[ds.e4] + np.array(stt)[ds.status] + inc[ds.status, np.minimum(ds.ib, 26)] + np.array(st)[ds.st]
         raw = wavg(sig(eta), ds.w); shift = 0.
-        if name != 'nosmoke':   # people under-report weight; match the CDC's measured rate
+        if name[:3] == 'bmi':   # people under-report weight; match the CDC's measured rate
             m = ns[ns.BMXBMI > 0]; target = wavg(m.BMXBMI < int(name[3:]), m.w)
             lo, hi = -3, 3
             for _ in range(40):
@@ -113,8 +114,8 @@ pc = {(a, p): k for a, p, k in zip(top.STATEFP, top.PUMA5CE, top.cbsa)}
 u = d[['STATE', 'PUMA']].drop_duplicates(); u['cbsa'] = [pc[k] for k in zip(u.STATE, u.PUMA)]
 d = d.merge(u, on=['STATE', 'PUMA'])
 
-# --- pack: low 22 bits describe the person, high 10 bits the log of how many people they stand for ---
-d['key'] = sum(v.values.astype('i8') << at for v, at in [(d.age - 18, 0), (d.status, 6), (d.edu, 8), (d.race, 11), (d.kids, 14), (d.parents, 15), (d.emp, 16), (d.ib, 17)])
+# --- pack: low 25 bits describe the person, high 7 bits the log of how many people they stand for ---
+d['key'] = sum(v.values.astype('i8') << at for v, at in [(d.age - 18, 0), (d.status, 6), (d.edu, 8), (d.race, 11), (d.kids, 14), (d.parents, 15), (d.occ, 16), (d.ib, 20)])
 rng = np.random.default_rng(2)
 shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
 packed = {}
@@ -133,8 +134,9 @@ def pack(x, id, cap):
             keep = np.floor(z) > np.floor(np.r_[z[0] - min(1, w[0] / T), z[:-1]])
             k, w = k[keep], np.maximum(w[keep], T)
         w *= full / w.sum()
-        code = np.clip(np.floor(np.log(w / .3) / .013 + rng.random(len(w))), 0, 1023).astype('u4')
-        a = (k.astype('u4') | code << 22).astype('<u4')
+        lo = np.clip(np.floor(np.log(w / .3) / .1), 0, 126); a, b = .3 * np.exp(lo * .1), .3 * np.exp((lo + 1) * .1)
+        code = (lo + (rng.random(len(w)) < (w - a) / (b - a))).astype('u4')     # round up or down at random so totals stay unbiased
+        a = (k.astype('u4') | code << 25).astype('<u4')
         packed[id, s] = base64.b64encode(a.tobytes()).decode()
         pops.append(round(full))
     return pops
@@ -159,11 +161,11 @@ for (f, s), v in bundles.items(): json.dump(v, open(f'{OUT}/{"mw"[s]}{f}.json', 
 # The US file has no state, so give it the average state effect.
 for s, M in enumerate(model['sex']):
     sh = d[d.sex == s].groupby('st').w.sum()
-    for n in ('bmi25', 'bmi30', 'nosmoke'): M[n]['us'] = round(wavg(np.array(M[n]['st']), sh.values), 3)
+    for n in ('bmi25', 'bmi30', 'nosmoke', 'nobinge', 'active'): M[n]['us'] = round(wavg(np.array(M[n]['st']), sh.values), 3)
 json.dump(dict(steps=STEPS, model=model, places=places), open(f'{OUT}/meta.json', 'w'), separators=(',', ':'))
 # Exact answers from every record, for test.cjs to hold the page's arithmetic to.
 chk = []
 for id, m in [('us', d.w > 0), ('s06', d.STATE == 6), ('m35620', d.cbsa == '35620'), ('m12420', d.cbsa == '12420')]:
-    for s, f in [(0, (d.age.between(28, 40)) & (d.status < 2) & (d.inc >= 1e5)), (1, d.age.between(25, 35) & (d.status == 0) & (d.edu >= 3) & ~d.kids), (0, d.age.between(30, 45) & (d.status < 3) & (d.race == 0) & (d.inc >= 2e5))]:
+    for s, f in [(0, (d.age.between(28, 40)) & (d.status < 2) & (d.inc >= 1e5)), (1, d.age.between(25, 35) & (d.status == 0) & (d.edu >= 3) & ~d.kids), (0, d.age.between(30, 45) & (d.status < 3) & (d.race == 0) & (d.inc >= 2e5)), (1, d.age.between(25, 40) & (d.status < 2) & d.occ.isin([8, 9]))]:
         x = d[m & (d.sex == s)]; chk.append([id, s, float(x.w[f[x.index]].sum() / x.w.sum())])
 json.dump(chk, open(f'{CUT}/exact.json', 'w'))

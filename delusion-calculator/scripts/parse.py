@@ -9,7 +9,7 @@ INC = ['WAGP', 'SEMP', 'INTP']                         # the big top-coded parts
 
 def pums(a):
     y, part = a
-    cols = ['SERIALNO','PUMA','STATE','ADJINC','PWGTP','AGEP','MAR','RELSHIPP','SCHL','SEX','ESR','HISP','PINCP','RAC1P','SFR','SFN'] + INC
+    cols = ['SERIALNO','PUMA','STATE','ADJINC','PWGTP','AGEP','MAR','RELSHIPP','SCHL','SEX','ESR','HISP','PINCP','RAC1P','SFR','SFN','OCCP'] + INC
     dt = {c: 'float32' for c in cols}; dt.update(SERIALNO=str, PINCP='float64', PUMA='int32', STATE='int16', PWGTP='int32', AGEP='int16', ADJINC='float64', WAGP='float64', SEMP='float64', INTP='float64')
     with zipfile.ZipFile(f'{RAW}/pus{y}.zip') as z, z.open(f'psam_pus{part}.csv') as f:
         d = pd.read_csv(f, usecols=lambda c: c in cols or c == 'ST', dtype={**dt, 'ST': 'int16'}).rename(columns={'ST': 'STATE'})   # ST before 2023
@@ -36,8 +36,13 @@ def pums(a):
     r = d.RAC1P.values
     d['race'] = np.select([d.HISP.values > 1, r == 1, r == 2, r == 6], [2, 0, 1, 3], 4)
     d['emp'] = np.isin(d.ESR.values, [1, 2, 4, 5])
+    # Current job in 15 groups; 0 is no job. Ranges are Census 2018 occupation codes.
+    o = d.OCCP.fillna(0).values
+    occ = np.select([o <= 750, o <= 960, o <= 1240, o <= 1980, (o >= 2100) & (o <= 2180), o <= 2555, o <= 2920, np.isin(o, [3010, 3090, 3100]),
+                     o <= 3655, o <= 3960, o <= 4655, o <= 4965, o <= 5940, o <= 7640, o <= 9760], range(1, 16), 10)   # 9800+: military
+    d['occ'] = np.where(d.emp, occ, 0)
     d['year'] = y
-    return d[['year','STATE','PUMA','ADJINC','PWGTP','AGEP','SEX','status','kids','parents','edu','race','emp','hhinc','PINCP'] + INC]
+    return d[['year','STATE','PUMA','ADJINC','PWGTP','AGEP','SEX','status','kids','parents','edu','race','occ','hhinc','PINCP'] + INC]
 
 def xpt(path, want):
     rd = pd.read_sas(path, format='xport', iterator=True, encoding=None)
@@ -60,7 +65,7 @@ def brfss(y):
         n = z.namelist()[0]; p = f'{OUT}/brfss{y}.xpt'
         with z.open(n) as s, open(p, 'wb') as t:
             while b := s.read(1 << 24): t.write(b)
-    d = xpt(p, ['_STATE','_LLCPWT','_AGE80','_IMPRACE','_EDUCAG','INCOME3','MARITAL','_BMI5','HTM4','SEXVAR','_SEX','_SMOKER3']); os.remove(p)
+    d = xpt(p, ['_STATE','_LLCPWT','_AGE80','_IMPRACE','_EDUCAG','INCOME3','MARITAL','_BMI5','HTM4','SEXVAR','_SEX','_SMOKER3','_RFBING6','_TOTINDA']); os.remove(p)
     d['year'] = y
     return d
 

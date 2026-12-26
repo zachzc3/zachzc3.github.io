@@ -1,13 +1,15 @@
 # Delusion calculator
 
-Set your standards for men or women and see what share of real people in a metro area, a state or the whole U.S. meet all of them. Static page: `index.html`, `calc.js` (the arithmetic) and `data/`. Serve the folder over HTTP to run it locally.
+Set your standards for men or women and see what share of real people in a metro area, a state or the whole U.S. meet all of them. Static page: `index.html`, `calc.js` (the arithmetic) and `people/` (packed records). Serve the folder over HTTP to run it locally.
 
 ## How it counts
 
-- **Census person records** (American Community Survey PUMS, 2022–2024, 8 million adults outside institutions): age, relationship status, income (2024 dollars), education, race, kids at home, living with parents, job. Everything is counted jointly, never by multiplying separate percentages. Large places are sampled down to 30,000 weighted groups per sex (200,000 for the U.S.).
+- **Census person records** (American Community Survey PUMS, 2022–2024, 8 million adults outside institutions): age, relationship status, income (2024 dollars), education, race, kids at home, living with parents, job type. Everything is counted jointly, never by multiplying separate percentages. Large places are sampled down to 30,000 weighted groups per sex (200,000 for the U.S.).
 - **Height**: normal distribution around a mean by sex, race, age and education, fitted to measured heights in CDC NHANES 2017–2020 and 2021–2023.
-- **Weight and smoking**: logistic models by sex, age, race, education, relationship, household income and state, fitted to CDC BRFSS 2024–2025. Weight is shifted to match NHANES measured rates.
+- **Weight, smoking, binge drinking and exercise**: logistic models by sex, age, race, education, relationship, household income and state, fitted to CDC BRFSS 2024–2025. Weight is shifted to match NHANES measured rates.
 - **Metros**: 2023 metro areas of 250,000+ people, built from Census PUMAs. A PUMA goes to the metro holding most of its people. Four metros that PUMAs fit badly are left out (Duluth, Huntington, Kingsport, Savannah).
+
+If the packed format in `build.py` changes, write to a new folder name and bump `calc.js?v=`, so cached files are never read the wrong way.
 
 ## Rebuild
 
@@ -22,7 +24,7 @@ Needs Python with numpy, pandas and openpyxl. Put these in a `raw` folder:
 
 ```
 python3 scripts/parse.py RAW CUT
-python3 scripts/build.py RAW CUT data
+python3 scripts/build.py RAW CUT people
 node test.cjs CUT/exact.json
 ```
 
