@@ -1,17 +1,17 @@
 # The Commissioner
 
-Run a sports league across the decades and see how your map differs from the real one. The first league is the NBA, 1950 to 2026.
+Run a sports league across the decades and see how your map differs from the real one. It has the NBA (1950 to 2026) and the NFL (1950 to 2025).
 
-- `index.html`: the page (map, inbox, city details, history). Saves in the browser under `commissioner_v1`.
+- `index.html`: the page (map, inbox, city details, history). Each league saves separately in the browser: `commissioner_v1` for the NBA, `commissioner_nfl_v1` for the NFL.
 - `engine.js`: the rules. It has no page code and nothing specific to one league, so it also runs in Node for testing.
-- `world.js`: the map, 62 cities, their populations since 1950, and how many NFL, MLB and NHL teams each had. Built by `build.py`.
-- `leagues/nba.js`: the NBA's real moves, expansion bids, rule changes, stars and rival league, written by hand.
-- `leagues/nba-real.js`: every real NBA and ABA team by season, with its scoring margin. Built by `build.py`.
+- `world.js`: the map, 63 cities, their populations since 1950, and how many teams from other leagues each had. Built by `build.py`.
+- `leagues/nba.js`, `leagues/nfl.js`: each league's real moves, expansion bids, rule changes, stars and rival league, written by hand.
+- `leagues/nba-real.js`, `leagues/nfl-real.js`: every real team by season, with its scoring margin. Built by `build.py`.
 
 ## Adding a league
 
-Write `leagues/<id>.js` with the same fields as `nba.js` (start with `real`, `champs`, `need`, `tv`, `start`, `moves`, `bids`, `events`, `stars` and `names`), have `build.py` write its real seasons, load both files in `index.html`, and add a league picker to the title screen. `rival`, `travel`, `place` and `retire` are optional.
+Write `leagues/<id>.js` with the same fields as `nba.js` (start with `real`, `champs`, `games`, `need`, `room`, `tv`, `trends`, `start`, `moves`, `bids`, `events`, `stars` and `names`), have `build.py` write its real seasons, and load both files in `index.html`. The title screen lists every league it finds. `off` is 1 when seasons run into the next year. The rest are optional, and the comments in `nba.js` and `nfl.js` explain them.
 
 ## Data
 
-U.S. populations are Census counts for 2020 metro areas, from the U.S. State Atlas. The Bay Area adds San Jose, Salt Lake City adds Ogden and Provo, and Raleigh adds Durham. Canadian populations are Statistics Canada metro areas, rounded. Real seasons and champions come from the NBA sim. Money, popularity, owner support and team finances are invented for the game.
+U.S. populations are Census counts for 2020 metro areas, from the U.S. State Atlas. The Bay Area adds San Jose, Salt Lake City adds Ogden and Provo, and Raleigh adds Durham. Canadian populations are Statistics Canada metro areas, rounded. Real seasons and champions come from the NBA and NFL sims. Many of the NFL notes were checked against the Pro Football Hall of Fame's year-by-year history. Money, popularity, owner support and team finances are invented for the game.

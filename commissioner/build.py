@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Build world.js (map, cities) and leagues/nba-real.js for The Commissioner.
+"""Build world.js (map, cities) and leagues/*-real.js for The Commissioner.
 
-  python3 build.py <state-migration folder> <folder with the NBA sim's teams.json, seasons.json, champions.json>
+  python3 build.py <state-migration folder> <NBA sim folder> <NFL sim folder>
+
+The sim folders need teams.json, seasons.json and champions.json.
 
 U.S. populations: State Atlas history.json (Census counts by county, summed to 2020 metro areas).
 Canadian populations: Statistics Canada census metropolitan areas, rounded, as defined at each census.
-Map outline and NFL/MLB/NHL teams by city and year: ../city-title-rafters/index.html.
+Map outline and NBA/NFL/MLB/NHL teams by city and year: ../city-title-rafters/index.html.
 """
 import json, re, sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-sm, nba = Path(sys.argv[1]), Path(sys.argv[2])
+sm, nba, nfl = (Path(a) for a in sys.argv[1:4])
 YEARS = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020, 2024]
 
 raf = (HERE.parent / 'city-title-rafters/index.html').read_text(encoding='utf-8')
@@ -57,6 +59,7 @@ Nashville|NSH|-86.8|36.15|Nashville-
 Norfolk|NOR|-76.3|36.85|Virginia Beach-
 Providence|PRO|-71.4|41.8|Providence-
 Milwaukee|MIL|-87.9|43.05|Milwaukee-
+Green Bay|GB|-88.0|44.5|55009,55061,55083
 Jacksonville|JAX|-81.65|30.35|Jacksonville
 Oklahoma City|OKC|-97.5|35.45|Oklahoma City
 Raleigh|RAL|-78.65|35.8|Raleigh-;Durham-
@@ -115,20 +118,22 @@ for k, c in cities.items():
     xy = pos[RAF.get(k, k)][:2] if k in known else (np.array(feat(*geo[k])) @ fit).tolist()
     c['x'], c['y'] = round(xy[0], 1), round(xy[1], 1)
 
-# How many NFL, MLB and NHL teams each city had, as [first year, count] steps
+# For each league, how many teams from the other three each city had, as [first year, count] steps
 back = {RAF.get(k, k): k for k in cities}
 seen = {}
 for r in RD['rows']:  # metro, sport, season, team, ...
     k = back.get(RD['metros'][r[0]])
-    if k and RD['sports'][r[1]] != 'NBA' and r[2] >= 1949:
-        seen.setdefault(k, {}).setdefault(r[2], set()).add((r[1], r[3]))
-for k, byyear in seen.items():
+    for lg in ('nba', 'nfl', 'mlb', 'nhl'):
+        if k and RD['sports'][r[1]] != lg.upper() and r[2] >= 1949:
+            seen.setdefault((k, lg), {}).setdefault(r[2], set()).add((r[1], r[3]))
+end = max(max(v) for v in seen.values())
+for (k, lg), byyear in sorted(seen.items()):
     steps, last = [], 0
-    for y in range(1949, max(max(v) for v in seen.values())):
+    for y in range(1949, end):
         n = max(len(byyear.get(y, ())), min(len(byyear.get(y - 1, ())), len(byyear.get(y + 1, ()))))  # skip lost seasons
         if n != last:
             steps.append([y, n]); last = n
-    cities[k]['o'] = steps
+    cities[k].setdefault('o', {})[lg] = steps
 
 ca = next((v for k, v in MAP.items() if k in ('ca', 'can', 'canada')), [])
 world = {'years': YEARS, 'w': MAP['w'], 'h': MAP['h'], 'us': MAP['us'], 'ca': ca, 'cities': cities}
@@ -157,8 +162,27 @@ for t in T:
         if eras and eras[-1][2] == n: eras[-1][1] = b
         else: eras.append([a, b, n, city_of(n)])
     lg = {x['s']: x['lg'] for x in S if x['id'] == t['id']}
-    teams[t['id']] = {'c1': t['c1'], 'c2': t['c2'], 'eras': eras, 'nba': min([s for s, l in lg.items() if l == 'NBA'], default=None), 'last': t['last'],
+    teams[t['id']] = {'c1': t['c1'], 'c2': t['c2'], 'eras': eras, 'joined': min([s for s, l in lg.items() if l == 'NBA'], default=None), 'last': t['last'],
                       'm': {x['s']: round((x['pf'] - x['pa']) / x['g'], 1) for x in S if x['id'] == t['id'] and x['s'] >= 1950 and x['g'] >= 40}}
 real = {'teams': teams, 'champs': {c['s']: c['w'] for c in CH if c['lg'] == 'NBA'}}
 (HERE / 'leagues/nba-real.js').write_text('// Built by build.py from the NBA sim\nconst NBA_REAL=' + json.dumps(real, separators=(',', ':'), ensure_ascii=False) + ';\nif(typeof module!=="undefined")module.exports=NBA_REAL;\n', encoding='utf-8')
-print(len(cities), 'cities,', len(teams), 'franchises')
+print(len(cities), 'cities,', len(teams), 'NBA and ABA franchises')
+
+# The real NFL, AFL and the three teams that came in from the AAFC. Every id here is three letters
+ID = {'GB': 'GNB', 'KC': 'KAN', 'NE': 'NWE', 'NO': 'NOR', 'SF': 'SFO', 'TB': 'TAM'}
+CITY = {'Oakland': 'Bay Area', 'San Francisco': 'Bay Area', 'New England': 'Boston', 'Tennessee': 'Nashville', 'Arizona': 'Phoenix', 'Carolina': 'Charlotte', 'Minnesota': 'Minneapolis'}
+T, S, CH = (json.loads((nfl / f).read_text()) for f in ('teams.json', 'seasons.json', 'champions.json'))
+teams = {}
+for t in T:
+    if t['last'] < 1950: continue
+    mine = [x for x in S if x['id'] == t['id']]
+    eras = [[a, b, n, city_of(n)] for a, b, n in t['names'] if b >= 1949]
+    if t['id'] == 'CLE':  # Cleveland had no team from 1996 to 1998
+        eras = [[1946, 1995, 'Cleveland Browns', 'Cleveland'], [1999, t['last'], 'Cleveland Browns', 'Cleveland']]
+    joined = min([x['s'] for x in mine if x['lg'] == 'NFL'], default=None)
+    if t['id'] in ('CLE', 'SF', 'BCL'): joined = 1949  # the merger with the AAFC was agreed in December 1949
+    teams[ID.get(t['id'], t['id'])] = {'c1': t['c1'], 'c2': t['c2'], 'eras': eras, 'joined': joined, 'last': t['last'],
+        'm': {x['s']: round((x['pf'] - x['pa']) / x['g'], 1) for x in mine if x['s'] >= 1950 and x['g'] >= 8}}
+champs = {c['s']: ID.get(c['w'], c['w']) for lg in ('NFL', 'SB') for c in CH if c['lg'] == lg and c['s'] >= 1949}  # the Super Bowl winner once there is one
+(HERE / 'leagues/nfl-real.js').write_text('// Built by build.py from the NFL sim\nconst NFL_REAL=' + json.dumps({'teams': teams, 'champs': champs}, separators=(',', ':'), ensure_ascii=False) + ';\nif(typeof module!=="undefined")module.exports=NFL_REAL;\n', encoding='utf-8')
+print(len(teams), 'NFL and AFL franchises')

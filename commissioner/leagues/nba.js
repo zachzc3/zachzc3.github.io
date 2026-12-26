@@ -6,9 +6,16 @@ const real=typeof NBA_REAL!=='undefined'?NBA_REAL:require('./nba-real.js');
 const M=(s,id,to,why,really,x)=>({s,id,to,why,really,...x});
 const O=(t,fx,say,x)=>({t,fx,say,...x});
 const L={
- id:'nba',name:'NBA',full:'National Basketball Association',sport:'basketball',first:1951,last:2026,term:3,games:82,
+ id:'nba',name:'NBA',full:'National Basketball Association',sport:'basketball',first:1951,last:2026,off:1,term:3,games:82,
+ others:'NFL, MLB and NHL teams',
  real:real.teams,champs:real.champs,
  intro:'It’s the summer of 1950. The new NBA has 17 teams, from Madison Square Garden to a gym in Sheboygan, Wisconsin, and several of them can’t pay their bills.',
+ // How many teams the country can carry before they thin out the talent
+ room:[[1950,14],[1970,19],[1990,29],[2010,33],[2026,36]],
+ // Popularity from big decisions: flag, season it starts to matter, points with it, without it, and before that season
+ trends:[['clock',1954,5,-6,5],['three',1984,4,-4,0],['global',9999,3,0,0]],
+ // Moves the team list doesn't show: Charlotte's old team left in 2002, but its record stayed with the city
+ also:[2003],
  // People, in millions, a city needs to carry one team
  need:[[1950,.9],[1965,1.15],[1980,1.4],[2000,1.35],[2026,1.5]],
  // Before jet travel, no team can play west of this line on the map (a team already there can stay)
