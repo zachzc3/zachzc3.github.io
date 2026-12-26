@@ -23,7 +23,12 @@ const TYPE = {
 const NTYPE = {};
 for (const k in TYPE) for (const n of TYPE[k]) NTYPE[n] = k;
 const LOGO = {NBC:'nbc',CBS:'cbs',ABC:'abc',FOX:'fox','HBO / Max':'hbo-max',Netflix:'netflix','Prime Video':'prime-video',Hulu:'hulu','Apple TV+':'apple-tv','Disney+':'disney-plus','Paramount+':'paramount-plus',Peacock:'peacock',AMC:'amc',FX:'fx',Showtime:'showtime','USA Network':'usa-network','Comedy Central':'comedy-central','Cartoon Network':'cartoon-network','Adult Swim':'cartoon-network',Nickelodeon:'nickelodeon','Disney Channel':'disney-channel',MTV:'mtv',PBS:'pbs','The CW':'the-cw-wb','The WB':'the-cw-wb','Paramount Network':'paramount-network',Discovery:'discovery',CNN:'cnn'};
-const logo = (n, sm) => LOGO[n] ? `<img class="logo${sm ? ' sm' : ''}" src="logos/${LOGO[n]}.svg" alt="${esc(n)}" loading="lazy">` : `<span class="logo ph${sm ? ' sm' : ''}" style="background:hsl(${hash(n) % 360} 55% 38%)" title="${esc(n)}" aria-hidden="true">${esc(n.replace(/^The /, '').slice(0, sm ? 6 : 9))}</span>`;
+const logo = (n, sm) => {
+  if (LOGO[n]) return `<img class="logo${sm ? ' sm' : ''}" src="logos/${LOGO[n]}.svg" alt="${esc(n)}" loading="lazy">`;
+  const clean = n.replace(/^The /, ''), max = sm ? 10 : 12;
+  const label = clean.length <= max ? clean : clean.slice(0, max - 1).trimEnd() + '…';
+  return `<span class="logo ph${sm ? ' sm' : ''}" style="background:hsl(${hash(n) % 360} 55% 38%)" title="${esc(n)}" aria-hidden="true">${esc(label)}</span>`;
+};
 const fmtV = k => k >= 1000 ? (k / 1000).toFixed(k >= 9950 ? 0 : 1).replace(/\.0$/, '') + 'M' : k + 'K';
 const yrs = s => s.y + (s.e ? (s.e === s.y ? '' : '–' + s.e) : '–');
 const hash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
