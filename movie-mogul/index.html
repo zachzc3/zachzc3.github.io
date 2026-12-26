@@ -1339,8 +1339,10 @@ function threats(s){
 }
 const threatText=(s,x)=>x.last?`${s.rivals[x.i].name} wins ${EMPIRE[x.p].name} with your next release unless you close the gap.`:`Watch out: ${s.rivals[x.i].name} is ${Math.min(100,Math.floor(x.v*100))}% of the way to winning by ${EMPIRE[x.p].name}.`;
 // Everything urgent enough for red at the top of the lot. A stake counts from 20%.
+// A rival's stake is news when it has just grown, and always when one more purchase would end the game. In between, the empire button says so quietly.
+const stakeAlarm=s=>{const e=empire(s),pct=e.raid?.pct||0;return pct>=50-BOARD.block||pct>=20&&(e.front||[]).some(x=>x.pct&&pct>=x.pct)};
 function alarms(s){
- const e=empire(s),near=threats(s).map(x=>threatText(s,x)),stake=e.raid?.pct>=20?`Warning: ${s.rivals[e.raid.by].name} holds ${e.raid.pct}% of your studio. At 50% it takes over.`:'';
+ const e=empire(s),near=threats(s).map(x=>threatText(s,x)),stake=stakeAlarm(s)?`Warning: ${s.rivals[e.raid.by].name} holds ${e.raid.pct}% of your studio. ${e.raid.pct>=50-BOARD.block?'If it buys once more, it takes over. Buy some back in the boardroom.':'At 50% it takes over.'}`:'';
  return stake?e.raid.pct>=40?[stake,...near]:[...near,stake]:near;
 }
 // Runs once per release, when you are back on the lot, so the paper and the red box go by the same numbers.
@@ -1357,7 +1359,7 @@ const frontPage=s=>{const e=empire(s),near=new Set(threats(s).map(x=>x.p+x.i));r
 function empireLine(s,calm){
  const e=empire(s),top=calm?'':alarms(s)[0];if(top)return top;
  const left=PATHS.filter(p=>!claimed(s,p)),mine=myWins(s).length,all=contenders(s).flatMap(i=>left.map(p=>({i,p,v:progress(s,p,i)})));
- if(e.raid&&e.raid.pct<20)return `${s.rivals[e.raid.by].name} holds ${e.raid.pct}% of your studio. You can buy it back in the boardroom.`;
+ if(e.raid&&!stakeAlarm(s))return `${s.rivals[e.raid.by].name} holds ${e.raid.pct}% of your studio. You can buy it back in the boardroom.`;
  if(!s.films.length)return `Four ways to win, from ${EMPIRE.from}. See how each one works.`;
  const best=all.filter(x=>x.i==null).sort((a,b)=>b.v-a.v)[0];if(!best)return mine===4?'All four paths are yours.':`Every path is taken. You won ${mine} of 4.`;return `${e.wins.length?`You have won ${mine} of 4 paths.`:'Four ways to win.'} Your closest is ${EMPIRE[best.p].name}, ${Math.min(100,Math.floor(best.v*100))}% there.`;
 }
