@@ -876,7 +876,7 @@ function catalog(s){
  ${[...s.stars,...s.retired].map(x=>`<p>${esc(x.name)} · age ${s.year-x.born} · ${x.jobs||0} leads · ${x.retired?'Retired to directing '+x.retired:'★'.repeat(x.power)} ${x.jobs>=3&&x.retired?'🏆 Lifetime achievement':''}</p>`).join('')}
  ${Object.entries(s.credits).map(([n,v])=>`<p>${esc(n)} directed ${v} pictures</p>`).join('')}</details>
  <details><summary>Trade papers · rival strategies</summary>${s.rivals.map((r,i)=>`<p>${r.name} · ${profiles[i]} · ${r.owner||'Independent'} · ${r.last?esc(r.last.title)+' '+money(r.last.gross):'First season'}</p>`).join('')}</details>
- ${s.films.length?`<details ${lot?'':'open'}><summary>Film library & rights · ${s.films.length} releases · ${money(earnings(s))} per season</summary>
+ ${s.films.length?`<details><summary>Film library & rights · ${s.films.length} releases · ${money(earnings(s))} per season</summary>
  <p>Box office in gold, cost in blue · oldest to newest</p>
  <div class="graph">${s.films.map(f=>`<div title="${esc(f.title)}"><i style="height:${100*f.gross/mx}%"></i><i style="height:${100*f.cost/mx}%"></i></div>`).join('')}</div>
  <p>Hit films unlock sequels, remakes, spin-offs and licensing. Toys are under Toys, parks and fans. TV requires an unsold library and TV division. Rides require a park. Revivals open after nine years. Revivals and home video pay double at once, but each costs ${REISSUE_FAME} fame.</p>
@@ -1153,6 +1153,13 @@ const pathOpen=(s,i)=>{const f=pathOf[AIMS[i].path];return clamp(2-f(s)/Math.max
 const claimed=(s,p)=>empire(s).wins.find(w=>w.path===p);
 const myWins=s=>empire(s).wins.filter(w=>w.by==='you');
 const wonTitle=s=>{const w=myWins(s);return w.length>1?['Titan of Two Worlds','Emperor of Entertainment','Ruler of the Silver Screen'][w.length-2]:EMPIRE[w[0].path].title};
+// The first path won decides the game. Points are a separate table, so a winner is never told they "finished #2".
+const gameWinner=s=>{const w=empire(s).win;return w?w.by==='you'?'You':s.rivals[w.by].name:''};
+function outcome(s){
+ const [w,...more]=empire(s).wins,by=x=>x.by==='you'?'You':s.rivals[x.by].name;
+ if(!w)return `${s.studio} finished #${rankOf(s).pos} of 4.`;
+ return [`${by(w)} won the game with ${EMPIRE[w.path].name} in ${w.year}.`,...more.map(x=>`${by(x)} ${x.by==='you'&&w.by==='you'?'also ':''}won ${EMPIRE[x.path].name} in ${x.year}.`)].join(' ');
+}
 const andList=l=>l.length>1?l.slice(0,-1).join(', ')+' and '+l.at(-1):l[0]||'';
 function rivalAims(s){
  if(s.year<AMBITION.from)return;
@@ -1788,7 +1795,7 @@ function header(s){const r=rankOf(s).pos;return `<div class="bar"><span class="n
  <span class="stat">Year<b>${s.year}</b></span><span class="stat">Era<b>${period(s)[0].replace('The ','')}</b></span>
  <span class="stat">Bank<b class="${s.money<0?'bad':''}">${money(s.money)}</b></span>
  <span class="stat">Fame<b>${s.fame}</b><span class="fame"><i style="width:${s.fame}%"></i></span></span>
- <span class="stat">Rank<b>#${r} of 4</b></span></div>`}
+ <span class="stat">${s.phase==='end'&&empire(s).win?'Points':'Rank'}<b>#${r} of 4</b></span></div>`}
 
 function viewTitle(){
  const saved=load();
@@ -2022,8 +2029,8 @@ function studioHistory(s){
  Object.entries(e.parks||{}).slice(0,1).forEach(([id,x])=>add(x.year,`You open a park in ${REGIONS.find(g=>g.id===id).name}.`));
  s.rivals.forEach(x=>{if(x.yours)add(x.since??null,`You take over ${x.name}${x.stripped?' and sell it for parts':''}.`)});
  [...new Set(e.wins.map(w=>w.by+'|'+w.year))].forEach(k=>{const l=e.wins.filter(w=>w.by+'|'+w.year===k),n=andList(l.map(w=>EMPIRE[w.path].name))+(l.length>1?' paths':' path');add(l[0].year,l[0].by==='you'?`You win the ${n}.`:`${s.rivals[l[0].by].name} beats you to the ${n}.`)});
- if(s.first&&s.endless)add(END_YEAR,`The first curtain falls with you at #${s.first}. You keep the cameras rolling.`);
- add(s.year,s.takenBy!=null?`${s.rivals[s.takenBy].name} buys half your shares, and the studio with them.`:s.bankrupt?'The money runs out, and the gates close.':`The curtain falls. You finish #${rankOf(s).pos} of 4.`);
+ if(s.first&&s.endless)add(END_YEAR,empire(s).win?.by==='you'&&empire(s).win.year<=END_YEAR?'The first curtain falls with the game already won. You keep the cameras rolling.':`The first curtain falls with you at #${s.first}${empire(s).win?' on points':''}. You keep the cameras rolling.`);
+ add(s.year,s.takenBy!=null?`${s.rivals[s.takenBy].name} buys half your shares, and the studio with them.`:s.bankrupt?'The money runs out, and the gates close.':gameWinner(s)?`The curtain falls. ${gameWinner(s)} won the game, and you finish #${rankOf(s).pos} of 4 on points.`:`The curtain falls. You finish #${rankOf(s).pos} of 4.`);
  // Lines without a year come from older saves. They go before the ending.
  const last=lines.pop(),dated=lines.filter(x=>x[0]!=null).sort((a,b)=>a[0]-b[0]);
  // Long quiet stretches get their best hit, again and again until no stretch is long or nothing is left to tell.
@@ -2058,10 +2065,10 @@ function historyHTML(s){
 function viewEnd(s){
  const r=rankOf(s);const hits=s.films.filter(f=>f.gross>=f.cost*1.6).length;const best=s.films.slice().sort((a,b)=>b.gross-a.gross)[0];
  const w=empire(s).win,mw=myWins(s),title=s.takenBy!=null?'Sold from under you':s.bankrupt?'Closed for business':mw.length?wonTitle(s):r.pos===1&&!w?'Movie Mogul':r.pos===1?'Hollywood Heavyweight':r.pos===2?'Hollywood Heavyweight':r.pos===3?'Respected Studio':'Plucky Independent';
- return header(s)+`<div class="wrap" style="max-width:1100px"><div class="marquee"><div class="muted">${s.takenBy!=null?esc(s.rivals[s.takenBy].name)+' takes over in '+s.year:s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+s.year}</div><h1>${title}</h1><div class="muted">${esc(s.studio)} finished #${r.pos} of 4${empire(s).wins.map(w=>` · ${w.by==='you'?'You':esc(s.rivals[w.by].name)} won ${EMPIRE[w.path].name} in ${w.year}`).join('')}</div></div>
+ return header(s)+`<div class="wrap" style="max-width:1100px"><div class="marquee"><div class="muted">${s.takenBy!=null?esc(s.rivals[s.takenBy].name)+' takes over in '+s.year:s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+s.year}</div><h1>${title}</h1><div class="muted">${esc(outcome(s))}</div></div>
  ${historyHTML(s)}
  <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p><p>Landmarks: <b>${LANDMARKS.filter(l=>lmOwner(s,l)==='you').length}</b> · Trophies: <b>${(s.trophies||[]).length}</b> · Box office crowns: <b>${s.crowns||0}</b> · Ambitions: <b>${Object.values(s.goals||{}).filter(x=>x==='you').length} of ${GOALS.filter(g=>g.era<=era(s)).length}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
- <div class="card"><div class="muted">Final standings</div>${legacyHTML(r.all)}<p class="muted">${s.takenBy!=null||w?'':r.pos===1?'You take the crown!':esc(r.all[0].n)+' takes the crown.'}${s.first?` At the ${END_YEAR} curtain you were #${s.first}.`:''}</p>${!s.bankrupt&&s.takenBy==null&&!s.endless?`<p class="muted">Want more? Modern Hollywood runs to ${MODERN_END}: ${(MODERN_END-END_YEAR)/3} more pictures, three new eras with their own landmarks and ambitions, and a second crown. Prices jump, so bring money.</p>`:''}</div></div>
+ <div class="card"><div class="muted">Final standings${w?' on points':''}</div>${w?`<p class="muted" style="margin:4px 0">Points don’t change who won the game.</p>`:''}${legacyHTML(r.all)}<p class="muted">${s.takenBy!=null||w?'':r.pos===1?'You take the crown!':esc(r.all[0].n)+' takes the crown.'}${s.first?` At the ${END_YEAR} curtain you were #${s.first}${w?' on points':''}.`:''}</p>${!s.bankrupt&&s.takenBy==null&&!s.endless?`<p class="muted">Want more? Modern Hollywood runs to ${MODERN_END}: ${(MODERN_END-END_YEAR)/3} more pictures, three new eras with their own landmarks and ambitions, and a second crown. Prices jump, so bring money.</p>`:''}</div></div>
  <p style="text-align:center;margin:20px 0">${!s.bankrupt&&s.takenBy==null?`<button id="extend">${s.endless?'Keep the cameras rolling':'Continue into modern Hollywood'}</button>`:''}<button class="go" id="again">Start a new studio</button></p>${catalog(s)}</div>`;
 }
 
