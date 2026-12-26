@@ -127,6 +127,10 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 .bx{font-weight:700;margin-left:6px;padding:2px 9px;border-radius:10px;background:var(--soft)}.bx.full{background:#ffd166;color:#1d1b22}
 .ob p{margin:4px 0 8px;color:var(--ink)}.ob .gc{margin:0;background:var(--panel)}
 .rip{text-align:center;padding:8px 0}.rip svg{width:80px;height:80px;filter:grayscale(.6)}.rip h2{margin:6px 0 0}.rip p{margin:4px 0;color:var(--mut)}.rip .big{color:var(--ink);font-weight:700}
+.tree,.tk{list-style:none;margin:0;padding:0}.tr{text-align:center;color:var(--mut);margin:0 0 6px}
+.tn{position:relative;padding:0 0 22px}.tn:not(:last-child)::before{content:"";position:absolute;left:37px;top:20px;bottom:0;width:3px;background:var(--line)}
+.tc{position:relative;display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--soft);border:0;border-radius:14px;padding:10px;cursor:pointer}.tc>span:last-child{min-width:0}.tc b,.tc small{display:block;overflow-wrap:anywhere}.tc small{color:var(--mut);font-size:14px}.tf{flex:none;line-height:0}.now .tc{outline:3px solid var(--acc)}
+.tq,.tp,.tk{margin:8px 0 0 60px!important}.tq{font-style:italic}.tp{color:var(--mut)}.tk li{padding:3px 0}.tk span{color:var(--mut)}.tk .on span{color:#1d1b22;background:#ffd166;border-radius:9px;padding:2px 8px;font-weight:700;font-size:14px}.tk .off b{color:var(--mut);font-weight:600}
 .grave{border-bottom:1px solid var(--line);padding:10px 0}.grave b{font-size:17px}.grave small{display:block;color:var(--mut)}.grave p{margin:2px 0}
 /* event card */
 .evp{max-width:520px;overflow-y:auto}
@@ -3597,6 +3601,7 @@ function takeAfter(L,N,k){// carrying on as your child: they're who you raised
   if(N.age>=18){if(!d.how)kidJob(L,k);const j=W(N).jobs.find(x=>x[0]===d.job);if(j&&N.age<65){N.ed.lvl=Math.max(N.ed.lvl,j[2]);N.ed.any=1;setJob(N,j[0]);N.job.yrs=Math.max(0,N.age-22);}}
   N.raised=house(L);const m=d.mem.length&&d.mem[d.mem.length-1],nm=first(L.name);
   lg(N,["You were brought up to do as you liked. You mostly did.","You were brought up fairly, and told so.","You were brought up strictly. You still put things back where they go."][N.raised]);
+  if(m)N.recall=nm+" "+m[0].replace(/\bme\b/g,they(N)[1]).replace(/\bmy\b/g,they(N)[2]);
   if(m)lg(N,"What you remember about "+nm+": '"+cap1((L.sex==="f"?"she ":"he ")+m[0])+".'");
 }
 
@@ -5119,9 +5124,58 @@ function buy(L,kind,it){
 function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+(owed?", and "+fmt(L,owed)+" of that went to your loans":"")+".";}
 
 function netWorth(L){return L.cash-L.loan+L.assets.reduce((t,a)=>t+a.cost,0);}
+// ===== Family tree =====
+// What a life leaves for the tree. ks: [id, name, sex, age, what they do or what became of them, 1 if they're not there any more]
+function branch(L){
+  const sp=partner(L)||L.rel.filter(r=>r.role==="Spouse").pop(),ps=L.gen>1?[]:L.rel.filter(isPar).map(r=>first(r.name));
+  return {p:sp?sp.name:"",par:ps,rc:L.recall||null,shop:L.shop?shopN(L):"",
+    ks:kids(L).map(k=>[k.id,k.name,k.sex,k.gone?k.then:k.age,!k.alive?"died at "+k.age:k.gone?"left behind on "+(homeOf(k)?eN(WM[homeOf(k)]):"another Earth"):kidDoes(L,k),!k.alive||k.gone?1:0])};
+}
+const famName=n=>String(n||"").trim().split(" ").slice(-1)[0];
+// Every family you've played, oldest life first. Lives from before families were kept are joined up by name and generation.
+function families(){
+  const out=[],at={};let prev=null;
+  const put=(g,live)=>{
+    let f=g.fam&&at[g.fam];
+    if(!f&&g.gen>1&&prev&&prev.g.gen===g.gen-1&&famName(prev.g.name)===famName(g.name))f=prev.f;
+    if(!f)out.push(f={name:famName(g.name),l:[],live:0});
+    if(g.fam)at[g.fam]=f;f.l.push(live?Object.assign({live:1},g):g);if(live)f.live=1;prev={g,f};
+  };
+  S.graves.forEach(g=>{if(g&&g.name&&WM[g.world])put(g);});
+  const L=S.cur;if(L&&!L.buried)put(Object.assign(grave(L),{fam:L.fam,face:(face(L),{skin:L.skin,hair:L.hair,sex:L.sex,hap:L.s.hap})}),1);
+  return out;
+}
+const bigFam=f=>f.l.length>1||f.l.some(g=>g.kids>0),famNow=()=>families().find(f=>f.live||S.cur&&f.l.some(g=>g.lid===S.cur.id));
+function treeCard(f,i,m){
+  const g=f.l[i],next=f.l[i+1],t=g.tree,w=WM[g.world],pic=g.face?face({skin:g.face.skin,hair:g.face.hair,sex:g.face.sex,age:g.age,s:{hap:g.face.hap}}):globe(w,56);
+  let h='<li class="tn'+(g.live?" now":"")+'"><button class="tc" data-a="t'+i+'"><span class="tf">'+pic+'</span><span><b>'+esc(g.name)+'</b><small>'+esc([g.job||(g.live?"":"No job"),eN(w)].filter(Boolean).join(" · "))+'</small><small>'+esc(g.live?"You, age "+g.age:"Died at "+g.age+", from "+g.cause)+'</small></span></button>';
+  m["t"+i]=()=>g.live?closeSheet():openCard(g,()=>openTree(f.l[0].lid||f.l[0].name));
+  if(t){
+    if(t.rc)h+='<p class="tq">Remembered that '+esc(t.rc)+'.</p>';
+    if(t.p)h+='<p class="tp">With '+esc(t.p)+'</p>';
+    if(t.ks.length)h+='<ul class="tk">'+t.ks.map(k=>{const on=next&&(t.h?t.h===k[0]:k[1]===next.name);return '<li'+(on?' class="on"':k[5]?' class="off"':'')+'><b>'+esc(first(k[1]))+'</b> <span>'+(on?"carried on":esc((k[5]?"":(k[3]==null?"":k[3]+", "))+k[4]))+'</span></li>';}).join("")+'</ul>';
+  }else if(g.kids)h+='<p class="tp">'+g.kids+(g.kids>1?" children":" child")+'</p>';
+  return h+'</li>';
+}
+function openTree(key){
+  const all=families(),f=(key&&all.find(x=>x.l[0].lid===key||x.l[0].name===key))||famNow()||all[all.length-1];if(!f)return openTrees();
+  const m={},n=f.l.length,a=f.l[0],lost=(a.gen||1)-1,old=f.l.filter(g=>!g.live).sort((x,y)=>y.age-x.age)[0],es=new Set(f.l.flatMap(g=>g.seen||[g.world])).size,shop=f.l.filter(g=>g.tree&&g.tree.shop).length;
+  let h='<p class="lead">'+[n+(n>1?" generations":" generation"),es+(es>1?" Earths":" Earth"),old&&n>1?"longest life "+old.age+", "+first(old.name):"",shop>1?"the shop kept for "+shop+" generations":""].filter(Boolean).map(esc).join(" · ")+'</p>';
+  if(lost>0)h+='<p class="note">'+(lost>1?lost+" earlier generations are":"One earlier generation is")+' missing. Nobody wrote it down.</p>';
+  else if(a.tree&&a.tree.par.length)h+='<p class="tr">'+esc(a.tree.par.join(" and "))+'</p>';
+  h+='<ol class="tree">'+f.l.map((g,i)=>treeCard(f,i,m)).join("")+'</ol>'+(f.live&&!f.l[n-1].kids?'<p class="note">The next branch is up to you.</p>':"");
+  sheet("The "+f.name+" family",h,TREEBACK);bind(m);
+}
+let TREEBACK=null;
+function openTrees(){
+  const m={},l=families().filter(bigFam).sort((a,b)=>b.live-a.live||b.l.length-a.l.length);
+  let h=l.length?'<p class="lead">Carry on as your child, and the tree grows.</p>':'<p class="note">No families yet. Have a child, and carry on as them when you die.</p>';
+  l.forEach((f,i)=>{const z=f.l[f.l.length-1],n=f.l.length;h+=row({a:"f"+i,t:"The "+f.name+" family",d:n>1?first(f.l[0].name)+" to "+first(z.name):first(z.name)+", and "+(z.kids>1?z.kids+" children":"one child"),r:(f.live?"Now · ":"")+n+(n>1?" generations":" generation")});m["f"+i]=()=>{TREEBACK=openTrees;openTree(f.l[0].lid||f.l[0].name);};});
+  sheet("Family trees",h,openRecords);bind(m);
+}
 function grave(L){
   return {name:L.name,world:L.world,wname:"Earth-"+W(L).num+", "+W(L).name,country:L.country,age:L.age,cause:L.cause,yr:yearStr(L),net:netWorth(L),netS:fmt(L,netWorth(L)),
-    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married,start:L.start};
+    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married,start:L.start,fam:L.fam||L.id,lid:L.id,tree:branch(L)};
 }
 // The extra details the life card needs. got is shared with L, so achievements earned by dying are included.
 function cardInfo(L){face(L);return {ep:epitaph(L),face:{skin:L.skin,hair:L.hair,sex:L.sex,hap:Math.round(L.s.hap)},...(o=>({best:o.best,sorry:o.sorry}))(obituary(L)),got:L.got=L.got||[]};}
@@ -5151,7 +5205,7 @@ function continueAs(L,k){
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
   takeAfter(L,N,k);N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<11)N.ed.in="pri";else if(k.age>=11&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
-  lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");passShop(L,N);passBox(L,N);
+  N.fam=L.fam||L.id;face(L);N.skin=clamp(L.skin+rr(-1,1),0,4);N.hair=ch(0.65)?L.hair:rr(0,5);{const g=S.graves.find(x=>x.lid===L.id);if(g&&g.tree)g.tree.h=k.id;}lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+".");passShop(L,N);passBox(L,N);
   return N;
 }
 
@@ -5929,6 +5983,7 @@ function openPeople(){
   grp.forEach(([n,f])=>{const l=L.rel.filter(r=>r.alive&&!r.gone&&f(r));if(l.length){h+='<h4>'+n+'</h4>'+l.map(card).join("");l.forEach(r=>m[r.id]=()=>openPerson(r));}});
   const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
   const dead=L.rel.filter(r=>!r.alive);if(dead.length)h+='<details><summary>Passed away ('+dead.length+')</summary>'+dead.map(r=>'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+', died at '+r.age+'</p>').join("")+'</details>';
+  if(L.gen>1||kids(L).length){h=row({a:"tree",t:"Family tree",d:"Everybody so far",r:L.gen>1?L.gen+" generations":""})+h;m.tree=()=>{TREEBACK=openPeople;openTree();};}
   if(!h)h='<p class="note">It\'s just you. Make some friends in Activities.</p>';
   sheet("People",h);bind(m);
 }
@@ -5956,10 +6011,10 @@ function openPerson(r){
 
 function openRecords(){
   const g=S.graves.slice().reverse();
-  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Generations</small><b>'+(g.length?Math.max(...g.map(x=>x.gen||1)):0)+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"pass",t:"Passport",d:"A stamp for every Earth you've visited",r:mem().worlds.size+" of "+WORLDS.length})+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length});
+  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Generations</small><b>'+(g.length?Math.max(...g.map(x=>x.gen||1)):0)+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"pass",t:"Passport",d:"A stamp for every Earth you've visited",r:mem().worlds.size+" of "+WORLDS.length})+row({a:"tree",t:"Family trees",d:"Everybody you've carried on as",r:(n=>n?n+(n>1?" families":" family"):"None yet")(families().filter(bigFam).length)})+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length});
   h+=g.length?g.map((x,i)=>'<div class="grave"><b>'+esc(x.name)+'</b><small>'+esc(x.wname)+' · '+esc(x.country)+' · gen '+x.gen+'</small><p>Died at '+x.age+' in '+esc(x.yr)+', from '+esc(x.cause)+'.</p><p class="dim">'+esc(x.ep||"")+(x.netS?' · Left '+esc(x.netS):'')+'</p><button class="btn gc" data-a="g'+i+'">Life card</button></div>').join(""):'<p class="note">No finished lives yet. Every life you finish is kept here.</p>';
   const lives=[...(S.cur && S.cur.alive ? [{name:S.cur.name,age:S.cur.age,wname:W(S.cur).name,country:S.cur.country}] : []),...g];
-  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);const gm={ach:openAch,pass:openPassport};g.forEach((x,i)=>gm["g"+i]=()=>openCard(x,openRecords));bind(gm);
+  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);const gm={tree:openTrees,ach:openAch,pass:openPassport};g.forEach((x,i)=>gm["g"+i]=()=>openCard(x,openRecords));bind(gm);
   if(lives.length&&window.shareProject)$("shareLife").onclick=()=>{
     const x=lives[0];
     window.shareProject("Otherlives",x.name+" · "+x.country+" · "+x.wname+" — "+(x.cause?"Died at "+x.age+" from "+x.cause+". "+(x.ep||""):"Age "+x.age+" in Otherlives."));
@@ -5997,6 +6052,7 @@ function deathScreen(){
   if(L.got&&L.got.length)h+='<h4>Achievements this life</h4>'+ACHS.filter(a=>L.got.includes(a[0])).map(a=>'<div class="ach on">'+ico("medal")+'<span><b>'+esc(a[1])+'</b><small>'+esc(a[2])+'</small></span></div>').join("");
   const m={};h=h.replace("<h4>Stamped",obitHtml(L,m).replace(/\$/g,"$$$$")+"<h4>Stamped");
   if(hs.length){h+='<h4>Carry on as your child</h4>'+(L.shop?'<p class="dim">Whoever you choose gets the keys to '+esc(shopN(L))+(L.shop.y?", and a relative who remembers what you did":"")+'.</p>':'');hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
+  if(L.gen>1||kids(L).length){h+=row({a:"tree",t:"Family tree",d:"Where this life fits"});m.tree=()=>{TREEBACK=deathScreen;openTree();};}
   h+='<button class="btn wide center" data-a="card">Share this life</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(Object.assign(grave(L),cardInfo(L)),deathScreen);
   sheet("Rest in peace",h);bind(m);
 }
