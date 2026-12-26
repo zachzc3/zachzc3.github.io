@@ -30,6 +30,11 @@ near(show('men no binge drinking', 'us', 0, { binge: 1 }), .75, .87); near(show(
   console.log('compromise', (performance.now() - t0).toFixed(0), 'ms', c.list.map(x => JSON.stringify(x.change) + ' x' + (x.r.people / c.now.people).toFixed(1)).join('  '));
   assert(c.list.length && c.list.every(x => x.r.people >= 2 * c.now.people));
 }
+near(show('women not religious', 'us', 1, { rel: 256 }), .24, .32); near(show('Utah men Latter-day Saint', 's49', 0, { rel: 4 }), .4, .52);
+near(show('New York City women Jewish', 'm35620', 1, { rel: 8 }), .05, .1); near(show('Wyoming men Republican', 's56', 0, { pol: 4 }), .62, .8);
+{ const D = { a0: 18, a1: 29, st: 2, pol: 1 }, all = { ...D, pol: 0 }; const s = x => run('us', x, D).people / run('us', x, all).people; console.log('single under 30, Democratic: men', s(0).toFixed(2), 'women', s(1).toFixed(2)); assert(s(1) > s(0) + .1); }
+for (const p of ['us', 's06', 'm12420']) { let t = 0; for (let r = 0; r < 9; r++) for (let k = 0; k < 3; k++) t += run(p, 0, { rel: 1 << r, pol: 1 << k }).share; near(t, .9999, 1.0001); }
+assert(run('us', 0, { rel: 256, pol: 1 }).share > run('us', 0, { rel: 256 }).share * run('us', 0, { pol: 1 }).share * 1.2); // linked, not multiplied
 let last = 1; for (const h0 of [60, 66, 70, 72, 74, 76]) { const x = run('us', 0, { h0 }).share; assert(x < last); last = x; }
 let t = performance.now(); run('us', 0, { h0: 70, body: 2, smoke: 1 }); console.log('one US run', (performance.now() - t).toFixed(0), 'ms');
 console.log('ok');

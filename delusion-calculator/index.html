@@ -126,6 +126,8 @@ a{color:var(--act)}
   <label><span class="lab">Weight</span><select id="body"><option value="0">Any</option><option value="1">Not obese (BMI under 30)</option><option value="2">Not overweight (BMI under 25)</option></select></label>
  </div>
  <fieldset><legend>Must-haves</legend><div class="chips" id="must"></div></fieldset>
+ <fieldset><legend>Politics</legend><div class="chips" id="pol"></div><p class="mute">Independents who lean toward a party count with that party.</p></fieldset>
+ <details id="fd"><summary class="lab"><span>Religion</span><output id="of2"></output></summary><div class="chips" id="faith"></div></details>
  <details id="jd"><summary class="lab"><span>Job type</span><output id="oj"></output></summary><div class="chips" id="jobs"></div></details>
  <fieldset><legend><span>Race or ethnicity</span></legend><div class="chips" id="race"></div><p class="mute">Pick any number. None picked means no preference.</p></fieldset>
  <div class="row"><button type="button" class="btn full" id="card">Make a result card</button><button type="button" class="btn" id="copy">Copy my result</button><button type="button" class="btn" id="reset">Clear all standards</button></div>
@@ -152,20 +154,22 @@ a{color:var(--act)}
  <div><dt>Real people, counted together</dt><dd>Age, income, education, race, relationship, kids and job type come from 8 million adults’ answers to the Census Bureau’s <a href="https://www.census.gov/programs-surveys/acs/microdata.html">American Community Survey</a>, 2022–2024. The calculator counts people who meet every standard at once, so it knows that high earners tend to be older, married and college-educated. Prisons and nursing homes are left out.</dd></div>
  <div><dt>Height is measured, not claimed</dt><dd>The Census doesn’t ask height. It is estimated from the CDC’s <a href="https://wwwn.cdc.gov/nchs/nhanes/">physical exams</a> (2017–2023) by sex, age, race and education. People are measured without shoes, so 6'0" means a true 6'0". Any link between height and income beyond those traits is not captured.</dd></div>
  <div><dt>Weight, smoking, drinking and exercise</dt><dd>Estimated from the CDC’s <a href="https://www.cdc.gov/brfss/">state health survey</a> of about 800,000 adults (2024–2025) by sex, age, race, education, income, relationship and state. Weight is adjusted to the CDC’s measured rates because people under-report it. Smoking means cigarettes, not vaping. Binge drinking is five or more drinks at a time for men, four for women, in the past month. Exercise is any at all outside work in the past month, so most people pass. Picking several of these at once treats them as unrelated, which makes the result a little rougher.</dd></div>
+ <div><dt>Politics and religion</dt><dd>Estimated together, because the two are closely linked, by sex, age, race, education and relationship. The patterns come from the <a href="https://gss.norc.org/">General Social Survey</a> (2018–2024), matched to Pew’s <a href="https://www.pewresearch.org/religious-landscape-study/">Religious Landscape Study</a> of 36,908 adults (2023–24). Every state and 34 large metros use Pew’s own local figures. Other metros use their state’s religious mix, and all places lean partly on the 2024 presidential vote for politics, so treat smaller metros as rough. Small faiths are rough everywhere.</dd></div>
  <div><dt>Income is one person’s own</dt><dd>All yearly income before tax, in 2024 dollars. The Census masks the very highest incomes, so results at $500K and up are rougher.</dd></div>
  <div><dt>Job types are broad</dt><dd>They’re built from the current job each person reported, in 15 groups. Doctors and dentists don’t include pharmacists, therapists or vets, who count as other health care.</dd></div>
  <div><dt>What “no kids” misses</dt><dd>The survey only sees children under 18 living in the home. A parent whose kids live elsewhere counts as having none.</dd></div>
- <div><dt>Small places, small samples</dt><dd>The likely range beside each result covers survey sampling error at 90% confidence. It doesn’t cover error in the height, weight, smoking, drinking and exercise estimates. Metro areas are built from Census areas of 100,000+ people, so the edges are approximate.</dd></div>
+ <div><dt>Small places, small samples</dt><dd>The likely range beside each result covers survey sampling error at 90% confidence. It doesn’t cover error in the height, weight, smoking, drinking, exercise, politics and religion estimates. Metro areas are built from Census areas of 100,000+ people, so the edges are approximate.</dd></div>
 </dl>
 <p class="mute">The figures say how many people exist, not whether they’d say yes.</p>
 </section>
 <dialog id="dlg" aria-label="Your result card"><img id="cimg" alt=""><div class="row"><button type="button" class="btn full" id="cshare">Share</button><a class="btn full" id="csave" download="delusion-calculator.png">Save image</a><button type="button" class="btn" id="cclose">Close</button></div></dialog>
 <button id="mini" type="button" hidden><b id="mp"></b><span id="mt"></span></button>
-<script src="calc.js?v=2"></script>
+<script src="calc.js?v=3"></script>
 <script>
 {
 const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const RACE = ['White', 'Black', 'Hispanic', 'Asian', 'Other or multiracial'], MUST = [['kids', 'No kids at home'], ['par', 'Doesn’t live with parents'], ['emp', 'Has a job'], ['smoke', 'Doesn’t smoke'], ['binge', 'Doesn’t binge drink'], ['fit', 'Gets some exercise']];
+const POL = ['Democrat', 'Independent', 'Republican'], FAITH = ['Protestant', 'Catholic', 'Latter-day Saint', 'Jewish', 'Muslim', 'Hindu', 'Buddhist', 'Other faith', 'Not religious'];
 const JOBS = ['Management or business', 'Finance or accounting', 'Tech', 'Engineering or science', 'Law', 'Teaching or social work', 'Arts, media or sports', 'Doctor or dentist', 'Nursing or other health care', 'Police, fire or military', 'Food, cleaning or personal service', 'Sales', 'Office or admin', 'Trades, repair or farming', 'Factory, driving or warehouse'];
 const LEVEL = [[.1, 'Down to earth'], [.03, 'Reasonable'], [.01, 'Picky'], [.003, 'Very picky'], [.0005, 'Delusional'], [-1, 'Completely delusional']];
 const KEYS = Object.keys(Calc.open), files = {}, sets = {}, bundles = {};
@@ -177,9 +181,9 @@ let meta, q, sex, id, ranked = null, showAll = false, ticket = 0, last = null, t
 const code = () => ['mw'[sex], id, ...KEYS.map(k => q[k])].join('-');
 function read(s) {
   const p = (s || '').replace('#', '').split('-');
-  if (p.length != KEYS.length + 2 && p.length != 15 || !'mw'.includes(p[0]) || !meta.places.some(x => x.id == p[1])) return false;
-  const max = { a0: 80, a1: 80, st: 3, inc: meta.steps.length - 1, h0: 82, h1: 82, body: 2, edu: 4, race: 31, occ: 65534 }, n = {};
-  for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i], v = +(p[i + 2] ?? 0);   // links from the first version stop before occ
+  if (p.length != KEYS.length + 2 && p.length != 15 && p.length != 18 || !'mw'.includes(p[0]) || !meta.places.some(x => x.id == p[1])) return false;
+  const max = { a0: 80, a1: 80, st: 3, inc: meta.steps.length - 1, h0: 82, h1: 82, body: 2, edu: 4, race: 31, occ: 65534, pol: 7, rel: 511 }, n = {};
+  for (let i = 0; i < KEYS.length; i++) { const k = KEYS[i], v = +(p[i + 2] ?? 0);   // older links stop at smoke or fit
     if (!Number.isInteger(v) || v < (Calc.open[k] && k != 'race' && k != 'a1' && k != 'h1' ? Calc.open[k] : 0) || v > (max[k] ?? 1)) return false; n[k] = v; }
   if (n.a0 > n.a1 || n.h0 > n.h1 || !n.race || n.occ & 1) return false;
   sex = 'mw'.indexOf(p[0]); id = p[1]; q = n; return true;
@@ -198,6 +202,7 @@ function load(p, s) {
   bundles[b] ??= fetch(`people/${b}.json`).then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).catch(e => { delete bundles[b]; throw e; });
   return files[k] ??= bundles[b].then(j => Calc.unpack(j[p])).catch(e => { delete files[k]; throw e; });
 }
+const picked = (L, m) => L.filter((_, i) => m >> i & 1).join(' or ');
 const jobs = () => JOBS.filter((_, i) => q.occ >> i + 1 & 1);
 // The standards in force: label, and the settings with that one dropped
 function active() {
@@ -208,6 +213,8 @@ function active() {
   for (const k of ['st', 'edu', 'body']) if (q[k]) add($(k).options[q[k]].text, { [k]: 0 });
   for (const [k, t] of MUST) if (q[k]) add(t, { [k]: 0 });
   if (q.occ) add('Job: ' + jobs().join(' or '), { occ: 0 });
+  if (q.pol) add(picked(POL, q.pol), { pol: 0 });
+  if (q.rel) add(picked(FAITH, q.rel), { rel: 0 });
   if (q.race != 31) add(RACE.filter((_, i) => q.race >> i & 1).join(' or '), { race: 31 });
   return L;
 }
@@ -216,6 +223,8 @@ function controls() {
   for (const [k] of MUST) $(k).checked = !!q[k];
   RACE.forEach((_, i) => $('r' + i).checked = q.race != 31 && q.race >> i & 1);
   JOBS.forEach((_, i) => $('o' + (i + 1)).checked = !!(q.occ >> i + 1 & 1));
+  POL.forEach((_, i) => $('p' + i).checked = !!(q.pol >> i & 1)); FAITH.forEach((_, i) => $('f' + i).checked = !!(q.rel >> i & 1));
+  $('of2').textContent = !q.rel ? 'Any' : picked(FAITH, q.rel).split(' or ').length > 2 ? picked(FAITH, q.rel).split(' or ').length + ' picked' : picked(FAITH, q.rel);
   $('oj').textContent = !q.occ ? 'Any' : jobs().length == 1 ? jobs()[0] : jobs().length + ' picked';
   $('oa').textContent = ages(); $('oh').textContent = heights(); $('oi').textContent = q.inc ? money(meta.steps[q.inc]) + ' a year' : 'Any';
   const fill = (e, lo, hi, a, b) => { const at = v => `calc(14px + (100% - 28px) * ${(v - lo) / (hi - lo)})`; e = $(e).parentNode.style; e.setProperty('--a', at(a)); e.setProperty('--b', at(b)); };
@@ -378,6 +387,8 @@ $('cshare').onclick = async () => { try { await navigator.share({ files: [shot.f
 $('cclose').onclick = () => $('dlg').close(); $('dlg').onclick = e => { if (e.target == $('dlg')) $('dlg').close(); };
 
 $('must').innerHTML = MUST.map(([k, t]) => `<label><input type="checkbox" id="${k}">${t}</label>`).join('');
+$('pol').innerHTML = POL.map((t, i) => `<label><input type="checkbox" id="p${i}">${t}</label>`).join('');
+$('faith').innerHTML = FAITH.map((t, i) => `<label><input type="checkbox" id="f${i}">${t}</label>`).join('');
 $('jobs').innerHTML = JOBS.map((t, i) => `<label><input type="checkbox" id="o${i + 1}">${t}</label>`).join('');
 $('race').innerHTML = RACE.map((t, i) => `<label><input type="checkbox" id="r${i}">${t}</label>`).join('');
 $('f').addEventListener('submit', e => e.preventDefault());
@@ -385,6 +396,8 @@ $('f').addEventListener('input', e => {
   if (!meta) return; before = null; const k = e.target.id, v = +e.target.value;
   if (k == 'place') id = e.target.value;
   else if (/^r\d$/.test(k)) q.race = RACE.reduce((m, _, i) => m | ($('r' + i).checked ? 1 << i : 0), 0) || 31;
+  else if (/^p\d$/.test(k)) { q.pol = POL.reduce((m, _, i) => m | $('p' + i).checked << i, 0); if (q.pol == 7) q.pol = 0; }
+  else if (/^f\d$/.test(k)) { q.rel = FAITH.reduce((m, _, i) => m | $('f' + i).checked << i, 0); if (q.rel == 511) q.rel = 0; }
   else if (/^o\d+$/.test(k)) q.occ = JOBS.reduce((m, _, i) => m | ($('o' + (i + 1)).checked ? 2 << i : 0), 0);
   else if (e.target.type == 'checkbox') q[k] = +e.target.checked;
   else if (k[1] == '0') q[k] = Math.min(v, q[k[0] + '1']);
@@ -406,7 +419,7 @@ const themeWatch = new MutationObserver(() => crowd()); themeWatch.observe(docum
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => crowd());
 const io = new IntersectionObserver(([e]) => $('mini').hidden = e.isIntersecting || !last, { rootMargin: '-120px 0px 0px' }); io.observe($('of')); yo.observe($('yousec'));
 
-fetch('people/meta.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(m => {
+fetch('people/meta.json?v=3').then(r => { if (!r.ok) throw 0; return r.json(); }).then(m => {
   meta = m; let saved = ''; try { saved = localStorage.getItem('delusion'); } catch {}
   if (!read(location.hash) && !read(saved)) { sex = 0; id = 'us'; q = start(); }
   update();

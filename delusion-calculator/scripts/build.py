@@ -113,6 +113,8 @@ print('metros', len(good), 'dropped:', [(name[k], round(r.miss, 2), round(r.extr
 pc = {(a, p): k for a, p, k in zip(top.STATEFP, top.PUMA5CE, top.cbsa)}
 u = d[['STATE', 'PUMA']].drop_duplicates(); u['cbsa'] = [pc[k] for k in zip(u.STATE, u.PUMA)]
 d = d.merge(u, on=['STATE', 'PUMA'])
+vc = np.ravel_multi_index((d.sex.values, np.searchsorted([30, 50, 65], d.AGEP.values, 'right'), d.race.values.astype(int), d.e4.values.clip(1) - 1, d.status.values.astype(int)), (2, 4, 5, 4, 4))
+pd.to_pickle({k: (vc[i], d.w.values[i]) for k, i in d.groupby('cbsa').indices.items() if k in good.index}, f'{CUT}/metro_cells.pkl')   # for views.py
 
 # --- pack: low 25 bits describe the person, high 7 bits the log of how many people they stand for ---
 d['key'] = sum(v.values.astype('i8') << at for v, at in [(d.age - 18, 0), (d.status, 6), (d.edu, 8), (d.race, 11), (d.kids, 14), (d.parents, 15), (d.occ, 16), (d.ib, 20)])

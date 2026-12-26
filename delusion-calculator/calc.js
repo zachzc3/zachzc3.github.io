@@ -1,7 +1,7 @@
 // The arithmetic, with no page code, so test.cjs can run it too.
 const Calc = {
   // Standards that leave everyone in.
-  open: { a0: 18, a1: 80, st: 0, inc: 0, h0: 56, h1: 82, body: 0, edu: 0, race: 31, kids: 0, par: 0, emp: 0, smoke: 0, occ: 0, binge: 0, fit: 0 },
+  open: { a0: 18, a1: 80, st: 0, inc: 0, h0: 56, h1: 82, body: 0, edu: 0, race: 31, kids: 0, par: 0, emp: 0, smoke: 0, occ: 0, binge: 0, fit: 0, pol: 0, rel: 0 },
 
   unpack(b64) {
     const s = atob(b64), u = new Uint8Array(s.length);
@@ -32,6 +32,21 @@ const Calc = {
     return k.length ? k.reduce((x, j) => x + m.st[j] * place.st[j], 0) : m.us;
   },
 
+  // Share of each kind of person whose religion and party are both acceptable. V.t runs over sex, age group,
+  // race, education, status, then religion and party; V.adj shifts it to match each place.
+  views(V, place, sex, pol, rel) {
+    const [o, h] = V.adj[place.id] || [Array(9).fill(0), [0, 0, 0]], f = new Float32Array(320);
+    for (let c = 0; c < 320; c++) {
+      let yes = 0, all = 0, i = (sex * 320 + c) * 27;
+      for (let r = 0; r < 9; r++) for (let p = 0; p < 3; p++) {
+        const x = V.t[i++] * Math.exp(o[r] + h[p]); all += x;
+        if ((!rel || rel >> r & 1) && (!pol || pol >> p & 1)) yes += x;
+      }
+      f[c] = yes / all;
+    }
+    return f;
+  },
+
   // rows: unpack() output. Returns weighted people meeting q, everyone, and singles in the age range.
   run(rows, q, place, sex, meta) {
     const M = meta.model.sex[sex], B = meta.model.bands, nb = B.length;
@@ -50,6 +65,7 @@ const Calc = {
       const t = this.odds(m, this.offset(m, place), nb);
       if (habit) for (let i = 0; i < t.length; i++) habit[i] *= t[i]; else habit = t;
     }
+    const view = (q.pol || q.rel) && this.views(meta.views, place, sex, q.pol, q.rel);
     // q.st: 0 anyone, 1 not married, 2 also no live-in partner, 3 also never married
     const okS = [[1, 1, 1, 1], [1, 1, 1, 0], [1, 1, 0, 0], [1, 0, 0, 0]][q.st];
     const { key, w, n } = rows, a0 = q.a0 - 18, a1 = q.a1 - 18;
@@ -64,6 +80,7 @@ const Calc = {
       if (inc < q.inc || e < q.edu || !(q.race >> r & 1) || (q.kids && k >> 14 & 1) || (q.par && k >> 15 & 1) || (q.emp && !occ) || (q.occ && !(q.occ >> occ & 1))) continue;
       let p = w[i];
       if (ht) p *= ht[(r * 4 + hb[a]) * 5 + e];
+      if (view) p *= view[(((a < 12 ? 0 : a < 32 ? 1 : a < 47 ? 2 : 3) * 5 + r) * 4 + (e && e - 1)) * 4 + s];
       if (habit) p *= habit[(((band[a] * 5 + r) * 5 + e) * 4 + s) * 27 + Math.min(inc, 26)];
       sum += p; sq += p * w[i];
     }
