@@ -1094,8 +1094,8 @@ function resolve(s){
 // need: smallest total that counts. lead: how many times the best other studio's total it takes.
 const EMPIRE={from:1961,hold:2,
  eco:{name:'Economic',title:'The Tycoon',lead:3,need:0,steady:8,desc:'Be worth three times as much as any other studio, even ones you own. Cash, box office, fame, shares and studios all count. So does steady income from TV, parks, toys, streaming and your film library, at eight times what it pays you per release.'},
- prestige:{name:'Prestige',title:'The Legend',lead:1.35,need:70,desc:'Earn 70 prestige, and 1.35 times as much as any other studio. Trophies are worth 1, grand ambitions 2 and landmark pictures 3. Festivals and honors add more.'},
- culture:{name:'Culture',title:'The Household Name',lead:2,need:220,desc:'Win 220 million fans, and twice as many as any other studio. Hits, toys, parks, fan clubs, TV series and streaming all win fans.'},
+ prestige:{name:'Prestige',title:'The Legend',lead:1.35,need:50,rivalNeed:70,desc:'Earn 50 prestige, and 1.35 times as much as any other studio. Rivals need 70. Trophies are worth 1, grand ambitions 2 and landmark pictures 3. Festivals and honors add more.'},
+ culture:{name:'Culture',title:'The Household Name',lead:2,need:155,rivalNeed:220,desc:'Win 155 million fans, and twice as many as any other studio. Rivals need 220 million. Hits, toys, parks, fan clubs, TV series and streaming all win fans.'},
  power:{name:'Power',title:'The Raider',desc:'Take over all three rival studios from the boardroom.'}};
 const PATHS=['eco','prestige','culture','power'];
 const BOARD={from:1952,block:10,seat:8,win:51,premium:1.5,climb:.035,bribe:.08,bribeFame:3,points:5};
@@ -1129,7 +1129,8 @@ function progress(s,path,i){
  if(path==='power')return i==null?s.rivals.reduce((a,r,j)=>a+(r.yours?1:Math.min(.95,(empire(s).own[j]?votes(s,j):0)/BOARD.win)),0)/s.rivals.length:empire(s).raid?.by===i?empire(s).raid.pct/50:0;
  const f={eco:(s,i)=>i==null?worth(s):rivalWorth(s,i),prestige,culture:fans}[path],g=EMPIRE[path],mine=f(s,i);
  const other=Math.max(i==null?0:f(s),...s.rivals.map((r,j)=>j===i?0:f(s,j)));
- return Math.min(g.need?mine/g.need:9,other?mine/(g.lead*other):9);
+ const need=i==null?g.need:g.rivalNeed||g.need; // rivals have further to go, so a goal you can reach by 1988 isn't theirs for free
+ return Math.min(need?mine/need:9,other?mine/(g.lead*other):9);
 }
 const contenders=s=>[null,...s.rivals.map((r,i)=>i).filter(i=>!s.rivals[i].yours)];
 const whoName=(s,i)=>i==null?s.studio:s.rivals[i].name;
@@ -1141,7 +1142,7 @@ const AIMS=[
  {path:'eco',want:'wants to be the richest chair in town.',trick:'Lure away their accountants',done:'Their accountants walk out with the ledgers. The cash pile shrinks.'},
  {path:'prestige',want:'wants every trophy and every standing ovation.',trick:'Turn the critics against them',done:'The critics find new darlings. Their name loses its shine.'},
  {path:'culture',want:'wants to be loved in every living room.',trick:'Upstage their fan convention',done:'Your stars turn up across the street. Their fans follow.'}];
-const AMBITION={from:1950,level:{Matinee:.4,Studio:.5,Mogul:.5},cash:1.2,fans:7,odds:.12,pts:2};
+const AMBITION={from:1950,level:{Matinee:.4,Studio:.5,Mogul:.5},cash:1.2,fans:5,odds:.12,pts:2};
 const TRICK={from:1955,cost:35,risk:.25,fame:5,cash:.4,fans:.1,pts:3};
 const pathOf={eco:(s,i)=>i==null?worth(s):rivalWorth(s,i),prestige,culture:(s,i)=>fans(s,i)};
 const pathOpen=(s,i)=>{const f=pathOf[AIMS[i].path];return clamp(2-f(s)/Math.max(1,f(s,i)),0,1)};
@@ -1188,7 +1189,7 @@ function empireTurn(s){
 }
 /* ---------- the culture path: toys, parks abroad and fan clubs ---------- */
 // Money is in K() units. A toy line that sells pays back at once, then earns for a few releases until the craze fades.
-const TOY={from:1950,life:5,back:1.2,small:{name:'Small run',cost:25,income:5,fans:1.5,shelf:.3,fame:1,odds:0},big:{name:'Big launch',cost:80,income:14,fans:4,shelf:.7,fame:3,odds:-.1},
+const TOY={from:1950,life:5,back:1.2,small:{name:'Small run',cost:25,income:5,fans:3,shelf:.3,fame:1,odds:0},big:{name:'Big launch',cost:80,income:14,fans:7,shelf:.7,fame:3,odds:-.1},
  genre:{animation:.2,adventure:.15,scifi:.15,comedy:.05,holiday:.1,western:.05,horror:0,epic:0,musical:0,war:0,disaster:-.05,gangster:-.15,romance:-.15}};
 const REGIONS=[
  {id:'europe',name:'Europe',year:1967,cost:700,loves:['romance','epic','western','musical']},
@@ -1196,7 +1197,7 @@ const REGIONS=[
  {id:'south',name:'South America',year:1991,cost:600,loves:['musical','adventure','comedy','romance']},
  {id:'pacific',name:'Australia',year:2003,cost:600,loves:['adventure','disaster','war','scifi']}];
 const ABROAD={hit:{fans:4,income:50},miss:{fans:2,income:28},second:.6};
-const CLUB={from:1950,cost:12,max:6,fans:.6,con:1970,conCost:35,conGap:2,conFame:3};
+const CLUB={from:1950,cost:12,max:6,fans:1,con:1970,conCost:35,conGap:2,conFame:3};
 function culture(s){const e=empire(s);e.toys??=[];e.parks??={};e.rparks??={};e.clubs??=[];e.rlaunch??=[];return e}
 const theaterHit=f=>!f.exclusive&&f.gross>=f.cost*1.6;
 const hitFilms=s=>s.films.map((f,j)=>({f,j})).filter(x=>theaterHit(x.f));
@@ -1263,12 +1264,12 @@ const FESTS=[
  {id:'solenne',name:'Lake Solenne Festival',year:1946,loves:['romance','epic','war','musical']},
  {id:'frost',name:'Frostpine Festival',year:1976,loves:['comedy','horror','gangster'],small:true},
  {id:'marrow',name:'Cape Marrow Festival',year:1997,loves:['scifi','animation','adventure','disaster']}];
-const FEST={cost:10,pts:3,love:.8,cold:-.9,again:-.8,small:.6,prize:8.7,cheer:7.3,boo:6.2,push:.4,fame:5,rival:.35};
+const FEST={cost:10,pts:4,clap:2,love:.8,cold:-.9,again:-.8,small:.6,prize:8.7,cheer:7.3,boo:6.2,push:.4,fame:5,rival:.35};
 const festTaste=(s,d,f)=>(f.loves.includes(d.genre)?FEST.love:FEST.cold)+(f.small&&['b','feature'].includes(d.tier)?FEST.small:0)+(laurels(s).lastFest===f.id?FEST.again:0);
 const festWord=(s,d,f)=>{const v=festTaste(s,d,f);return (v>=.8?'A great fit':v>0?'A fair fit':v>-1?'Not its taste':'A bad fit')+(laurels(s).lastFest===f.id?'. You were here with your last picture, and the jury wants someone new':'')};
 const voteRisk=(s,k)=>VOTES[k].risk+Math.min(4,laurels(s).votesRun||0)*VOTES.tire;
 const LABEL={from:1961,cost:120,run:15,safe:{odds:.4,pts:1,scandal:0},bold:{odds:.2,pts:2,scandal:.2},fame:3};
-const HONOR={from:1955,cost:20,pts:2,gap:2,age:55,top:90,jobs:4};
+const HONOR={from:1955,cost:20,pts:3,gap:2,age:55,top:90,jobs:4};
 function laurels(s){const e=empire(s);e.honors??=0;e.rhonors??=s.rivals.map(()=>0);e.honored??=[];return e}
 const labelOdds=(s,k)=>clamp(LABEL[k].odds+(bestCrew(s,'director')+bestCrew(s,'writer'))*.02+s.prestige/500,.05,.8);
 const veterans=s=>{const seen=new Set(laurels(s).honored);return [...s.stars,...s.retired,...s.filmmakers].filter(x=>x.owner==null&&(x.jobs||0)>=HONOR.jobs&&s.year-x.born>=HONOR.age&&s.year-x.born<=HONOR.top&&!seen.has(x.name)&&seen.add(x.name)).sort((a,b)=>b.jobs-a.jobs)};
@@ -1280,7 +1281,7 @@ function awardsPlans(s,d,q,notes){
  const f=FESTS.find(x=>x.id===(d.fest||e.fest));
  if(f){const v=q+festTaste(s,d,f)+R(-.7,.7);
   if(v>=FEST.prize){e.honors+=FEST.pts;push+=FEST.push;prize=true;s.fame=clamp(s.fame+3,0,100);say(`It wins the grand prize at the ${f.name}: ${FEST.pts} prestige.`)}
-  else if(v>=FEST.cheer){e.honors+=1;say(`The ${f.name} gives it a standing ovation: 1 prestige.`)}
+  else if(v>=FEST.cheer){e.honors+=FEST.clap;say(`The ${f.name} gives it a standing ovation: ${FEST.clap} prestige.`)}
   else if(v<FEST.boo){lose(FEST.fame);push-=.5;say(`The ${f.name} boos it off the screen. Fame −${FEST.fame}.`)}
   else say(`The ${f.name} claps politely.`)}
  if(!prize&&s.year>=FESTS[0].year&&Math.random()<FEST.rival){const i=pick(s.rivals.map((r,i)=>i).filter(i=>!s.rivals[i].stripped));if(i!=null){e.rhonors[i]+=1;out.push(`${s.rivals[i].name} takes a festival prize this season.`)}}
@@ -1307,7 +1308,7 @@ function viewAwards(s){
  <p>You have <b>${prestige(s)} prestige</b>${parts?` (${parts})`:''}. ${esc(s.rivals[top].name)} has ${prestige(s,top)}, the most of your rivals.</p>${e.pnews?.length?`<div class="card">${e.pnews.map(x=>`<p style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
  <h3 class="sec">Awards campaign</h3>${s.year<VOTES.from?`<p class="muted">Studios start courting voters in ${VOTES.from}.</p>`:e.votes?`<p class="card">Your ${VOTES[e.votes].name.toLowerCase()} is ready for your next picture.</p>`:`<p class="muted">Helps your next picture with Gilded Marquee voters in every category. Voters can turn on you, twice as easily if the picture is weak, and more easily each time you campaign in a row. Sit one out to reset that.</p>
  <div class="row">${['small','big'].map(k=>`<button data-votes="${k}" ${off(K(VOTES[k].cost,s))}>${VOTES[k].name} · ${money(K(VOTES[k].cost,s))}<br><small>${k==='big'?'Big push':'Small push'} · ${pc(voteRisk(s,k))} backlash risk</small></button>`).join('')}</div>`}
- <h3 class="sec">Film festivals</h3>${s.year<FESTS[0].year?`<p class="muted">The first big festival opens in ${FESTS[0].year}.</p>`:`<p class="muted">Pick a festival when you greenlight a picture. A great picture wins ${FEST.pts} prestige and a head start with voters, a good one wins 1, and a bad one gets booed and costs ${FEST.fame} fame. Juries are harder on genres they don’t love, and on a studio that was there with its last picture.</p><div class="grid2">${FESTS.map(f=>`<div class="card"><h3 style="font-size:20px">${f.name}</h3><p class="muted">${s.year<f.year?`Opens in ${f.year}. `:''}Loves ${f.loves.map(x=>G(x).name.toLowerCase()).join(', ')}${f.small?', and small budgets (Feature or B-picture)':''}.</p>${s.year<f.year?'':e.fest===f.id?'<p class="good">Your next picture opens here.</p>':e.lastFest===f.id?'<p class="muted">You were here with your last picture.</p>':''}</div>`).join('')}</div>`}
+ <h3 class="sec">Film festivals</h3>${s.year<FESTS[0].year?`<p class="muted">The first big festival opens in ${FESTS[0].year}.</p>`:`<p class="muted">Pick a festival when you greenlight a picture. A great picture wins ${FEST.pts} prestige and a head start with voters, a good one wins ${FEST.clap}, and a bad one gets booed and costs ${FEST.fame} fame. Juries are harder on genres they don’t love, and on a studio that was there with its last picture.</p><div class="grid2">${FESTS.map(f=>`<div class="card"><h3 style="font-size:20px">${f.name}</h3><p class="muted">${s.year<f.year?`Opens in ${f.year}. `:''}Loves ${f.loves.map(x=>G(x).name.toLowerCase()).join(', ')}${f.small?', and small budgets (Feature or B-picture)':''}.</p>${s.year<f.year?'':e.fest===f.id?'<p class="good">Your next picture opens here.</p>':e.lastFest===f.id?'<p class="muted">You were here with your last picture.</p>':''}</div>`).join('')}</div>`}
  <h3 class="sec">Repertory label</h3>${s.year<LABEL.from?`<p class="muted">Small art-house labels start in ${LABEL.from}.</p>`:!e.label?`<p class="muted">A small team that makes one art-house picture alongside each of your releases. It never makes money, but it can win prestige. Running it costs ${money(bill(LABEL.run,s))} per release.</p><button id="label" ${off(K(LABEL.cost,s))}>Open the label · ${money(K(LABEL.cost,s))}</button>`:`<p class="muted">Costs ${money(bill(LABEL.run,s))} with every release. Better crew and a better reputation raise its chances.</p><div class="row">${[['safe','Tasteful pictures'],['bold','Daring pictures']].map(([k,n])=>`<button data-label="${k}" class="${e.label===k?'on':''}">${e.label===k?'✓ ':''}${n}<br><small>${pc(labelOdds(s,k))} chance of ${LABEL[k].pts} prestige${LABEL[k].scandal?' · may cause a scandal':''}</small></button>`).join('')}</div>`}
  <h3 class="sec">Lifetime honors</h3>${s.year<HONOR.from?`<p class="muted">Lifetime honors start in ${HONOR.from}.</p>`:`<p class="muted">Throw a gala for a veteran aged ${HONOR.age} or older with ${HONOR.jobs} pictures behind them. ${HONOR.pts} prestige, once per person and once every two releases.</p>${!honorReady(s)?'<p class="muted">The tuxedos are at the cleaners until after your next release.</p>':vets.length?`<div class="row">${vets.map(x=>`<button data-honor="${esc(x.name)}" ${off(K(HONOR.cost,s))}>${esc(x.name)} · ${money(K(HONOR.cost,s))}<br><small>Age ${s.year-x.born} · ${x.jobs} pictures</small></button>`).join('')}</div>`:'<p class="muted">Nobody qualifies yet. Keep working with the same stars and directors.</p>'}`}</div>`;
 }
