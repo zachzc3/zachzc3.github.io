@@ -1669,9 +1669,10 @@ const GEN=[
     {l:"Fight back",f:L=>{if(ch(0.5)){add(L,"hap",8);add(L,"rep",5);return "You won the fight. Nobody bothers you any more.";} add(L,"hea",-8);add(L,"hap",-5);return "You lost the fight, and got a black eye for it.";}},
     {l:"Tell a teacher",f:L=>{add(L,"hap",3);return "The teacher put a stop to it. Mostly.";}},
     {l:"Ignore it",f:L=>{add(L,"hap",-6);return "It went on for months. It hurt more than you let on.";}}]},
-  {id:"g_pet",a:[5,12],p:0.08,once:1,t:"Your parents ask whether you'd like a pet.",c:[
-    {l:"Yes, a dog!",f:L=>{L.flags.dog=1;add(L,"hap",10);return "You got a scruffy little dog and named it Biscuit.";}},
-    {l:"Yes, a cat",f:L=>{L.flags.cat=1;add(L,"hap",8);return "You got a cat. It tolerates you.";}},
+  {id:"g_pet",a:[5,12],p:0.12,once:1,req:L=>!L.pet,t:"Your parents ask whether you'd like a pet.",c:[
+    {l:"Yes, a dog!",f:L=>{newPet(L,"dog");add(L,"hap",6);Q.unshift(petEv(L,"a_name"));return "Your family got you a dog. You've promised to walk it every day. Everybody nodded, very slowly.";}},
+    {l:"Yes, a cat",f:L=>{const odd=L.world==="cats";newPet(L,odd?"rabbit":"cat");add(L,"hap",6);Q.unshift(petEv(L,"a_name"));return odd?"You asked for a cat. The cat interviewed you, and decided against it. It recommended a rabbit. You've got a rabbit.":"Your family got you a cat. It's looked at every room in the house, and it's picked yours.";}},
+    {l:"Yes, something odd",f:L=>{const k=pick(["rabbit","parrot","tortoise"]);newPet(L,k);add(L,"hap",6);Q.unshift(petEv(L,"a_name"));return "Your family got you "+an(PETS[k][0])+". It came in a box with holes in it. You've both looked through the holes.";}},
     {l:"No thanks",f:L=>"You'd rather not pick up after anything."}]},
   {id:"g_friend",a:[5,16],p:0.12,t:L=>"A kid named "+first(rndName(W(L),L.country,ch(0.5)?"m":"f"))+" asks if you want to be best friends.",c:[
     {l:"Of course",f:L=>{const r=mkRel(L,"Friend",{age:L.age});add(L,"hap",6);return "You and "+first(r.name)+" are inseparable now.";}},
@@ -3280,7 +3281,7 @@ function cross(L,wid){
   const from=W(L);const w=WM[wid];
   L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;r.from=from.id;r.then=r.age;}});
   (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
-  Object.assign(hm(L),{in:0,neg:null,deal:null});L.job=null;L.retired=false;L.assets=[];L.shop=null;L.cr=null;L.pr=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
+  Object.assign(hm(L),{in:0,neg:null,deal:null});L.job=null;L.retired=false;L.assets=[];if(L.pet){if(L.pet.close>=60)lg(L,L.pet.n+" came through after you, and sat on your foot.");else petEnd(L,"left behind");}L.shop=null;L.cr=null;L.pr=null;L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
   const kept=Math.max(0,Math.round(L.cash*0.3)),pocket=pocketBox(L);
   L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
@@ -3390,6 +3391,7 @@ function genActs(L){
     {k:"friend",n:"Make a friend",d:"Someone to call.",min:5,f:L=>{if(ch(0.6)){const r=mkRel(L,"Friend",{age:clamp(L.age+rr(-3,3),5,110)});add(L,"hap",5);return "You hit it off with "+r.name+".";}return "You tried, but it didn't click with anyone.";}},
     {k:"lotto",n:"Buy a lottery ticket",d:"Costs "+fmt(L,c*0.001)+". Long odds.",cost:0.001,min:18,f:L=>{if(ch(0.002)){const g=c*rr(80,400);L.cash+=g;add(L,"hap",30);L.flags.lotto=1;return "YOU WON THE JACKPOT: "+fmt(L,g)+"!";} if(ch(0.05)){const g=Math.round(c*0.02);L.cash+=g;return "You won a small prize: "+fmt(L,g)+".";} return "Not a winner. Not even close.";}},
     {k:"move",n:"Move to another country",d:"Costs "+fmt(L,c*0.3)+". Fresh start in this world.",cost:0.3,min:18,sub:L=>W(L).countries.filter(x=>x[0]!==L.country).map(x=>({l:x[0],f:L=>{if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}moveCountry(L,x[0]);add(L,"hap",5);return "You packed up and moved to "+L.city+", "+L.country+".";}}))},
+    {k:"pet",n:"Get a pet",d:"You're only going to look.",min:16,cost:0.05,req:L=>!L.pet&&!L.flags.dog&&!L.flags.cat,sub:L=>petKinds(L).map(k=>({l:cap1(an(PETS[k][0])),f:L=>{newPet(L,k);Q.unshift(petEv(L,"a_name"));return "You were only going to look. You've come home with "+an(PETS[k][0])+".";}})).concat([{l:"An old dog that nobody's picked",f:L=>{newPet(L,"dog",8);Q.unshift(petEv(L,"a_name"));return "You were only going to look. The old dog at the end didn't get up. It just moved over.";}}])},
     {k:"crime",n:"Shady dealings",d:"Fast money. Real risk. Do it well, and somebody might notice.",min:14,sub:L=>W(L).crimes.map(cr=>({l:cr[0]+" ("+Math.round(cr[2]*100)+"% risk)",f:L=>crimeDo(L,cr)}))},
     {k:"rift",n:"Search for a rift",d:"Rumours say the walls between worlds are thin here.",min:16,f:L=>{if(ch(0.12)){L._rift=1;return "You followed a hum only you could hear down an alley, and there it was.";} add(L,"hap",-1);return "You spent nights wandering the city, listening. Nothing.";}}
   ];
@@ -3815,6 +3817,133 @@ function wedHtml(L,r,m){
     row({a:"nice",t:"Do something nice",d:"It depends who you married.",off:did("n"),r:did("n")?"Done":""})+row({a:"listen",t:"Ask how they are, and listen",d:r.close<45?"It might not be easy to hear.":"It costs nothing.",off:did("l"),r:did("l")?"Done":""})+know+more;
 }
 const wedLog=(L,r)=>r.mg&&r.mg.mem.length?'<h4>What you both remember</h4>'+r.mg.mem.slice().reverse().map(x=>'<p class="note">Age '+x[0]+'. '+esc(x[1])+'</p>').join(""):"";
+
+// ===== Pets =====
+// L.pet = {n: name, k: kind, sex, b: your age when they were born, d: nature, life: how long they'll live, close, tr: training, seen, mem: [[age, text]], t: when you last made a fuss of them}
+// L.pets: the ones before, as {n, k, age, w: what became of them}
+const PETS={// what they're called, years, what they do all day, how you play, tricks
+  dog:["dog",[11,15],"Go for a walk","You took $N for a walk. $E said hello to every single post.",["sit","shake hands","fetch the paper","answer the door"]],
+  cat:["cat",[13,19],"Play with string","You played string with $N. $E won, and then acted as if $e'd never seen string before.",["come when called, if it suits","sit on the right newspaper","open the fridge","close the fridge"]],
+  rabbit:["rabbit",[8,12],"Let them loose in the kitchen","You let $N run round the kitchen. $E did four laps, and stamped, and wanted it noted.",["use the tray","jump over a book","ring a bell for supper","beat you at hide and seek"]],
+  parrot:["parrot",[35,60],"Have a chat","You had a chat with $N. $E said 'What a day', in your voice, and sighed.",["say hello","say your name","sing two verses","do an impression of the doorbell"]],
+  tortoise:["tortoise",[90,140],"Take them for a wander","You took $N for a wander. You were back in four hours. You'd been as far as the gate.",["come for lettuce","come for lettuce from further off","knock on the door","look disappointed"]]};
+const PETNAT=[["greedy","Has never been full. Has never let it get in the way."],["brave","Isn't afraid of anything, apart from the broom."],["a thief","There's a pile behind the sofa. Your keys are in it."],["sleepy","Up at noon. Has a lie-down straight after."],["nosy","Has to know what's in the bag. Every bag."]];
+const PETNAMES=["Gravy","Colin","Button","Duchess","Pickle","Turnip","Bernard","Crumpet","Soup","Susan","Pockets","Major Tom","Dumpling","Gerald","Waffles","Queenie","Mister Pips","Brenda","Moss","Toast","Professor","Nan","Beans","Sir Reginald"];
+const petAge=L=>L.pet?L.age-L.pet.b:0;
+const petKinds=L=>Object.keys(PETS).filter(k=>!(k==="cat"&&L.world==="cats"));// on that Earth, it'd be the other way round
+function newPet(L,k,age,name){
+  const x=PETS[k],life=Math.max((age||0)+3,rr(x[1][0],x[1][1]));
+  L.pet={n:name||"",k,sex:ch(0.5)?"m":"f",b:L.age-(age||0),d:Math.floor(Math.random()*PETNAT.length),life,close:age?35:45,tr:0,seen:{},mem:[],t:L.age,opt:PETNAMES.slice().sort(()=>Math.random()-0.5).slice(0,3)};return L.pet;
+}
+// dogs and cats from before they had stories of their own
+function oldPet(L){
+  if(L.pet||!(L.flags.dog||L.flags.cat))return;const k=L.flags.dog?"dog":"cat",n=k==="dog"?"Biscuit":"Gravy",at=Math.min(8,L.age);L.flags.dog=L.flags.cat=0;
+  if(L.age-at<13){newPet(L,k,0,n);L.pet.b=at;L.pet.life=Math.max(L.pet.life,L.age-at+3);L.pet.close=65;}else(L.pets=L.pets||[]).push({n,k,age:13,w:"died at 13"});
+}
+function petEnd(L,w){const p=L.pet;if(!p)return;(L.pets=L.pets||[]).push({n:p.n,k:p.k,age:petAge(L),w,at:L.age,c:p.close});L.pet=null;}
+const lastPet=L=>(L.pets||[]).slice(-1)[0];
+function petEv(L,id){
+  const p=L.pet||Object.assign({k:"dog",sex:"f",close:50,mem:[],seen:{},opt:PETNAMES.slice(0,3),d:0,tr:0},lastPet(L)||{n:"Somebody"}),N=p.n||"the "+PETS[p.k][0],t=they(p),T=cap1(t[0]),kind=PETS[p.k][0],slow=p.k==="tortoise",bird=p.k==="parrot";
+  const like=d=>{p.close=clamp(p.close+d);p.t=L.age;},up=(...x)=>{for(let i=0;i<x.length;i+=2)add(L,x[i],x[i+1]);},mem=x=>{p.mem.push([L.age,x]);if(p.mem.length>8)p.mem.shift();},pay=x=>{if(L.age<18)return "Your family paid";const c=Math.round(W(L).cost*x);L.cash-=c;return "It cost "+fmt(L,c);},ev=(tx,c)=>({id,self:1,t:tx,c});
+  if(id==="a_name")return ev((L.age-p.b>3?"This is an old "+kind+" that nobody's picked. "+T+"'s got one good ear, and "+t[0]+"'s using it.":slow?"This is a very small tortoise. "+T+"'s about the size of a biscuit. "+T+"'ll be here after you've gone, so choose carefully.":"This is a very small "+kind+". "+T+"'s looking at you as if you've both got a lot to do.")+" What's "+t[2]+" name?",p.opt.map(n=>({l:n,f:L=>{p.n=n;like(8);up("hap",9);mem("You called "+t[1]+" "+n+".");return "You called the "+kind+" "+n+". "+T+" doesn't answer to it yet. "+T+"'s thinking it over.";}})));
+  if(id==="a_stray")return ev("A dog's been walking behind you since the corner. You've stopped twice. It's stopped twice. It's got no collar, and most of a hat.",[
+    {l:"Take it home",f:L=>{newPet(L,"dog",rr(2,6));L.pet.close=60;up("hap",6);Q.unshift(petEv(L,"a_name"));return "You took the dog home. You told it that it was only for one night. It brought its hat in.";}},
+    {l:"Look for the owner",f:L=>{if(ch(0.4)){up("hap",5,"rep",4);return "You found the dog's owner, a very old man who'd been out looking since Monday. The dog put the hat back on him.";}newPet(L,"dog",rr(3,7));L.pet.close=55;Q.unshift(petEv(L,"a_name"));return "You looked for the dog's owner all day. The dog came with you, and seemed interested in how it'd turn out. Nobody'd lost one.";}},
+    {l:"Walk a bit faster",f:L=>{up("hap",-4);return "You walked faster, and the dog sat down. You looked back at the end of the road. It was following somebody else, just as hopefully.";}}]);
+  if(id==="a_shoe")return ev(N+"'s "+(bird?"learned a word. It isn't a good word. "+T+" learned it from you.":slow?"eaten a letter. It took all day. It was quite an important letter.":"eaten a shoe. It's the left one, and it's one of your good ones."),[
+    {l:"Teach "+t[1]+" not to",f:L=>{p.tr=clamp(p.tr+18);like(3);up("sma",1);return "You taught "+N+" not to do it. It took weeks. "+T+" looks at "+(bird?"visitors":slow?"envelopes":"the other shoe")+" now, and then at you, and sighs.";}},
+    {l:"Laugh",f:L=>{like(9);up("hap",6);mem(bird?"You laughed at the word.":slow?"You laughed about the letter.":"You laughed about the shoe.");return "You laughed at what "+N+" did, and that was a mistake. "+T+" does it whenever there's company.";}},
+    {l:"Blame somebody else",f:L=>{const o=partner(L)||parents(L)[0]||L.rel.find(x=>x.alive&&!x.gone);if(o)o.close=clamp(o.close-3);like(6);return "You blamed "+(o?first(o.name):"the wind")+". "+N+" watched you do it, with great respect.";}}]);
+  if(id==="a_lost")return ev(N+"'s gone. "+(slow?"You don't know how. You only looked away for an hour.":bird?"The window's open, and there's one feather on the sill.":"The gate's open, and supper hasn't been touched, which has never happened before."),[
+    {l:"Look all night",f:L=>{like(13);up("hea",-2,"hap",6);mem("You looked for "+t[1]+" all night.");return "You looked for "+N+" all night. "+(slow?T+"'d got as far as the next flower bed.":bird?T+" was on the church roof, telling everybody your address.":T+" was on the step when you got back, wondering where you'd been.");}},
+    {l:"Put up posters",f:L=>{up("hap",5,"rep",3);like(6);return "You put up posters of "+N+". You had eleven calls about a different "+kind+", and one from "+N+"'s new friends at the bakery, who'd like "+t[1]+" to come again.";}},
+    {l:"Leave the door open",f:L=>{if(ch(0.6)){like(7);up("hap",8);return "You left the door open for "+N+". "+T+" came in at four in the morning, cold, and got straight into your bed, and put "+t[2]+" feet on you.";}like(-6);up("hap",-7);return "You left the door open for "+N+". It was three weeks before "+t[0]+" walked in. "+T+"'d put on weight. "+T+" smelled of somebody else's soap.";}}]);
+  if(id==="a_vet")return ev(N+"'s swallowed "+(slow||bird?"a button":"a whole sock")+". "+T+" looks very sorry, and slightly pleased.",[
+    {l:"Go to the vet, now",f:L=>{like(6);up("hap",4);return "You ran to the vet with "+N+" in a towel. "+pay(0.2)+". They've given it back to you in a jar. "+N+" can't stop looking at the jar.";}},
+    {l:"Wait and see",f:L=>{if(ch(0.65)){up("hap",3);return "You waited. You'd rather not say how it ended. "+N+"'s fine. You've thrown away the "+(slow||bird?"button":"sock")+".";}p.life=Math.max(petAge(L)+1,p.life-2);up("hap",-8);like(-3);return "You waited, and "+N+" got worse, and it was very nearly too late. "+pay(0.35)+". "+T+"'s never been quite as quick since. You think about it.";}},
+    {l:"Ring somebody who'll know",f:L=>{up("hap",4,"sma",1);return "You rang somebody who knew about "+kind+"s. They laughed for a while, and then told you what to do. It involved olive oil, and a coat that you've since got rid of.";}}]);
+  if(id==="a_show")return ev("There's a pet show. There's a table with cups on it. "+N+"'s been looking at the table.",[
+    {l:"Enter "+t[1],f:L=>{if(ch(0.25+p.tr/200+p.close/400)){up("hap",13,"rep",5);like(5);mem(T+" won a cup.");prize(L,"s_petcup");return N+" won at the pet show. It was for 'Best Expression'. "+T+"'s slept in the cup ever since, or as much of "+t[1]+" as fits.";}up("hap",5);return N+" came last at the pet show. The judge wrote 'no comment'. You had it framed.";}},
+    {l:"Go and watch",f:L=>{up("hap",6);like(4);return "You and "+N+" watched the pet show from the back. "+T+" didn't think much of the winner, and said so.";}},
+    {l:"Tell "+t[1]+" that you don't need a cup",f:L=>{like(8);up("hap",5);return "You told "+N+" that you didn't need a cup to know. "+T+" leaned on you. It might've been the wind.";}}]);
+  if(id==="a_wake")return ev("It's four in the morning, and "+N+"'s "+(bird?"shouting 'Fire'":slow?"knocking on the bedroom door. "+T+" must've set off at midnight":"standing on your chest")+". There's a funny smell.",[
+    {l:"Get up",f:L=>{like(14);up("hap",7);mem(T+" woke you up, and there was a fire.");prize(L,"s_wake");return "You got up, because "+N+" wouldn't stop. The kitchen was on fire. Everybody got out. "+T+" had a whole chicken to "+t[1]+"self that night, and nobody said a word"+(slow||p.k==="rabbit"?", though "+t[0]+"'d have liked lettuce":"")+".";}},
+    {l:"Tell "+t[1]+" to go to sleep",f:L=>{up("hea",-7,"hap",-4);like(4);const g=Math.round(W(L).cost*0.15);if(L.age>=18)L.cash-=g;return "You told "+N+" to go to sleep. "+T+" pulled the covers off. The kitchen was on fire. You're all right. The kitchen isn't. You've apologised to "+t[1]+" formally.";}}]);
+  if(id==="a_two")return ev("You've met a woman in the street who calls "+N+" 'Kevin'. "+T+"'s been having a second supper there for a year.",[
+    {l:"Go round for supper as well",f:L=>{const f=mkRel(L,"Friend",{sex:"f",age:Math.max(6,L.age+rr(-3,12)),close:62});up("hap",11);like(4);return "You went round to supper with "+N+"'s other family. "+first(f.name)+"'s a very good cook. "+T+" sat between you, looking from one to the other, like somebody whose plan had worked.";}},
+    {l:"Explain that "+t[0]+"'s yours",f:L=>{up("hap",3);like(-3);return "You explained that "+N+" was yours. She was very nice about it. "+T+" looked back at her window all the way home.";}},
+    {l:"Agree to share",f:L=>{like(5);up("hap",7,"rep",2);return "You've agreed to share "+N+". There's a rota. "+T+"'s Kevin on Thursdays. "+T+"'s noticeably better behaved as Kevin.";}}]);
+  if(id==="a_kid"){const k=young(L).find(x=>x.age>=3&&x.age<=12)||{name:"Somebody",sex:"f",close:50},K=first(k.name),y=they(k);return ev(K+"'s under the table with "+N+". You can hear whispering. "+K+"'s telling "+t[1]+" what happened at school today. It's more than "+y[0]+" told you.",[
+    {l:"Listen",f:L=>{k.close=clamp(k.close+4);up("sma",2);return "You listened to "+K+" tell "+N+" everything. You fixed it, quietly, the next day. "+K+" thinks that it was "+N+".";}},
+    {l:"Get under the table",f:L=>{k.close=clamp(k.close+12);like(6);up("hap",9);mem("You all sat under the table.");return "You got under the table with "+K+" and "+N+". There was a rule about whose turn it was to talk. "+N+" had two turns.";}},
+    {l:"Leave them to it",f:L=>{k.close=clamp(k.close+6);like(4);up("hap",5);return "You left "+K+" and "+N+" to it. Years from now, "+K+" won't remember what the trouble was. "+cap1(y[0])+"'ll remember who listened.";}}]);}
+  if(id==="a_bed"){const o=partner(L)||{name:"Somebody",sex:"f",close:50},O=first(o.name),y=they(o);return ev(N+"'s taken "+O+"'s side of the bed. "+(slow?"It took "+t[1]+" two days. You have to respect it. ":"")+O+"'s standing there, holding a pillow. They're both looking at you.",[
+    {l:"Move "+N,f:L=>{o.close=clamp(o.close+6);like(-7);return "You moved "+N+" off "+O+"'s side of the bed. "+T+" slept in the hall, loudly.";}},
+    {l:"Move "+O,f:L=>{o.close=clamp(o.close-7);like(8);up("hap",3);return "You asked "+O+" to move over for "+N+". "+cap1(y[0])+" did. "+cap1(y[0])+" said, 'I see how it is,' to the ceiling.";}},
+    {l:"Buy a bigger bed",f:L=>{o.close=clamp(o.close+7);like(5);up("hap",7);return "You bought a bigger bed. "+pay(0.06)+". "+N+" sleeps in the exact middle, and you and "+O+" have an edge each.";}}]);}
+  if(id==="a_knows"){const o=partner(L)||{name:"Somebody",sex:"f",close:50},O=first(o.name);return ev("A stranger's stopped in the street to make a fuss of "+N+". "+T+" was very pleased to see them. They knew "+t[2]+" name. You didn't tell them "+t[2]+" name.",[
+    {l:"Ask "+O+" about it",f:L=>{if(o.mg&&o.mg.aff){o.mg.found=1;o.mg.seen.v_other=1;Q.unshift(wedEv(L,"v_other"));like(5);return "You asked "+O+" how a stranger knew "+N+"'s name. "+O+" looked at "+N+". "+N+" looked at the floor.";}return "You asked "+O+" how a stranger knew "+N+"'s name. 'Everybody knows "+N+",' "+O+" said. It's true. It isn't an answer.";}},
+    {l:"Ask "+N,f:L=>{like(6);up("sma",2);return "You asked "+N+" who that was. "+T+" went and sat by "+O+"'s coat, and looked at it, and then at you. "+T+"'s doing "+t[2]+" best. "+T+"'s only a "+kind+".";}},
+    {l:"Say nothing",f:L=>{up("hap",-4);return "You didn't say anything about the stranger who knew "+N+"'s name. You've been walking a different way home.";}}]);}
+  if(id==="a_home")return ev("You're home from prison. "+N+"'s at the window. "+(p.close>=50?T+"'s been at the window the whole time, they say. There's a mark on the glass.":T+"'s got "+t[2]+" back to you, on purpose."),[
+    {l:"Sit down on the floor",f:L=>{like(20);up("hap",14);mem("You came home, and sat on the floor.");return "You sat down on the floor, and "+N+" walked round you, twice, checking. Then "+t[0]+" got into your lap, and nobody was allowed to go anywhere until it got dark.";}},
+    {l:"Say hello, and put the kettle on",f:L=>{like(9);up("hap",8);return "You said hello to "+N+", and put the kettle on, as if you'd only been to the shop. "+T+" followed you from room to room for a month.";}}]);
+  if(id==="a_old")return ev(N+"'s getting old. "+(bird?T+"'s started telling long stories, and losing "+t[2]+" place.":slow?T+"'s got slower. You had to measure it.":T+"'s stopped at the bottom of the stairs, and is looking at them as if there used to be fewer."),[
+    {l:bird?"Listen to all of them":"Carry "+t[1]+" up",f:L=>{like(14);up("hap",6,"hea",1);mem(bird?"You listened to all of "+t[2]+" stories.":"You carried "+t[1]+" up to bed.");return bird?"You listened to all of "+N+"'s stories. They're in your voice. Some of them are things that you'd forgotten saying, to people who aren't here now.":"You carry "+N+" up to bed every night now. "+T+" looks over your shoulder the whole way, like somebody being driven.";}},
+    {l:"Move "+t[2]+" bed next to yours",f:L=>{like(12);up("hap",6);return "You moved "+N+"'s bed next to yours. "+T+" doesn't use it. "+T+" uses yours. But "+t[0]+" was pleased to have been asked.";}},
+    {l:"Pretend not to notice",f:L=>{like(4);up("hap",-3);return "You pretended not to notice that "+N+" was getting old. "+T+" pretended, too. You were both very convincing.";}}]);
+  if(id==="a_last")return ev("The vet's got a kind voice, and has turned the light down. "+N+"'s "+petAge(L)+". "+T+"'s got "+t[2]+" chin on your hand.",[
+    {l:"Stay with "+t[1],f:L=>{const a=petAge(L);up("hap",-9);if(p.close>=60)prize(L,"s_stay");petEnd(L,"died at "+a);return "You stayed with "+N+", and told "+t[1]+" all the things "+t[0]+"'d done, in order. You'd got as far as "+(p.mem.length>2?"the middle":"the beginning")+" when "+t[0]+" went. You finished it anyway.";}},
+    {l:"Take "+t[1]+" home for one more day",f:L=>{const a=petAge(L);up("hap",-7);petEnd(L,"died at "+a);return "You took "+N+" home for one more day. There was sun on the floor, and a whole roast "+(p.k==="rabbit"||slow?"carrot":"chicken")+". "+T+" went in the afternoon, asleep, in the middle of everybody.";}},
+    {l:"Wait outside",f:L=>{const a=petAge(L);up("hap",-14);petEnd(L,"died at "+a);return "You couldn't go in. You waited outside. The vet said that "+N+" had been very calm, and had looked at the door. You wish that they hadn't told you about the door.";}}]);
+  if(id==="a_next")return ev(N+"'s moved in next door. Nobody took "+t[1]+". "+T+" carried "+t[2]+" bowl over "+t[1]+"self.",[
+    {l:"Go and say sorry",f:L=>{if(ch(0.6)){p.close=Math.max(p.close,45);p.t=L.age;up("hap",6);mem("You went next door, and said sorry.");return "You went next door and said sorry to "+N+". "+T+" made you wait. Then "+t[0]+" picked up the bowl.";}petEnd(L,"moved next door");up("hap",-7);return "You went next door and said sorry to "+N+". "+T+" listened to all of it, from their sofa, and then put "+t[2]+" head down.";}},
+    {l:"Let "+t[1]+" stay there",f:L=>{petEnd(L,"moved next door");up("hap",-6);return "You let "+N+" stay next door. You see "+t[1]+" in the window. "+T+" looks well. "+T+"'s got a cushion.";}}]);
+  // a_empty: a while after
+  const o=lastPet(L)||p;return ev("You've stepped over the place where "+o.n+" used to lie. You do it every morning. There hasn't been anybody there for a year.",[
+    {l:"Go and see who needs a home",f:L=>{newPet(L,pick(petKinds(L).filter(k=>k!=="tortoise")),ch(0.4)?rr(6,8):0);up("hap",9);Q.unshift(petEv(L,"a_name"));return "You went to see who needed a home. You were only going to look. You'd taken a blanket with you, in case you were only going to look.";}},
+    {l:"Keep stepping over it",f:L=>{up("hap",5);return "You've kept stepping over the place where "+o.n+" used to lie. Visitors have started doing it, too. Nobody's told them why.";}},
+    {l:"Put the bowl away",f:L=>{up("hap",3);return "You washed "+o.n+"'s bowl, and put it at the back of the cupboard. You found some fur in your good coat that afternoon. You've left it there.";}}]);
+}
+function petStory(L,q){
+  oldPet(L);const p=L.pet;
+  if(!p){
+    if(L.jail||q.length)return;const o=lastPet(L);
+    if(o&&!o.e&&/died/.test(o.w)&&o.at&&L.age>o.at&&L.age>=18&&ch(0.7)){o.e=1;q.push(petEv(L,"a_empty"));return;}
+    if(!L.seen.a_stray&&L.age>=16&&L.age<80&&ch(0.02)){L.seen.a_stray=1;q.push(petEv(L,"a_stray"));}
+    return;
+  }
+  const a=petAge(L),go=id=>{p.seen[id]=1;q.push(petEv(L,id));},no=id=>!p.seen[id];
+  if(!p.n){if(!L.jail)go("a_name");return;}
+  if(!L.jail)p.close=clamp(p.close-rr(0,L.age-p.t>=2?6:2));
+  if(a>=p.life&&(!q.length||a>p.life+1)){if(L.jail){lg(L,"A letter came. "+p.n+" died, at "+a+". Somebody'd put a drawing in with it.");add(L,"hap",-9);petEnd(L,"died at "+a);return;}return go("a_last");}
+  if(L.jail||q.length)return;
+  if(L.pr&&L.pr.out===L.age-1&&p.jail!==L.pr.out&&p.b<L.pr.out){p.jail=L.pr.out;return go("a_home");}
+  if(p.close<14&&no("a_next")&&p.k!=="tortoise")return go("a_next");
+  const l=partner(L);
+  if(l&&l.mg&&l.mg.aff&&no("a_knows")&&p.close>=40&&ch(0.4))return go("a_knows");
+  if(a>=p.life-3&&a>4&&no("a_old")&&ch(0.6))return go("a_old");
+  if(!ch(0.3))return;
+  const o=["a_lost","a_vet","a_show","a_wake"];if(a<=3)o.push("a_shoe","a_shoe");if(p.k==="dog"||p.k==="cat")o.push("a_two");if(young(L).some(k=>k.age>=3&&k.age<=12))o.push("a_kid","a_kid");if(l&&l.role==="Spouse")o.push("a_bed");
+  const left=o.filter(no);if(left.length)go(pick(left));
+}
+function openPet(){
+  const L=S.cur,p=L.pet;if(!p)return openPeople();const x=PETS[p.k],m={},did=k=>L.done.includes("pet:"+k),t=they(p),say=y=>y.replace(/\$N/g,p.n).replace(/\$e/g,t[0]).replace(/\$E/g,cap1(t[0])),a=petAge(L),known=Math.floor(p.tr/25);
+  const act=(k,f)=>m[k]=()=>{if(did(k))return after(null);L.done.push("pet:"+k);p.t=L.age;const y=f();lg(L,y);after(y,openPet);},R=(k,t,d,x)=>row({a:k,t,d,off:did(k),r:did(k)?"Done":x||""});
+  act("play",()=>{p.close=clamp(p.close+rr(7,12));add(L,"hap",rr(2,4));if(p.k==="dog")add(L,"hea",rr(1,2));return say(x[3]);});
+  act("teach",()=>{const b=Math.floor(p.tr/25);p.tr=clamp(p.tr+rr(9,18)-(a>x[1][0]*0.7?4:0));const n=Math.floor(p.tr/25);p.close=clamp(p.close+3);if(n>b){add(L,"hap",5);if(n>=4)prize(L,"s_trick");return p.n+" can "+x[4][n-1]+" now. "+(n>=4?cap1(t[0])+"'s started teaching you things.":"You've shown everybody. You've shown the postman.");}return "You worked on a trick with "+p.n+". "+cap1(t[0])+"'s nearly got it. "+cap1(t[0])+"'s got the part with the treat.";});
+  act("tell",()=>{p.close=clamp(p.close+5);add(L,"hap",L.s.hap<45?7:3);return L.s.hap<45?"You told "+p.n+" how bad it's been. "+cap1(t[0])+" didn't have any advice. "+cap1(t[0])+" put "+t[2]+" chin on your foot, and left it there.":"You told "+p.n+" about your day. "+cap1(t[0])+" thinks that you were in the right.";});
+  act("vet",()=>{const c=Math.round(W(L).cost*0.04);if(L.age>=18)L.cash-=c;p.vet=(p.vet||0)+1;if(a>x[1][0]*0.5&&p.vet%2===1&&(p.more||0)<2){p.more=(p.more||0)+1;p.life++;}return "You took "+p.n+" for a check-up. The vet says that "+t[0]+"'s in good shape, and that you look tired.";});
+  const mood=p.close<20?"Looking at next door":p.close<45?"Waiting to see how you turn out":p.close<75?"Fond of you":"Yours, completely";
+  let h='<div class="card"><small>'+esc(cap1(x[0]))+", "+(a<1?"brand new":a)+'</small><b>'+esc(p.n||"No name yet")+'</b><div class="st"><span>Closeness</span><i><em class="'+(p.close<30?"lo":p.close<60?"md":"hi")+'" style="width:'+p.close+'%"></em></i><b>'+p.close+'%</b></div><p class="dim">'+esc(mood+". "+cap1(PETNAT[p.d][0])+". "+PETNAT[p.d][1])+'</p>'+(known?'<p class="dim">Can '+esc(x[4].slice(0,known).join(", "))+'.</p>':"")+'</div>';
+  h+=L.jail?'<p class="note">Somebody\'s looking after '+esc(p.n)+' until you\'re home.</p>':R("play",x[2],"Good for both of you.")+R("teach","Teach a trick",known>=4?"There's nothing left to teach. You could learn something.":"Next: "+x[4][known]+".")+R("tell","Tell "+t[1]+" about it","Whatever it is.")+R("vet","Go for a check-up",a>x[1][0]*0.5?"Worth doing, at "+t[2]+" age.":"Better safe.",L.age>=18?fmt(L,Math.round(W(L).cost*0.04)):"");
+  if(p.mem.length)h+='<h4>What you\'ve done together</h4>'+p.mem.slice().reverse().map(y=>'<p class="note">Age '+y[0]+'. '+esc(y[1])+'</p>').join("");
+  sheet(p.n||"Your pet",h,openPeople);bind(m);
+}
+function petRow(L,m){
+  oldPet(L);const p=L.pet;let h="";if(p){h='<h4>Pet</h4>'+row({a:"pet",t:p.n||"No name yet",d:cap1(PETS[p.k][0])+", "+(petAge(L)<1?"brand new":petAge(L)),r:p.close+"%"});m.pet=openPet;}
+  if((L.pets||[]).length)h+='<details><summary>Pets before ('+L.pets.length+')</summary>'+L.pets.map(x=>'<p class="dim">'+esc(x.n)+' · '+esc(PETS[x.k][0])+', '+esc(x.w)+'</p>').join("")+'</details>';return h;
+}
 
 // ===== A life of crime =====
 // L.cr = {st: 1 in the crew, 2 gone straight, 3 over; heat, jobs, big: big jobs done, at: age of the last big one, insp: [name, sex], plan, rat, clue, out: age you got out, deal, hush}.
@@ -5534,7 +5663,7 @@ function ageUp(L){
     else if(L.ed.in==="uni"||L.ed.in==="trade"){studyYear(L);L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in,sub=k==="uni"&&L.ed.sub?", in "+subName(L,L.ed.sub):"";if(k==="uni"){reference(L);finishSub(L);}L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+sub+"!");add(L,"hap",8);}}
     if(inSchool(L)){newTeachers(L);add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
-  oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);crimeStory(L,q);wedStory(L,q);kidStory(L,q);
+  oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);crimeStory(L,q);wedStory(L,q);petStory(L,q);kidStory(L,q);
   // work and money
   let income=0;
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
@@ -5547,7 +5676,7 @@ function ageUp(L){
   else{L.cash+=income;L.fin=null;}
   // stats drift
   const s=L.s;
-  s.hap=clamp(s.hap+(50-s.hap)*(s.hap>50?0.08:0.05)+(hasA(L,"home")?1:0)+(partner(L)?1:0)+(L.flags.dog||L.flags.cat?1:0)+(L.cash<0?-2:0)-(L.ill&&L.age>12?2:0)-(L.grief>0?3:0));
+  s.hap=clamp(s.hap+(50-s.hap)*(s.hap>50?0.08:0.05)+(hasA(L,"home")?1:0)+(partner(L)?1:0)+(L.pet||L.flags.dog||L.flags.cat?1:0)+(L.cash<0?-2:0)-(L.ill&&L.age>12?2:0)-(L.grief>0?3:0));
   if(L.grief>0)L.grief--;glumYear(L);
   if(L.age>40)add(L,"hea",-rr(0,L.age>65?4:2));
   if(L.age>35)add(L,"loo",-rr(0,1));
@@ -5655,6 +5784,7 @@ function epitaph(L){
   if(L.shop)bits.push("kept "+shopN(L));
   if(g.kids)bits.push("raised "+g.kids+" child"+(g.kids>1?"ren":""));
   if(L.cr)bits.push(L.cr.told?"was in a crew, and told on it":L.cr.big?"pulled off the big one":L.cr.st>1?"was in a crew, and got out":"was in a crew");else if(L.flags.crimes>2)bits.push("had a colourful record");
+  {const p=L.pet&&L.pet.close>=70&&L.pet.n?L.pet:(L.pets||[]).filter(x=>x.c>=70).pop();if(p)bits.push(p.k==="cat"?"belonged to a cat called "+p.n:"had "+an(PETS[p.k][0])+" called "+p.n);}
   if(L.flags.lotto)bits.push("won the lottery once");
   if(L.flags.bankrupt)bits.push("went bankrupt"+(L.flags.bankrupt>1?" "+L.flags.bankrupt+" times":""));
   if(!bits.length)bits.push("lived quietly");
@@ -5672,6 +5802,7 @@ function continueAs(L,k){
   L.rel.filter(r=>r.alive&&r.gone&&!r.died&&/Spouse|Son|Daughter/.test(r.role)&&homeOf(r)).forEach(r=>fam.push({role:r.role==="Spouse"?(r.sex==="f"?"Mother":"Father"):r.sex==="m"?"Brother":"Sister",sex:r.sex,name:r.name,age:r.age,close:r.close,alive:true,gone:true,left:r.left,from:homeOf(r),then:r.then}));
   const N=newLife({world:L.world,country:L.country,sex:k.sex,name:k.name,age:k.age,year:L.year,cash:inheritance,noParents:true,family:fam,gen:L.gen+1,
     inherit:{hap:rr(40,80),hea:rr(60,100),sma:clamp((L.s.sma+rr(0,100))/2),loo:clamp((L.s.loo+rr(0,100))/2),rep:rr(35,60)}});
+  if(L.pet&&L.pet.n){const p=L.pet;N.pet=Object.assign({},p,{b:N.age-petAge(L),seen:Object.assign({},p.seen,{a_kid:0,a_bed:0}),mem:p.mem.slice(-3).map(x=>[Math.max(0,x[0]),x[1]]).map(x=>[N.age,"Before you: "+x[1]]),t:N.age,close:Math.max(40,p.close-15),jail:null});prize(N,"s_petheir");}
   takeAfter(L,N,k);N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<11)N.ed.in="pri";else if(k.age>=11&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=1;
   N.fam=L.fam||L.id;face(L);N.skin=clamp(L.skin+rr(-1,1),0,4);N.hair=ch(0.65)?L.hair:rr(0,5);{const g=S.graves.find(x=>x.lid===L.id);if(g&&g.tree)g.tree.h=k.id;}lg(N,"Your parent "+L.name+" died. You inherited "+fmt(N,inheritance)+(tax?", after tax":"")+".");passShop(L,N);passBox(L,N);
@@ -5974,7 +6105,7 @@ function save(){if(S.cur&&S.cur.alive&&S.cur.ed.in)teachers(S.cur);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -6144,6 +6275,11 @@ const ACH=[
   ["s_bunk","The Top Bunk","After prison: open the door."],
   ["s_want","Three Tables","Marriage: back them, and say so."],
   ["s_gold","Even the Bins","Marriage: still be there after thirty years."],
+  ["s_petcup","Best Expression","Pets: win a cup."],
+  ["s_wake","Four in the Morning","Pets: listen when they tell you to get up."],
+  ["s_trick","Started Teaching You","Pets: run out of tricks to teach."],
+  ["s_stay","In Order","Pets: stay until the end."],
+  ["s_petheir","Comes with the House","Pets: inherit one."],
   ["s_trust","Never Looked in the Coat","Marriage: thirty years, and not one test."],
   ["s_tested","It Was a Joke","Marriage: get caught testing them, and still be together."],
   ["s_remarry","Brought Back the Presents","Marriage: marry the same person twice."],
@@ -6255,7 +6391,7 @@ async function copyText(t){
 
 // ===== Obituary: one proud moment and one regret, from choices you really made =====
 // Every answer to an event is weighed as it happens, and the strongest few are kept in L.picks = {p: proud, r: regrets}, each {t, a: age, v: weight}.
-const BIG_STORY=/^(v_(line|caught|day|want|work|go|other|ill|gold|ex|night|sec)$|p_(door|case|visit)$|x_(deal|talk|back|insp|kid|gate)$|c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
+const BIG_STORY=/^(a_(last|wake|home|next)$|v_(line|caught|day|want|work|go|other|ill|gold|ex|night|sec)$|p_(door|case|visit)$|x_(deal|talk|back|insp|kid|gate)$|c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
 const NOBLE=["shield","shared","gave","cover","partner","asked","saved","half"],SHABBY=["blamed","denied","caught","silent","kept","sack","shut","served"];
 function weigh(L,e,t,was,won){
   if(!e.self||!was||was.id!==L.id||t.length>260||/^(rift|bankrupt|s_grad|s_meet|q_lull)$/.test(e.id))return;
@@ -6402,7 +6538,7 @@ function openActs(){
   h+=teenHtml(L,m)+'<h4>Everyday</h4>'+gen.map(r).join("");
   if(!gen.length&&!own.length)h='<p class="note">You are a baby. Your main activity is being adorable.</p>';
   acts.forEach(a=>m[a.k]=()=>{
-    if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);after(t,openActs);});bind(mm);return;}
+    if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);if(a.k==="pet"){closeSheet();save();render();nextEv();return;}after(t,openActs);});bind(mm);return;}
     after(doAct(L,a),openActs);});
   sheet("Activities",h);bind(m);
 }
@@ -6458,7 +6594,7 @@ function openPeople(){
   const grp=[["Family",r=>/Mother|Father|Brother|Sister|Uncle|Aunt|Cousin/.test(r.role)],["Love",r=>/Partner|Spouse|Fianc/.test(r.role)],["Children",r=>/Son|Daughter/.test(r.role)],["Patron",r=>/patron/i.test(r.role)],["Crew",r=>r.role==="Crew"],["School",r=>/^(Classmate|Teacher)$/.test(r.role)],["Friends and exes",r=>/Friend|Rival|Ex|^Old |Trainee|Cellmate/.test(r.role)]];
   const card=r=>{const c=r.close<30?"lo":r.close<60?"md":"hi";return '<button class="row" data-a="'+r.id+'"><span><b>'+esc(r.name)+'</b><small>'+esc(r.role)+(r.double?" (this world's version)":"")+', '+r.age+(isPar(r)?' · '+strictWord(L,r):/^(Son|Daughter)$/.test(r.role)&&r.age>2?' · '+esc(kidDoes(L,r)):'')+'</small></span><i class="mini"><em class="'+c+'" style="width:'+r.close+'%"></em></i></button>';};
   grp.forEach(([n,f])=>{const l=L.rel.filter(r=>r.alive&&!r.gone&&f(r));if(l.length){h+='<h4>'+n+'</h4>'+l.map(card).join("");l.forEach(r=>m[r.id]=()=>openPerson(r));}});
-  const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
+  h+=petRow(L,m);const gone=L.rel.filter(r=>r.alive&&r.gone);if(gone.length)h+='<h4>Left behind in other worlds</h4>'+gone.map(r=>KIN.test(r.role)&&homeOf(r)?row({a:"l"+r.id,t:r.name,d:r.role+", would be "+r.age+" · "+r.left,r:"Look"}):'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+' · '+esc(r.left)+'</p>').join("");gone.forEach(r=>m["l"+r.id]=()=>openLost(r));
   const dead=L.rel.filter(r=>!r.alive);if(dead.length)h+='<details><summary>Passed away ('+dead.length+')</summary>'+dead.map(r=>'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+', died at '+r.age+'</p>').join("")+'</details>';
   if(L.gen>1||kids(L).length){h=row({a:"tree",t:"Family tree",d:"Everybody so far",r:L.gen>1?L.gen+" generations":""})+h;m.tree=()=>{TREEBACK=openPeople;openTree();};}
   if(!h)h='<p class="note">It\'s just you. Make some friends in Activities.</p>';
@@ -6503,7 +6639,7 @@ function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(undecided(L))openSubject();else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
-  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
+  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
