@@ -9,10 +9,13 @@ INC = ['WAGP', 'SEMP', 'INTP']                         # the big top-coded parts
 
 def pums(a):
     y, part = a
-    cols = ['SERIALNO','PUMA','STATE','ADJINC','PWGTP','AGEP','MAR','RELSHIPP','SCHL','SEX','ESR','HISP','PINCP','RAC1P','SFR','SFN','OCCP'] + INC
+    cols = ['SERIALNO','PUMA','STATE','ADJINC','PWGTP','AGEP','MAR','RELSHIPP','SCHL','SEX','ESR','HISP','PINCP','RAC1P','SFR','SFN','OCCP','FOD1P','MIL'] + INC
     dt = {c: 'float32' for c in cols}; dt.update(SERIALNO=str, PINCP='float64', PUMA='int32', STATE='int16', PWGTP='int32', AGEP='int16', ADJINC='float64', WAGP='float64', SEMP='float64', INTP='float64')
     with zipfile.ZipFile(f'{RAW}/pus{y}.zip') as z, z.open(f'psam_pus{part}.csv') as f:
         d = pd.read_csv(f, usecols=lambda c: c in cols or c == 'ST', dtype={**dt, 'ST': 'int16'}).rename(columns={'ST': 'STATE'})   # ST before 2023
+    with zipfile.ZipFile(f'{RAW}/hus{y}.zip') as z, z.open(f'psam_hus{part}.csv') as f:
+        t = pd.read_csv(f, usecols=['SERIALNO', 'TEN'], dtype={'SERIALNO': str, 'TEN': 'float32'})
+    owned = d.SERIALNO.isin(set(t.SERIALNO[t.TEN <= 2])).values
     h = pd.factorize(d.SERIALNO)[0]; n = h.max() + 1
     rel, age = d.RELSHIPP.values, d.AGEP.values
     flag = lambda m: np.bincount(h, m, n)[h] > 0
@@ -25,6 +28,11 @@ def pums(a):
     k = pd.factorize(sfkey)[0]
     sfkid = (np.bincount(k, (d.SFR.values == 4) & (age < 18)) > 0)[k] & np.isin(d.SFR.values, [2, 3, 5])
     d['kids'] = ((head | couple) & kids_hh) | sfkid
+    d['own'] = owned & (head | couple)                   # lives in a home they or their partner own
+    d['vet'] = d.MIL.values == 2                         # served on active duty in the past
+    f = d.FOD1P.fillna(0).values // 100                  # field of a bachelor's degree, 0 for no degree
+    d['major'] = np.select([f == 0, f == 62, np.isin(f, [14, 24, 25]), np.isin(f, [20, 21]), np.isin(f, [11, 13, 36, 37, 50, 51]), f == 61, f == 23,
+        np.isin(f, [52, 54]) & (d.FOD1P.values != 5401) , np.isin(f, [15, 55, 64]) | (d.FOD1P.values == 5401), np.isin(f, [26, 33, 34, 35, 48, 49]), f == 19, f == 60], range(12), 12)
     d['parents'] = np.isin(rel, [25, 26, 27])
     mar = d.MAR.values
     partnered = np.isin(rel, [22, 24]) | (head & partner_hh)
@@ -42,7 +50,7 @@ def pums(a):
                      o <= 3655, o <= 3960, o <= 4655, o <= 4965, o <= 5940, o <= 7640, o <= 9760], range(1, 16), 10)   # 9800+: military
     d['occ'] = np.where(d.emp, occ, 0)
     d['year'] = y
-    return d[['year','STATE','PUMA','ADJINC','PWGTP','AGEP','SEX','status','kids','parents','edu','race','occ','hhinc','PINCP'] + INC]
+    return d[['year','STATE','PUMA','ADJINC','PWGTP','AGEP','SEX','status','kids','parents','edu','race','occ','own','vet','major','hhinc','PINCP'] + INC]
 
 def xpt(path, want):
     rd = pd.read_sas(path, format='xport', iterator=True, encoding=None)
@@ -65,7 +73,7 @@ def brfss(y):
         n = z.namelist()[0]; p = f'{OUT}/brfss{y}.xpt'
         with z.open(n) as s, open(p, 'wb') as t:
             while b := s.read(1 << 24): t.write(b)
-    d = xpt(p, ['_STATE','_LLCPWT','_AGE80','_IMPRACE','_EDUCAG','INCOME3','MARITAL','_BMI5','HTM4','SEXVAR','_SEX','_SMOKER3','_RFBING6','_TOTINDA']); os.remove(p)
+    d = xpt(p, ['_STATE','_LLCPWT','_AGE80','_IMPRACE','_EDUCAG','INCOME3','MARITAL','_BMI5','HTM4','SEXVAR','_SEX','_SMOKER3','_RFBING6','_TOTINDA','MARIJAN1']); os.remove(p)
     d['year'] = y
     return d
 
@@ -101,3 +109,11 @@ if __name__ == '__main__':
         x = pd.read_sas(f'{RAW}/{b}.xpt').merge(pd.read_sas(f'{RAW}/{m}.xpt'), on='SEQN')
         x['w'] = x[w] / x[w].sum()
         x[['w','BMXHT','BMXBMI','RIAGENDR','RIDAGEYR','RIDRETH3','DMDEDUC2','RIDEXPRG']].to_pickle(f'{OUT}/nhanes_{k}.pkl')
+    # Marijuana in the past month, and cocaine, heroin or meth in the past year (NHANES 2015-2018, ages 18-69)
+    out = []
+    for c in 'IJ':
+        x = pd.read_sas(f'{RAW}/DUQ_{c}.xpt').merge(pd.read_sas(f'{RAW}/DEMO_{c}.xpt'), on='SEQN')
+        ago = lambda k: x[k + 'Q'].where(x[k + 'Q'] < 700) * x[k + 'U'].map({1: 1, 2: 7, 3: 30.4, 4: 365})
+        x = x[x.DUQ240.isin([1, 2])].assign(weed=ago('DUQ220') <= 30.4, hard=(ago('DUQ270') <= 365) | (ago('DUQ310') <= 365) | (ago('DUQ350') <= 365))
+        out.append(x[['weed','hard','RIAGENDR','RIDAGEYR','RIDRETH3','DMDEDUC2','DMDMARTL','WTMEC2YR']])
+    pd.concat(out).to_pickle(f'{OUT}/drugs.pkl')

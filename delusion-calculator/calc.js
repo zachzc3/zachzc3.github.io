@@ -1,16 +1,15 @@
 // The arithmetic, with no page code, so test.cjs can run it too.
 const Calc = {
   // Standards that leave everyone in.
-  open: { a0: 18, a1: 80, st: 0, inc: 0, h0: 56, h1: 82, body: 0, edu: 0, race: 31, kids: 0, par: 0, emp: 0, smoke: 0, occ: 0, binge: 0, fit: 0, pol: 0, rel: 0 },
+  open: { a0: 18, a1: 80, st: 0, inc: 0, h0: 56, h1: 82, body: 0, edu: 0, race: 31, kids: 0, par: 0, emp: 0, smoke: 0, occ: 0, binge: 0, fit: 0, pol: 0, rel: 0, maj: 0, vet: 0, own: 0, drug: 0 },
 
-  unpack(b64) {
-    const s = atob(b64), u = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    const v = new Uint32Array(u.buffer), n = v.length;
+  unpack([main, more]) {
+    const bytes = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+    const v = new Uint32Array(bytes(main).buffer), x = bytes(more), n = v.length;
     const key = new Uint32Array(n), w = new Float32Array(n);
     let total = 0;
     for (let i = 0; i < n; i++) { key[i] = v[i] & 0x1ffffff; w[i] = .3 * Math.exp((v[i] >>> 25) * .1); total += w[i]; }
-    return { key, w, total, n };
+    return { key, x, w, total, n };
   },
 
   cdf(z) { // normal distribution, good to 1e-7
@@ -66,9 +65,14 @@ const Calc = {
       if (habit) for (let i = 0; i < t.length; i++) habit[i] *= t[i]; else habit = t;
     }
     const view = (q.pol || q.rel) && this.views(meta.views, place, sex, q.pol, q.rel);
+    if (q.drug) {   // 1 no drugs at all, 2 marijuana is fine but nothing harder, 3 uses marijuana
+      const weed = this.odds(M.weed, this.offset(M.weed, place), nb), h0 = q.drug < 3 && this.odds(M.hard, 0, nb), h1 = q.drug == 2 && this.odds(M.hard, M.hard.weed, nb);
+      const t = weed.map((p, i) => q.drug == 3 ? p : q.drug == 1 ? (1 - p) * (1 - h0[i]) : 1 - p * h1[i] - (1 - p) * h0[i]);
+      if (habit) for (let i = 0; i < t.length; i++) habit[i] *= t[i]; else habit = t;
+    }
     // q.st: 0 anyone, 1 not married, 2 also no live-in partner, 3 also never married
     const okS = [[1, 1, 1, 1], [1, 1, 1, 0], [1, 1, 0, 0], [1, 0, 0, 0]][q.st];
-    const { key, w, n } = rows, a0 = q.a0 - 18, a1 = q.a1 - 18;
+    const { key, x, w, n } = rows, a0 = q.a0 - 18, a1 = q.a1 - 18;
     let sum = 0, sq = 0, pool = 0;
     for (let i = 0; i < n; i++) {
       const k = key[i], a = k & 63;
@@ -78,6 +82,7 @@ const Calc = {
       if (!okS[s]) continue;
       const e = k >> 8 & 7, r = k >> 11 & 7, inc = k >> 20 & 31, occ = k >> 16 & 15;
       if (inc < q.inc || e < q.edu || !(q.race >> r & 1) || (q.kids && k >> 14 & 1) || (q.par && k >> 15 & 1) || (q.emp && !occ) || (q.occ && !(q.occ >> occ & 1))) continue;
+      if ((q.maj && !(q.maj >> (x[i] & 15) & 1)) || (q.vet && !(x[i] & 16)) || (q.own && !(x[i] & 32))) continue;
       let p = w[i];
       if (ht) p *= ht[(r * 4 + hb[a]) * 5 + e];
       if (view) p *= view[(((a < 12 ? 0 : a < 32 ? 1 : a < 47 ? 2 : 3) * 5 + r) * 4 + (e && e - 1)) * 4 + s];

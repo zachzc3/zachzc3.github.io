@@ -1,4 +1,4 @@
-"""Add politics and religion to people/meta.json: how likely each kind of person is to hold each
+"""Add politics and religion to cells/meta.json: how likely each kind of person is to hold each
 religion and party together, plus an adjustment for every place.
 usage: views.py CUTDIR VIEWSDIR DATADIR     (run after build.py; see README for VIEWSDIR)"""
 import sys, json, re, os
