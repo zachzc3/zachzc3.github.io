@@ -36,4 +36,6 @@ The `VIEWS` folder holds:
 - `gss.pkl`: these columns of the GSS cumulative file (`gss.norc.org`), 2018 on: year, age, sex, race, hispanic, racecen1, degree, marital, posslq, posslqy, partyid, relig, wtssps
 - `social.json` from the state-migration site (Pew religion by state and metro) and `results.json` from the politics site's `data/` (2024 vote)
 
+`states.json`, the map outlines, comes from `scripts/states.py` and the npm package us-atlas.
+
 `test.cjs` holds the page's arithmetic to exact tallies of every record.
