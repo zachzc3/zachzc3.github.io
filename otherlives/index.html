@@ -1720,7 +1720,7 @@ const GEN=[
     {l:"Say yes",f:L=>{const p=partner(L);wedNow(L,p);add(L,"hap",5);return "You said yes to "+first(p.name)+", who then couldn't get up again. It was the knee.";}},
     {l:"Say no",f:L=>{const p=partner(L);p.close=clamp(p.close-30);add(L,"hap",-5);return "It was a long, quiet ride home.";}}]},
   {id:"g_crisis",a:[40,55],p:0.04,once:1,t:"You wake up one morning and wonder what you've done with your life.",c:[
-    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1]});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
+    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1],was:r[1],at:L.age});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
     {l:"Take up painting",f:L=>{add(L,"hap",6);add(L,"sma",3);return "Your watercolours are bad, but they're yours.";}},
     {l:"Talk to someone about it",f:L=>{add(L,"hap",10);return "Saying it out loud helped more than you expected.";}}]},
   {id:"g_hip",a:[68,100],p:0.07,f:L=>{add(L,"hea",-15);return "You slipped and broke your hip. Recovery was slow.";}},
@@ -3283,6 +3283,7 @@ function cross(L,wid){
   L.rel.forEach(r=>{if(r.alive&&!r.gone){r.gone=true;r.left=from.name;r.from=from.id;r.then=r.age;}});
   (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
   Object.assign(hm(L),{in:0,neg:null,deal:null});L.job=null;L.retired=false;L.assets=[];if(L.pet){if(L.pet.close>=60)lg(L,L.pet.n+" came through after you, and sat on your foot.");else petEnd(L,"left behind");}L.shop=null;L.cr=null;L.pr=null;if(inGang(L))L.gg.st=2;if(L.fm){const c=L.fm,o=(c.past=c.past||{})[w.id];c.past[from.id]=c.f;c.f=Math.round((o||0)*0.7);c.love=50;}L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
+  if(L.inv){L.cash+=L.inv.safe+L.inv.fund+L.inv.risk;L.inv=null;}
   const kept=Math.max(0,Math.round(L.cash*0.3)),pocket=pocketBox(L);
   L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
   L.cash=kept;L.ill=null;let jump="";
@@ -3657,7 +3658,7 @@ const wedWord=c=>c<22?"Hanging by a thread":c<40?"Going through a rough patch":c
 function wedNow(L,r){r.role="Spouse";L.flags.married=(L.flags.married||0)+1;const g=mg(L,r);g.at=L.age;delete g.old;g.seen=g.seen.v_chance?{v_chance:1}:{};g.t=L.age;Q.unshift(wedEv(L,"v_day"));}
 function splitUp(L,r,share){
   if(r.mg&&r.role==="Spouse")r.mg.end=L.age;if(r.mg)r.mg.aff=0;r.role="Ex";r.close=clamp(r.close-10);kids(L).filter(k=>k.alive&&!k.gone&&k.age<18).forEach(k=>{k.close=clamp(k.close-6);});
-  const c=Math.round(Math.max(L.cash,0)*share);L.cash-=c;return c;
+  const c=Math.round((Math.max(L.cash,0)+invSum(L))*share);L.cash-=c;if(L.cash<0&&invSum(L)>=1)takeInv(L,Math.min(c,-L.cash));return c;
 }
 const widowOf=L=>L.rel.filter(r=>!r.alive&&!r.gone&&r.role==="Spouse"&&r.mg).pop(),exOf=L=>L.rel.filter(r=>r.alive&&!r.gone&&r.role==="Ex"&&r.mg&&r.mg.end).pop();
 function wedEv(L,id){
@@ -4066,6 +4067,160 @@ function openCrew(){
   let h='<div class="card"><small>How close the police are</small><b>'+esc(heatWord(c.heat))+'</b><div class="st"><span>Heat</span><i><em style="width:'+c.heat+'%;background:'+(c.heat<45?"var(--hi)":c.heat<70?"var(--md)":"#d1495b")+'"></em></i><b>'+c.heat+'%</b></div></div><h4>The crew</h4>'+mob(L).map(r=>{m["p"+r.id]=()=>openPerson(r);return row({a:"p"+r.id,t:r.name,d:cap1(CREW[r.plot])+" · "+(r.close<35?"might talk":r.close<60?"all right, for now":"loyal"),r:r.close+"%"});}).join("")+'<h4>This year</h4>'+
     R("xjob","Do a small job","About half a year's living costs. "+Math.round(risk)+"% chance of getting caught.")+R("xbig","Plan the big one",ready?W(L).crimes[2][0]+". Worth about "+fmt(L,prizeOf(L))+", before it's shared out.":"Too soon after the last one.","",!ready)+R("xlow","Lie low","Heat goes down.")+R("xeat","Take them out to supper","Keeps them loyal.",fmt(L,Math.round(c1*0.05)))+R("xquit","Go straight","If they'll let you. If you'll let you.");
   sheet("The crew",h,openActs);bind(m);
+}
+
+// ===== Money that does something: investments, homes to rent out, and boats =====
+// L.inv = {safe, fund, risk, silly: what each is worth now, put: what you've put in and not taken out, low: years left of getting over a crash, last: what happened last year}
+// L.assets kinds: home (you live in it), let (somebody else does; ten: [name, sex, since]), ride, boat (nm: its name). cost is what it's worth now, was: what you paid.
+const FUNDS={// name, what it's like
+  safe:["The dull account","It goes up a tiny bit every year. Nobody's ever talked about it at a party."],
+  fund:["A bit of everything","It usually goes up. When it goes down, it goes down with everybody else's."],
+  risk:["Exciting shares","Up a lot, or down a lot. There's a man who shouts."],
+  silly:["","It'll make you rich, or it won't exist. You won't hear anything until then."]};
+const VENT={prime:"umbrellas for dogs",brass:"a steam-powered hat",reds:"a slightly shorter queue",rome:"sandals with lids",atomic:"glow-in-the-dark soup",drowned:"dry land, by the jar",mexica:"chocolate you can wear",saurian:"a saddle for something that won't have one",tsar:"heated beards",chrome:"a robot that says sorry",arcane:"wands for left-handed people",imperial:"wigs for horses",union1812:"syrup-flavoured everything",napoleon:"a longer hat",nouvelle:"square cheese",many:"a passport with room in it",kalmar:"a chair that comes in one piece",quake:"furniture with feet that grip",byzantine:"purple, but cheaper",nixon:"a tape recorder that forgets",soccer:"a ball with corners",anglo:"a quieter band",steamrome:"a train with a bath in it",cats:"a box with another box in it",vinland:"a helmet with a handle",khanate:"a yurt with an upstairs",disco:"trousers that light up",spacewest:"a horse with a spare tank",pharaoh:"a pyramid you can fold",pirates:"a parrot that keeps secrets",knights:"armour with pockets",deep:"a window",snowball:"ice, but warm",britmars:"tea that grows in dust",bugs:"shoes for a centipede",samuraiwest:"a sword with a fork on the end",ming:"fireworks for indoors",prohibition:"grape juice, and a wink",atlantis:"waterproof newspapers",olympic:"a shorter marathon",deco:"a parachute for soup",robots:"hand cream for robots",fungal:"a mushroom that isn't listening",dinorome:"a lead for a stegosaurus",redmars:"red paint",pocket:"a ladder made of a comb",gameshow:"a buzzer for home use",winged:"stairs, as a novelty",vienna:"a cup with two handles, for arguments",abyss:"an umbrella",lunarsoviet:"cheese from here",tesla:"a cable, just in case",lostfound:"glue for labels",reunion:"a mirror that disagrees",thirteen:"a fourteenth floor",sunday:"a longer lie-in"};
+const BOATS={prime:["Second-hand sailing boat","Yacht with a hot tub"],brass:["Clockwork dinghy","Brass submarine"],reds:["Shared rowing boat (Tuesdays)","The People's Yacht (yours, quietly)"],rome:["Fishing boat with an eye on it","Pleasure galley with a bath"],atomic:["Two-seat hydroplane","Nuclear houseboat"],drowned:["Racing raft","Three-masted garden"],mexica:["Flower boat","Floating ballroom"],saurian:["Raft pulled by a plesiosaur","Plesiosaur with a cabin"],
+  tsar:["Sealskin kayak","Paddle steamer with a samovar"],chrome:["Neon jet-ski","Yacht that drives itself, elsewhere"],arcane:["Boat that sails in fog","Flying ship"],imperial:["Duke's old punt","Royal barge"],union1812:["Cedar canoe","Icebreaker with a sauna"],napoleon:["River skiff","Frigate, retired"],nouvelle:["Pedal boat shaped like a swan","Riverboat with a band"],many:["Border-river dinghy","Yacht with six flags"],
+  kalmar:["Folding boat","Longship with a kitchen"],quake:["Surfboat","Floating bungalow"],byzantine:["Bosporus rowing boat","Purple galley"],nixon:["Fibreglass runabout","Cabin cruiser with a bar"],soccer:["Dinghy with goalposts","Yacht with a pitch on it"],anglo:["Lake skiff","Steam yacht"],steamrome:["Steam punt","Steam galley with a bath"],cats:["Laundry basket, floating","Yacht that never touches water"],
+  vinland:["Small longship","Long longship"],khanate:["Raft for one horse","Barge for forty horses"],disco:["Glitter pedalo","Yacht with a dance floor"],spacewest:["Dust skiff","Solar schooner"],pharaoh:["Reed boat with a cushion","Sun barge"],pirates:["Sloop (one careful owner)","Galleon (several careless ones)"],knights:["Moat punt","Barge with a throne"],deep:["Lamp-lit canoe","Paddle steamer on the Sunless Sea"],
+  snowball:["Ice yacht","Heated ice yacht"],britmars:["Canal narrowboat","Canal steamer with a tea room"],bugs:["Boat pulled by a water beetle","Lily-pad palace"],samuraiwest:["Paper-sailed skiff","River castle"],ming:["Little junk","Enormous junk"],prohibition:["Fishing boat (no fish)","Cruise ship to just over the line"],atlantis:["Clam-shell rowing boat","Crystal yacht"],olympic:["Single scull","Rowing eight, with the eight"],
+  deco:["Chrome speedboat","Ocean liner, small"],robots:["Boat that's afraid of water","Yacht that's a captain, too"],fungal:["Hollowed puffball","Moss barge"],dinorome:["Duckbill-drawn skiff","War galley with a spare dinosaur"],redmars:["Dust sledge","Commissar's sand yacht"],pocket:["Walnut shell","Teacup with a sail"],gameshow:["Speedboat (you still live inland)","The speedboat, and what's in the box"],winged:["Cloud skiff","Cloud galleon"],
+  vienna:["Danube rowing boat","Floating coffeehouse"],abyss:["Bubble with a seat","Boat that goes up"],lunarsoviet:["Moondust sledge","Cruiser for the Sea of Tranquility"],tesla:["Wireless launch","Electric yacht that hums"],lostfound:["Somebody's dinghy","The ship that never came in"],reunion:["Boat that you all built","The same boat, bigger"],thirteen:["Bath on castors","Bath with a landing"],sunday:["Punt with a cushion","Punt with a lunch"]};
+const boatCost=(L,i)=>Math.round(W(L).cost*[2.5,18][i]/100)*100||1,fundN=(L,k)=>k==="silly"?"A company that makes "+VENT[L.world]:FUNDS[k][0];
+const inv=L=>L.inv||(L.inv={safe:0,fund:0,risk:0,silly:0,put:0,low:0}),invSum=L=>L.inv?L.inv.safe+L.inv.fund+L.inv.risk+L.inv.silly:0,lets=L=>L.assets.filter(a=>a.k==="let"),boat=L=>L.assets.filter(a=>a.k==="boat").sort((a,b)=>b.cost-a.cost)[0],homeA=L=>L.assets.find(a=>a.k==="home");
+const LETS=4,rentOf=a=>Math.round(a.cost*0.045);
+function takeInv(L,x){// out of the dullest first; returns what there was
+  const v=inv(L);let got=0;["safe","fund","risk"].forEach(k=>{const g=Math.min(v[k],x-got);v[k]-=g;got+=g;});v.put=Math.max(0,v.put-got);L.cash+=got;return got;
+}
+const invAll=(L,f)=>{const v=inv(L);v.fund=Math.round(v.fund*f);v.risk=Math.round(v.risk*(f<1?f*0.8:f*1.1));};
+function newTenant(L,a){const sex=ch(0.5)?"m":"f";a.ten=[rndName(W(L),L.country,sex),sex,L.age];}
+// the rent, before it's added to the year's income
+function rentYear(L){let t=0;lets(L).forEach(a=>{if(!a.ten){if(ch(0.75)){newTenant(L,a);t+=Math.round(rentOf(a)/2);}}else if(L.age-a.ten[2]>1&&ch(0.12))a.ten=null;else t+=rentOf(a);});return t;}
+function worthYear(L){// what everything's worth, a year on
+  L.assets.forEach(a=>{if(a.was==null)a.was=a.cost;if(a.k==="home"||a.k==="let")a.cost=Math.max(1,Math.round(a.cost*(1.01+(Math.random()+Math.random()-1)*0.07)));else a.cost=Math.max(Math.round(a.was*0.3),Math.round(a.cost*0.95));});
+  const v=L.inv;if(!v||invSum(L)<1)return;const was=invSum(L),z=Math.random()+Math.random()-1;v.crash=0;
+  if(!v.low&&ch(0.07)){v.crash=1;v.low=3;v.fund=Math.round(v.fund*(0.75+Math.random()*0.1));v.risk=Math.round(v.risk*(0.5+Math.random()*0.15));}
+  else{const up=v.low?0.06:0;if(v.low)v.low--;v.fund=Math.round(v.fund*(1.02+up*0.7+z*0.12));v.risk=Math.round(v.risk*Math.max(0.3,1.03+up*1.8+z*0.38));}
+  v.safe=Math.round(v.safe*1.01);
+  if(v.silly){if(ch(0.06)){const g=Math.round(v.silly*rr(40,75)/10);v.silly=0;L.cash+=g;add(L,"hap",16);prize(L,"s_silly");lg(L,"It's happened. Everybody wants "+VENT[L.world]+". Your share came to "+fmt(L,g)+", and there's one in every house in "+L.country+".");}
+    else if(ch(0.28)){lg(L,"The company that makes "+VENT[L.world]+" has gone. There's a letter. It's a very short letter, and it's "+fmt(L,v.silly)+" long.");v.silly=0;add(L,"hap",-5);}}
+  const s=invSum(L),fee=Math.round(Math.max(0,s-W(L).cost*12)*0.025);if(fee)v.fund>=fee?v.fund-=fee:v.safe>=fee?v.safe-=fee:v.risk=Math.max(0,v.risk-fee);v.last=invSum(L)-was;
+  if(L.cash<0&&s>0){const g=takeInv(L,-L.cash);if(g)lg(L,"You took "+fmt(L,g)+" out of your investments, to stay out of the red.");}
+}
+function invEv(L,id){
+  const v=inv(L),ev=(tx,o)=>({id,self:1,t:tx,c:o}),up=(...x)=>{for(let i=0;i<x.length;i+=2)add(L,x[i],x[i+1]);},cost=x=>{const g=Math.max(1,Math.round(W(L).cost*x));L.cash-=g;return fmt(L,g);},gain=x=>{const g=Math.max(1,Math.round(W(L).cost*x));L.cash+=g;return fmt(L,g);},
+    a=lets(L).find(x=>x.ten)||{t:"house",cost:W(L).cost*5,ten:["Somebody","f",L.age]},T=first(a.ten[0]),t=a.ten[1]==="f"?["she","her","her"]:["he","him","his"],b=boat(L)||{t:"boat",nm:"",cost:1},B=b.nm||"your boat",h=homeA(L)||{t:"house",cost:W(L).cost*5},kid=kids(L).filter(k=>k.alive&&!k.gone&&k.age>=16&&k.age<=22)[0]||{name:"Somebody",sex:"f",close:50},K=first(kid.name),kt=they(kid),ride=L.assets.find(x=>x.k==="ride")||{t:"Car"},rn=ride.t.toLowerCase().replace(/ \(.*\)/,"");
+  if(id==="i_crash")return ev("It's all gone down. There are people outside the bank, in good coats, not speaking. You've still got "+fmt(L,v.fund+v.risk)+" in it, this morning.",[
+    {l:"Take everything out",f:L=>{const g=v.fund+v.risk;L.cash+=g;v.put=Math.max(0,v.put-g);v.fund=v.risk=0;v.sold=1;up("hap",-4);return "You took everything out in the middle of the crash: "+fmt(L,g)+", in a bag. You slept very well. You didn't sleep so well when it all went back up.";}},
+    {l:"Leave it, and don't look",f:L=>{v.held=1;up("hap",-3,"sma",2);prize(L,"s_hold");return "You left your money where it was in the crash, and put the letters in a drawer. You opened the drawer five years later. You had to sit down, but in the good way.";}},
+    {l:"Put more in",f:L=>{const g=Math.round(Math.max(0,L.cash)*0.4);L.cash-=g;v.fund+=g;v.put+=g;v.held=1;up("hap",-4,"sma",3);prize(L,"s_hold");return g?"You put another "+fmt(L,g)+" in, in the middle of the crash. The man at the desk asked if you'd got the right day.":"You went to put more in, in the middle of the crash, and hadn't got any more. The man at the desk said that it was the thought that counted.";}}]);
+  if(id==="i_tip")return ev("Somebody at the bus stop has leaned over. 'Turnips,' they say. They look both ways. 'You didn't hear it from me.' You don't know who they are, so that's true.",[
+    {l:"Put a bit into turnips",f:L=>{const g=Math.round(W(L).cost*0.3);if(ch(0.35)){L.cash+=g*2;up("hap",9);return "You put "+fmt(L,g)+" into turnips, because of somebody at a bus stop. There was a shortage. You got it back three times over, and nobody's allowed to say 'turnip' to you now without a smile.";}L.cash-=g;up("hap",-4);return "You put "+fmt(L,g)+" into turnips, because of somebody at a bus stop. You've got the turnips. They came on a cart.";}},
+    {l:"Ask how they know",f:L=>{up("sma",2,"hap",4);return "You asked somebody at a bus stop how they knew about turnips. It turned out that they were a turnip farmer, and they were just very proud.";}},
+    {l:"Move along the bench",f:L=>"You moved along the bench, away from somebody who was whispering about turnips. They've told the next person. That's how it works, you think, all of it."}]);
+  if(id==="i_boom")return ev("Everything's going up. The milkman's got shares. The milkman's horse has got shares. Your neighbour says that it can't go wrong, and he's never said that quietly.",[
+    {l:"Take some out while it's high",f:L=>{const g=Math.round((v.fund+v.risk)*0.5);v.fund-=Math.round(v.fund*0.5);v.risk-=Math.round(v.risk*0.5);L.cash+=g;v.put=Math.max(0,v.put-g);v.low=0;up("sma",3,"hap",3);return "You took half of it out while everybody else was putting it in: "+fmt(L,g)+". Your neighbour laughed at you over the fence. He's selling the fence now.";}},
+    {l:"Put more in",f:L=>{const g=Math.round(Math.max(0,L.cash)*0.3);L.cash-=g;v.risk+=g;v.put+=g;const ok=ch(0.45);invAll(L,ok?1.18:0.75);up("hap",ok?8:-9);return ok?"You put more in when everybody was putting more in, and it went up again. You've bought a hat for doing it in.":"You put more in when everybody was putting more in. It was the last day of that. The milkman's walking again, and so's the horse.";}},
+    {l:"Do nothing",f:L=>{up("hap",2);return "You did nothing while everybody was getting rich. Then you did nothing while everybody was getting poor. You've been asked to give a talk about it.";}}]);
+  if(id==="i_man")return ev("There's a man at your table with two watches. He looks after money. He'd like to look after yours. 'I've never lost a penny,' he says. He's lost his pen twice since he sat down.",[
+    {l:"Let him look after it",f:L=>{if(mix(L,"twowatch")<0.4){invAll(L,1.22);up("hap",7);return "You let a man with two watches look after your money, and he was very good at it. The second watch was for his mother, who lives where it's always tea time.";}const g=Math.round((v.safe+v.fund+v.risk)*0.35);["safe","fund","risk"].forEach(k=>{v[k]=Math.round(v[k]*0.65);});up("hap",-13);return "You let a man with two watches look after your money. He's gone, and so is "+fmt(L,g)+". He left one of the watches. It isn't going.";}},
+    {l:"Ask to see his own account",f:L=>{up("sma",4,"hap",3);return "You asked the man with two watches how he keeps his own money. He went quiet. 'My sister does it,' he said. You've got her number now. She's got no watches at all.";}},
+    {l:"Give him his pen back, and see him out",f:L=>{up("hap",3);return "You saw out the man with two watches, and gave him back his pen. It was your pen. You found that out later, from the empty space.";}}]);
+  if(id==="i_rent")return ev(T+", who rents your "+a.t.toLowerCase()+", has come to see you, with a hat in both hands. "+cap1(t[0])+"'s lost "+t[2]+" job. 'I can do half,' "+t[0]+" says. 'I can do half, and the garden.'",[
+    {l:"'Pay me when you can'",f:L=>{cost(0.12);a.good=1;up("rep",7,"hap",9);return "You told "+T+" to pay you when "+t[0]+" could. It took two years. It came in an envelope, all of it, and a jar of something with a ribbon on.";}},
+    {l:"Take half, and the garden",f:L=>{cost(0.05);up("rep",3,"hap",6);return "You took half the rent from "+T+", and the garden. It's in the newspaper now, the garden. People walk past on Sundays, on purpose.";}},
+    {l:"Ask "+t[1]+" to leave",f:L=>{a.ten=null;up("rep",-9,"hap",-11);return "You asked "+T+" to leave. "+cap1(t[0])+" swept the floor first. There was a list on the door, of which tap sticks, and which stair, for whoever's next.";}}]);
+  if(id==="i_paint")return ev("You've gone round to your "+a.t.toLowerCase()+", to look at a pipe. "+T+"'s painted the whole kitchen orange. "+cap1(t[0])+"'s standing very still in front of it, as if you might not see.",[
+    {l:"Say that you like it",f:L=>{a.good=1;a.cost=Math.round(a.cost*1.02);up("hap",8,"rep",3);return "You told "+T+" that you liked the orange kitchen. You didn't, and then you had supper in it, and you did.";}},
+    {l:"Ask for it back the way it was",f:L=>{up("rep",-2,"hap",-3);return "You asked "+T+" to paint the kitchen back. "+cap1(t[0])+" did. It took five coats. If the light's right, it's still a bit orange.";}},
+    {l:"Ask what's left in the tin",f:L=>{up("hap",10);return "You asked "+T+" what was left in the tin, and now you've got an orange door. You can see your house from the station.";}}]);
+  if(id==="i_buy")return ev(T+"'s lived in your "+a.t.toLowerCase()+" for years. "+cap1(t[0])+" knows what it sounds like in the rain. 'I've saved up,' "+t[0]+" says. 'It isn't enough. I thought that I'd ask, so that I'd have asked.'",[
+    {l:"Sell it to "+t[1]+" for that",f:L=>{const g=Math.round(a.cost*0.6);L.cash+=g;L.assets=L.assets.filter(x=>x!==a);up("rep",12,"hap",17);prize(L,"s_passing");return "You sold the house to "+T+" for what "+t[0]+"'d got: "+fmt(L,g)+". You gave "+t[1]+" the keys, and "+t[0]+" gave you one back. 'In case you're ever passing,' "+t[0]+" said.";}},
+    {l:"Ask for what it's worth",f:L=>{up("hap",-4);return "You told "+T+" what the house was worth. 'Yes,' "+t[0]+" said. 'It is.' "+cap1(t[0])+" still pays on the first of the month. "+cap1(t[0])+" doesn't come to the door with it now.";}},
+    {l:"Leave it to "+t[1]+" in your will",f:L=>{a.good=1;up("hap",12,"rep",5);return "You've put it in your will that the house goes to "+T+". You haven't told "+t[1]+". You've told "+t[1]+" to do the gutters, and "+t[0]+" said, 'Why?', and you said, 'No reason.'";}}]);
+  if(id==="i_wall")return ev("You've been doing up your home, and there's a tin in the wall. It's got a letter in it. 'If you've found this,' it says, 'you've taken out the wrong wall.'",[
+    {l:"Read the rest",f:L=>{up("hap",11);prize(L,"s_tin");return "You found a letter in the wall of your home, from somebody who'd done it up ninety years before you. They'd made the same mistake. They'd left the name of a good plasterer.";}},
+    {l:"Put it back, with one of your own",f:L=>{up("hap",13,"sma",1);prize(L,"s_tin");return "You found a letter in the wall of your home, put it back, and put one of yours in next to it. It says which step creaks, and that you were happy here, mostly on Thursdays.";}},
+    {l:"Look for the right wall",f:L=>{if(ch(0.4)){const g=gain(0.8);up("hap",9);return "You found a letter in the wrong wall of your home, so you looked for the right one. There was a bag in it, with "+g+". The note said, 'Told you.'";}cost(0.1);up("hap",3);return "You found a letter in the wrong wall of your home, so you looked for the right one. You haven't got any walls now. It's very airy.";}}]);
+  if(id==="i_offer")return ev("There's somebody at the door in a new suit. A company wants your home. It wants to knock it down, and put up something with a fountain. They've written a number on a card. It's twice what it's worth.",[
+    {l:"Take it",f:L=>{const g=Math.round(h.cost*2),owed=Math.min(L.loan,g);L.loan-=owed;if(!L.loan)L.loanPay=0;L.cash+=g-owed;L.assets=L.assets.filter(x=>x!==h);up("hap",-7);return "You sold your home to a company with a fountain, for "+fmt(L,g)+". You went back once. The fountain's where the kitchen was. It was the right place for it. It's where you always cried.";}},
+    {l:"Say no",f:L=>{up("hap",10,"rep",5);return "You wouldn't sell your home, so they've built it all round you. You're in the middle, with your washing out. You're on the postcards.";}},
+    {l:"Ask for three times",f:L=>{if(ch(0.35)){const g=Math.round(h.cost*3),owed=Math.min(L.loan,g);L.loan-=owed;if(!L.loan)L.loanPay=0;L.cash+=g-owed;L.assets=L.assets.filter(x=>x!==h);up("hap",3);return "You asked for three times what your home was worth, as a joke, and they said yes. You've never told a joke that well since. It came to "+fmt(L,g)+".";}up("hap",2);return "You asked for three times what your home was worth. They've bought next door instead. You've got a very nice view of a fountain.";}}]);
+  if(id==="i_drive")return ev(K+" wants to learn how to drive. "+cap1(kt[0])+"'s sitting at the front of your "+rn+", and "+kt[0]+"'s adjusted everything. There's one wall in the whole street. "+cap1(kt[0])+"'s looking at it.",[
+    {l:"Teach "+kt[1]+" yourself",f:L=>{kid.close=clamp(kid.close+16);cost(0.03);up("hap",9,"hea",-2);return "You taught "+K+" to drive your "+rn+". You both know where the wall is now. "+cap1(kt[0])+"'s a better driver than you are, and mentions it on corners.";}},
+    {l:"Pay somebody who's calmer",f:L=>{const g=cost(0.05);kid.close=clamp(kid.close+4);return "You paid "+g+" for somebody calmer to teach "+K+" to drive. They had grey hair by the end. They'd had brown hair at the start. It was three weeks.";}},
+    {l:"Say 'When you're older'",f:L=>{kid.close=clamp(kid.close-9);up("hap",-2);return "You told "+K+" that "+kt[0]+" could learn to drive when "+kt[0]+" was older. "+cap1(kt[0])+" already could. "+cap1(kt[0])+"'d been moving it back to exactly the same place for a year.";}}]);
+  if(id==="i_name")return ev("You've got a boat. It hasn't got a name. The man at the harbour's got a pot of paint and a brush, and he's looking at you. He charges by the letter.",[
+    {l:"After somebody you love",f:L=>{const r=L.rel.filter(x=>x.alive&&!x.gone&&isKin(x)).sort((x,y)=>y.close-x.close)[0];b.nm="The "+(r?first(r.name):first(L.name));if(r)r.close=clamp(r.close+12);up("hap",9);return "Your boat's called '"+b.nm+"'. "+(r?first(r.name)+" pretended to have something in "+they(r)[2]+" eye. "+cap1(they(r)[0])+"'s told everybody at the shop.":"It was the only name that you could think of, with him looking at you.");}},
+    {l:"'Unsinkable'",f:L=>{b.nm="Unsinkable";up("hap",5);return "Your boat's called 'Unsinkable'. The man at the harbour painted it on, and then asked you to pay him now.";}},
+    {l:"The shortest name there is",f:L=>{b.nm="Bob";up("hap",8,"sma",1);return "Your boat's called 'Bob'. It's three letters, and it's what it does.";}}]);
+  if(id==="i_mates")return ev("You've got a boat, so you've got a lot of friends. There are eleven people on "+B+" today. You know two of them. One of them's asked you to get him a towel.",[
+    {l:"Get him a towel",f:L=>{up("rep",4,"hap",5);return "You got a towel for a stranger on your own boat. He tipped you. You've framed it.";}},
+    {l:"Set off, and don't say where",f:L=>{up("hap",12);cost(0.03);return "You set off with eleven people on your boat, and didn't tell them where. You were gone for three days. They've all stayed in touch, with each other.";}},
+    {l:"Say that you're the cleaner",f:L=>{up("hap",9,"sma",1);return "You told everybody on your boat that you were the cleaner. By lunch you'd heard what they thought of the owner. By supper there were two of them left, and they were the two you knew.";}}]);
+  if(id==="i_storm")return ev("You're a long way out in "+B+", and it's gone dark, and it's two in the afternoon. Something's come loose. It's going past your head, and then it's going past again.",[
+    {l:"Head for home",f:L=>{if(ch(0.6+L.s.hea/400)){up("hap",11,"hea",-3);prize(L,"s_storm");return "You got your boat home through a storm. You've told it so many times that it's four storms now, and there's a whale.";}b.cost=Math.round(b.cost*0.6);up("hea",-10,"hap",-6);return "You tried to get your boat home through a storm, and it met the harbour wall before you did. The wall's fine. The boat's a bit shorter.";}},
+    {l:"Tie yourself to something, and sing",f:L=>{up("hap",10,"hea",-4);prize(L,"s_storm");return "You tied yourself to your boat in a storm, and sang until it stopped. It stopped in the middle of the second verse. You've never been sure what that meant.";}},
+    {l:"Get into the little boat",f:L=>{L.assets=L.assets.filter(x=>x!==b);const g=gain(b.cost/W(L).cost*0.4);up("hap",-5,"hea",-1);return "You left your boat in a storm, and got home in the little one. You got "+g+" from the insurance. The big one got home by itself, a week later, two countries away.";}}]);
+  if(id==="i_ridold")return ev("Your "+rn+" won't go. It's been making a noise since the spring, and now it's stopped making the noise, which is worse. You've had it a long time. There's a sweet in it that's older than some people.",[
+    {l:"Get it mended",f:L=>{const g=cost(0.12);up("hap",7);return "You had your "+rn+" mended, for "+g+". It's making the noise again. You'd missed it.";}},
+    {l:"Learn how to mend it",f:L=>{if(ch(0.3+L.s.sma/200)){up("sma",4,"hap",11);return "You learned how to mend your "+rn+", from a book with no last chapter. It goes. There are four bits left over. You've put them in a jar, and you don't look at the jar.";}cost(0.06);up("sma",2,"hap",2);return "You tried to mend your "+rn+" yourself. It goes backwards. You've got quite good at backwards.";}},
+    {l:"Let it go",f:L=>{L.assets=L.assets.filter(x=>x!==ride);const g=gain(0.02);up("hap",-4);return "You let your old "+rn+" go, for "+g+". You kept the sweet. You saw it in the street a year later, with a family in it, and it was making the noise.";}}]);
+  // i_marks: leaving the family home
+  return ev("The house is too big now. There's a room that you only go into to see if it's all right. On the kitchen door there are pencil marks, with ages next to them, up to about your chin.",[
+    {l:"Stay, and shut the room",f:L=>{up("hap",7);return "You stayed in the big house. You didn't shut the room. You've put a chair in it, by the window, and it turns out that it had the best light all along.";}},
+    {l:"Sell the house, and take the door",f:L=>{const t=sellFor(L,h,0.95);up("hap",9);prize(L,"s_door");return "You sold the big house, and took the kitchen door with you. The man who bought it asked where it was. You told him. He's started on the next one."+(t?" It paid off what you owed.":"");}},
+    {l:"Give the house to the next lot",f:L=>{const k=kids(L).filter(x=>x.alive&&!x.gone&&x.age>=18).sort((x,y)=>y.close-x.close)[0];L.assets=L.assets.filter(x=>x!==h);if(k)k.close=clamp(k.close+25);up("hap",14);prize(L,"s_door");return "You gave the big house to "+(k?first(k.name):"a family with nowhere to go")+", and moved somewhere with fewer stairs. There's a new pencil mark on the door. It's at about knee height, and it's a bit blurry, because it wouldn't keep still.";}}]);
+}
+function invStory(L,q){
+  if(L.age<18||L.jail)return;const v=L.inv,go=id=>{L.seen[id]=1;q.push(invEv(L,id));},no=id=>!L.seen[id],in_=v?v.fund+v.risk:0,c=W(L).cost;
+  if(v&&v.crash&&in_>c*0.5&&no("i_crash")&&q.length<2){v.crash=0;return go("i_crash");}
+  if(q.length)return;const l=lets(L).find(a=>a.ten),b=boat(L),h=homeA(L),ride=L.assets.find(a=>a.k==="ride"),o=[];
+  if(b&&!b.nm&&no("i_name"))return go("i_name");
+  if(in_>c*0.5){if(no("i_boom")&&!v.low)o.push("i_boom");if(no("i_man")&&in_>c*2)o.push("i_man");}
+  if(L.cash>c&&no("i_tip"))o.push("i_tip");
+  if(l){if(no("i_rent"))o.push("i_rent","i_rent");if(no("i_paint"))o.push("i_paint","i_paint");if(no("i_buy")&&L.age-l.ten[2]>=5)o.push("i_buy","i_buy","i_buy");}
+  if(b){if(no("i_mates"))o.push("i_mates","i_mates");if(no("i_storm"))o.push("i_storm","i_storm");}
+  if(h&&no("i_offer")&&L.age>=35)o.push("i_offer");if(h&&no("i_marks")&&L.age>=62&&kids(L).some(k=>k.alive&&k.age>=18)&&!young(L).length)o.push("i_marks","i_marks");
+  if(ride&&no("i_ridold")&&ride.at!=null&&L.age-ride.at>=9)o.push("i_ridold");if(ride&&no("i_drive")&&kids(L).some(k=>k.alive&&!k.gone&&k.age>=16&&k.age<=18))o.push("i_drive","i_drive");
+  if(o.length&&ch(Math.min(0.4,0.08+o.length*0.05)))go(pick(o));
+}
+function openInv(){
+  const L=S.cur,v=inv(L),m={},s=invSum(L),d=s-v.put;
+  let h='<div class="card"><small>Invested</small><b>'+esc(fmt(L,s))+'</b><p class="dim">'+(s<1&&!v.put?"Nothing yet. Money left in the bank leaks away once there's a lot of it.":(Math.abs(d)<2?"The same as you put in.":(d>0?"Up "+esc(fmt(L,d)):"Down "+esc(fmt(L,-d)))+" on what you put in.")+(v.last?" Last year: "+(v.last>0?"+":"")+esc(fmt(L,v.last))+".":""))+(v.low?" It's still getting over a crash.":"")+'</p></div>';
+  h+=Object.keys(FUNDS).map(k=>{m[k]=()=>openFund(k);return row({a:k,t:fundN(L,k),d:FUNDS[k][1],r:v[k]?fmt(L,v[k]):"None"});}).join("");
+  sheet("Investments",h,openAssets);bind(m);
+}
+function openFund(k){
+  const L=S.cur,v=inv(L),m={},put=[["Put in a tenth of what's in the bank",0.1],["Put in half of it",0.5],["Put in all of it",1]],out=[["Take out half",0.5],["Take it all out",1]];
+  const say=t=>{lg(L,t);after(t,()=>openFund(k));};
+  let h='<div class="card"><small>'+esc(FUNDS[k][1])+'</small><b>'+esc(fmt(L,v[k]))+'</b></div>'+put.map(([n,x],i)=>{const g=Math.floor(Math.max(0,L.cash)*x);m["p"+i]=()=>{if(g<1)return;L.cash-=g;v[k]+=g;v.put+=g;say("You put "+fmt(L,g)+" into "+(k==="silly"?"a company that makes "+VENT[L.world]:FUNDS[k][0].toLowerCase())+".");};return row({a:"p"+i,t:n,d:"",r:fmt(L,g),off:g<1});}).join("");
+  if(k==="silly")h+='<p class="note">You can\'t take it out again. They\'ve spent it on a sign.</p>';
+  else if(v[k])h+=out.map(([n,x],i)=>{const g=Math.floor(v[k]*x);m["o"+i]=()=>{if(g<1)return;v[k]-=g;v.put=Math.max(0,v.put-g);L.cash+=g;say("You took "+fmt(L,g)+" out of "+FUNDS[k][0].toLowerCase()+".");};return row({a:"o"+i,t:n,d:"",r:fmt(L,g),off:g<1});}).join("");
+  sheet(fundN(L,k),h,openInv);bind(m);
+}
+const thingN=a=>a.k==="boat"&&a.nm?"'"+a.nm+"', "+a.t.toLowerCase():a.t;
+function openOwned(a){// one thing that you own
+  const L=S.cur,m={},i=L.assets.indexOf(a),done=k=>L.done.includes(k+":"+i),live=a.k==="home",say=t=>{lg(L,t);if(Q.length){closeSheet();save();render();toast(t,CHANGES);nextEv();}else after(t,()=>L.assets.includes(a)?openOwned(a):openAssets());},act=(k,f)=>m[k]=()=>{if(done(k))return after(null);L.done.push(k+":"+i);say(f());},fix=Math.max(1,Math.round(a.cost*0.06));
+  const R=(k,t,d,r,off)=>row({a:k,t,d,off:off||done(k),r:done(k)?"Done":r||""}),d=a.cost-(a.was==null?a.cost:a.was);
+  let h='<div class="card"><small>Worth about</small><b>'+esc(fmt(L,a.cost))+'</b><p class="dim">'+(d?esc((d>0?"Up ":"Down ")+fmt(L,Math.abs(d))+" since you got it."):"The same as you paid.")+(a.k==="let"?" "+(a.ten?esc(a.ten[0]+" lives here, and pays "+fmt(L,rentOf(a))+" a year."):"It's empty."):"")+'</p></div>';
+  if(live||a.k==="let"){h+=R("fix","Do it up","Usually puts the price up.",fmt(L,fix),L.cash<fix);
+    act("fix",()=>{L.cash-=fix;a.good=1;const ok=ch(0.8);a.cost=Math.round(a.cost*(ok?1+rr(5,11)/100:0.98));add(L,"hap",ok?4:-4);if(ok&&live&&!L.seen.i_wall&&ch(0.4)){L.seen.i_wall=1;Q.unshift(invEv(L,"i_wall"));}return ok?pick(["You did up "+(live?"your home":"the "+a.t.toLowerCase())+". There's a shelf now. You keep showing people the shelf.","You did up "+(live?"your home":"the "+a.t.toLowerCase())+". You only painted yourself in once."]):"You did up "+(live?"your home":"the "+a.t.toLowerCase())+". The bath's upstairs now. It wasn't supposed to be on that wall.";});}
+  if(a.k==="ride"){h+=R("out","Go for a drive","Nowhere in particular.");act("out",()=>{const r=L.rel.filter(x=>x.alive&&!x.gone&&isKin(x)).sort((x,y)=>x.close-y.close)[0];add(L,"hap",4);if(r){r.close=clamp(r.close+7);return "You went out in your "+a.t.toLowerCase().replace(/ \(.*\)/,"")+" with "+first(r.name)+", nowhere in particular. You talk better when you're both looking the same way.";}return "You went out in your "+a.t.toLowerCase().replace(/ \(.*\)/,"")+", nowhere in particular, and got there.";});}
+  if(a.k==="boat"){h+=R("out","Take it out","Good for you. Good for whoever comes.");act("out",()=>{const r=L.rel.filter(x=>x.alive&&!x.gone&&isKin(x));r.forEach(x=>{x.close=clamp(x.close+4);});add(L,"hap",rr(6,10));add(L,"hea",2);return pick(["You took "+(a.nm?"'"+a.nm+"'":"the boat")+" out. Nothing happened for hours. It was wonderful.","You took "+(a.nm?"'"+a.nm+"'":"the boat")+" out. You had to be towed back by a child, who was very kind about it."]);});}
+  h+=row({a:"sell",t:"Sell it",d:(a.k==="home"&&L.loan?"What you owe comes out of it first.":a.ten?first(a.ten[0])+" would have to go.":"You get four fifths of what it's worth."),r:fmt(L,a.cost*0.8)});
+  m.sell=()=>say(sell(L,a));sheet(thingN(a),h,openAssets);bind(m);
+}
+function openLets(){
+  const L=S.cur,m={},l=lets(L),full=l.length>=LETS;
+  const h='<p class="lead">'+(full?"You've got "+LETS+". That's enough keys for anybody.":"Somebody else lives in it, and pays you to. The bank won't lend you money for this, so you need all of it.")+'</p>'+W(L).homes.map((it,i)=>{const poor=L.cash<it[1];m["b"+i]=()=>{if(L.cash<it[1]||lets(L).length>=LETS)return;L.cash-=it[1];const a={k:"let",t:it[0],cost:it[1],was:it[1],at:L.age};newTenant(L,a);L.assets.push(a);add(L,"hap",4);if(lets(L).length>=LETS)prize(L,"s_lets");const t="You bought "+an(it[0])+" to rent out. "+a.ten[0]+" has moved in, with a lamp.";lg(L,t);after(t,openLets);};return row({a:"b"+i,t:it[0],d:"About "+fmt(L,Math.round(it[1]*0.045))+" a year in rent.",r:fmt(L,it[1]),off:full||poor});}).join("");
+  sheet("Homes to rent out",h,openAssets);bind(m);
+}
+function wealthHtml(L,m){// the new parts of the Assets page
+  const s=invSum(L),l=lets(L);m.inv=openInv;m.lets=openLets;
+  return '<h4>Making it grow</h4>'+row({a:"inv",t:"Investments",d:s?(inv(L).last<0?"Down last year.":inv(L).last>0?"Up last year.":"Nothing's happened yet."):"From dull to very silly.",r:s?fmt(L,s):""})+row({a:"lets",t:"Homes to rent out",d:l.length?"You've got "+l.length+", and "+l.filter(a=>!a.ten).length+" empty.":"Somebody else's rent.",r:l.length?fmt(L,l.reduce((t,a)=>t+(a.ten?rentOf(a):0),0))+" a year":""});
+}
+function boatHtml(L,m){
+  return '<h4>Boats, more or less</h4>'+BOATS[L.world].map((n,i)=>{const c=boatCost(L,i),own=L.assets.some(a=>a.k==="boat"&&a.t===n);m["bt"+i]=()=>{if(L.cash<c){const t="You need "+fmt(L,c)+".";return after(t,openAssets);}L.cash-=c;L.assets.push({k:"boat",t:n,cost:c,was:c,at:L.age});add(L,"hap",9);const t="You bought "+an(n.replace(/^The /,""))+". Everybody says that the two best days are the day you buy it and the day you sell it. This was a very good day.";lg(L,t);after(t,openAssets);};return row({a:"bt"+i,t:n,d:"Costs a lot to keep.",r:own?"Owned":fmt(L,c),off:own});}).join("");
 }
 
 // ===== Young and in trouble =====
@@ -4716,7 +4871,7 @@ function treats(over,c){const a=Math.min(over,c),b=Math.min(Math.max(0,over-c),c
 // the bills that come with what you've got: children at home, a home and a ride to keep up, and looking after yourself when you're old and unwell
 function bills(L,income){
   const c=W(L).cost,sum=k=>L.assets.filter(a=>a.k===k).reduce((t,a)=>t+a.cost,0),n=Math.min(4,young(L).length);
-  return {kids:Math.round(n*(c*0.12+income*0.03)),keep:Math.round(sum("home")*0.012+sum("ride")*0.05),care:L.age>=70&&L.s.hea<50?Math.round(c*0.35):0};
+  return {kids:Math.round(n*(c*0.12+income*0.03)),keep:Math.round(sum("home")*0.012+sum("let")*0.018+sum("ride")*0.05+sum("boat")*0.07),care:L.age>=70&&L.s.hea<50?Math.round(c*0.35):0};
 }
 // a year's income and spending. Earning more means spending more; being broke means getting by on less.
 function yearMoney(L,income){
@@ -4732,7 +4887,7 @@ function yearMoney(L,income){
   L.fin={inc:income,liv:Math.round(base+extra),loan,int:Math.round(interest),kids:Math.round(b.kids*cut),keep:Math.round(b.keep*cut),care:Math.round(b.care*cut),leak};
 }
 // money from a sale; a home pays off what's owed first
-function sellFor(L,a,share){const v=Math.round(a.cost*share);const owed=a.k==="home"?Math.min(L.loan,v):0;L.loan-=owed;if(!L.loan)L.loanPay=0;L.cash+=v-owed;L.assets=L.assets.filter(x=>x!==a);return owed;}
+function sellFor(L,a,share){const v=Math.round(a.cost*share);const owed=a.k==="home"||a.k==="let"?Math.min(L.loan,v):0;L.loan-=owed;if(!L.loan)L.loanPay=0;L.cash+=v-owed;L.assets=L.assets.filter(x=>x!==a);return owed;}
 function debtTrouble(L,q){
   const c=W(L).cost;if(L.cash>=0)return;
   const ride=L.assets.find(a=>a.k==="ride"),home=L.assets.find(a=>a.k==="home");
@@ -4744,7 +4899,7 @@ function debtTrouble(L,q){
 function bankruptEvent(L){
   const forced=L.cash<-W(L).cost*8; // too deep: no more putting it off
   const c=[{l:forced?"Accept the ruling":"Declare bankruptcy",f:L=>{
-    const lost=L.assets.length+(L.shop?1:0);L.cash=0;L.loan=0;L.loanPay=0;L.assets=[];L.shop=null;L.bankruptY=L.year;L.flags.bankrupt=(L.flags.bankrupt||0)+1;add(L,"rep",-20);add(L,"hap",-8);
+    const lost=L.assets.length+(L.shop?1:0)+(invSum(L)>=1?1:0);L.cash=0;L.loan=0;L.loanPay=0;L.assets=[];L.inv=null;L.shop=null;L.bankruptY=L.year;L.flags.bankrupt=(L.flags.bankrupt||0)+1;add(L,"rep",-20);add(L,"hap",-8);
     return (forced?"The court declared you bankrupt":"You declared bankruptcy")+". Your debts are gone"+(lost?", and so is everything you owned":"")+". Nobody will give you a home loan for "+BANKRUPT_YRS+" years.";}}];
   const pa=relOf(L,r=>(r.role==="Mother"||r.role==="Father")&&r.close>35).sort((a,b)=>b.close-a.close)[0];
   if(pa&&!forced)c.push({l:"Ask "+first(pa.name)+" for help",f:L=>{
@@ -6143,7 +6298,7 @@ function ageUp(L){
     else if(L.ed.in==="uni"||L.ed.in==="trade"){studyYear(L);L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in,sub=k==="uni"&&L.ed.sub?", in "+subName(L,L.ed.sub):"";if(k==="uni"){reference(L);finishSub(L);}L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+sub+"!");add(L,"hap",8);}}
     if(inSchool(L)){newTeachers(L);add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
-  oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);crimeStory(L,q);wedStory(L,q);petStory(L,q);kidStory(L,q);starStory(L,q);gangStory(L,q);holStory(L,q);
+  oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);crimeStory(L,q);wedStory(L,q);petStory(L,q);kidStory(L,q);starStory(L,q);gangStory(L,q);holStory(L,q);invStory(L,q);
   // work and money
   let income=0;
   {const y=L.tl=L.tl||{wed:0,jail:0,job:0};if(spouse(L))y.wed++;if(L.jail)y.jail++;if(L.job&&!L.jail)y.job=Math.max(y.job,L.job.yrs+1);}// for the goals in Today's life
@@ -6153,7 +6308,8 @@ function ageUp(L){
     else if(L.job.perf<20&&ch(0.5)){lg(L,"You were fired from your job as "+an(L.job.t)+".");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-10);}}
   else if(L.retired&&L.pension){income=L.pension;}
   if(L.shop)income+=shopYear(L);
-  if(L.age>=18&&!L.jail){yearMoney(L,income);debtTrouble(L,q);}
+  if(L.age>=18)income+=rentYear(L);
+  if(L.age>=18&&!L.jail){yearMoney(L,income);worthYear(L);debtTrouble(L,q);}
   else{L.cash+=income;L.fin=null;}
   // stats drift
   const s=L.s;
@@ -6163,7 +6319,7 @@ function ageUp(L){
   if(L.age>35)add(L,"loo",-rr(0,1));
   if(L.ill){add(L,"hea",-rr(2,6));if(L.illY==null)L.illY=L.year;if(L.year-L.illY>=3||ch(L.age<18?0.6:0.4)){L.illY=null;lg(L,"You recovered from "+L.ill+".");L.ill=null;}}
   else if(L.age<45&&s.hea<90)add(L,"hea",rr(0,3));
-  L.peak=Math.max(L.peak,L.cash-L.loan+L.assets.reduce((t,a)=>t+a.cost,0));
+  L.peak=Math.max(L.peak,netWorth(L));
   // news
   if(ch(0.35)){const n=freshNews(L,w.news);if(n)lg(L,"News: "+n);}
   // events
@@ -6194,14 +6350,15 @@ function buy(L,kind,it){
   if(!itemOk(L,it))return "That hasn't been invented yet.";
   if(kind==="home"&&bankruptLeft(L))return "No bank will give you a home loan for another "+bankruptLeft(L)+" year"+(bankruptLeft(L)>1?"s":"")+".";
   if(L.cash<down)return "You need "+fmt(L,down)+(kind==="home"?" for the down payment.":".");
-  if(has)sellFor(L,has,0.8);
+  const keep=kind==="ride"&&L.assets.filter(a=>a.k==="ride").length<(hasA(L,"home")?3:1);// a home comes with room for three
+  if(has&&!keep)sellFor(L,has,0.8);
   L.cash-=down;if(kind==="home"&&it[1]>down){L.loan+=it[1]-down;L.loanPay=Math.max(L.loanPay,Math.round(L.loan/20));}
-  L.assets.push({k:kind,t:it[0],cost:it[1]});add(L,"hap",kind==="home"?10:6);
-  return "You bought "+an(it[0])+(has?" and sold your old one":"")+".";
+  L.assets.push({k:kind,t:it[0],cost:it[1],was:it[1],at:L.age});add(L,"hap",kind==="home"?10:6);
+  return "You bought "+an(it[0])+(has&&!keep?" and sold your old one":"")+".";
 }
 function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+(owed?", and "+fmt(L,owed)+" of that went to your loans":"")+".";}
 
-function netWorth(L){return L.cash-L.loan+L.assets.reduce((t,a)=>t+a.cost,0);}
+function netWorth(L){return L.cash-L.loan+invSum(L)+L.assets.reduce((t,a)=>t+a.cost,0);}
 // ===== Family tree =====
 // What a life leaves for the tree. ks: [id, name, sex, age, what they do or what became of them, 1 if they're not there any more]
 function branch(L){
@@ -6267,6 +6424,7 @@ function epitaph(L){
   if(L.cr)bits.push(L.cr.told?"was in a crew, and told on it":L.cr.big?"pulled off the big one":L.cr.st>1?"was in a crew, and got out":"was in a crew");else if(L.flags.crimes>2)bits.push("had a colourful record");
   {const p=L.pet&&L.pet.close>=70&&L.pet.n?L.pet:(L.pets||[]).filter(x=>x.c>=70).pop();if(p)bits.push(p.k==="cat"?"belonged to a cat called "+p.n:"had "+an(PETS[p.k][0])+" called "+p.n);}
   if(L.fm&&L.fm.top>=60)bits.push((L.fm.top>=90?"was the most famous person on "+eN(WM[L.fm.w]):"was famous")+" for "+knownFor(L.fm));else if(L.fm&&L.fm.shows>5)bits.push("was nearly famous");
+  if(lets(L).length>=3)bits.push("owned half the street");{const b=boat(L);if(b&&b.nm)bits.push("had a boat called '"+b.nm+"'");}
   if(L.gg&&L.gg.led&&L.age<40)bits.push("ran "+GANGS[L.gg.w][0]);if(L.hol&&L.hol.n>=12)bits.push("went on "+L.hol.n+" vacations");
   if(L.flags.lotto)bits.push("won the lottery once");
   if(L.flags.bankrupt)bits.push("went bankrupt"+(L.flags.bankrupt>1?" "+L.flags.bankrupt+" times":""));
@@ -6589,7 +6747,7 @@ function save(){if(S.cur&&S.cur.alive&&S.cur.ed.in)teachers(S.cur);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -6773,6 +6931,13 @@ const ACH=[
   ["s_mill","The Old Mill","Gangs: meet the one who fell."],
   ["s_magnet","Ten Suitcases","Vacations: go on ten."],
   ["s_bench","The Same Bench","Vacations: remember the first one."],
+  ["s_hold","Don't Look","Money: sit through a crash."],
+  ["s_silly","One In Every House","Money: be right about something silly."],
+  ["s_lets","Enough Keys","Money: rent out four homes."],
+  ["s_passing","In Case You're Passing","Money: sell to the person who lives there."],
+  ["s_tin","The Wrong Wall","Home: find the tin."],
+  ["s_door","The Kitchen Door","Home: take the pencil marks with you."],
+  ["s_storm","Four Storms And A Whale","Boats: get through one."],
   ["s_petcup","Best Expression","Pets: win a cup."],
   ["s_wake","Four in the Morning","Pets: listen when they tell you to get up."],
   ["s_trick","Started Teaching You","Pets: run out of tricks to teach."],
@@ -6970,7 +7135,7 @@ function dayHtml(L,m){// on the last screen of a daily life
 
 // ===== Obituary: one proud moment and one regret, from choices you really made =====
 // Every answer to an event is weighed as it happens, and the strongest few are kept in L.picks = {p: proud, r: regrets}, each {t, a: age, v: weight}.
-const BIG_STORY=/^(j_(test|shop|little|hurt|court|lead|grown|old|kid)$|o_(meet|lost|stay|prop|par|same|sulk|map)$|n_(first|big|fan|tour|old|press|prize|kid|quit|young|who|back)$|a_(last|wake|home|next)$|v_(line|caught|day|want|work|go|other|ill|gold|ex|night|sec)$|p_(door|case|visit)$|x_(deal|talk|back|insp|kid|gate)$|c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
+const BIG_STORY=/^(i_(crash|rent|buy|man|wall|offer|drive|storm|marks)$|j_(test|shop|little|hurt|court|lead|grown|old|kid)$|o_(meet|lost|stay|prop|par|same|sulk|map)$|n_(first|big|fan|tour|old|press|prize|kid|quit|young|who|back)$|a_(last|wake|home|next)$|v_(line|caught|day|want|work|go|other|ill|gold|ex|night|sec)$|p_(door|case|visit)$|x_(deal|talk|back|insp|kid|gate)$|c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
 const NOBLE=["shield","shared","gave","cover","partner","asked","saved","half"],SHABBY=["blamed","denied","caught","silent","kept","sack","shut","served"];
 function weigh(L,e,t,was,won){
   if(!e.self||!was||was.id!==L.id||t.length>260||/^(rift|bankrupt|s_grad|s_meet|q_lull)$/.test(e.id))return;
@@ -7162,11 +7327,11 @@ function openAssets(){
   let h='<div class="grid3"><div class="card"><small>Bank</small><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div><div class="card"><small>Loans</small><b>'+esc(fmt(L,L.loan))+'</b></div><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div></div>';
   if(L.fin){const f=L.fin;h+='<p class="note">Last year you took home '+esc(fmt(L,f.inc))+' and spent '+esc(fmt(L,f.liv))+' on living'+(x=>x.length?', including '+esc(x.join(" and ")):'')([[f.kids,"the children"],[f.keep,"keeping up what you own"],[f.care,"being looked after"]].filter(x=>x[0]).map(x=>fmt(L,x[0])+" on "+x[1]))+(f.loan?', '+esc(fmt(L,f.loan))+' on loans':'')+(f.int?', '+esc(fmt(L,f.int))+' on interest':'')+'. The more you earn, the more you spend.'+(f.leak?' Big savings leak: fees, taxes and people you\'d forgotten were cousins took another '+esc(fmt(L,f.leak))+'.':'')+'</p>';}
   if(bankruptLeft(L))h+='<p class="note">You went bankrupt. No home loans for another '+bankruptLeft(L)+' year'+(bankruptLeft(L)>1?'s':'')+'.</p>';
-  if(L.assets.length){h+='<h4>You own</h4>';L.assets.forEach((a,i)=>{h+=row({a:"s"+i,t:a.t,d:"Sell for "+fmt(L,a.cost*0.8),r:"Sell"});m["s"+i]=()=>{const t=sell(L,a);lg(L,t);after(t,openAssets);};});}
+  if(L.assets.length){h+='<h4>You own</h4>';L.assets.forEach((a,i)=>{h+=row({a:"s"+i,t:thingN(a),d:{home:"Where you live",let:a.ten?a.ten[0]+" lives here":"Empty, for now",ride:"Yours",boat:"Yours, and the sea's"}[a.k]||"",r:fmt(L,a.cost)});m["s"+i]=()=>openOwned(a);});}
   if(L.age<18||over(L))h=h.replace(/$/,()=>boxHtml(L,m));
   if(L.age<18){sheet("Assets",h+'<p class="note">Homes and rides can wait until you\'re 18.</p>');bind(m);return;}
   const shop=(kind,list,label)=>{h+='<h4>'+label+'</h4>';list.forEach((it,i)=>{if(!itemOk(L,it))return;const own=L.assets.some(a=>a.t===it[0]);const down=kind==="home"?Math.round(it[1]*0.2):it[1];h+=row({a:kind+i,t:it[0],d:kind==="home"?"Down payment "+fmt(L,down)+", the rest on a loan":"",r:own?"Owned":fmt(L,it[1]),off:own||L.age<18});m[kind+i]=()=>{const t=buy(L,kind,it);if(t.startsWith("You bought"))lg(L,t);after(t,openAssets);};});};
-  h+=homeHtml(L,m);shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");if(!over(L))h+=boxHtml(L,m);
+  h+=homeHtml(L,m)+wealthHtml(L,m);shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");h+=boatHtml(L,m);if(!over(L))h+=boxHtml(L,m);
   sheet("Assets",h);bind(m);
 }
 
@@ -7220,7 +7385,7 @@ function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(undecided(L))openSubject();else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
-  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);else if(/^n_/.test(Q[0].id))Q[0]=starEv(L,Q[0].id);else if(/^j_/.test(Q[0].id))Q[0]=gangEv(L,Q[0].id);else if(/^o_/.test(Q[0].id))Q[0]=holEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
+  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);else if(/^n_/.test(Q[0].id))Q[0]=starEv(L,Q[0].id);else if(/^j_/.test(Q[0].id))Q[0]=gangEv(L,Q[0].id);else if(/^o_/.test(Q[0].id))Q[0]=holEv(L,Q[0].id);else if(/^i_/.test(Q[0].id))Q[0]=invEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
