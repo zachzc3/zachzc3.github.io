@@ -44,7 +44,7 @@ header h1 span{color:var(--acc)}
 .bt b{font-size:21px;line-height:1.15;overflow-wrap:anywhere}.bt b small{font:600 14px Nunito,sans-serif;opacity:.88;margin-left:4px}.bt span{font-size:13.5px;opacity:.92}
 #who{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:16px;padding:10px 14px}
 #who h2{margin:0;font-size:20px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#who p{margin:0;color:var(--mut);font-size:14px}
-.wn{flex:1;min-width:0}.wm{text-align:right;flex:none}.wm span{display:block;font-size:12px;color:var(--mut)}.wm b{font-size:17px;white-space:nowrap}
+.wn{flex:1;min-width:0}.wn p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wm{text-align:right;flex:none}.wm span{display:block;font-size:12px;color:var(--mut)}.wm b{font-size:17px;white-space:nowrap}
 .neg{color:var(--lo)}
 #mid{display:grid;gap:8px;min-height:0}
 #log{background:var(--panel);border-radius:16px;padding:6px 16px 14px;overflow-y:auto;min-height:0;overscroll-behavior:contain}
@@ -118,6 +118,7 @@ nav button:hover{background:rgba(255,255,255,.12)}
 #evT{font-size:calc(var(--fs) + 2px);margin:16px 18px 6px;line-height:1.45}
 #mid{grid-template-rows:minmax(0,1fr) auto}
 @media(max-width:420px){.st{grid-template-columns:76px minmax(0,1fr) 38px}#stats{padding:8px 12px;gap:3px}.wm b{font-size:16px}#who h2{font-size:18px}}
+@media(max-width:350px){#who{gap:8px;padding:10px}.wm b{font-size:14px}#who h2{font-size:16px}}
 /* sheets */
 #sh,#ev,#mg{position:fixed;inset:0;background:rgba(10,8,16,.55);display:flex;align-items:flex-end;justify-content:center;z-index:5}
 #sh[hidden],#ev[hidden],#mg[hidden],#toast[hidden]{display:none}
@@ -1788,8 +1789,9 @@ function newLife(o){
   if(o.family)o.family.forEach(r=>{r.id="r"+(L.nid++);L.rel.push(r);});
   if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:""));}
   else{lg(L,"You are now living as "+L.name+", age "+L.age+", in "+L.city+".");}
+  if(o.kin&&!o.age){L.rel=o.kin.map(r=>Object.assign({},r));L.nid=1+Math.max(0,...L.rel.map(r=>+String(r.id).slice(1)||0));}
+  if(L.age===0)L.kin=L.rel.map(r=>Object.assign({},r));// who was there when you were born, for living it again
   if(o.altOf)L.altOf=o.altOf;
-  if(L.age>=18&&typeof rollBucket==="function")rollBucket(L);
   return L;
 }
 
@@ -3442,14 +3444,14 @@ WM.spacewest.ev=(WM.spacewest.ev||[]).concat([
 // 1. The Rekindled (arcane): Attunement — opens magical careers, but riding too hot risks arcane backlash.
 WM.arcane.rule={n:"Attunement",long:"Arcane attunement",word:"attunement",col:"#8b5cf6",start:25,heir:v=>25+Math.round((v-25)/3),
   pardon:{need:45,cost:30,t:"Invoke Sanctuary of the Seam",d:"Costs 30 attunement. The wardens let you walk.",no:"You need at least 45% attunement.",say:"Your cell lock unlatched itself with a polite chime. The constable pretended not to notice."},
-  intro:"Magic hums in the walls here. Build your attunement, but don't let it run too hot.",
+  intro:"Build up your attunement, but not too far.",
   jobs:{"Ward inspector":35,"Curse-breaker":50,"Court mage":65,"Archmage of the Seam":80},
   year(L){
     const v=favor(L);if(v>35&&ch(0.4))addFavor(L,-1);
     if(v>=86&&!L.jail&&ch(0.32)){SNAP=snap(L);add(L,"hea",-rr(4,9));addFavor(L,-10);lg(L,"Arcane static snapped through your kitchen. Three teacups are now permanently orbiting the lamp.");SNAP=null;}
   },
   html(L){const v=favor(L);return ["The Seam",v<25?"Faint spark":v<55?"Practised hand":v<85?"Crackling with power":"Dangerously overcharged",
-    v>=85?"Your hair stands on end indoors. Ground yourself in iron before something in the house catches fire.":"Attunement unlocks magical careers and wards. Channel too much and the Seam starts answering back."];}};
+    v>=85?"Your hair's standing on end. Sit on some iron, before something catches fire.":"It gets you magical jobs. Too much of it, and the Seam answers back."];}};
 WM.arcane.taste=["A cracked ley-stone in your cellar is humming louder every night, and your neighbour's apples have started floating.",["Tap it for power","bury it in iron"]];
 WM.arcane.acts.push(
   {n:"Practise small wards",d:"Chalk circles and quiet syllables. Attunement up.",min:8,f:L=>{addFavor(L,rr(5,9));add(L,"sma",1);return pick(["You drew a ward against draughts. The draught moved to the cupboard and sulked.","Your kettle now boils when you look at it sternly.","You kept a candle lit in the rain for an hour. A passing cat applauded, once."]);}},
@@ -3466,7 +3468,7 @@ WM.arcane.ev=(WM.arcane.ev||[]).concat([
 // 2. The People's States (reds): Party standing — opens state careers & favours; too low brings audits.
 WM.reds.rule={n:"Party",long:"Party standing",word:"Party standing",col:"#d64545",start:45,heir:v=>45+Math.round((v-45)/2),
   pardon:{need:50,cost:35,t:"Call a favour on the Committee",d:"Costs 35 Party standing. Your file disappears.",no:"You need at least 50% Party standing.",say:"A comrade from the Central Committee signed a form in triplicate. The warden apologized for the clerical error."},
-  intro:"In the People's States, your standing with the Party opens doors—or brings polite visits from the auditors.",
+  intro:"The Party's always watching how you do.",
   jobs:{"People's Militia officer":45,"Party cadre":55,"Cosmonaut":70,"Politburo delegate":80},
   year(L){
     const v=favor(L);if(v>50&&ch(0.4))addFavor(L,-1);
@@ -3474,7 +3476,7 @@ WM.reds.rule={n:"Party",long:"Party standing",word:"Party standing",col:"#d64545
     else if(v>=78&&L.age>=18&&!L.jail&&ch(0.22)){SNAP=snap(L);const b=Math.round(W(L).cost*0.08);L.cash+=b;add(L,"hap",3);lg(L,"For model civic spirit, the commissariat sent over a bonus of "+fmt(L,b)+" and two very firm pears.");SNAP=null;}
   },
   html(L){const v=favor(L);return ["The Central Committee",v<25?"Under quiet review":v<50?"Ordinary citizen":v<75?"Comrade in good standing":"Model of the Republic",
-    v<25?"Auditors keep dropping by, and senior state posts are shut to you.":"Party standing unlocks top state jobs, extra rations, and friends on the Committee."];}};
+    v<25?"Auditors keep dropping by, and senior state posts are shut to you.":"It gets you the top jobs, and extra pears."];}};
 WM.reds.taste=["Your neighbour's nephew has been printing jokes about the five-year plan in the basement, and the block warden is on the stairs.",["Hide the pamphlets","report him"]];
 WM.reds.acts.push(
   {n:"Attend the committee meeting",d:"Three hours on beet yields. Party up, happiness down.",min:12,f:L=>{addFavor(L,rr(5,9));add(L,"hap",-3);return pick(["You clapped at all the right moments, and twice during a pause that turned out to be a cough.","You seconded a motion on municipal paint. The chairman wrote your name down approvingly.","You stayed awake through all four hours on tractor bearings. A medal practically has your name on it."]);}},
@@ -3490,7 +3492,7 @@ WM.reds.ev=(WM.reds.ev||[]).concat([
 
 // 3. The Drowned World (drowned): Seaworthiness (Hull) — salt wears it down; strong hull unlocks deep salvage & captaincy.
 WM.drowned.rule={n:"Hull",long:"Seaworthiness",word:"seaworthiness",col:"#2094a8",start:65,heir:()=>60,
-  intro:"Out on the Drowned World, your hull is your life. Keep it caulked or the tide collects.",
+  intro:"Look after your hull. There's nothing under it.",
   jobs:{"Raft pilot":45,"Sunken-city archaeologist":55,"Ark captain":75},
   year(L){
     if(L.jail||L.age<14)return;
@@ -3503,7 +3505,7 @@ WM.drowned.rule={n:"Hull",long:"Seaworthiness",word:"seaworthiness",col:"#2094a8
     }
   },
   html(L){const v=favor(L);return ["Your vessel",v<25?"Taking on water":v<50?"Needs tar and rope":v<75?"Sound in a swell":"Built for open ocean",
-    "Salt and storms wear your hull down each year. Keep it sound to qualify for deep salvage and captaincy."];}};
+    "It wears down every year. Keep it sound, and you could be a captain."];}};
 WM.drowned.taste=["A monsoon wall is rolling in and a listing raft of strangers is waving a lantern for a tow.",["Take them in tow","make for harbour"]];
 WM.drowned.acts.push(
   {n:"Caulk and tar the hull",d:"Fresh pitch at the dock. Seaworthiness up.",min:12,cost:0.06,f:L=>{addFavor(L,rr(18,26));return "You tarred every plank until you smelled of pine smoke. She sits an inch higher in the water.";}},
@@ -3519,14 +3521,14 @@ WM.drowned.ev=(WM.drowned.ev||[]).concat([
 // 4. Saurian Earth (saurian): Herd bond — earns respect of the dinosaurs; opens rider/tamer jobs & rescue.
 WM.saurian.rule={n:"Bond",long:"Herd bond",word:"herd bond",col:"#4e9a51",start:40,heir:v=>40+Math.round((v-40)/2),
   saves(L){if(favor(L)<55||!ch(0.45))return "";addFavor(L,-20);return "A courier raptor you'd been feeding sat across the courthouse steps and hissed until the magistrate adjourned for the season. You're free.";},
-  intro:"Here, people share the road with dinosaurs. Earn the herds' trust and they'll carry you anywhere.",
+  intro:"It helps if the dinosaurs like you.",
   jobs:{"Raptor courier":40,"Sauropod freight pilot":55,"T. rex tamer":75},
   year(L){
     const v=favor(L);if(v>45&&ch(0.35))addFavor(L,-1);
-    if(v>=75&&!L.jail&&ch(0.2)){SNAP=snap(L);const g=Math.round(W(L).cost*0.1);L.cash+=g;lg(L,"A sauropod left a shed amber-encrusted fern by your gate—worth "+fmt(L,g)+" at market.");SNAP=null;}
+    if(v>=75&&!L.jail&&ch(0.2)){SNAP=snap(L);const g=Math.round(W(L).cost*0.1);L.cash+=g;lg(L,"A sauropod left some amber by your gate. It's worth "+fmt(L,g)+".");SNAP=null;}
   },
   html(L){const v=favor(L);return ["The herds",v<25?"They keep their distance":v<55?"Polite nod from the paddock":v<75?"Trusted by the riders":"Kin to the giants",
-    "Herd bond unlocks rider and tamer careers. Above 55%, a loyal raptor might even discourage the law."];}};
+    "It gets you riding jobs. Above 55%, a raptor might have a word with the police."];}};
 WM.saurian.taste=["A stray juvenile allosaur has curled up behind your woodshed and will not budge.",["Feed it and stay quiet","call the rangers"]];
 WM.saurian.acts.push(
   {n:"Bring sweet ferns to the paddock",d:"Costs a little. Herd bond up.",min:7,cost:0.03,f:L=>{addFavor(L,rr(6,10));add(L,"hap",2);return pick(["A triceratops ate the ferns, the basket, and one of your gloves, then leaned warmly against your shoulder.","The young hadrosaurs followed you to the fence like enormous ducks.","A raptor accepted a strip of jerky with the dignity of a visiting ambassador."]);}},
@@ -3542,14 +3544,14 @@ WM.saurian.ev=(WM.saurian.ev||[]).concat([
 // 5. The American Empire (imperial): Court favour — patronage, titles, pardons, royal stipends.
 WM.imperial.rule={n:"Court",long:"Court favour",word:"Court favour",col:"#b8860b",start:35,heir:v=>35+Math.round((v-35)/2),
   pardon:{need:45,cost:30,t:"Petition the Crown",d:"Costs 30 Court favour. A royal seal opens the gate.",no:"You need at least 45% Court favour.",say:"A courier in powdered wig arrived with a crimson seal. His Majesty has graciously overlooked the matter."},
-  intro:"Since Washington took the crown, everything rises or falls by favour at the Imperial Court.",
+  intro:"It matters what they think of you at Court.",
   jobs:{"Court physician":55,"Imperial diplomat":65,"Baron of a frontier county":75,"Herald of the Court":80},
   year(L){
     const v=favor(L);if(v>45&&ch(0.45))addFavor(L,-1);
     if(v<18&&L.age>=18&&!L.jail&&ch(0.25)){SNAP=snap(L);const f=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.12));L.cash-=f;lg(L,"You are out of favour at Court. A royal bailiff assessed a special window tax of "+fmt(L,f)+".");SNAP=null;}
   },
   html(L){const v=favor(L);return ["The Imperial Court",v<25?"Snubbed at the gate":v<50?"Polite acquaintance":v<75?"Invited to the palace":"Inner circle of the Crown",
-    "Court favour unlocks titles, royal careers, and pardons. Let it slip too low and the bailiffs remember your address."];}};
+    "It gets you titles, and out of trouble. Too low, and the bailiffs remember where you live."];}};
 WM.imperial.taste=["The Crown's equerry asks you to countersign a suspiciously generous frontier land grant.",["Sign and earn favour","refuse publicly"]];
 WM.imperial.acts.push(
   {n:"Attend the Royal Levee",d:"Fine boots, sharper elbows. Court favour up.",min:16,cost:0.06,f:L=>{addFavor(L,rr(6,11));return pick(["You bowed at the exact angle approved this season. Two earls wrote your name on their cuffs.","You laughed at the Prince's joke about canals. Nobody else had understood it either.","You held a silver snuffbox for a duchess for twenty minutes and came away with an invitation."]);}},
@@ -3565,14 +3567,14 @@ WM.imperial.ev=(WM.imperial.ev||[]).concat([
 // 6. Eternal Rome (rome): Dignitas — Roman public honour; unlocks Senate, attracts jealous rivals if too high.
 WM.rome.rule={n:"Dignitas",long:"Roman dignitas",word:"dignitas",col:"#b5452e",start:35,heir:v=>35+Math.round((v-35)/2),
   pardon:{need:45,cost:30,t:"Appeal to the Tribunes",d:"Costs 30 dignitas. The veto sets you free.",no:"You need at least 45% dignitas.",say:"A tribune of the plebs stepped into the prison and pronounced 'Veto.' The jailer handed back your sandals."},
-  intro:"In Eternal Rome, a citizen is weighed by dignitas—public honour, won in the Forum and guarded from rivals.",
+  intro:"What counts here is dignitas, which is other people's good opinion.",
   jobs:{"Augur":45,"Centurion":50,"Senator":70,"Imperial physician":75},
   year(L){
     const v=favor(L);if(v>50&&ch(0.4))addFavor(L,-1);
     if(v>=84&&L.age>=24&&!L.jail&&ch(0.22)){SNAP=snap(L);addFavor(L,-9);add(L,"rep",-4);lg(L,"A rival patrician paid boys to chalk unflattering verses about your nose all down the Via Sacra.");SNAP=null;}
   },
   html(L){const v=favor(L);return ["The Forum",v<25?"Barely noticed":v<50?"Respectable citizen":v<75?"A name on the marble":"Envy of the Senate",
-    "Dignitas opens the magistracies and Senate. Rise past 80% and rivals start sharpening their epigrams."];}};
+    "It gets you into the Senate. Past 80%, people start to write rude poems."];}};
 WM.rome.taste=["A rival patrician invites you to settle a public slight with a chariot wager at the Circus.",["Take the wager","laugh it off"]];
 WM.rome.acts.push(
   {n:"Speak at the Rostra",d:"Oratory earns dignitas, especially with high smarts.",min:14,f:L=>{const g=rr(4,7)+(L.s.sma>=60?3:0);addFavor(L,g);add(L,"rep",2);return "You spoke for twenty minutes on grain prices and quoted Virgil twice. Three bakers cheered.";}},
@@ -3587,7 +3589,7 @@ WM.rome.ev=(WM.rome.ev||[]).concat([
 
 // 7. Atomic Tomorrow (atomic): Gumption — keeping up with the 1955 cul-de-sac; homes & rides boost it automatically.
 WM.atomic.rule={n:"Gumption",long:"Suburban standing",word:"gumption",col:"#e07a22",start:50,heir:v=>50+Math.round((v-50)/3),
-  intro:"In 1955-forever, the whole neighbourhood keeps score. Keep your gumption gleaming.",
+  intro:"The whole street's keeping score.",
   jobs:{"Rocket mechanic":40,"Moon miner":55,"Test pilot":65,"Television host":75},
   year(L){
     if(L.jail||L.age<16)return;
@@ -3596,30 +3598,30 @@ WM.atomic.rule={n:"Gumption",long:"Suburban standing",word:"gumption",col:"#e07a
     if(favor(L)<24&&L.age>=20&&ch(0.25)){SNAP=snap(L);add(L,"hap",-3);lg(L,"The neighbourhood committee left a polite pamphlet titled 'Your Lawn and You' tucked under your milk bottles.");SNAP=null;}
   },
   html(L){const v=favor(L);return ["The Cul-de-Sac",v<25?"Talk of the block":v<55?"Good neighbour":v<80?"Model household":"Cover of Tomorrow Magazine",
-    "Owning a home and a shiny ride keeps your gumption high. Top rocket and television jobs expect plenty of it."];}};
+    "A home and a shiny ride keep it up. The best jobs want plenty of it."];}};
 WM.atomic.taste=["Your neighbour just uncrated a chrome robot butler that whistles Sinatra. The whole street is watching your driveway.",["Upgrade your home reactor","host a better cookout"]];
 WM.atomic.acts.push(
   {n:"Polish the chrome and tailfins",d:"Gumption and happiness up.",min:10,f:L=>{addFavor(L,rr(5,9));add(L,"hap",3);return "You buffed everything in the garage until a passing saucer could see its reflection.";}},
   {n:"Host a patio cookout",d:"Costs a little. Gumption and standing up.",min:16,cost:0.05,f:L=>{addFavor(L,rr(9,13));add(L,"rep",4);add(L,"hap",4);return "Three gelatin salads, sixteen burgers, and not a single backyard reactor alarm. The cul-de-sac raved.";}},
-  {n:"Tinker with the home reactor",d:"Smarts and gumption up—with a tiny glow-in-the-dark risk.",min:14,f:L=>{if(ch(0.18)){add(L,"hea",-5);addFavor(L,4);return "Your toaster now browns bread in a tenth of a second, and your watch ticks backwards.";}addFavor(L,rr(7,12));add(L,"sma",3);return "You tuned the coils by ear. The porch lights hummed a pleasant C-major all evening.";}}
+  {n:"Tinker with the home reactor",d:"Smarts and gumption up. You might glow a bit.",min:14,f:L=>{if(ch(0.18)){add(L,"hea",-5);addFavor(L,4);return "Your toaster now browns bread in a tenth of a second, and your watch ticks backwards.";}addFavor(L,rr(7,12));add(L,"sma",3);return "You tuned the coils by ear. The porch lights hummed a pleasant C-major all evening.";}}
 );
 WM.atomic.ev=(WM.atomic.ev||[]).concat([
   {id:"at_butler",a:[20,75],p:0.22,once:1,self:1,req:L=>!L.jail&&favor(L)!=null,t:"Your neighbour across the cul-de-sac just uncrated a gleaming chrome butler that whistles Sinatra while trimming hedges. Four curtains twitch.",c:[
-    {l:"Throw a bigger patio cookout",f:L=>{addFavor(L,16);add(L,"hap",8);add(L,"rep",5);return "You grilled steaks for the whole block—including the chrome butler, who stayed for the pie and gave your lawn five stars.";}},
+    {l:"Throw a bigger patio cookout",f:L=>{addFavor(L,16);add(L,"hap",8);add(L,"rep",5);return "You grilled steaks for the whole block. The chrome butler stayed for pie, and gave your lawn five stars.";}},
     {l:"Wave and keep your old mower",f:L=>{addFavor(L,-4);add(L,"hap",6);return "You waved cheerfully with a manual rake. By Tuesday the chrome butler had got stuck in a birdbath anyway.";}}]}
 ]);
 
 // 8. The Brass Century (brass): Guild clout — Clockwork & Boiler Guild standing; unlocks patents & airship command.
 WM.brass.rule={n:"Guild",long:"Guild clout",word:"Guild clout",col:"#a66d29",start:40,heir:v=>40+Math.round((v-40)/2),
   pardon:{need:45,cost:30,t:"Have the Guild post bail",d:"Costs 30 Guild clout. The magistrates owe the engineers.",no:"You need at least 45% Guild clout.",say:"Two senior boilerwrights leaned on the magistrate's radiator until he agreed to dismiss the charge."},
-  intro:"In the Brass Century, the Clockwork & Boiler Guilds decide who gets patents, berths, and brass.",
+  intro:"The Guilds decide who gets what.",
   jobs:{"Boilerwright":35,"Clockwork surgeon":55,"Dirigible captain":65,"Royal Society inventor":75},
   year(L){
     const v=favor(L);if(v>50&&ch(0.4))addFavor(L,-1);
     if(v<20&&L.age>=18&&!L.jail&&ch(0.25)){SNAP=snap(L);const f=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.12));L.cash-=f;lg(L,"A Guild boiler inspector cited your tea kettle for uncertified pressure and fined you "+fmt(L,f)+".");SNAP=null;}
   },
   html(L){const v=favor(L);return ["The Brass Guilds",v<25?"Unlicensed tinkerer":v<50?"Apprentice in good standing":v<75?"Master of the bench":"Pillar of the Royal Society",
-    "Guild clout unlocks senior engineering, dirigible, and Royal Society posts—and lucrative patent charters."];}};
+    "Guild clout gets you the best jobs, and patents that pay."];}};
 WM.brass.taste=["A rival inventor offers a sack of sovereigns to buy your brass escapement before the Royal Society sees it.",["Present it to the Guild","take the sovereigns"]];
 WM.brass.acts.push(
   {n:"File a brass patent",d:"Smarts and Guild clout up.",min:14,f:L=>{addFavor(L,rr(6,10));add(L,"sma",2);return pick(["You patented a self-tipping bowler hat. The committee called it 'spirited' and stamped it anyway.","Your improved steam whistle plays two notes instead of one. The railway bought twelve.","You submitted a brass ratcheting umbrella. Nobody can fold it, which the Guild regards as a feature."]);}},
@@ -6821,7 +6823,7 @@ function openCell(){
   const say=t=>{lg(L,t);after(t,openActs);},act=(k,f)=>m[k]=()=>{if(did(k))return after(null);L.done.push(k);say(f());},R=(k,t,d,x)=>row({a:k,t,d,off:did(k),r:did(k)?"Done":x||""});
   act("behave",()=>{if(ch(0.3)&&L.jail>1){L.jail--;return "Good behaviour took a year off your sentence.";}return "You kept your head down.";});
   const doEscape=won=>{const dug=c.dig>=40;if(won){letOut(L);add(L,"rep",-10);if(dug)prize(L,"s_tunnel");return dug?"You went down your own tunnel, and came up in a flower bed. You put the flowers back. You're free, technically.":"You tunnelled out with a spoon! You're free, technically.";}L.jail+=1;c.dig=0;add(L,"hea",-10);return "Guards caught you halfway over the wall. One more year.";};
-  m.escape=()=>{if(did("escape"))return after(null);offerStake({title:"Prison break",desc:"Slip past the spotlights. Hit 2 of 3 green zones to escape—your tunnel widens the window.",odds:odds/100,btn:"Play the escape",back:openCell,onAuto:()=>{L.done.push("escape");say(doEscape(ch(odds/100)));},onDone:won=>{L.done.push("escape");say(doEscape(won));}});};
+  m.escape=()=>{if(did("escape"))return after(null);offerStake({key:"escape",title:"Prison break",desc:"Get past the lights.",odds:odds/100,btn:"Do it yourself",back:openCell,onAuto:()=>{L.done.push("escape");say(doEscape(ch(odds/100)));},onDone:won=>{L.done.push("escape");say(doEscape(won));}});};
   act("dig",()=>{if(ch(0.12)){c.dig=0;add(L,"hap",-5);return "They found your tunnel, and filled it in. They said that it was very straight.";}c.dig=Math.min(60,(c.dig||0)+rr(18,28));return c.dig>=60?"You've finished the tunnel. You can hear a street at the other end of it.":pick(["You dug a bit more of the tunnel, and carried it out to the yard in your socks.","You dug a bit more of the tunnel. You've gone round a pipe, and said sorry to it."]);});
   act("lift",()=>{add(L,"hea",rr(3,7));return "You did push-ups until your arms gave out.";});
   act("chat",()=>{const n=first(mt.name),h=they(mt);mt.close=clamp(mt.close+rr(8,14));add(L,"hap",rr(3,6));return pick(["You stayed up talking to "+n+". "+cap1(h[0])+"'s been in here for nine years, for something to do with a goat.","You and "+n+" played cards for matchsticks. You owe "+h[1]+" a house.",""+n+" told you the whole of a film, with the voices. It took three nights. You've since found out that there's no such film."]);});
@@ -7952,7 +7954,7 @@ function openDrive(){
     if(r){h+=row({a:"fam",t:"Have a lesson with "+first(r.name),d:"It's free. "+cap1(they(r)[0])+"'ll hold on to something.",off:dn("fam"),r:dn("fam")?"Done":""});m.fam=()=>go(lesson(L,"fam"));}
     h+=row({a:"pro",t:"Have a proper lesson",d:"With somebody who does it for a living.",off:dn("pro"),r:dn("pro")?"Done":L.age>=18?fmt(L,Math.round(W(L).cost*0.02)):""})+row({a:"field",t:"Practise somewhere empty",d:"You can't hit anything. You might.",off:dn("field"),r:dn("field")?"Done":""})+row({a:"test",t:"Take the test",d:d.n?"You've got about "+Math.round(dvOdds(L)*10)+" chances in 10.":"You'd better have a lesson first.",off:!d.n||dn("test"),r:dn("test")?"Done":""});
     m.pro=()=>{if(L.age>=18&&L.cash<W(L).cost*0.02)return toast("You can't afford that right now.");go(lesson(L,"pro"));};m.field=()=>go(lesson(L,"field"));
-    m.test=()=>{if(dn("test"))return after(null);offerStake({title:"The practical test",desc:"Hit 2 of 3 green zones to pass on skill—wider green zone with more practice.",odds:dvOdds(L),btn:"Play the road test",back:openDrive,onAuto:()=>go(driveTest(L)),onDone:won=>go(driveTest(L,won))});};}
+    m.test=()=>{if(dn("test"))return after(null);offerStake({key:"dl:test",title:"The test",desc:"Stop when it's safe.",odds:dvOdds(L),btn:"Do it yourself",back:openDrive,onAuto:()=>go(driveTest(L)),onDone:won=>go(driveTest(L,won))});};}
   sheet(cap1(dvG(L))+" "+dvA(L),h,openActs);bind(m);
 }
 
@@ -8028,7 +8030,7 @@ function openMake(){
 const MOODS={// notes to choose from, in half steps; how long between them, in seconds; the shape of the sound; the lowest note
   warm:[[0,2,4,7,9,12,14,16],1.5,"triangle",196],bright:[[0,4,7,9,12,16,19],0.8,"triangle",262],odd:[[0,2,4,6,8,10,12],1.2,"triangle",220],dark:[[0,3,5,7,10,12],2,"sine",147],east:[[0,1,5,7,8,12,13],1.6,"triangle",220],old:[[0,2,3,5,7,9,10,12],1.3,"triangle",175],space:[[0,4,6,7,11,12,18],2.3,"sine",165],sea:[[0,3,7,10,14,15],2.1,"sine",131]};
 const MOODOF={bright:["atomic","soccer","disco","gameshow","deco","prohibition","olympic","quake","cats","pocket"],odd:["bugs","robots","lostfound","reunion","tesla","sunday","fungal","arcane"],dark:["reds","nixon","thirteen","deep","tsar","knights"],east:["chrome","samuraiwest","ming","khanate","byzantine","vienna"],old:["rome","steamrome","napoleon","imperial","dinorome","brass","pharaoh","mexica","vinland","kalmar"],space:["redmars","lunarsoviet","britmars","spacewest","winged"],sea:["drowned","atlantis","abyss","pirates","snowball","saurian"]};
-const moodOf=id=>MOODS[Object.keys(MOODOF).find(k=>MOODOF[k].includes(id))||"warm"];
+const moodOf=id=>MOODS[Object.keys(MOODOF).find(k=>MOODOF[k].includes(String(id).split("__")[1]||id))||"warm"];
 let AU=null,AUT=null,AUN=0,AUI=0;
 function auNote(hz,at,len,vol,type){const o=AU.c.createOscillator(),g=AU.c.createGain();o.type=type||"sine";o.frequency.value=hz;g.gain.setValueAtTime(0.0001,at);g.gain.linearRampToValueAtTime(vol,at+Math.min(0.08,len*0.2));g.gain.exponentialRampToValueAtTime(0.0001,at+len);o.connect(g);g.connect(AU.g);o.start(at);o.stop(at+len+0.05);}
 function auTick(){// looks a second ahead, and puts in whatever's due
@@ -8323,9 +8325,9 @@ const BOX_EV=[
     {l:"It's not for sale",f:L=>{boxFx(L,{hap:13,rep:4});prize(L,"s_keep");return "You said that your "+now(L).t+" wasn't for sale. 'No,' said the coat, quite kindly. 'I never sold mine, either.'";}}]},
   {id:"b_clear",t:L=>{const h=box_(L).heir;return first(h.n)+"'s things need clearing out, and it's up to you. "+cap1(listOf(h.items.slice(0,3).map(x=>aA(x.t)).concat(h.items.length>3?[h.items.length>4?(h.items.length-3)+" other things":"one other thing"]:[])))+". You've got room for one.";},c:[0,1,2].map(i=>({i,l:L=>"Keep the "+box_(L).heir.items[i].t,f:L=>{
       const h=box_(L).heir,x=h.items[i],rest=h.items.filter(y=>y!==x),v=rest.length?money(L,rest.reduce((n,y)=>n+worth(y),0)):0;L.cash+=v;boxFx(L,{hap:10});const g=(x.g||0)+1;if(g>=2)prize(L,"s_heir");delete box_(L).heir;
-      return "You kept "+first(h.n)+"'s "+x.t+(v?", and let the rest go for "+fmt(L,v):"")+". "+(x.ow&&x.ow!==L.world&&WM[x.ow]?"Nobody on this Earth makes anything like it—it came from "+eN(WM[x.ow])+", "+WM[x.ow].name+".":x.was?"It was "+x.was+"'s before that. It's never been any use to anybody.":"You've no idea why "+first(h.n)+" had it. You're not getting rid of it.")+getThing(L,{t:x.t,p:x.p,l:x.l,o:x.o,a:L.age,was:first(h.n),g,ow:x.ow||L.world});}})).concat([{l:"Sell the lot",f:L=>{
+      return "You kept "+first(h.n)+"'s "+x.t+(v?", and let the rest go for "+fmt(L,v):"")+". "+(x.ow&&x.ow!==L.world&&WM[x.ow]?"Nobody makes anything like it here. It came from "+eN(WM[x.ow])+", "+WM[x.ow].name+".":x.was?"It was "+x.was+"'s before that. It's never been any use to anybody.":"You've no idea why "+first(h.n)+" had it. You're not getting rid of it.")+getThing(L,{t:x.t,p:x.p,l:x.l,o:x.o,a:L.age,was:first(h.n),g,ow:x.ow||L.world});}})).concat([{l:"Sell the lot",f:L=>{
       const h=box_(L).heir,v=money(L,h.items.reduce((n,y)=>n+worth(y),0));L.cash+=v;boxFx(L,{hap:-6});delete box_(L).heir;return "You sold all of "+first(h.n)+"'s things for "+fmt(L,v)+". The van was gone in ten minutes. You still look for the "+h.items[0].t+" in shop windows.";}}])},
-  {id:"b_rift",t:L=>{const n=now(L),fw=WM[n.ow];return "A museum curator noticed your "+n.t+" sticking out of your coat. 'That alloy—that stamp—that doesn't belong to any century I know,' they whisper. It came from "+(fw?eN(fw)+" ("+fw.name+")":"another Earth")+".";},c:[
+  {id:"b_rift",t:L=>{const n=now(L),fw=WM[n.ow];return "A museum curator noticed your "+n.t+" sticking out of your coat. 'That isn't from any century that I know,' they whisper. It came from "+(fw?eN(fw)+" ("+fw.name+")":"another Earth")+".";},c:[
     {l:"Sell it to the museum",f:L=>{const n=now(L),x=box_(L).items.find(i=>i.t===n.t),v=money(L,Math.max(worth(n)*4,0.45));L.cash+=v;boxFx(L,{hap:4,rep:8});if(x)letGo(L,x,"sold",{got:v});return "The museum locked your "+n.t+" behind thick glass and paid you "+fmt(L,v)+". The plaque says 'Origin: Disputed.'";}},
     {l:"Say your uncle made it in his shed",f:L=>{boxFx(L,{hap:8,sma:3});return "You told the curator your uncle made the "+now(L).t+" in his shed. They stared at you for ten full seconds, then gave you their card anyway.";}}]}
 ].map(e=>Object.assign(e,{self:1}));
@@ -8361,7 +8363,7 @@ function passBox(L,N){
 function pocketBox(L){
   const b=box_(L),x=b.items.slice().sort((a,c)=>(c.g||0)-(a.g||0)||c.o-a.o)[0];
   if(x&&!x.ow)x.ow=L.world;
-  b.items=x?[x]:[];b.lv=0;return x?" You had your "+x.t+" in your pocket—now an impossible relic from "+eN(W(L))+". Everything else you'd kept stayed behind.":"";
+  b.items=x?[x]:[];b.lv=0;return x?" You had your "+x.t+" in your pocket. There's nothing like it here. It's from "+eN(W(L))+". Everything else you'd kept stayed behind.":"";
 }
 function boxHtml(L,m){
   if(L.age<6)return '<h4>Your things</h4><p class="note">You own a blanket. It\'s enough. You\'ll get a shoebox when you\'re 6.</p>';
@@ -8389,10 +8391,10 @@ function openThing(x){
   const ps=relOf(L,r=>/Mother|Father|Brother|Sister|Son|Daughter|Spouse|Partner|Fianc|Friend|Uncle|Aunt|Cousin/.test(r.role)&&r.age>=3).sort((a,b)=>b.close-a.close).slice(0,5);
   let h='<p class="lead">'+(x.was?"It was "+esc(x.was)+"'s, and then it was yours.":x.f?esc(x.f)+" gave it to you when you were "+x.a+".":"You've had it since you were "+x.a+".")+(off?' <span class="rift-tag">From '+esc(eN(fw))+' · '+esc(fw.name)+'</span>':'')+'</p>';
   if(off){
-    h+='<p class="note">Nothing quite like this exists on '+esc(W(L).name)+'. Keep it for your heirs, show a scholar, or pawn it as a one-of-a-kind curiosity.</p>';
+    h+='<p class="note">There\'s nothing like it here.</p>';
     h+=row({a:"scholar",t:"Show a university scholar",d:x.shown?"They're still arguing about it in the faculty lounge.":"Earn smarts, standing, and a quiet curiosity grant.",r:x.shown?"Shown":"Visit",off:!!x.shown});
     m.scholar=()=>{if(x.shown)return;x.shown=1;const grant=money(L,0.18);L.cash+=grant;add(L,"sma",6);add(L,"rep",6);add(L,"hap",5);done("You showed your "+x.t+" from "+eN(fw)+" to a university professor. They turned it over for twenty minutes, whispered 'impossible,' and pressed "+fmt(L,grant)+" into your hand to let them sketch it.");};
-    h+=row({a:"pawn",t:"Pawn as an impossible curiosity",d:"Three times ordinary value—they have no idea what it is.",r:price(L,curio)});
+    h+=row({a:"pawn",t:"Pawn as an impossible curiosity",d:"Three times what it's worth. They've no idea what it is.",r:price(L,curio)});
     m.pawn=()=>{const v=money(L,curio);L.cash+=v;letGo(L,x,"sold",{got:v});done("You pawned your off-world "+x.t+" for "+fmt(L,v)+". The pawnbroker put it straight in the safe and asked if you had any more.");};
   }
   h+=row({a:"sell",t:"Sell it",d:"It'd be somebody else's",r:price(L,worth(x))})+row({a:"bury",t:"Bury it in the garden",d:"You'd have to remember where"})+row({a:"bin",t:"Put it out with the bins",d:"It's only a thing"});
@@ -8883,9 +8885,9 @@ function openTrees(){
   sheet("Family trees",h,openRecords);bind(m);
 }
 function grave(L){
-  const bk=L.bucket?[L.bucket.filter(x=>x.done).length,L.bucket.length]:null;
+  const bk=L.bucket&&L.bucket.length?[L.bucket.filter(x=>x.done).length,L.bucket.length]:null;
   return {name:L.name,world:L.world,wname:"Earth-"+W(L).num+", "+W(L).name,country:L.country,age:L.age,cause:L.cause,yr:yearStr(L),net:netWorth(L),netS:fmt(L,netWorth(L)),
-    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married,start:L.start,fam:L.fam||L.id,lid:L.id,tree:branch(L),...(bk?{bucket:bk}:{}),...(L.altOf?{altOf:L.altOf}:{})};
+    job:L.job?L.job.t:(L.jobsHeld.slice(-1)[0]||null),edu:eduName(L),kids:kids(L).length,worlds:L.visited.length,seen:L.visited.slice(),gen:L.gen,married:!!L.flags.married,start:L.start,...(L.kin?{kin:L.kin}:{}),fam:L.fam||L.id,lid:L.id,tree:branch(L),...(bk?{bucket:bk}:{}),...(L.altOf?{altOf:L.altOf}:{})};
 }
 // The extra details the life card needs. got is shared with L, so achievements earned by dying are included.
 function cardInfo(L){face(L);return {ep:epitaph(L),face:{skin:L.skin,hair:L.hair,sex:L.sex,hap:Math.round(L.s.hap)},...(o=>({best:o.best,sorry:o.sorry}))(obituary(L)),got:L.got=L.got||[],...(L.dayR?{day:L.dayR}:{})};}
@@ -9126,41 +9128,36 @@ function mgList(L){
   // put the world's own games first
   return out.sort((a,b)=>(t[b.k]?1:0)-(t[a.k]?1:0));
 }
-let MG=null,MG_RETURN=null;
+let MG=null;
 function mgOpen(title,html){$("mgT").textContent=title;$("mgB").innerHTML=html;$("mg").hidden=false;}
+function mgQuit(){if(MG&&MG.quit)return MG.quit();mgClose();openActs();}
 function mgClose(){if(MG&&MG.stop)MG.stop();MG=null;$("mg").hidden=true;}
-function mgEnd(L,key,text){if(/without a scratch!|a perfect 10!|6 of 6 right|six in a row!/.test(text))(L.won=L.won||[]).push("game");if(MG&&MG.stop)MG.stop();MG=null;lg(L,text);save();render();$("mgB").innerHTML='<p class="mgr">'+esc(text)+chips(CHANGES)+'</p><button class="btn pri wide" id="mgOk">Done</button>';$("mgOk").onclick=()=>{mgClose();if(MG_RETURN){const f=MG_RETURN;MG_RETURN=null;f();}else openActs();};$("mgOk").focus();}
+function mgEnd(L,key,text){if(/without a scratch!|a perfect 10!|6 of 6 right|six in a row!/.test(text))(L.won=L.won||[]).push("game");if(MG&&MG.stop)MG.stop();MG=null;lg(L,text);save();render();$("mgB").innerHTML='<p class="mgr">'+esc(text)+chips(CHANGES)+'</p><button class="btn pri wide" id="mgOk">Done</button>';$("mgOk").onclick=()=>{mgClose();openActs();};$("mgOk").focus();}
 
 // ===== Optional High-Stakes Minigames (driving test, tough interviews, prison break) =====
+// Playing well can't stand in for getting ready: hits move the chance that you'd already earned up or down, and leaving early counts as missing the rest.
+const STAKEX=[0.5,0.75,1,1.4],stakeOdds=(p,hits)=>Math.min(0.95,p*STAKEX[hits]);
 function offerStake(o){
   if(!prefs().stakes)return o.onAuto();
-  const pct=Math.round(clamp((o.odds||0.5)*100,8,92));
-  const h='<div class="stake-card"><b>'+esc(o.title)+'</b><p>'+esc(o.desc)+'</p></div>'+
-    '<p class="dim">Your preparation gives you about '+pct+'% odds—a wider green target if you play it yourself.</p>'+
-    '<div class="pin"><button class="btn pri wide" data-a="play">'+esc(o.btn||"Play minigame")+'</button><button class="btn wide center" data-a="auto">Let fate decide</button></div>';
-  sheet(o.title,h,o.back);
+  const p=o.odds||0.5,pc=h=>Math.round(stakeOdds(p,h)*100);
+  sheet(o.title,'<div class="stake-card"><b>Your chance is about '+Math.round(p*100)+'%</b><p>'+esc(o.desc)+' Hit the green three times, and it\'s '+pc(3)+'%. Miss them all, and it\'s '+pc(0)+'%.</p></div><p class="dim">You only get one go. If you leave early, the rest count as misses.</p>'+
+    '<div class="pin"><button class="btn pri wide" data-a="play">'+esc(o.btn||"Play")+'</button><button class="btn wide center" data-a="auto">Leave it to chance</button></div>',o.back);
   bind({auto:()=>o.onAuto(),play:()=>playStakeTiming(o)});
 }
 function playStakeTiming(o){
-  closeSheet();
-  const baseW=clamp(Math.round(14+(o.odds||0.5)*22),14,34);
-  let hits=0,tries=0,pos=0,dir=1,raf=0,zone=0,width=0,speed=0,last=performance.now();
-  const newZone=()=>{width=Math.max(10,baseW-tries*3);zone=rr(10,88-width);speed=0.85+tries*0.4;};
-  newZone();
-  MG_RETURN=o.back||null;
-  mgOpen(o.title,'<p class="mgd">'+esc(o.desc)+' (Need 2 of 3)</p><div class="tb"><i id="tz"></i><b id="tm"></b></div><p class="mgs" id="ts">Try 1 of 3 · 0 hits</p><button class="btn pri wide big" id="tgo">Stop!</button>');
+  const L=S.cur,p=o.odds||0.5,baseW=clamp(Math.round(14+p*18),14,30);if(L.done.includes(o.key))return after(null);
+  L.done.push(o.key);save();closeSheet();// used up now, so that reloading the page isn't another go
+  let hits=0,tries=0,pos=0,dir=1,raf=0,zone=0,width=0,speed=0,last=performance.now(),over_=false;
+  const newZone=()=>{width=Math.max(10,baseW-tries*3);zone=rr(10,88-width);speed=1+tries*0.4;};newZone();
+  mgOpen(o.title,'<p class="mgd">'+esc(o.desc)+'</p><div class="tb"><i id="tz"></i><b id="tm"></b></div><p class="mgs" id="ts">Go 1 of 3</p><button class="btn pri wide big" id="tgo">Stop!</button>');
   const draw=()=>{$("tz").style.left=zone+"%";$("tz").style.width=width+"%";$("tm").style.left=pos+"%";};
   const step=()=>{const now=performance.now();pos+=dir*speed*Math.min(50,now-last)*0.06;last=now;if(pos>=100){pos=100;dir=-1;}if(pos<=0){pos=0;dir=1;}draw();raf=requestAnimationFrame(step);};
-  MG={stop:()=>cancelAnimationFrame(raf),key:()=>$("tgo").click()};
+  const end=()=>{if(over_)return;over_=true;mgClose();if(S.cur!==L)return;L.done=L.done.filter(k=>k!==o.key);o.onDone(ch(stakeOdds(p,hits)));};
+  MG={stop:()=>cancelAnimationFrame(raf),key:()=>$("tgo").click(),quit:end};
   $("tgo").onclick=()=>{
-    if(tries>=3)return;
-    const hit=pos>=zone&&pos<=zone+width;tries++;if(hit)hits++;
-    $("ts").textContent=(hit?"Nailed it! ":"Missed. ")+(tries<3?"Try "+(tries+1)+" of 3 · "+hits+" hit"+(hits===1?"":"s"):hits>=2?"You pulled it off!":"Not quite.");
-    if(tries>=3){
-      cancelAnimationFrame(raf);$("tgo").disabled=true;
-      const won=hits>=2;
-      setTimeout(()=>{mgClose();MG_RETURN=null;o.onDone(won);},480);
-    }else newZone();
+    if(tries>=3)return;const hit=pos>=zone&&pos<=zone+width;tries++;if(hit)hits++;
+    $("ts").textContent=(hit?"Got it! ":"Missed. ")+(tries<3?"Go "+(tries+1)+" of 3":"That makes it "+Math.round(stakeOdds(p,hits)*100)+"%.");
+    if(tries>=3){cancelAnimationFrame(raf);$("tgo").disabled=true;setTimeout(end,1100);}else newZone();
   };
   draw();raf=requestAnimationFrame(step);$("tgo").focus();
 }
@@ -9320,7 +9317,7 @@ function openPrefs(){
   const p=prefs(),seg=(k,opts)=>'<div class="seg" role="group">'+opts.map(([v,l])=>'<button class="fc" data-p="'+k+'" data-v="'+v+'" aria-pressed="'+(String(p[k])===String(v))+'">'+l+'</button>').join("")+'</div>';
   const h='<div class="card"><small>Appearance</small><b>Theme</b>'+seg("theme",[["auto","Auto"],["light","Light"],["dark","Dark"]])+'</div>'+
     '<div class="card"><small>Reading</small><b>Text size</b>'+seg("size",[["md","Normal"],["lg","Large"],["xl","Larger"]])+'</div>'+
-    '<div class="card"><small>Gameplay</small><b>High-stakes minigames</b><p>Offer an optional minigame for driving tests, tough interviews, and prison escapes.</p>'+seg("stakes",[["true","Offer minigames"],["false","Always auto-resolve"]])+'</div>'+
+    '<div class="card"><small>Gameplay</small><b>High-stakes minigames</b><p>For driving tests, big interviews and prison breaks. It helps a bit if you play well.</p>'+seg("stakes",[["true","Offer minigames"],["false","Always auto-resolve"]])+'</div>'+
     '<div class="card"><small>Desktop shortcuts</small><b>Keyboard controls</b><p><b>Space / Enter</b> Age up or continue · <b>1–9</b> Pick a choice · <b>Esc</b> Close sheet · <b>C</b> Career · <b>A</b> Assets · <b>P</b> People · <b>V</b> Activities · <b>R</b> Records</p></div>';
   sheet("Preferences",h,openRecords);
   $("shB").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
@@ -9655,8 +9652,8 @@ function mem(){
   if(!S.mem){S.mem={worlds:[],tales:[],lives:S.graves.length};S.graves.forEach(g=>(g.seen||[g.world]).forEach(i=>{if(!S.mem.worlds.includes(i))S.mem.worlds.push(i);}));}
   const L=S.cur,put=(k,l)=>(l||[]).forEach(i=>{if(WM[i]&&!S.mem[k].includes(i))S.mem[k].push(i);});
   if(L){const f=L.visited.filter(i=>WM[i]&&!S.mem.worlds.includes(i));if(f.length)L.fresh=(L.fresh||[]).concat(f);put("worlds",L.visited);put("tales",L.tales);}
-  const on=i=>!WM[i].secret;// the secret Earths are kept with the rest, but counted apart
-  return {worlds:new Set(S.mem.worlds.filter(on)),tales:new Set(S.mem.tales.filter(on)),lives:S.mem.lives,sec:new Set(S.mem.worlds.filter(i=>!on(i))),shut:S.mem.shut||0};
+  const on=i=>WM[i]&&!WM[i].secret&&!WM[i].custom,sec=i=>WM[i]&&WM[i].secret;// the secret Earths are kept with the rest, but counted apart. Mashed ones aren't on the list
+  return {worlds:new Set(S.mem.worlds.filter(on)),tales:new Set(S.mem.tales.filter(on)),lives:S.mem.lives,sec:new Set(S.mem.worlds.filter(sec)),shut:S.mem.shut||0};
 }
 // Runs on every save, so nothing that changes a life has to remember to call it.
 function checkAch(){
@@ -9747,7 +9744,7 @@ function openStart(o,back,altFrom){
   if(o.w&&o.w.startsWith("mix__"))ensureMixedWorld(o.w);
   const w=WM[o.w],L=S.cur,busy=L&&L.alive;
   let h='<div class="blurb"><div class="bh">'+globe(w,54)+'<div><b>'+esc(w.name)+'</b><small>'+esc(eN(w))+'</small></div></div><p>'+esc(w.short)+'</p></div>'+
-    '<p class="lead" style="margin-top:12px">'+(o.n?'<b>'+esc(o.n)+'</b> was':"You'd be")+' born'+(o.s?' a '+(o.s==="f"?"girl":"boy"):'')+(o.c?' in '+esc((o.t?o.t+", ":"")+o.c):'')+(o.y!=null?', '+esc(w.yr(o.y)):'')+(o.n&&o.a!=null?', and died at '+o.a:'')+'. '+(o.st?"You'd start with the same stats. ":"")+'What happens next is up to you.'+(altFrom?" When this life ends, you'll see both timelines side by side.":"")+'</p>';
+    '<p class="lead" style="margin-top:12px">'+(o.n?'<b>'+esc(o.n)+'</b> was':"You'd be")+' born'+(o.s?' a '+(o.s==="f"?"girl":"boy"):'')+(o.c?' in '+esc((o.t?o.t+", ":"")+o.c):'')+(o.y!=null?', '+esc(w.yr(o.y)):'')+(o.n&&o.a!=null?', and died at '+o.a:'')+'. '+(o.st?"You'd start with the same stats. ":"")+'What happens next is up to you.'+(altFrom?(altFrom.kin?" You'll have the same family.":" You'll have a different family, because this life is from before they were written down.")+" At the end, you'll see both lives side by side.":"")+'</p>';
   if(o.st)h+='<div class="stats card">'+STATS.map(([k,n],i)=>'<div class="st"><span>'+n+'</span><i><em class="'+(o.st[i]<25?"lo":o.st[i]<50?"md":"hi")+'" style="width:'+o.st[i]+'%"></em></i><b>'+o.st[i]+'%</b></div>').join("")+'</div>';
   h+='<div class="form"><label for="stN">Your name</label><input id="stN" maxlength="40" autocomplete="off" value="'+esc(o.n||"")+'" placeholder="Random"></div>';
   h+='<div class="pin">'+(busy?'<p class="dim center">This ends your current life, '+esc(L.name)+', without a record.</p>':'')+'<button class="btn pri wide" data-a="go">Live this life</button><button class="btn wide center" data-a="no">'+(back?"Back":busy?"Keep my current life":"Choose a different life")+'</button></div>';
@@ -9755,7 +9752,7 @@ function openStart(o,back,altFrom){
   bind({no:()=>back?back():L?closeSheet():openNew(),go:()=>{
     onLeave=null;const nm=$("stN").value.trim(),st=o.st&&Object.fromEntries(STATS.map(([k],i)=>[k,o.st[i]]));
     const altOf=altFrom?altSnapshot(altFrom):null;
-    const N=newLife({world:o.w,country:o.c,city:o.t,sex:o.s,year:o.y,name:nm||null,inherit:st,altOf});
+    const N=newLife({world:o.w,country:o.c,city:o.t,sex:o.s,year:o.y,name:nm||null,inherit:st,altOf,kin:altFrom&&altFrom.start?altFrom.kin:null});
     S.cur=N;Q=[];closeSheet();save();render();jing("born");}});
 }
 function resume(){if(!S.cur)openNew();else if(!S.cur.alive)deathScreen();else if(Q.length)nextEv();}
@@ -10084,7 +10081,7 @@ function openCareer(){
         const big=j[2]>=3||j[1]>=w.cost*4;
         if(!big||!prefs().stakes)return finish();
         let p=j[3]<=20&&j[1]>=150000?0.12+L.s.loo/600+L.s.rep/800:0.35+(L.s.sma-j[3])/120+L.s.loo/500+subOdds(L,j);
-        offerStake({title:"Interview: "+j[0],desc:"Keep your nerve in front of the panel. Hit 2 of 3 green zones to land the offer.",odds:clamp(p*100,15,85)/100,btn:"Play the interview",back:openCareer,onAuto:()=>finish(),onDone:won=>finish(won)});
+        offerStake({key:"apply:"+j[0],title:"Interview: "+j[0],desc:"Don't let them see you sweat.",odds:clamp(p*100,15,85)/100,btn:"Do it yourself",back:openCareer,onAuto:()=>finish(),onDone:won=>finish(won)});
       };});
   }else if(!L.job&&!sc)h+='<p class="note">You can start applying for jobs at 16.</p>';
   sheet(sc?"School":"Career",h);bind(m);showNew(L,"work","");
@@ -10157,7 +10154,7 @@ const oneLife=L=>!L||typeof L==="object"&&typeof L.name==="string"&&typeof L.age
 function readCopy(t){// what's in the file, or null if it isn't one of ours
   try{
     const f=JSON.parse(t),x=f&&f.game==="otherlives"&&f.save;if(!x||!Array.isArray(x.graves)||!oneLife(x.cur)||!oneLife(x.park)||!x.graves.every(g=>g&&typeof g.name==="string"&&typeof g.age==="number"))return null;
-    const o=tame(x,0);if(o.cur&&!WM[o.cur.world])o.cur=null;if(o.park&&!WM[o.park.world])o.park=null;return {at:/^\d{4}-\d\d-\d\d$/.test(f.at)?f.at:null,s:o};
+    const o=tame(x,0);restoreCustomWorlds(o);if(o.cur&&!WM[o.cur.world])o.cur=null;if(o.park&&!WM[o.park.world])o.park=null;return {at:/^\d{4}-\d\d-\d\d$/.test(f.at)?f.at:null,s:o};
   }catch(e){return null;}
 }
 function putIn(x){// swaps everything for what's in x. If it won't run, everything goes back.
@@ -10245,7 +10242,7 @@ function deathScreen(){
   if(hs.length){h+='<h4>Carry on as your child</h4>'+(L.shop?'<p class="dim">Whoever you choose gets the keys to '+esc(shopN(L))+(L.shop.y?", and a relative who remembers what you did":"")+'.</p>':'');hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
   {const gs=gks(L);if(gs.length){h+='<h4>Or as your grandchild</h4>';gs.forEach((k,i)=>{h+=row({a:"z"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["z"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}}
   if(L.gen>1||kids(L).length){h+=row({a:"tree",t:"Family tree",d:"Where this life fits"});m.tree=()=>{TREEBACK=deathScreen;openTree();};}
-  h+='<button class="btn wide center" data-a="again">Live this birth again (parallel timeline)</button><button class="btn wide center" data-a="card">Share this life</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(finG,deathScreen);m.again=()=>openStart(startOf(finG),deathScreen,finG);
+  h+='<button class="btn wide center" data-a="again">Live this birth again</button><button class="btn wide center" data-a="card">Share this life</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(finG,deathScreen);m.again=()=>openStart(startOf(finG),deathScreen,finG);
   sheet("Rest in peace",h);bind(m);
 }
 
@@ -10264,16 +10261,11 @@ const BUCKET_POOL=[
   ["age80",()=>"Live to see your 80th birthday",L=>L.age>=80,()=>true],
   ["clean",()=>"Reach 50 without ever seeing prison",L=>L.age>=50&&!L.jail&&!(L.tl&&L.tl.jail)&&!L.flags.jailed,()=>true]
 ];
-function rollBucket(L){
-  const pool=BUCKET_POOL.filter(g=>g[3](L));
-  const picked=[];
-  for(let i=0;i<3&&pool.length;i++){
-    const idx=Math.floor(mix(L,"bk"+i)*pool.length);
-    const g=pool.splice(idx,1)[0];
-    picked.push({id:g[0],t:g[1](L),done:0});
-  }
+function rollBucket(L){// nothing that's done already, and nothing that you can't do any more. No list at all if you were past 60 before there were any
+  const pool=L.age>60?[]:BUCKET_POOL.filter(g=>g[3](L)&&!g[2](L)&&!(g[0]==="clean"&&(L.jail||L.age>=45||L.flags.jailed||L.tl&&L.tl.jail))),picked=[];
+  for(let i=0;i<3&&pool.length;i++){const g=pool.splice(Math.floor(mix(L,"bk"+i)*pool.length),1)[0];picked.push({id:g[0],t:g[1](L),done:0});}
   L.bucket=picked;
-  lg(L,"Now that you're grown, you jotted down three things to do before you die: "+picked.map(x=>x.t.toLowerCase()).join("; ")+".");
+  if(picked.length)lg(L,(L.age<=21?"You're grown up now, so you've":"You've")+" written down "+(picked.length>1?"some things":"one thing")+" to do before you die: "+picked.map(x=>x.t[0].toLowerCase()+x.t.slice(1)).join("; ")+".");
 }
 function checkBucket(L){
   if(!L||!L.bucket||!L.alive)return;
@@ -10284,14 +10276,14 @@ function checkBucket(L){
     const def=BUCKET_POOL.find(g=>g[0]===item.id);
     if(def&&def[2](L)){
       item.done=L.age;add(L,"hap",6);add(L,"rep",3);
-      lg(L,"Bucket list checked off: "+item.t+".");
+      lg(L,"One off the list: "+item.t[0].toLowerCase()+item.t.slice(1)+".");
       newly.push(item.t);
     }
   });
   if(newly.length)achPop(newly,"Bucket list");
   if(L.bucket.length&&L.bucket.every(x=>x.done)&&!L.flags.bucketAll){
     L.flags.bucketAll=1;add(L,"hap",10);
-    lg(L,"You ticked off every last thing on your bucket list. Not bad at all.");
+    lg(L,"That's everything on your list. You've turned it over, to see if there's a back.");
     achPop(["Full Bucket List"],"All 3 goals completed");
   }
 }
@@ -10340,7 +10332,7 @@ function openCompare(g,back){
 }
 
 // ===== Mash Two Earths: Custom World Mixer =====
-const MIX_TABLES=[BIGD,BOATS,DIS,DRV,FEAST,GL,GYMS,LESSON,MID,PARKS,POSTS,SHOPS,SOUV,SPOWN,STARS,VENT];
+const MIX_TABLES=[NAMED,GANGS,ODDHOB,BIGD,BOATS,DIS,DRV,FEAST,GL,GYMS,LESSON,MID,PARKS,POSTS,SHOPS,SOUV,SPOWN,STARS,VENT];
 function ensureMixedWorld(id){
   if(WM[id])return WM[id];
   const m=/^mix__([a-z0-9_]+)__([a-z0-9_]+)$/.exec(id);if(!m)return null;
@@ -10370,20 +10362,15 @@ function ensureMixedWorld(id){
   MGT[id]=Object.assign({},MGT[b.id]||{},MGT[a.id]||{});
   return w;
 }
-function restoreCustomWorlds(){
-  const ids=new Set();
-  if(S.cur&&S.cur.world)ids.add(S.cur.world);
-  if(S.park&&S.park.world)ids.add(S.park.world);
-  (S.graves||[]).forEach(g=>{if(g.world)ids.add(g.world);(g.seen||[]).forEach(x=>ids.add(x));});
-  if(S.cur&&S.cur.visited)S.cur.visited.forEach(x=>ids.add(x));
-  ids.forEach(id=>{if(typeof id==="string"&&id.startsWith("mix__"))ensureMixedWorld(id);});
+function restoreCustomWorlds(x){// puts back every mashed Earth that's mentioned anywhere in a save: lives, records, things, and the list of places you've been
+  new Set(JSON.stringify(x||S).match(/mix__[a-z0-9]+__[a-z0-9]+/g)||[]).forEach(ensureMixedWorld);
 }
 let mixPick=["steamrome","cats"];
 function openMixer(back){
   const been=mem().worlds;
   const list=WORLDS.filter(w=>w.grp!=="era");
   const opt=(cur)=>list.map(w=>'<option value="'+w.id+'"'+(w.id===cur?' selected':'')+'>'+esc((been.has(w.id)?"\u2713 ":"")+w.name+" ("+eN(w)+")")+'</option>').join("");
-  const h='<p class="lead">Blend any two Earths into a custom world. World A sets the geography, calendar, and currency; World B blends in careers, news, rides, and accents.</p>'+
+  const h='<p class="lead">Put two Earths together. The first is where you live. The second brings its jobs, its news and its rides.</p>'+
     '<div class="mix-box"><div class="mix-grid"><div><label for="mixA"><b>World A</b> <small>(setting)</small></label><select id="mixA" style="width:100%">'+opt(mixPick[0])+'</select></div>'+
     '<div><label for="mixB"><b>World B</b> <small>(twist)</small></label><select id="mixB" style="width:100%">'+opt(mixPick[1])+'</select></div></div>'+
     '<button class="btn wide center" id="mixRnd" type="button" style="margin-top:10px">Shuffle a random mash-up</button></div>'+
@@ -10558,13 +10545,13 @@ function start(data){
   [["bCareer","career"],["bAssets","assets"],["bPeople","people"],["bActs","acts"]].forEach(([i,k])=>$(i).insertAdjacentHTML("afterbegin",ico(k)));
   $("bCareer").onclick=()=>openPage("work",openCareer);$("bAssets").onclick=()=>openPage("assets",openAssets);$("bPeople").onclick=()=>openPage("people",openPeople);$("bActs").onclick=()=>openPage("acts",openActs);$("age").onclick=ageBtn;
   $("banner").addEventListener("click",e=>{if(e.target.closest(".bg"))knock();});
-  $("shX").onclick=closeSheet;$("mgX").onclick=()=>{mgClose();openActs();};$("bRec").onclick=openRecords;$("bSnd").onclick=()=>setSnd(!S.snd);sndBtn();document.addEventListener("pointerdown",()=>{if(S.snd)auStart();},true);document.addEventListener("visibilitychange",()=>{if(document.hidden)auStop();else auStart();});$("bNew").onclick=()=>{pickW=S.cur?S.cur.world:null;openNew();};
+  $("shX").onclick=closeSheet;$("mgX").onclick=mgQuit;$("bRec").onclick=openRecords;$("bSnd").onclick=()=>setSnd(!S.snd);sndBtn();document.addEventListener("pointerdown",()=>{if(S.snd)auStart();},true);document.addEventListener("visibilitychange",()=>{if(document.hidden)auStop();else auStart();});$("bNew").onclick=()=>{pickW=S.cur?S.cur.world:null;openNew();};
   $("sh").addEventListener("click",e=>{if(e.target.id==="sh"&&S.cur&&S.cur.alive)closeSheet();});
   document.addEventListener("click",()=>{SNAP=S.cur?snap(S.cur):null;CHANGES=[];},true);
   document.addEventListener("keydown",e=>{
     const tag=(e.target&&e.target.tagName)||"",typing=/^(INPUT|TEXTAREA|SELECT)$/.test(tag);
     if(!$("mg").hidden&&MG){
-      if(e.key==="Escape"){e.preventDefault();mgClose();if(MG_RETURN){const f=MG_RETURN;MG_RETURN=null;f();}else openActs();return;}
+      if(e.key==="Escape"){e.preventDefault();mgQuit();return;}
       if(e.key===" "||e.key==="Enter"){if(MG.key){e.preventDefault();MG.key();}}
       else if(e.key==="ArrowLeft"&&MG.left){e.preventDefault();MG.left();}
       else if(e.key==="ArrowRight"&&MG.right){e.preventDefault();MG.right();}
