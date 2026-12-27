@@ -434,6 +434,15 @@ function paintPoster(el, s, opt) {
   }
 }
 
+function rowThumb(s) {
+  const u = posterUrl(s, false);
+  return u ? `<img class="bthumb" src="${esc(u)}" alt="" loading="lazy">` : `<span class="bthumb" style="${artVars(s)}"></span>`;
+}
+function tipCard(s, subHtml) {
+  const u = posterUrl(s, false);
+  return `<div class="tip-in">${u ? `<img class="tip-thumb" src="${esc(u)}" alt="">` : ''}<div><b>${esc(s.t)}</b><small>${subHtml}</small></div></div>`;
+}
+
 /* ---------- browse ---------- */
 const lazy = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { lazy.unobserve(e.target); paintPoster(e.target, S[+e.target.dataset.sid]); } }), {rootMargin: '300px'}) : null;
 function shelf(title, list, top10, seeAllAction, minLen) {
@@ -441,7 +450,7 @@ function shelf(title, list, top10, seeAllAction, minLen) {
   const id = 'sh' + (hash(title) % 1e6);
   const seeAll = seeAllAction ? `<button type="button" class="see-all" data-seeall="${esc(seeAllAction)}">See all →</button>` : '';
   return `<section class="shelf"><div class="hd"><div class="hd-left"><h3>${esc(title)}</h3>${seeAll}</div><div class="nav"><button type="button" class="btn" data-scroll="${id}" data-d="-1" aria-label="Scroll ${esc(title)} back">‹</button><button type="button" class="btn" data-scroll="${id}" data-d="1" aria-label="Scroll ${esc(title)} forward">›</button></div></div>
-   <div class="rowx${top10 ? ' top10' : ''}" id="${id}">${list.map((s, i) => `<button type="button" data-open="${s.id}" aria-label="${esc(s.t)} (${s.i.toFixed(1)} on IMDb, ${esc(s.n[0])})">${top10 ? `<span class="n" aria-hidden="true">${i + 1}</span>` : ''}<div class="poster ph" data-sid="${s.id}"></div><small>${s.i.toFixed(1)} · ${esc(s.n[0])}</small></button>`).join('')}</div></section>`;
+   <div class="rowx${top10 ? ' top10' : ''}" id="${id}">${list.map((s, i) => `<button type="button" data-open="${s.id}" aria-label="${esc(s.t)} (${s.i.toFixed(1)} on IMDb, ${esc(s.n[0])})">${top10 ? `<span class="n" aria-hidden="true">${i + 1}</span>` : ''}<div class="poster ph" data-sid="${s.id}"></div><small>${logo(s.ng, 1)}<span>${s.i.toFixed(1)} · ${esc(s.n[0])}</span></small></button>`).join('')}</div></section>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-scroll]');
@@ -487,8 +496,9 @@ function drawBrowse() {
     heroShow = pool[hash(d.toDateString()) % pool.length];
   }
   const s = heroShow, last = store.get('lastOpened', null), lastS = last != null && byTitle.get(String(last).toLowerCase());
+  const heroBg = posterUrl(s, true) || posterUrl(s, false);
   $('hero').setAttribute('style', artVars(s));
-  $('hero').innerHTML = `<div class="poster" id="heroPoster"></div>
+  $('hero').innerHTML = `${heroBg ? `<div class="hero-bg" style="background-image:url('${esc(heroBg)}')" aria-hidden="true"></div>` : ''}<div class="poster" id="heroPoster"></div>
    <div class="hero-body">
     <div class="hero-head">
      <p class="meta">${logo(s.ng, 1)}<span>${esc(yrs(s))} · ${esc(FAM[s.f][0])} · ${s.i.toFixed(1)} on IMDb</span></p>
@@ -651,8 +661,10 @@ const TOP = {
   w: ['Top-series Emmys', s => s.w.length + s.v / 1e6, s => String(s.w.length), s => s.w.map(w => w.slice(1)).join(', '), s => s.w.length > 0, t => `${t} won the most top-series Emmys`]
 };
 let topBy = store.get('topBy', 'i');
+let topView = store.get('topView', 'list');
 $('topBy').innerHTML = Object.keys(TOP).map(k => `<button type="button" data-k="${k}">${TOP[k][0]}</button>`).join('');
 $('topBy').onclick = e => { const b = e.target.closest('button'); if (!b) return; topBy = b.dataset.k; store.set('topBy', topBy); drawTop(); };
+$('topView').onclick = e => { const b = e.target.closest('button'); if (!b) return; topView = b.dataset.k; store.set('topView', topView); drawTop(); };
 $('topN').onchange = drawTop;
 function textMatch(s, q) {
   if (!q) return true;
@@ -661,6 +673,7 @@ function textMatch(s, q) {
 }
 function drawTop() {
   $('topBy').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === topBy));
+  $('topView').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === topView));
   const [lab, val, fmt, sub, ok, title] = TOP[topBy];
   const all = S.filter(s => pass(s) && textMatch(s, F.q));
   const list = all.filter(ok).sort((a, b) => val(b) - val(a) || b.v - a.v);
@@ -680,10 +693,17 @@ function drawTop() {
   const topNet = Object.entries(nets).sort((a, b) => b[1] - a[1])[0];
   const emm = all.reduce((a, s) => a + s.w.length, 0);
   $('topFacts').innerHTML = `<div><b>${all.length}</b>${all.length === 1 ? 'show matches' : 'shows match'}</div><div><b>${avg.toFixed(1)}</b>average IMDb rating</div><div><b>${all.length ? Math.round(run / all.length * 100) : 0}%</b>still running</div><div><b>${topNet ? esc(topNet[0]) : '–'}</b>launched the most (${topNet ? topNet[1] : 0})</div><div><b>${emm}</b>${emm === 1 ? 'top-series Emmy' : 'top-series Emmys'}</div>`;
-  $('topBoard').innerHTML = shown.length ? shown.map((s, i) => {
-    const marks = (isWL(s) ? '<span class="tag-mark wl" title="On watchlist">★</span>' : '') + (isWD(s) ? '<span class="tag-mark wd" title="Watched">✓</span>' : '');
-    return `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}${marks}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span><span class="bar"><i style="width:${Math.max(2, (val(s) - min) / (max - min || 1) * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${esc(fmt(s))}<small>${esc(sub(s))}</small></span></li>`;
-  }).join('') : '<li class="empty">No shows match these filters.</li>';
+  $('topBoard').hidden = topView !== 'list';
+  $('topGrid').hidden = topView !== 'grid';
+  if (topView === 'grid') {
+    $('topGrid').innerHTML = shown.length ? shown.map((s, i) => `<button type="button" class="pgrid-item" data-open="${s.id}" aria-label="#${i + 1} ${esc(s.t)} (${esc(fmt(s))})"><span class="pgrid-rk">#${i + 1}</span><div class="poster ph" data-sid="${s.id}"></div><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}<span>${esc(fmt(s))} · ${esc(yrs(s))}</span></small></button>`).join('') : '<p class="empty">No shows match these filters.</p>';
+    $('topGrid').querySelectorAll('.poster.ph').forEach(p => { if (lazy) lazy.observe(p); else paintPoster(p, S[+p.dataset.sid]); });
+  } else {
+    $('topBoard').innerHTML = shown.length ? shown.map((s, i) => {
+      const marks = (isWL(s) ? '<span class="tag-mark wl" title="On watchlist">★</span>' : '') + (isWD(s) ? '<span class="tag-mark wd" title="Watched">✓</span>' : '');
+      return `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><span class="t-wrap">${rowThumb(s)}<span class="t-txt"><b>${esc(s.t)}${marks}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span></span></span><span class="bar"><i style="width:${Math.max(2, (val(s) - min) / (max - min || 1) * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${esc(fmt(s))}<small>${esc(sub(s))}</small></span></li>`;
+    }).join('') : '<li class="empty">No shows match these filters.</li>';
+  }
 }
 
 /* ---------- by year ---------- */
@@ -711,7 +731,7 @@ function drawYear() {
   $('yrListTitle').textContent = `Shows that premiered in ${yrSel} (${list.length})`;
   const mv = list.length ? list[0].v : 1;
   const visible = yrShowAll ? list : list.slice(0, 15);
-  $('yrBoard').innerHTML = visible.map((s, i) => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span><span class="bar"><i style="width:${Math.max(2, s.v / mv * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">~${fmtV(s.v)}<small>${s.i.toFixed(1)} on IMDb</small></span></li>`).join('') || '<li class="empty">Nothing yet.</li>';
+  $('yrBoard').innerHTML = visible.map((s, i) => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><span class="t-wrap">${rowThumb(s)}<span class="t-txt"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span></span></span><span class="bar"><i style="width:${Math.max(2, s.v / mv * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">~${fmtV(s.v)}<small>${s.i.toFixed(1)} on IMDb</small></span></li>`).join('') || '<li class="empty">Nothing yet.</li>';
   $('yrMore').innerHTML = list.length > 15 ? `<button type="button" class="btn sm" id="yrMoreBtn">${yrShowAll ? 'Show top 15' : `Show all ${list.length} premieres`}</button>` : '';
   if ($('yrMoreBtn')) $('yrMoreBtn').onclick = () => { yrShowAll = !yrShowAll; drawYear(); };
   const no1 = NO1.find(r => +r[0].slice(0, 4) === yrSel);
@@ -784,7 +804,33 @@ const MAP = {by: store.get('mapBy', 'sim'), k: 1, ox: 0, oy: 0, focus: null, hov
 const MB = [['sim', 'Similar shows'], ['f', 'Genre'], ['ng', 'Network'], ['dec', 'Decade'], ['c', 'Country'], ['cr', 'Creator']];
 $('mapBy').innerHTML = MB.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('');
 $('mapBy').onclick = e => { const b = e.target.closest('button'); if (!b) return; MAP.by = b.dataset.k; store.set('mapBy', MAP.by); MAP.fitted = false; drawMap(); };
-$('mapClearFocus').onclick = () => { MAP.focus = null; $('mapFind').value = ''; $('mapClearFocus').hidden = true; requestAnimationFrame(paintMap); };
+$('mapClearFocus').onclick = () => { MAP.focus = null; $('mapFind').value = ''; $('mapClearFocus').hidden = true; renderMapNeighbors(); requestAnimationFrame(paintMap); };
+function renderMapNeighbors() {
+  const box = $('mapNeighbors');
+  const s = MAP.focus != null ? S[MAP.focus] : null;
+  if (!s) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="map-nb-hd">
+    <h3>Nearest to ${esc(s.t)}</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+     <button type="button" class="btn sm pri" data-open="${s.id}">More info</button>
+     <button type="button" class="btn sm" id="mapNbClr">Clear</button>
+    </div>
+   </div>
+   <div class="map-nb-row">${s.sim.slice(0, 8).map(id => {
+     const n = S[id], u = posterUrl(n, false);
+     return `<button type="button" class="map-nb-card" data-maphop="${n.id}" title="Hop to ${esc(n.t)} on the map">${u ? `<img src="${esc(u)}" alt="" loading="lazy">` : ''}<b title="${esc(n.t)}">${esc(n.t)}</b><small>${n.i.toFixed(1)} · ${esc(n.n[0])}</small></button>`;
+   }).join('')}</div>`;
+  $('mapNbClr').onclick = () => $('mapClearFocus').click();
+}
+$('mapNeighbors').addEventListener('click', e => {
+  const h = e.target.closest('[data-maphop]');
+  if (!h) return;
+  const s = S[+h.dataset.maphop];
+  if (!s) return;
+  if (!pass(s)) { Object.assign(F, DEF_F, {fam: FK.slice()}); renderFilters(); }
+  MAP.focus = s.id; MAP.pendingCenter = true; drawMap();
+});
 const cv = $('mapCv'), ctx = cv.getContext('2d');
 function gkey(s, m) {
   if (m === 'f') return FAM[s.f][0];
@@ -939,6 +985,7 @@ function drawMap() {
     MAP.pendingCenter = false;
   }
   requestAnimationFrame(paintMap);
+  renderMapNeighbors();
 }
 function hit(mx, my) {
   let best = null, bd = 1e9;
@@ -974,13 +1021,13 @@ function hit(mx, my) {
     }
     const q = hit(...m), tip = $('mapTip');
     cv.style.cursor = q ? 'pointer' : 'grab';
-    if (q) { tip.style.display = 'block'; tip.innerHTML = `<b>${esc(q.s.t)}</b><small>${logo(q.s.ng, 1)}${esc(yrs(q.s))} · ${q.s.i.toFixed(1)} on IMDb</small>`; tip.style.left = Math.min(m[0] + 14, cv.clientWidth - 270) + 'px'; tip.style.top = (m[1] + 14) + 'px'; }
+    if (q) { tip.style.display = 'block'; tip.innerHTML = tipCard(q.s, `${logo(q.s.ng, 1)}${esc(yrs(q.s))} · ${q.s.i.toFixed(1)} on IMDb`); tip.style.left = Math.min(m[0] + 14, cv.clientWidth - 295) + 'px'; tip.style.top = Math.min(m[1] + 14, cv.clientHeight - 85) + 'px'; }
     else tip.style.display = 'none';
   });
   const end = e => {
     if (e.type === 'pointercancel' && drag && pointers.size === 1) { MAP.ox = drag.ox; MAP.oy = drag.oy; requestAnimationFrame(paintMap); }
     pointers.delete(e.pointerId);
-    if (e.type === 'pointerup' && drag && !moved && pointers.size === 0) { const q = hit(...pos(e)); if (q) { MAP.focus = q.s.id; requestAnimationFrame(paintMap); openShow(q.s); } }
+    if (e.type === 'pointerup' && drag && !moved && pointers.size === 0) { const q = hit(...pos(e)); if (q) { MAP.focus = q.s.id; renderMapNeighbors(); requestAnimationFrame(paintMap); openShow(q.s); } }
     if (pointers.size === 0) drag = null;
     else if (drag) drag = {p: [...pointers.values()][0], ox: MAP.ox, oy: MAP.oy};
   };
@@ -997,7 +1044,7 @@ function zoomAt(x, y, f) {
 }
 $('zIn').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.6);
 $('zOut').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1 / 1.6);
-$('zFit').onclick = () => { MAP.focus = null; $('mapFind').value = ''; fit(); requestAnimationFrame(paintMap); };
+$('zFit').onclick = () => { MAP.focus = null; $('mapFind').value = ''; fit(); renderMapNeighbors(); requestAnimationFrame(paintMap); };
 $('mapFind').addEventListener('change', e => {
   const s = byTitle.get(e.target.value.trim().toLowerCase());
   if (!s) return;
@@ -1370,7 +1417,7 @@ function hlStreak() {
    <p class="q" id="hlQtext"></p>
    <div class="duel">${cardHTML(0)}<span class="vs">or</span>${cardHTML(1)}</div>
    <p class="msg" id="hlMsg" aria-live="polite"></p>
-   <div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button><span class="note" style="margin:0">Tip: press 1 or 2 to pick, Enter for next.</span></div>`;
+   <div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button><span id="hlInspect" style="display:inline-flex;gap:6px;flex-wrap:wrap"></span><span class="note" style="margin:0">Tip: press 1 or 2 to pick, Enter for next.</span></div>`;
   $('hlQ').value = HL.q;
   const syncStyle = () => $('hlStyle').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === HL.style));
   syncStyle();
@@ -1389,7 +1436,7 @@ function hlStreak() {
     $('hlQtext').textContent = Q[st.k].q;
     cards.forEach((c, i) => fillCard(c, st.cur[i]));
     if (keep) { const i = st.cur.indexOf(keep); cards[i].querySelector('.ans').textContent = Q[st.k].fmt(Q[st.k].val(keep)) + ' ' + Q[st.k].lab; }
-    $('hlMsg').textContent = ''; $('hlMsg').className = 'msg'; $('hlNext').hidden = true;
+    $('hlMsg').textContent = ''; $('hlMsg').className = 'msg'; $('hlNext').hidden = true; $('hlInspect').innerHTML = '';
   }
   cards.forEach((c, i) => c.onclick = () => {
     if (c.disabled) return;
@@ -1404,6 +1451,7 @@ function hlStreak() {
       $('hlMsg').textContent = `Not this time. Your streak ends at ${st.score}.`; $('hlMsg').className = 'msg no';
       st.score = 0; st.win = null; $('hlNext').textContent = 'Play again';
     }
+    $('hlInspect').innerHTML = `<button type="button" class="pill" data-open="${a.id}">Info: ${esc(a.t)}</button><button type="button" class="pill" data-open="${b.id}">Info: ${esc(b.t)}</button>`;
     $('hlScore').textContent = st.score; $('hlNext').hidden = false; $('hlNext').focus();
   });
   $('hlNext').onclick = () => round(HL.style === 'stay' && st.win ? st.win : null);
@@ -1429,20 +1477,37 @@ function hlDaily() {
   }
   const saved = store.get('daily', {});
   const res = saved.day === day ? saved.res : [];
+  const dstats = Object.assign({played: 0, total: 0, streak: 0, best: 0, lastDay: ''}, store.get('dailyStats', {}));
+  const yest = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+  const yestStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
   $('hlBody').innerHTML = `<p class="note">Five questions, the same for everyone today, from well-known shows. A new set comes at midnight.</p>
-   <div class="score"><div><b id="dScore">0/5</b>today</div><div><b id="dRound">1</b>question</div></div>
+   <div class="score"><div><b id="dScore">0/5</b>today</div><div><b id="dRound">1</b>question</div><div><b id="dPlayed">${dstats.played}</b>days played</div><div><b id="dAvg">${dstats.played ? (dstats.total / dstats.played).toFixed(1) : '–'}</b>avg / 5</div><div><b id="dStreak">${dstats.streak}</b>day streak</div></div>
    <p class="q" id="hlQtext"></p><div class="duel">${cardHTML(0)}<span class="vs">or</span>${cardHTML(1)}</div>
    <p class="msg" id="hlMsg" aria-live="polite"></p>
    <ul class="daily-review" id="dReview" hidden></ul>
-   <div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button><button type="button" class="btn pri" id="dCopy" hidden>Share my result</button></div>`;
+   <div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button><span id="dInspect" style="display:inline-flex;gap:6px;flex-wrap:wrap"></span><button type="button" class="btn pri" id="dCopy" hidden>Share my result</button></div>`;
   const cards = [...$('hlBody').querySelectorAll('.card2')];
+  const recordDaily = sc => {
+    if (dstats.lastDay === day) return;
+    dstats.played++;
+    dstats.total += sc;
+    dstats.streak = dstats.lastDay === yestStr ? dstats.streak + 1 : 1;
+    dstats.best = Math.max(dstats.best, dstats.streak);
+    dstats.lastDay = day;
+    store.set('dailyStats', dstats);
+    $('dPlayed').textContent = dstats.played;
+    $('dAvg').textContent = (dstats.total / dstats.played).toFixed(1);
+    $('dStreak').textContent = dstats.streak;
+  };
   const done = () => {
     const sc = res.filter(Boolean).length;
+    recordDaily(sc);
     $('dScore').textContent = `${sc}/5`;
     $('dRound').textContent = 'Done';
     $('hlQtext').textContent = `You got ${sc} of 5 today.`;
     $('hlMsg').textContent = res.map(r => r ? '🟩' : '🟥').join(' ');
     $('hlMsg').className = 'msg';
+    $('dInspect').innerHTML = '';
     $('hlBody').querySelector('.duel').hidden = true; $('hlNext').hidden = true; $('dCopy').hidden = false;
     $('dReview').hidden = false;
     $('dReview').innerHTML = rounds.map(({k, pr}, idx) => {
@@ -1463,7 +1528,7 @@ function hlDaily() {
     $('dRound').textContent = `${i + 1}/5`; $('dScore').textContent = `${res.filter(Boolean).length}/5`;
     $('hlQtext').textContent = Q[k].q;
     cards.forEach((c, j) => fillCard(c, pr[j]));
-    $('hlMsg').textContent = ''; $('hlMsg').className = 'msg'; $('hlNext').hidden = true;
+    $('hlMsg').textContent = ''; $('hlMsg').className = 'msg'; $('hlNext').hidden = true; $('dInspect').innerHTML = '';
   }
   cards.forEach((c, j) => c.onclick = () => {
     if (c.disabled) return;
@@ -1472,6 +1537,7 @@ function hlDaily() {
     res.push(right); store.set('daily', {day, res});
     $('hlMsg').textContent = right ? 'Right!' : 'Not this time.'; $('hlMsg').className = 'msg ' + (right ? 'ok' : 'no');
     $('dScore').textContent = `${res.filter(Boolean).length}/5`;
+    $('dInspect').innerHTML = `<button type="button" class="pill" data-open="${pr[0].id}">Info: ${esc(pr[0].t)}</button><button type="button" class="pill" data-open="${pr[1].id}">Info: ${esc(pr[1].t)}</button>`;
     $('hlNext').textContent = res.length >= 5 ? 'See my score' : 'Next'; $('hlNext').hidden = false; $('hlNext').focus();
   });
   $('hlNext').onclick = round;
@@ -1628,7 +1694,10 @@ function drawChain(A, B) {
   if (!ch) { out.innerHTML = `<p class="note">No chain links ${esc(A.n)} and ${esc(B.n)} through the shows on this site.</p>`; return; }
   const summary = `${A.n} → ` + ch.map(([, sid, n]) => `${S[sid].t} → ${n}`).join(' → ');
   out.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px"><p class="big" style="font-size:28px;margin:0">${ch.length} ${ch.length === 1 ? 'step' : 'steps'} apart</p><button type="button" class="btn sm" id="ppCopyChain">Copy chain</button></div><div class="chain"><button type="button" class="pill p" data-person="${esc(A.n)}">${esc(A.n)}</button>` +
-    ch.map(([, sid, n]) => `<span class="arr">in</span><button type="button" class="pill" data-open="${sid}">${esc(S[sid].t)}</button><span class="arr">with</span><button type="button" class="pill p" data-person="${esc(n)}">${esc(n)}</button>`).join('') + '</div>';
+    ch.map(([, sid, n]) => {
+      const sh = S[sid], u = posterUrl(sh, false);
+      return `<span class="arr">in</span><button type="button" class="pill cs" data-open="${sid}">${u ? `<img src="${esc(u)}" alt="">` : ''}<span>${esc(sh.t)}</span></button><span class="arr">with</span><button type="button" class="pill p" data-person="${esc(n)}">${esc(n)}</button>`;
+    }).join('') + '</div>';
   $('ppCopyChain').onclick = () => shareUrl(`people/${encodeURIComponent(A.n)}/${encodeURIComponent(B.n)}`, 'Prime Time — Six Degrees', `${ch.length} ${ch.length === 1 ? 'step' : 'steps'}: ${summary}`);
 }
 $('ppGo').onclick = () => {
@@ -1665,16 +1734,43 @@ function drawPeople() {
     $('ppCard').hidden = false;
     $('ppCard').classList.add('pcard');
     $('ppCard').innerHTML = `<h3>${esc(p.n)}</h3><p class="note" style="margin-top:2px">${p.a.length ? `In ${p.a.length} ${p.a.length === 1 ? 'show' : 'shows'}` : ''}${p.a.length && p.c.length ? ' · ' : ''}${p.c.length ? `created ${p.c.length}` : ''} on this site · linked to ${reach.n.toLocaleString()} people, ${reach.d} steps away at most</p>
-     <ol class="board" style="margin-top:10px">${list.map(s => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${s.y}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${p.c.includes(s.id) ? (p.a.includes(s.id) ? 'creator and cast' : 'creator') : 'cast'}</small></span><span class="bar"><i style="width:${(s.i * 10).toFixed(0)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${s.i.toFixed(1)}<small>on IMDb</small></span></li>`).join('')}</ol>
+     <ol class="board" style="margin-top:10px">${list.map(s => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${s.y}</span><span class="t"><span class="t-wrap">${rowThumb(s)}<span class="t-txt"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${p.c.includes(s.id) ? (p.a.includes(s.id) ? 'creator and cast' : 'creator') : 'cast'}</small></span></span></span><span class="bar"><i style="width:${(s.i * 10).toFixed(0)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${s.i.toFixed(1)}<small>on IMDb</small></span></li>`).join('')}</ol>
      ${often.length ? `<p class="note" style="margin:14px 0 6px">Worked together more than once</p><div class="chips">${often.map(([m, l]) => `<button type="button" class="pill" data-person="${esc(m)}">${esc(m)} <span style="color:var(--mut)">${l.length}</span></button>`).join('')}</div>` : ''}
      <div class="ctl"><button type="button" class="btn sm" id="ppUseA">Connect from ${esc(p.n)}</button><button type="button" class="btn sm" id="ppShare">Copy link</button></div>`;
     $('ppUseA').onclick = () => { $('ppA').value = p.n; $('ppB').focus(); };
     $('ppShare').onclick = () => shareUrl('people/' + encodeURIComponent(p.n), p.n + ' — Prime Time', `${p.n} on Prime Time`);
     $('ppTitle').textContent = p.n;
   } else { $('ppCard').hidden = true; $('ppTitle').textContent = 'The people who connect TV'; }
-  const rows = [...PP.idx.values()].filter(x => x[PP.role].length >= 2).sort((a, b) => b[PP.role].length - a[PP.role].length || a.n.localeCompare(b.n)).slice(0, 40);
-  $('ppBoard').innerHTML = rows.map((x, i) => `<li class="row" tabindex="0" data-person="${esc(x.n)}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(x.n)}</b><small>${x[PP.role].map(id => esc(S[id].t)).slice(0, 4).join(', ')}${x[PP.role].length > 4 ? '…' : ''}</small></span><span class="bar"><i style="width:${(x[PP.role].length / rows[0][PP.role].length * 100).toFixed(0)}%"></i></span><span class="v">${x[PP.role].length}<small>shows</small></span></li>`).join('');
+  if (PP.role === 'd') {
+    if (!PP.duos) {
+      const pairs = new Map();
+      for (const s of S) {
+        const ppl = [...new Set(s.a.concat(s.cr))].sort();
+        for (let i = 0; i < ppl.length; i++) for (let j = i + 1; j < ppl.length; j++) {
+          const k = ppl[i] + '|' + ppl[j];
+          if (!pairs.has(k)) pairs.set(k, {a: ppl[i], b: ppl[j], shows: []});
+          pairs.get(k).shows.push(s.id);
+        }
+      }
+      PP.duos = [...pairs.values()].filter(x => x.shows.length >= 2)
+        .sort((x, y) => y.shows.length - x.shows.length || y.shows.reduce((a, id) => a + S[id].v, 0) - x.shows.reduce((a, id) => a + S[id].v, 0))
+        .slice(0, 40);
+    }
+    const maxD = PP.duos.length ? PP.duos[0].shows.length : 1;
+    $('ppBoard').innerHTML = PP.duos.map((d, i) => `<li class="row" tabindex="0" data-ppduo="${esc(d.a)}|${esc(d.b)}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(d.a)} &amp; ${esc(d.b)}</b><small>${d.shows.map(id => esc(S[id].t)).slice(0, 4).join(', ')}${d.shows.length > 4 ? '…' : ''}</small></span><span class="bar"><i style="width:${(d.shows.length / maxD * 100).toFixed(0)}%"></i></span><span class="v">${d.shows.length}<small>shows</small></span></li>`).join('');
+  } else {
+    const rows = [...PP.idx.values()].filter(x => x[PP.role].length >= 2).sort((a, b) => b[PP.role].length - a[PP.role].length || a.n.localeCompare(b.n)).slice(0, 40);
+    $('ppBoard').innerHTML = rows.map((x, i) => `<li class="row" tabindex="0" data-person="${esc(x.n)}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(x.n)}</b><small>${x[PP.role].map(id => esc(S[id].t)).slice(0, 4).join(', ')}${x[PP.role].length > 4 ? '…' : ''}</small></span><span class="bar"><i style="width:${(x[PP.role].length / rows[0][PP.role].length * 100).toFixed(0)}%"></i></span><span class="v">${x[PP.role].length}<small>shows</small></span></li>`).join('');
+  }
 }
+document.addEventListener('click', e => {
+  const duo = e.target.closest('[data-ppduo]');
+  if (!duo) return;
+  const [a, b] = duo.dataset.ppduo.split('|');
+  $('ppA').value = a; $('ppB').value = b;
+  $('ppGo').click();
+  $('ppChain').scrollIntoView({behavior: 'smooth', block: 'center'});
+});
 const reachCache = new Map();
 function connectCount(p) {
   if (reachCache.has(p.n)) return reachCache.get(p.n);
@@ -1727,8 +1823,21 @@ function drawPlaces(quick) {
   const when = whole ? era[4] : 'in ' + yspan(PLs.year, PLs.year);
   $('plTitle').textContent = shows.length ? `${shows.length} ${shows.length === 1 ? 'show is' : 'shows are'} set ${when}` : `No shows are set ${when}`;
   $('plListTitle').textContent = `The biggest shows set ${when}`;
+  const cityMap = new Map();
+  for (const dt of dots) {
+    if (!cityMap.has(dt.place)) cityMap.set(dt.place, {name: dt.place, lat: dt.lat, lon: dt.lon, ids: new Set()});
+    cityMap.get(dt.place).ids.add(dt.s.id);
+  }
+  const topCities = [...cityMap.values()].filter(c => c.ids.size >= 2).sort((a, b) => b.ids.size - a.ids.size).slice(0, 12);
+  $('plCities').innerHTML = topCities.length
+    ? `<span class="note" style="margin:0;align-self:center">Zoom to:</span>` + topCities.map(c => `<button type="button" class="pill" data-plzoom="${c.lat},${c.lon}">${esc(c.name)} <span style="color:var(--mut)">${c.ids.size}</span></button>`).join('')
+    : '';
   const lim = PLs.showAll ? shows.length : 25;
-  $('plBoard').innerHTML = shows.slice(0, lim).map((s, i) => { const here = dots.filter(d => d.s === s); return `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc([...new Set(here.map(d => d.place))].join(', '))}</small></span><span class="bar"><i style="width:${(s.v / shows[0].v * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${yspan(Math.min(...here.map(d => d.a)), Math.max(...here.map(d => d.b)))}<small>in the story</small></span></li>`; }).join('') || '<li class="empty">Try another era or clear the filters.</li>';
+  $('plBoard').innerHTML = shows.slice(0, lim).map((s, i) => {
+    const here = dots.filter(d => d.s === s);
+    const first = here[0];
+    return `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><span class="t-wrap">${rowThumb(s)}<span class="t-txt"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc([...new Set(here.map(d => d.place))].join(', '))}<button type="button" class="pl-zoom" data-plzoom="${first.lat},${first.lon}" aria-label="Zoom map to ${esc(first.place)}">Map</button></small></span></span></span><span class="bar"><i style="width:${(s.v / shows[0].v * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${yspan(Math.min(...here.map(d => d.a)), Math.max(...here.map(d => d.b)))}<small>in the story</small></span></li>`;
+  }).join('') || '<li class="empty">Try another era or clear the filters.</li>';
   $('plMore').innerHTML = shows.length > 25 ? `<button type="button" class="btn sm" id="plMoreBtn">${PLs.showAll ? 'Show top 25' : `Show all ${shows.length} shows`}</button>` : '';
   if ($('plMoreBtn')) $('plMoreBtn').onclick = () => { PLs.showAll = !PLs.showAll; drawPlaces(true); };
   if (!quick) {
@@ -1820,7 +1929,7 @@ function paintPlaces() {
     if (drag) { const dx = m[0] - drag.p[0], dy = m[1] - drag.p[1]; if (Math.abs(dx) + Math.abs(dy) > 4) moved = true; if (moved) { PLs.ox = drag.ox + dx; PLs.oy = drag.oy + dy; requestAnimationFrame(paintPlaces); } return; }
     const q = hitP(...m), tip = $('plTip');
     pcv.style.cursor = q ? 'pointer' : 'grab';
-    if (q) { tip.style.display = 'block'; tip.innerHTML = `<b>${esc(q.dt.s.t)}</b><small>${esc(q.dt.place)}, ${yspan(q.dt.a, q.dt.b)} in the story · ${logo(q.dt.s.ng, 1)}aired ${esc(yrs(q.dt.s))}</small>`; tip.style.left = Math.min(m[0] + 14, pcv.clientWidth - 270) + 'px'; tip.style.top = (m[1] + 14) + 'px'; }
+    if (q) { tip.style.display = 'block'; tip.innerHTML = tipCard(q.dt.s, `${esc(q.dt.place)}, ${yspan(q.dt.a, q.dt.b)} in the story · ${logo(q.dt.s.ng, 1)}aired ${esc(yrs(q.dt.s))}`); tip.style.left = Math.min(m[0] + 14, pcv.clientWidth - 295) + 'px'; tip.style.top = Math.min(m[1] + 14, pcv.clientHeight - 85) + 'px'; }
     else tip.style.display = 'none';
   });
   const end = e => { if (e.type === 'pointercancel' && drag && pts.size === 1) { PLs.ox = drag.ox; PLs.oy = drag.oy; requestAnimationFrame(paintPlaces); } pts.delete(e.pointerId); if (e.type === 'pointerup' && drag && !moved && !pts.size) { const q = hitP(...pos(e)); if (q) openShow(q.dt.s); } drag = pts.size ? {p: [...pts.values()][0], ox: PLs.ox, oy: PLs.oy} : null; };
@@ -1832,6 +1941,20 @@ function paintPlaces() {
   $('pIn').onclick = () => zoomP(pcv.clientWidth / 2, pcv.clientHeight / 2, 1.6);
   $('pOut').onclick = () => zoomP(pcv.clientWidth / 2, pcv.clientHeight / 2, 1 / 1.6);
   $('pFit').onclick = () => { fitPlaces(); requestAnimationFrame(paintPlaces); };
+  document.addEventListener('click', e => {
+    const z = e.target.closest('[data-plzoom]');
+    if (!z) return;
+    e.stopPropagation();
+    const [lat, lon] = z.dataset.plzoom.split(',').map(Number);
+    const [w, h] = resizeCv(pcv);
+    const [px, py] = proj(lon, lat);
+    PLs.fit = false;
+    PLs.k = Math.max(PLs.k0 * 5.5, 18);
+    PLs.ox = w / 2 - px * PLs.k;
+    PLs.oy = h / 2 - py * PLs.k;
+    requestAnimationFrame(paintPlaces);
+    $('plStage').scrollIntoView({behavior: 'smooth', block: 'center'});
+  }, true);
 }
 
 /* ---------- routing ---------- */
