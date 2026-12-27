@@ -15,3 +15,11 @@ Write `leagues/<id>.js` with the same fields as `nba.js` (start with `real`, `ch
 ## Data
 
 U.S. populations are Census counts for 2020 metro areas, from the U.S. State Atlas. The Bay Area adds San Jose, Salt Lake City adds Ogden and Provo, and Raleigh adds Durham. Canadian populations are Statistics Canada metro areas, rounded. Real seasons and champions come from the NBA and NFL sims. Many of the NFL notes were checked against the Pro Football Hall of Fame's year-by-year history. Money, popularity, owner support and team finances are invented for the game.
+
+## Game modes
+
+Historical uses the original save slots. Sandbox uses commissioner_nba_sandbox_v1 and commissioner_nfl_sandbox_v1. Choose a mode under Leagues. Each starts with the same 1950 teams and market data. Sandbox substitutes rotating proposals for the historical calendar and simulates results without real player careers or team records. Historical comparisons remain available.
+
+Run `node modes.test.js` to exercise both modes through the final season.
+
+Founding Father gives each sport a separate charter and save slot. Edit eight city and nickname pairs before starting. Seasons begin in 1900 and run through 2050 unless the owners vote you out. The engine uses the nearest available population data outside 1950–2024, simplified era-based schedules, and the original eight markets as the reach benchmark. Run node modes.test.js to test all three modes.
