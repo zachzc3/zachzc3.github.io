@@ -1,0 +1,56 @@
+(function(){
+ const data=typeof RECORDS==='undefined'?require('./records'):RECORDS;
+ const leagues={};
+ for(const id of ['mlb','nhl']){
+  const ice=id==='nhl', off=Number(ice), {real,champs}=data[id];
+  const bids=[],moves=[];
+  for(const [key,t] of Object.entries(real)){
+   const [start,,name,city]=t.eras[0];
+   if(start>=1950+off)bids.push([start,key,city,name]);
+   t.eras.slice(1).forEach(([s,,name,to],i)=>{
+    const from=t.eras[i][3];
+    if(to!==from)moves.push({s,id:key,to,name,why:`A group in ${to} wants to bring the franchise over from ${from}. The owners are asking for your vote.`,really:`The franchise played as the ${name} in ${s-off}.`});
+   });
+  }
+  const votes=ice?[
+   [1956,'Shorter power plays','A dominant power play can score repeatedly on one minor penalty.','End the penalty after a goal','Keep the full two minutes',{bal:6}],
+   [1967,'Double the league','Six new arenas want a place in the league. New clubs need players.','Hold an expansion draft','Protect existing rosters',{bal:9,sup:-3}],
+   [1979,'Helmets for rookies','Players are divided over mandatory protection.','Require helmets for incoming players','Let players decide',{pop:4}],
+   [1983,'Overtime returns','Fans want a winner after a tied third period.','Add five minutes','Keep regular season ties',{pop:4,tv:3}],
+   [2005,'A cap after the lockout','Smaller clubs want payroll tied to league revenue.','Set a salary cap','Allow unrestricted spending',{bal:10,sup:3},'cap'],
+   [2015,'Open ice','Coaches want more room to create overtime chances.','Play three against three','Keep four skaters per side',{pop:5,tv:2}]
+  ]:[
+   [1965,'A draft for amateur players','The richest clubs can sign entire classes of prospects.','Introduce a draft','Keep open bidding',{bal:8},'draft'],
+   [1969,'Two divisions per league','Expansion has made it harder to reach the World Series.','Add a championship series','Keep the pennant race',{tv:5,pop:3},'division'],
+   [1973,'A hitter for the pitcher','American League owners want more offense.','Adopt the designated hitter','Keep pitchers at bat',{pop:4}],
+   [1995,'A wild card in October','A strong second-place team wants a path to the title.','Add wild cards','Keep division winners only',{tv:6,pop:3},'wild'],
+   [2002,'Unequal local TV deals','Small markets want a share of the biggest local contracts.','Expand revenue sharing','Keep the money local',{bal:8,sup:-3},'share'],
+   [2023,'The pitch clock','Long pauses between pitches are driving families home early.','Put pitchers on a timer','Leave the pace to the umpire',{tv:4,pop:5}]
+  ];
+  const events=votes.map(([year,title,text,yes,no,fx,flag])=>({
+   s:year+off,id:'vote'+year,title,text,really:`${year} decision — ${yes}.`,
+   opts:[{t:yes,say:yes+'.',fx,flag},{t:no,say:no+'.',fx:{sup:3}}]
+  }));
+  const names={};
+  const pool=ice?['Glaciers','Wolves','Blades','Bears','Falcons','Storm','Lynx','Frost']:['Captains','Oaks','Pilots','Hawks','Comets','Foxes','Bisons','Stars'];
+  for(const c of Object.keys(typeof WORLD==='undefined'?require('../world').cities:WORLD.cities).concat(Object.keys(data.extra))){
+   const i=c.charCodeAt(0)%pool.length;
+   names[c]=pool.slice(i).concat(pool.slice(0,i));
+  }
+  leagues[id]={id,off,name:id.toUpperCase(),full:ice?'National Hockey League':'Major League Baseball',
+   sport:ice?'hockey':'baseball',venue:ice?'rink':'ballpark',others:'Other major teams',
+   first:1950+off,last:2025+off,term:3,extra:ice?data.extra:{},real,champs,bids,moves,events,names,
+   intro:ice?'Six clubs compete for the Stanley Cup in 1950. Will you keep hockey close to its northern roots or take it across the continent?':'In 1950, sixteen clubs play for two pennants. St. Louis has two teams and the West Coast has none.',
+   games:ice?[[1900,70],[1968,74],[1969,76],[1971,78],[1975,80],[1993,84],[1996,82]]:[[1900,154],[1962,162]],
+   field:ice?[[1900,4],[1968,8],[1980,16]]:[[1900,2],[1969,4,'division'],[1995,8,'wild']],
+   edge:ice?.27:.18,swing:ice?1:.68,wear:ice?30:38,limit:ice?6:4,
+   room:ice?[[1950,6],[1967,12],[1980,21],[2000,30],[2025,32]]:[[1950,16],[1970,24],[1998,30]],
+   need:[[1950,.85],[1980,1.2],[2025,1.55]],tv:[[1950,3],[1970,32],[1990,65],[2025,95]],
+   two:['Chicago','Los Angeles','Bay Area','Boston','St. Louis','Philadelphia'],
+   draw:ice?Object.fromEntries(['Winnipeg','Calgary','Edmonton','Quebec City','Ottawa','Buffalo'].map(c=>[c,1.3])):{},
+   start:{},stars:[],trends:[],broke:{},brokeReal:{},brokeAt:ice?{n29:1979}:{}
+  };
+ }
+ if(typeof LEAGUES!=='undefined')Object.assign(LEAGUES,leagues);
+ else module.exports=leagues;
+})();

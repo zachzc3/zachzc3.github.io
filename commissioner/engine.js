@@ -4,14 +4,46 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const lerp=(pts,y)=>{if(y<=pts[0][0])return pts[0][1];for(let i=1;i<pts.length;i++)if(y<=pts[i][0]){const [a,p]=pts[i-1],[b,q]=pts[i];return p+(q-p)*(y-a)/(b-a)}return pts.at(-1)[1]};
 const COLORS=['#0f766e','#b45309','#6d28d9','#be123c','#1d4ed8','#15803d','#9d174d','#0369a1','#7c2d12','#4338ca','#a16207','#047857'];
 
-function make(L,W,founder=false){
+// Each sport uses its own season convention. Align snapshots by opening year.
+function sharedMarkets(active,leagues,load){
+ const sources=Object.values(leagues).filter(l=>l.id!==active.id).map(l=>{
+  const save=load(l.id);
+  const history=(save?.snaps||[]).map(frame=>({
+   year:frame.y-l.off,cities:frame.t.map(t=>t[2])
+  }));
+  if(save)history.push({year:save.season-l.off,cities:Object.values(save.teams).map(t=>t.city)});
+  return {l,history};
+ });
+ const cache=new Map();
+ return (city,season)=>{
+  const year=season-active.off;
+  if(!cache.has(year)){
+   const byCity=new Map();
+   for(const {l,history} of sources){
+    const frame=history.findLast(f=>f.year<=year);
+    const y=Math.min(l.last,year+l.off);
+    const cities=frame?frame.cities:Object.values(l.real).filter(t=>t.joined&&t.joined<=y)
+     .map(t=>t.eras.find(e=>e[0]<=y&&y<=e[1])?.[3]).filter(Boolean);
+    for(const c of cities){
+     if(!byCity.has(c))byCity.set(c,[]);
+     byCity.get(c).push(l.name);
+    }
+   }
+   cache.set(year,byCity);
+  }
+  return cache.get(year).get(city)||[];
+ };
+}
+make.sharedMarkets=sharedMarkets;
+function make(L,W,founder=false,competition=null){
  if(founder)L={...L,first:1900+L.off,last:2050,travel:null,
   intro:'Eight clubs sign the charter in 1900. Grow your league through 2050.',
-  games:L.id==='nfl'?[[1900,10],[1920,12],[1961,14],[1978,16],[2021,17]]:[[1900,24],[1930,48],[1950,66],[1967,82]],
+  games:L.id==='mlb'||L.id==='nhl'?L.games:L.id==='nfl'?[[1900,10],[1920,12],[1961,14],[1978,16],[2021,17]]:[[1900,24],[1930,48],[1950,66],[1967,82]],
   field:[[1900,4],[1950,8],[1980,16]]};
+ if(L.extra)W={...W,cities:{...W.cities,...L.extra}};
  const CITY=W.cities,cities=Object.keys(CITY);
  const pop=(c,y)=>lerp(W.years.map((yr,i)=>[yr,CITY[c].p[i]/1000]),y);
- const others=(c,y)=>{let n=0;for(const [a,k] of CITY[c].o?.[L.id]||[])if(a<=y)n=k;return n};
+ const others=(c,y)=>{if(competition)return competition(c,y).length;let n=0;for(const [a,k] of CITY[c].o?.[L.id]||[])if(a<=y)n=k;return n};
  const need=y=>lerp(L.need,y);
  // Seasons are named by one year. Where a season runs into the next year (off:1), that's the year it ends
  const off=L.off||0,cal=s=>s-off,slab=s=>off?`${s-1}–${String(s%100).padStart(2,'0')}`:String(s);
@@ -34,7 +66,7 @@ function make(L,W,founder=false){
  /* How good a market is for one more team (or for the team already there), about -2 to 2 */
  function market(s,c,y,extra=0){
   const n=inCity(s,c).length+extra+rivalIn(s,c).length*.6;
-  return Math.log2(Math.max(.05,pop(c,y)+(L.draw?.[c]||0))/Math.pow(Math.max(1,n),.85)/need(y))-.1*Math.max(0,others(c,y)-1)*(pop(c,y)<4?1:.4);
+  return Math.log2(Math.max(.05,pop(c,y)+(L.draw?.[c]||0))/Math.pow(Math.max(1,n),.85)/need(y))-(competition ? .18*others(c,y):.1*Math.max(0,others(c,y)-1))*(pop(c,y)<4?1:.4);
  }
  const stars5=v=>clamp(Math.round((v+2.1)*1.25*2)/2,.5,5);
  const fee=(s,c)=>Math.round(clamp(12+7*market(s,c,s.season,1),5,32)*(1+s.tv/140)*(.55+s.pop/110));
@@ -45,7 +77,7 @@ function make(L,W,founder=false){
  function bidders(s){
   const y=s.season,e=endOf(s),out=[],used=new Set();
   if(!s.sandbox)for(const [yr,id,city,name,really] of L.bids)if(yr>=y&&yr<=e&&!teams(s).some(t=>t.real===id)&&!used.has(city)&&inCity(s,city).length<cap(city,y)){used.add(city);out.push({c:city,real:id,name,hist:yr,really,m:market(s,city,y,1)})}
-  for(const x of openCities(s))if(!used.has(x.c)&&(inCity(s,x.c).length===0?x.m>-.35:x.m>.5)&&(!CITY[x.c].ca||y>=1984)){out.push({...x});if(out.length>=9)break}
+  for(const x of openCities(s))if(!used.has(x.c)&&(inCity(s,x.c).length===0?x.m>-.35:x.m>.5)&&(!CITY[x.c].ca||L.id==="nhl"||y>=1984)){out.push({...x});if(out.length>=9)break}
   return out.map(b=>({...b,name:b.name||newName(s,b.c),fee:fee(s,b.c),back:s.lost[b.c]&&!inCity(s,b.c).length?s.lost[b.c]:null}));
  }
  const at=c=>L.place?.[c]||c;
@@ -99,7 +131,7 @@ function make(L,W,founder=false){
  const expectReal=(t,y)=>{const e=t.real&&eraOf(t.real,y);return e?e[3]===t.city:false};
 
  /* ---------- the inbox ---------- */
- function targets(s,t,n=3){return openCities(s).filter(x=>x.c!==t.city&&(!CITY[x.c].ca||s.season>=1984)&&x.m>market(s,t.city,s.season)+.35).slice(0,n).map(x=>x.c)}
+ function targets(s,t,n=3){return openCities(s).filter(x=>x.c!==t.city&&(!CITY[x.c].ca||L.id==="nhl"||s.season>=1984)&&x.m>market(s,t.city,s.season)+.35).slice(0,n).map(x=>x.c)}
  // Draw from current league conditions. Keep the offer in the save until resolved.
  function scenario(s){
   const pool=[];
@@ -108,6 +140,8 @@ function make(L,W,founder=false){
    pool.push({id,title,text,opts:[{t:yes,fx:fxYes,say:yes+'.'},{t:no,fx:fxNo,say:no+'.'}]});
   }
   const city=openCities(s).find(x=>!inCity(s,x.c).length)?.c;
+  if(L.id==='mlb')offer('bullpen','A crowded pitching schedule','Small clubs want more roster spots for relief pitchers. Owners will have to cover extra salaries.','Expand the bullpen',{bal:6,sup:-2},'Hold roster sizes steady',{sup:3});
+  if(L.id==='nhl')offer('winter','Outdoor hockey','A northern city wants a winter showcase. Bad weather could force a postponement.','Book an outdoor game',{pop:5,fund:-4},'Stay inside the rink',{sup:2});
   if(city)offer('tour',`A showcase in ${city}`, 'Local promoters want a regular season game. One club would give up a home date.',
    'Take the game on the road',{pop:4,sup:-2},'Protect home dates',{sup:2});
   const weak=teams(s).filter(t=>t.health<40).length;
@@ -145,7 +179,7 @@ function make(L,W,founder=false){
    for(const [id,y] of Object.entries(L.brokeAt||{})){const t=teams(s).find(t=>t.real===id);if(y>=a&&y<=b&&t&&eraOf(id,y-1)?.[3]===t.city&&!busy.has(t.id)){busy.add(t.id);box.push({k:'broke',y,t:t.id,hist:1})}}
   }
   // clubs that can't pay their bills
-  const poor=teams(s).filter(t=>!busy.has(t.id)&&t.health<24).sort((x,y)=>x.health-y.health).slice(0,founder?Math.min(4,teams(s).length-4):s.term?4:9);
+  const poor=teams(s).filter(t=>!busy.has(t.id)&&t.health<24).sort((x,y)=>x.health-y.health).slice(0,founder||L.limit?Math.max(0,Math.min(4,teams(s).length-4)):s.term?4:9);
   for(const t of poor){busy.add(t.id);box.push({k:'broke',y:a,t:t.id})}
   // an owner with a wandering eye
   if(s.term>1&&rnd(s)<.45){const c=teams(s).filter(t=>!busy.has(t.id)&&t.health<46&&s.season-t.since>5&&market(s,t.city,a)<-.1).map(t=>({t,to:targets(s,t,1)[0]})).filter(x=>x.to&&market(s,x.to,a,1)>market(s,x.t.city,a)+.8);if(c.length){const x=c[Math.floor(rnd(s)*c.length)];busy.add(x.t.id);box.push({k:'move',y:a,t:x.t.id,to:x.to,m:-1})}}
@@ -177,7 +211,11 @@ function make(L,W,founder=false){
  const fill=(s,t)=>t.replace(/\{(\w+)\}/g,(_,id)=>{const x=teams(s).find(t=>t.real===id);return x?short(x):id});
  const saveCost=s=>Math.round(8+s.tv/5),arenaCost=s=>Math.round(14+s.tv/3);
  const OFFICE={share:{t:'Share money with the owners',cost:s=>Math.round(10+s.tv/4),fx:{sup:7}},grow:{t:'Pay for a national ad campaign',cost:s=>Math.round(8+s.tv/5),fx:{pop:4}},parity:{t:'Share TV money with small cities',cost:s=>Math.round(10+s.tv/3),fx:{bal:7,sup:-2}}};
- function office(s,k){const o=OFFICE[k],c=o.cost(s);if(s.did[k]||s.fund<c)return null;s.fund-=c;s.did[k]=1;fx(s,o.fx);if(k==='parity')for(const t of teams(s))if(market(s,t.city,s.season)<.1)t.health=clamp(t.health+5,0,100);return o}
+ if(L.id==='mlb')OFFICE.farm={t:'Fund farm teams for losing clubs',cost:s=>12,fx:{bal:3}};
+ if(L.id==='nhl')OFFICE.rink={t:'Build youth rinks in small markets',cost:s=>9,fx:{pop:2}};
+ function office(s,k){const o=OFFICE[k],c=o.cost(s);if(s.did[k]||s.fund<c)return null;s.fund-=c;s.did[k]=1;fx(s,o.fx);if(k==='farm')for(const t of teams(s).filter(t=>t.w<t.l))t.alt+=3;
+ if(k==='rink')for(const t of teams(s).filter(t=>pop(t.city,s.season)<2))t.fans=clamp(t.fans+10,0,100);
+ if(k==='parity')for(const t of teams(s))if(market(s,t.city,s.season)<.1)t.health=clamp(t.health+5,0,100);return o}
 
  function describe(s,it){const d=describe0(s,it);for(const o of d.opts)if(o.city&&!canAdd(s,o.city)){o.off=true;o.why=`${o.city} is full`}return d}
  function describe0(s,it){
@@ -248,7 +286,7 @@ function make(L,W,founder=false){
   const n=short(t),dup=teams(s).some(x=>x!==t&&x.city===c&&short(x)===n);return dup||L.retire?.[n]?newName(s,c):`${at(c)} ${n}`;
  }
  /* ---------- things you can do any time ---------- */
- const limit=3;
+ const limit=L.limit||3;
  function expand(s,c,name){
   const b=bidders(s).find(b=>b.c===c);if(!b||s.added>=limit)return null;
   const nm=(name||b.name).trim().slice(0,34)||b.name;
@@ -257,7 +295,8 @@ function make(L,W,founder=false){
   if(s.rival&&rivalIn(s,c).length)s.rival.str=clamp(s.rival.str-6,0,100);
   note(s,'add',`${c} gets a team, the ${nm}${b.back?`. It had been without one since ${cal(b.back.y)}`:''}.`,b.hist?b.really||`The ${b.name} joined the ${L.name} in ${cal(b.hist)}.`:'');return t;
  }
- const expandCost=s=>3+s.added*4;
+ // Spread the cost of historical expansion waves over the larger bid slate.
+ const expandCost=s=>3+s.added*(L.id==='nhl'&&!s.sandbox?1:4);
  function pushCost(s,t){return t.health<35?4:t.health<55?9:15}
  function push(s,t,c){if(s.pushed||s.sup<pushCost(s,t))return null;const k=pushCost(s,t),old=t.name;s.sup-=k;s.pop=clamp(s.pop-(t.fans>55?6:3),0,100);moveTeam(s,t,c,nameAfterMove(s,t,c));s.pushed=1;s.div++;s.inbox=s.inbox.filter(i=>i.done||i.t!==t.id);note(s,'move',`You push the ${old} out. They’re now the ${t.name}.`);return t}
  function build(s,t){const c=arenaCost(s);if(s.fund<c||s.season-t.arena<8)return null;s.fund-=c;t.arena=s.season+1;t.health=clamp(t.health+12,0,100);t.fans=clamp(t.fans+5,0,100);s.inbox=s.inbox.filter(i=>i.done||i.k!=='arena'||i.t!==t.id);note(s,'arena',`The league helps ${t.city} build ${aven} for the ${short(t)}.`);return t}
@@ -272,10 +311,13 @@ function make(L,W,founder=false){
  const series=(s,a,b,edge=.6)=>rnd(s)<1/(1+Math.exp(-(a.r-b.r+edge)*(L.edge||.34)));
  const rkey=(a,b)=>[a.id,b.id].sort().join('|');
  const addRiv=(s,a,b,n)=>{const k=rkey(a,b);s.riv[k]=(s.riv[k]||0)+n};
+ // League-wide approximations for shortened schedules. Split seasons use ending years.
+ const shortened={nba:{1999:50,2012:66,2020:72,2021:72},nfl:{1982:9,1987:15},
+  mlb:{1981:108,1994:114,1995:144,2020:60},nhl:{1995:48,2013:48,2020:70,2021:56}};
  function playSeason(s,y){
   const T=teams(s),on={};
   if(!s.sandbox)for(const st of L.stars)if(st[1]<=y&&y<=st[2]){const t=starTeam(s,st,y);(on[t.id]??=[]).push(st)}
-  const spread=1.15-s.bal/250,sw=L.swing||1,N=Array.isArray(L.games)?step(s,L.games,y):L.games,low=N>40?7:0;
+  const spread=1.15-s.bal/250,sw=L.swing||1,N=(!s.sandbox&&shortened[L.id]?.[y])||(Array.isArray(L.games)?step(s,L.games,y):L.games),low=N>40?7:0;
   for(const t of T){
    t.alt=t.alt*.72+norm(s)*2.6;const age=[1,.7,.4][y-Math.max(t.born,0)]??0;
    const R=!s.sandbox&&t.real?L.real[t.real].m[y]:undefined,w=R===undefined||s.gone[t.real]?0:clamp(.88*Math.pow(.988,s.div)*(expectReal(t,y)?1:.7),0,.9);
@@ -285,7 +327,8 @@ function make(L,W,founder=false){
   const mean=T.reduce((a,t)=>a+t.r,0)/T.length;
   for(const t of T){t.r-=mean;t.w=clamp(Math.round(N*(.5+t.r*.032)+norm(s)*Math.sqrt(N)*.22),low,N-low);t.l=N-t.w}
   const order=T.slice().sort((a,b)=>b.w-a.w||b.r-a.r);
-  let field=order.slice(0,Math.min(T.length>=20?16:T.length>=10?8:4,L.field?step(s,L.field,y):16)),last=null;
+  if(!s.sandbox&&L.id==="mlb"&&y===1994)return;
+  let field=order.slice(0,Math.min(T.length>=20?16:T.length>=10?8:4,s.sandbox&&L.id==='mlb'?(y>=1995?8:y>=1969?4:2):L.field?step(s,L.field,y):16)),last=null;
   T.forEach(t=>t.po=0);
   while(field.length>1){
    const next=[];for(let i=0;i<field.length/2;i++){const a=field[i],b=field[field.length-1-i],aw=series(s,a,b);next.push(aw?a:b);a.po++;b.po++;if(field.length<=4)addRiv(s,a,b,field.length===2?4:2);if(field.length===2)last=aw?b:a}
@@ -302,8 +345,15 @@ function make(L,W,founder=false){
  function play(s){
   if(s.inbox.some(i=>!i.done))return null;
   const a=s.season,n=len(s),before={pop:s.pop,sup:s.sup,fund:s.fund,n:teams(s).length};
-  for(let y=a;y<a+n;y++)playSeason(s,y);
-  const e=a+n-1,news=[];
+  const e=a+n-1,news=[],firstChamp=s.champs.length;
+  for(let y=a;y<=e;y++){
+   if(!s.sandbox&&L.id==='nhl'&&y===2005){
+    news.push('The lockout canceled the 2004–05 season. No Stanley Cup was awarded.');
+    continue;
+   }
+   playSeason(s,y);
+   if(!s.sandbox&&L.id==='mlb'&&y===1994)news.push('The 1994 strike ended the season before the World Series.');
+  }
   // money
   s.tv=clamp(s.tv+(lerp(L.tv,e+1)-lerp(L.tv,a))*(.7+s.pop/170),0,130);
   for(const t of teams(s)){
@@ -330,7 +380,7 @@ function make(L,W,founder=false){
   if(s.fund<0){news.push('The league office is in debt, and owners want to know why.');}
   s.season=e+1;s.term++;
   s.snaps.push(snap(s,e));
-  s.report={a,e,champs:s.champs.slice(-n),news,income,d:{pop:s.pop-before.pop,sup:s.sup-before.sup},n:T.length,rn:realTeams(e).length,table:T.slice().sort((x,y)=>y.w-x.w).map(t=>[t.id,t.w,t.l])};
+  s.report={a,e,champs:s.champs.slice(firstChamp),news,income,d:{pop:s.pop-before.pop,sup:s.sup-before.sup},n:T.length,rn:realTeams(e).length,table:T.slice().sort((x,y)=>y.w-x.w).map(t=>[t.id,t.w,t.l])};
   if(s.sup<12){s.phase='end';s.fired=e;note(s,'end','The owners vote you out.')}
   else if(s.season>L.last)s.phase='end';
   else openTerm(s);
@@ -358,7 +408,7 @@ function make(L,W,founder=false){
   if(odd.length)l.push(`Only in my league: ${odd.join(', ')}`);if(miss.length)l.push(`No team in: ${miss.join(', ')}`);
   return l.join('\n');
  }
- return{cal,ven,aven,L,W,CITY,pop,others,need,market,stars5,fee,bidders,openCities,start,describe,choose,expand,expandCost,limit,push,pushCost,build,OFFICE,office,arenaCost,targets,play,len,endOf,realTeams,inCity,teams,short,rivalries,verdict,story,slab,reach,realMoves,nick};
+ return{competition,cal,ven,aven,L,W,CITY,pop,others,need,market,stars5,fee,bidders,openCities,start,describe,choose,expand,expandCost,limit,push,pushCost,build,OFFICE,office,arenaCost,targets,play,len,endOf,realTeams,inCity,teams,short,rivalries,verdict,story,slab,reach,realMoves,nick};
 }
 root.makeGame=make;if(typeof module!=='undefined')module.exports=make;
 })(typeof window!=='undefined'?window:globalThis);

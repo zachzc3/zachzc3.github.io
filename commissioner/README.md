@@ -1,9 +1,9 @@
 # The Commissioner
 
-Run a sports league across the decades and see how your map differs from the real one. It has the NBA (1950 to 2026) and the NFL (1950 to 2025).
+Run a sports league across the decades and see how your map differs from the real one. Choose NBA or NHL (1950–2026), NFL or MLB (1950–2025), or start any sport in 1900.
 
 - `index.html`: the page (map, inbox, city details, history). Each league saves separately in the browser: `commissioner_v1` for the NBA, `commissioner_nfl_v1` for the NFL.
-- `engine.js`: the rules. It has no page code and nothing specific to one league, so it also runs in Node for testing.
+- `engine.js`: the rules. It runs in Node for testing.
 - `world.js`: the map, 63 cities, their populations since 1950, and how many teams from other leagues each had. Built by `build.py`.
 - `leagues/nba.js`, `leagues/nfl.js`: each league's real moves, expansion bids, rule changes, stars and rival league, written by hand.
 - `leagues/nba-real.js`, `leagues/nfl-real.js`: every real team by season, with its scoring margin. Built by `build.py`.
@@ -23,3 +23,13 @@ Historical uses the original save slots. Sandbox uses commissioner_nba_sandbox_v
 Run `node modes.test.js` to exercise both modes through the final season.
 
 Founding Father gives each sport a separate charter and save slot. Edit eight city and nickname pairs before starting. Seasons begin in 1900 and run through 2050 unless the owners vote you out. The engine uses the nearest available population data outside 1950–2024, simplified era-based schedules, and the original eight markets as the reach benchmark. Run node modes.test.js to test all three modes.
+
+## Four sports
+
+Run a static HTTP server from the parent directory and visit /commissioner/. Direct paths include basketball/, football/, baseball/ and hockey/. Run `node modes.test.js` for all twelve careers and market tests.
+
+Rebuild leagues/records.js with `python build_sports.py` using the sibling City Title Rafters project. MLB and NHL ratings use win percentages, with hockey seasons indexed by ending year. Some franchise transitions are simplified, including Arizona to Utah. Canadian metro populations are estimates. Schedules and playoffs are approximate. Historical mode skips the 2004–05 NHL season and awards no 1994 MLB championship. MLB and NHL do not model individual player careers.
+
+Sports Universe reads other same-mode browser saves when you start or resume a league. The most recent recorded lineup up to the simulated opening year drives market competition. Historical lineups fill gaps before the first saved snapshot. Other saves never advance automatically.
+
+The Venues tab uses primary home names by season opening year from leagues/venues.js. Midyear renames, alternate sites and split seasons are simplified. This hand-maintained reference is independent of simulated construction and relocations. No sponsor artwork or team logos are used.

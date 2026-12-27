@@ -2,11 +2,11 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Commissioner</title>
-<meta name="description" content="Found eight clubs in 1900 or take over the NBA or NFL in 1950. Decide which cities get teams, who can move and which rules change, then see your league next to the real one.">
+<meta name="description" content="Found eight clubs in 1900 or take over basketball, football, baseball or hockey in 1950. Decide which cities get teams, who can move and which rules change, then see your league next to the real one.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231b3fa0'/><text x='16' y='22.5' font-family='Arial,sans-serif' font-size='17' font-weight='800' text-anchor='middle' fill='%23fff'>Co</text></svg>">
 <meta property="og:type" content="website">
 <meta property="og:title" content="The Commissioner">
-<meta property="og:description" content="Found eight clubs in 1900 or take over the NBA or NFL in 1950. Decide which cities get teams, who can move and which rules change, then see your league next to the real one.">
+<meta property="og:description" content="Found eight clubs in 1900 or take over basketball, football, baseball or hockey in 1950. Decide which cities get teams, who can move and which rules change, then see your league next to the real one.">
 <meta property="og:url" content="https://zachzc3.github.io/commissioner/">
 <meta property="og:image" content="https://zachzc3.github.io/commissioner/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -86,11 +86,37 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);colo
 .club{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:7px 0}
 .club>*{min-width:0;width:100%;padding:8px;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:6px;font:inherit}
 #issue{color:var(--bad)}
+:root[data-league=mlb]{--floor:#cba478;--land:#f6e7c8;--land2:#e6d1ae;--mapink:#152b48;--paint:#9d8058;--water:#b4cbcf}
+:root[data-league=nhl]{--floor:#92bdd7;--land:#e7f6fc;--land2:#d1e9f7;--mapink:#103252;--paint:#75a5c4;--water:#afdaee}
+.sports{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:22px 0}
+.sports button{position:relative;overflow:hidden;text-align:left;color:white;background:var(--team);border:0;padding:14px;display:grid;gap:4px;isolation:isolate}
+.sports [data-league=nba]{--team:#a94214}
+.sports [data-league=nfl]{--team:#176244}
+.sports [data-league=mlb]{--team:#1b355b}
+.sports [data-league=nhl]{--team:#116189}
+.sports button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.sports button:hover{filter:brightness(1.14)}
+.sports svg{position:absolute;width:41%;right:-4%;top:7%;opacity:.35;z-index:-1;transform:rotate(-18deg)}
+.sports b{font:800 34px/1 "Barlow Condensed",sans-serif}
+.sports small{text-transform:uppercase;font-size:11px;font-weight:700;letter-spacing:.13em}
+.sports span{font-size:13px}
+.universe{display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.4;margin:14px 0;color:var(--mut)}
+.universe strong{color:var(--ink);font-size:16px}
+#universe{flex:none;width:18px;height:18px;accent-color:var(--btn)}
+@media(max-width:600px){
+.pickl[aria-label="Game mode"]{gap:6px}
+.pickl[aria-label="Game mode"] button{padding:10px 5px;text-align:center;align-content:center}
+.pickl[aria-label="Game mode"] b{font-size:clamp(14px,4.4vw,19px)}
+.pickl[aria-label="Game mode"] span{font-size:12px}
+}
+#venueYear{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+#venueRows td{white-space:normal;overflow-wrap:anywhere}
+#venueRows table{min-width:0}
 </style></head><body>
 <div id="app"></div><div id="live" class="sr" aria-live="polite"></div><dialog id="dlg"></dialog>
 <script defer src="/projects.js" data-project="Co"></script>
 <script>const LEAGUES={};</script>
-<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=2"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="engine.js?v=4"></script>
+<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=6"></script>
 <script>
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -103,7 +129,26 @@ let G,S=null,sel=null,view='all',tab='teams',at=null,showReal=false,pushing=fals
 const save=()=>{try{localStorage.setItem(keyOf(G.L.id),JSON.stringify(S))}catch(e){}};
 const load=(id=G.L.id)=>{try{const s=JSON.parse(localStorage.getItem(keyOf(id)));return s?.v===1&&s.league===id?s:null}catch(e){return null}};
 function setLeague(id){G=makeGame(LEAGUES[id],WORLD,founder);S=null;sel=null;at=null;showReal=false;pushing=false;view='all';tab='teams';document.documentElement.dataset.league=id;try{localStorage.setItem('commissioner_league',id)}catch(e){}}
-setLeague(lastLeague());
+let universe=false;
+try{universe=localStorage.getItem('commissioner_universe')==='on'}catch(e){}
+function prepareGame(){
+ const l=LEAGUES[G.L.id];
+ G=makeGame(l,WORLD,founder,universe?makeGame.sharedMarkets(l,LEAGUES,load):null);
+}
+const routes={nba:'basketball',nfl:'football',mlb:'baseball',nhl:'hockey'};
+const linked=Object.keys(routes).find(id=>routes[id]===location.hash.slice(1));
+setLeague(linked||lastLeague());
+function sportLink(id){
+ if(location.protocol.startsWith('http'))history.replaceState(null,'',new URL(routes[id]+'/',basePath));
+}
+const basePath=new URL('./',location.href);
+if(linked)sportLink(linked);
+const emblems={
+ nba:'<circle r="18"/><path d="M-18 0H18M0-18V18M-13-13Q1 0-13 13M13-13Q-1 0 13 13"/>',
+ nfl:'<path d="M-17 15Q-17-15 17-15Q17 15-17 15ZM-7 6L7-6M-7 1L-2 7M-3-3L3 3M2-7L7-1"/>',
+ mlb:'<circle r="18"/><path d="M-12-13Q1 0-12 13M12-13Q-1 0 12 13M-11-7L-6-9M-9 0H-4M-11 7L-6 9M11-7L6-9M9 0H4M11 7L6 9"/>',
+ nhl:'<ellipse cy="-5" rx="18" ry="8"/><path d="M-18-5V6C-18 17 18 17 18 6V-5M-12 3V10M-6 5V12"/>'
+};
 const theme=()=>{try{return localStorage.getItem('commissioner_theme')||''}catch(e){return ''}};
 const setTheme=t=>{if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme};setTheme(theme());
 const M=n=>`${n<0?'−':''}$${Math.abs(Math.round(n))}M`,sg=n=>(n>0?'+':n<0?'−':'')+Math.abs(Math.round(n));
@@ -117,7 +162,7 @@ const fxText=(f,risk)=>{const a=Object.entries(f||{}).filter(([k,v])=>v&&FX[k]).
 /* ---------- map ---------- */
 const VIEWS={all:['Whole map',[134,48,650,462]],ne:['Northeast',[588,165,182,170]],mid:['Midwest',[455,195,205,160]],south:['South',[425,295,290,205]],west:['West',[150,95,250,330]]};
 function mapSVG(o){
- const [x,y,w,h]=VIEWS[o.view||'all'][1],px=Math.max(280,o.px||0),k=w/px,R=Math.max(o.small?8:11,Math.min(15,px/54))*k,C=WORLD.cities;
+ const [x,y,w,h]=VIEWS[o.view||'all'][1],px=Math.max(280,o.px||0),k=w/px,R=Math.max(o.small?8:11,Math.min(15,px/54))*k,C=G.CITY;
  const pins=o.pins.map(p=>({...p,x:C[p.city].x,y:C[p.city].y,ox:C[p.city].x,oy:C[p.city].y})),seen={};
  pins.forEach(p=>{const n=seen[p.city]=(seen[p.city]||0)+1;if(n>1){p.x+=R*1.3*Math.cos(n*2.1);p.y+=R*1.3*Math.sin(n*2.1)}});
  for(let q=0;q<70;q++)for(let i=0;i<pins.length;i++)for(let j=i+1;j<pins.length;j++){const a=pins[i],b=pins[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01;const m=R*2.08-d;if(m>0){dx/=d;dy/=d;const s=m/2*.6;a.x-=dx*s;a.y-=dy*s;b.x+=dx*s;b.y+=dy*s}}
@@ -157,27 +202,65 @@ function inboxCard(it,i){const d=it.done?null:G.describe(S,it);
  it.title=d.title;const t=d.team&&S.teams[d.team];
  return `<section class="card" id="it${i}"><div class="yr">${G.slab(Math.max(S.season,it.y))}</div><h3>${esc(d.title)}</h3><p>${esc(d.text)}</p>${t?`<p class="sm mut">${esc(t.city)}: ${ppl(G.pop(t.city,S.season))} people. Fans ${Math.round(t.fans)}/100. Finances ${word(t.health)[0].toLowerCase()}.</p>`:''}
  <div class="opts">${d.opts.map((o,j)=>`<button data-it="${i}" data-j="${j}" ${o.off?'disabled':''}><span>${esc(o.t)}</span><span class="fx">${o.off?o.why||'Not enough money':fxText(o.fx,o.risk)}</span></button>`).join('')}</div></section>`}
-function cityCard(){if(!sel)return '';const c=sel,y=S.season,T=G.inCity(S,c),live=S.phase!=='end',b=live&&G.bidders(S).find(b=>b.c===c),n=G.others(c,y),R=S.rival?.teams.filter(t=>t.city===c)||[],full=S.added>=G.limit;
+function cityCard(){if(!sel)return '';const c=sel,y=Math.min(S.season,G.L.last),T=G.inCity(S,c),live=S.phase!=='end',b=live&&G.bidders(S).find(b=>b.c===c),n=G.others(c,y),R=S.rival?.teams.filter(t=>t.city===c)||[],full=S.added>=G.limit;
  const real=(S.charter||G.realTeams(Math.min(y-1,G.L.last))).filter(t=>t.city===c).map(t=>t.name);
  return `<section class="card sel" id="city"><div class="row" style="justify-content:space-between"><h2>${esc(c)}</h2><button data-close>Close</button></div>
- <div class="facts"><div><span>People</span><b>${ppl(G.pop(c,y))}</b></div><div><span>${T.length?'Room for another team':'As a market'}</span><b>${mk(G.market(S,c,y,1))}</b></div><div><span>${G.L.others}</span><b>${n||'None'}</b></div><div><span>${founder?'Founding club':'In the real '+G.L.name}</span><b>${real.length?esc(real.join(', ')):'No team'}</b></div></div>
+ <div class="facts"><div><span>People</span><b>${ppl(G.pop(c,y))}</b></div><div><span>${T.length?'Room for another team':'As a market'}</span><b>${mk(G.market(S,c,y,1))}</b></div><div><span>${G.L.others}</span><b>${G.competition?G.competition(c,y).join(' · ')||'None':n||'None'}</b></div><div><span>${founder?'Founding club':'In the real '+G.L.name}</span><b>${real.length?esc(real.join(', ')):'No team'}</b></div></div>
  ${T.map(t=>{const h=word(t.health),pc=G.pushCost(S,t),tg=pushing===t.id?G.targets(S,t,6).concat(G.openCities(S).map(x=>x.c).filter(x=>x!==c)).filter((x,i,a)=>a.indexOf(x)===i).slice(0,8):[];
-  return `<div class="really"><h3><span class="sw" style="background:${t.c1};margin-right:8px"></span>${esc(t.name)}</h3><div class="facts"><div><span>Finances</span><b style="color:${h[1]}">${h[0]}</b></div><div><span>Fans</span><b>${Math.round(t.fans)}/100</b></div><div><span>Titles</span><b>${t.titles.length?t.titles.length+` (last ${G.slab(t.titles.at(-1))})`:'None yet'}</b></div><div><span>Here since</span><b>${G.cal(t.since)}</b></div><div><span>${G.ven[0].toUpperCase()+G.ven.slice(1)}</span><b>${t.arena>=y?'Brand new':`${y-t.arena} years old`}</b></div></div>
+  return `<div class="really"><h3><span class="sw" style="background:${t.c1};margin-right:8px"></span>${esc(t.name)}</h3><p class="sm">${homeLine(t)}</p><div class="facts"><div><span>Finances</span><b style="color:${h[1]}">${h[0]}</b></div><div><span>Fans</span><b>${Math.round(t.fans)}/100</b></div><div><span>Titles</span><b>${t.titles.length?t.titles.length+` (last ${G.slab(t.titles.at(-1))})`:'None yet'}</b></div><div><span>Here since</span><b>${G.cal(t.since)}</b></div><div><span>Simulated ${G.ven}</span><b>${t.arena>=y?'Brand new':`${y-t.arena} years old`}</b></div></div>
   ${t.past.length?`<p class="sm mut">Before that: ${t.past.map(p=>`${esc(p[2])}, ${G.cal(p[0])}–${p[1]}`).join('; ')}</p>`:''}
   ${live?`<div class="row"><button data-build="${t.id}" ${S.fund<G.arenaCost(S)||y-t.arena<8?'disabled':''}>Help build ${G.aven} (${M(G.arenaCost(S))})</button><button data-push="${t.id}" ${S.pushed||S.sup<pc?'disabled':''} aria-expanded="${pushing===t.id}">Push them to move (Owners −${pc})</button></div>${tg.length?`<p class="sm">Where to?</p><div class="row">${tg.map(x=>`<button data-to="${esc(x)}" data-pt="${t.id}">${esc(x)}</button>`).join('')}</div>`:''}`:''}</div>`}).join('')}
  ${R.map(t=>`<p>The ${S.rival.name}’s ${esc(t.name)} play here.</p>`).join('')}${S.lost[c]&&!T.length?`<p>The ${esc(S.lost[c].name)} left in ${G.cal(S.lost[c].y)}, and people here haven’t forgotten.</p>`:''}
- ${b?`<div class="really"><h3>${T.length?'Add a second team':'Award a team'}</h3><p class="sm mut">The buyers will pay ${M(b.fee)}. Owners don’t love sharing: support −${G.expandCost(S)}.${b.hist?' '+(b.really||`The real ${G.L.name} added a team here in ${G.cal(b.hist)}.`):''}</p>${full?'<p>You’ve added three teams already. Wait for the next term.</p>':`<label class="sm" for="tname">Team name</label><div class="row"><input type="text" id="tname" maxlength="34" value="${esc(b.name)}" style="flex:1 1 190px;width:auto"><button class="go" data-add="${esc(c)}">Award the team</button></div>`}</div>`:!T.length&&live?`<p class="mut">No serious buyer here right now.</p>`:''}</section>`}
+ ${b?`<div class="really"><h3>${T.length?'Add a second team':'Award a team'}</h3><p class="sm mut">The buyers will pay ${M(b.fee)}. Owners don’t love sharing: support −${G.expandCost(S)}.${b.hist?' '+(b.really||`The real ${G.L.name} added a team here in ${G.cal(b.hist)}.`):''}</p>${full?'<p>You’ve reached this term’s expansion limit. Wait for the next term.</p>':`<label class="sm" for="tname">Team name</label><div class="row"><input type="text" id="tname" maxlength="34" value="${esc(b.name)}" style="flex:1 1 190px;width:auto"><button class="go" data-add="${esc(c)}">Award the team</button></div>`}</div>`:!T.length&&live?`<p class="mut">No serious buyer here right now.</p>`:''}</section>`}
 function officeCard(){const bs=G.bidders(S);return `<section class="card"><h3>Cities asking for a team</h3>${bs.length?`<div class="row" style="margin-top:9px">${bs.map(b=>`<button data-city="${esc(b.c)}">${esc(b.c)} <span class="fx">${M(b.fee)}</span></button>`).join('')}</div>`:'<p class="mut">Nobody this time.</p>'}
  <h3 style="margin-top:18px">Spend the league fund</h3><div class="opts">${Object.entries(G.OFFICE).map(([k,o])=>`<button data-office="${k}" ${S.did[k]||S.fund<o.cost(S)?'disabled':''}><span>${o.t}</span><span class="fx">${S.did[k]?'Done this term':`${M(-o.cost(S))} · ${fxText(o.fx)}`}</span></button>`).join('')}</div></section>`}
+let venueSeason;
+function venueList(y){
+ const teams=G.realTeams(y).sort((a,b)=>a.name.localeCompare(b.name));
+ const note=G.L.id==='nhl'&&y===2005?'Lockout · Season canceled. These were the clubs’ usual homes.':
+  G.L.id==='mlb'&&y===1994?'The strike ended the season without a World Series.':'';
+ return `<p class="sm mut">${note}</p><div class="scroll"><table><thead><tr><th>Team</th><th>Home venue</th></tr></thead><tbody>${teams.map(t=>{
+  const name=homeVenue(G.L.id,t.id,G.cal(y));
+  const old=homeVenue(G.L.id,t.id,G.cal(y)-1);
+  return `<tr><td>${esc(t.name)}</td><td>${esc(name||'—')}${old&&old!==name?`<div class="sm mut">Previously ${esc(old)}</div>`:''}</td></tr>`;
+ }).join('')}</tbody></table></div>`;
+}
+function venueView(){
+ const {first,last,name}=LEAGUES[G.L.id];
+ const y=venueSeason??Math.max(first,Math.min(S.season,last));
+ return `<section class="card"><div class="row"><h3>${name} venue archive</h3>
+ <label>Season <select id="venueYear">${Array.from({length:last-first+1},(_,i)=>`<option value="${first+i}" ${first+i===y?'selected':''}>${G.slab(first+i)}</option>`).join('')}</select></label></div>
+ <p class="sm mut">Real teams and primary home venues, including naming rights. Midseason changes may show just one name. Your simulated league can differ.</p>
+ <div id="venueRows">${venueList(y)}</div></section>`;
+}
+app.addEventListener('change',e=>{
+ if(e.target.id==='venueYear'){
+  venueSeason=Number(e.target.value);
+  $('#venueRows').innerHTML=venueList(venueSeason);
+ }
+});
+function homeLine(t){
+ const season=Math.min(S.season,G.L.last);
+ const real=!S.sandbox&&G.realTeams(season).find(r=>r.id===t.real&&r.city===t.city);
+ const venue=real&&homeVenue(G.L.id,real.id,G.cal(season));
+ return venue?`Real home · ${G.slab(season)} · ${esc(venue)}`:
+  `Simulated home · ${esc(t.city)} ${G.ven[0].toUpperCase()+G.ven.slice(1)}`;
+}
 function tabBody(){
+ if(tab==='venues')return venueView();
  if(tab==='teams'){const rec=Object.fromEntries((S.report?.table||[]).map(x=>[x[0],x]));return `<div class="scroll"><table><thead><tr><th>Team</th><th>Last season</th><th>Finances</th><th class="hide">Fans</th><th class="r">Titles</th></tr></thead><tbody>${G.teams(S).sort((a,b)=>(rec[b.id]?.[1]||0)-(rec[a.id]?.[1]||0)||b.health-a.health).map(t=>{const h=word(t.health);return `<tr><td>${teamBtn(t)}</td><td>${rec[t.id]?`${rec[t.id][1]}–${rec[t.id][2]}`:'—'}</td><td><span class="hb hide" style="--v:${t.health}%;--c:${h[1]}"></span>${h[0]}</td><td class="hide">${Math.round(t.fans)}</td><td class="r">${t.titles.length||'—'}</td></tr>`}).join('')}</tbody></table></div>`}
  if(tab==='champs'){if(!S.champs.length)return '<p class="mut">Play your first seasons to crown a champion.</p>';const n={};S.champs.forEach(c=>(n[c.id]??={c,k:0}).k++);const top=Object.values(n).sort((a,b)=>b.k-a.k).slice(0,6),name=x=>S.teams[x.c.id]?.name||x.c.n,same=S.champs.filter(c=>c.real===c.n).length;
-  return `<p>Most titles: ${top.map(x=>`<b>${esc(name(x))}</b> ${x.k}`).join(', ')}. ${founder?`${Object.keys(n).length} different champions.`:`${same} of ${S.champs.length} champions match real life.`}</p><div class="scroll"><table><thead><tr><th>Season</th><th>Your champion</th><th class="hide">${founder?'Record':'Best player'}</th><th>${founder?'Runner-up':'Real champion'}</th></tr></thead><tbody>${S.champs.slice().reverse().map(c=>`<tr><td>${G.slab(c.y)}</td><td><span class="sw" style="background:${c.c1};margin:0 8px 0 0;vertical-align:-2px"></span><b>${esc(c.n)}</b></td><td class="hide">${founder?c.w+'–'+c.l:esc(c.star||'—')}</td><td class="mut">${esc(founder?c.o:c.real||'—')}</td></tr>`).join('')}</tbody></table></div>`}
+  return `<p>Most titles: ${top.map(x=>`<b>${esc(name(x))}</b> ${x.k}`).join(', ')}. ${founder?`${Object.keys(n).length} different champions.`:`${same} of ${S.champs.length} champions match real life.`}</p><div class="scroll"><table><thead><tr><th>Season</th><th>Your champion</th><th class="hide">${founder||G.L.extra?'Record':'Best player'}</th><th>${founder?'Runner-up':'Real champion'}</th></tr></thead><tbody>${S.champs.slice().reverse().map(c=>`<tr><td>${G.slab(c.y)}</td><td><span class="sw" style="background:${c.c1};margin:0 8px 0 0;vertical-align:-2px"></span><b>${esc(c.n)}</b></td><td class="hide">${founder||G.L.extra?c.w+'–'+c.l:esc(c.star||'—')}</td><td class="mut">${esc(founder?c.o:c.real||'—')}</td></tr>`).join('')}</tbody></table></div>`}
  if(tab==='riv'){const r=G.rivalries(S).slice(0,12);return r.length?`<p class="mut">Rivalries grow when nearby teams share a season and when teams meet late in the playoffs. Moving a team weakens them.</p><ul class="log">${r.map(x=>`<li><b>${Math.round(x.v)}</b><span>${esc(x.a.name)} and ${esc(x.b.name)}</span></li>`).join('')}</ul>`:'<p class="mut">Rivalries need a few seasons to grow.</p>'}
  return S.log.length?`<ul class="log">${S.log.slice().reverse().map(l=>`<li><b>${G.slab(l.y)}</b><div>${esc(l.text)}${l.really?`<div class="sm mut">Really: ${esc(l.really)}</div>`:''}</div></li>`).join('')}</ul>`:'<p class="mut">Your decisions will be listed here.</p>';
 }
-const tabs=()=>`<div class="tabs" role="tablist">${[['teams','Teams'],['champs','Champions'],['riv','Rivalries'],['story','Your history']].map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}</button>`).join('')}</div><div role="tabpanel">${tabBody()}</div>`;
+const tabs=()=>`<div class="tabs" role="tablist">${[['teams','Teams'],['venues','Venues'],['champs','Champions'],['riv','Rivalries'],['story','Your history']].map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}</button>`).join('')}</div><div role="tabpanel">${tabBody()}</div>`;
 const head=()=>`<header><div class="wrap bar"><a href="https://zachzc3.github.io/">← All projects</a><span class="brand">The Commissioner${S&&founder?" · Founder":S&&sandbox?" · Sandbox":""}</span><div class="r"><button data-theme-btn>Light or dark</button>${S?'<button data-home>Leagues</button><button data-new>New game</button>':''}</div></div></header>`;
+app.addEventListener('change',e=>{
+ if(e.target.id!=='universe')return;
+ universe=e.target.checked;
+ try{localStorage.setItem('commissioner_universe',universe?'on':'off')}catch(e){}
+});
 const charterCities=['New York','Chicago','Boston','Philadelphia','Detroit','St. Louis','Baltimore','Minneapolis'];
 const charterNames=['Knights','Union','Harbors','Liberty','Motors','Archers','Admirals','Lynx'];
 let draft;
@@ -204,13 +287,14 @@ app.addEventListener('input',e=>{
 const drafts={};
 function titleView(){const sv=load(),L=G.L;
  if(founder)draft=drafts[L.id]??=sv?.charter?.map(t=>({city:t.city,nickname:t.name.slice(t.city.length+1)}))||charterCities.map((city,i)=>({city,nickname:charterNames[i]}));
- return head()+`<main class="wrap title"><div><h1>The Commissioner</h1><div class="pickl" role="group" aria-label="Choose a league">${Object.values(LEAGUES).map(l=>{const v=load(l.id);return `<button data-league="${l.id}" aria-pressed="${l.id===L.id}"><b>${l.name}</b><span>${v?(v.phase==='end'?'Finished':'Saved in '+makeGame(l,WORLD).slab(v.season)):founder?'1900 to 2050':`${l.first-l.off} to ${l.last}`}</span></button>`}).join('')}</div><p>${esc(L.intro)}</p><div class="pickl" role="group" aria-label="Game mode">
+ return head()+`<main class="wrap title"><div><h1>The Commissioner</h1><div class="sports" role="group" aria-label="Choose a league">${Object.values(LEAGUES).map(l=>{const v=load(l.id);return `<button data-league="${l.id}" aria-pressed="${l.id===L.id}"><svg aria-hidden="true" viewBox="-22 -22 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${emblems[l.id]}</svg><small>${routes[l.id]}</small><b>${l.name}</b><span>${v?(v.phase==='end'?'Finished':'Saved in '+makeGame(l,WORLD).slab(v.season)):founder?'1900 to 2050':`${l.first-l.off} to ${l.last}`}</span></button>`}).join('')}</div><p>${esc(L.intro)}</p><div class="pickl" role="group" aria-label="Game mode">
  <button data-mode="history" aria-pressed="${!sandbox&&!founder}"><b>Historical</b><span>Real events</span></button>
  <button data-mode="sandbox" aria-pressed="${sandbox}"><b>Sandbox</b><span>New events</span></button>
  <button data-mode="founder" aria-pressed="${founder}"><b>Founding Father</b><span>Build your own</span></button>
  </div><p aria-live="polite">${founder?'Play with original clubs and unscripted events. Market estimates use 1950 populations before 1950 and 2024 populations after 2024.':sandbox?'Start with the 1950 teams. Your league generates its own dilemmas, and every season plays out independently of real records.':'Face real proposals and rule changes. Historical records and star players influence who wins.'}</p>
+ <label class="universe"><input type="checkbox" id="universe" ${universe?'checked':''}><span><strong>Sports Universe</strong><br>Compete for fans with your other saves in this mode. Each sport uses its latest lineup up to that year, or historical teams if no save covers it.</span></label>
  ${founder?charterForm():''}
- <div class="row" style="margin-top:20px">${sv?`<button class="go" data-cont>Continue (${sv.phase==='end'?'finished':G.slab(sv.season)})</button><button data-start>Start over in ${founder?1900:1950}</button>`:`<button class="go" data-start>${founder?'Found the league':'Take the job'}</button>`}</div><p class="sm mut">Each league and mode saves separately on this device.</p></div>
+ <div class="row" style="margin-top:20px">${sv?`<button class="go" data-cont>Continue (${sv.phase==='end'?'finished':G.slab(sv.season)})</button><button data-start>Start over in ${founder?1900:1950}</button>`:`<button class="go" data-start>${founder?'Found the league':'Take the job'}</button>`}</div><p class="sm mut">Each league and mode saves separately on this device. Independent simulation. No league, team or sponsor endorsement.</p></div>
  <div class="court" id="charterMap">${founder?charterMap():mapSVG({pins:G.realTeams(L.first-1),still:1,px:Math.min(innerWidth-28,innerWidth>900?700:900),label:`The ${G.realTeams(L.first-1).length} ${L.name} teams at the start`})}</div></main>`}
 function endView(){const v=G.verdict(S),y=v.y,T=G.teams(S),R=S.charter||G.realTeams(y),px=innerWidth>520?Math.min(640,(Math.min(innerWidth,1360)-80)/2):innerWidth-28;
  return `<section class="card" style="margin-bottom:22px"><div class="row" style="gap:22px;align-items:flex-start"><div class="score">${v.score}</div><div style="flex:1 1 280px"><h2>${v.title}</h2><p>${S.fired?`The owners voted you out in ${S.fired}.`:`You ran the league for ${y-G.L.first+1} seasons.`} You finish with ${T.length} teams. ${founder?`${v.orig} of your eight original clubs stayed home.`:`The real ${G.L.name} has ${v.realN}. ${v.same} of your ${S.champs.length} champions match real life.`}</p>${v.parts.map(p=>`<div class="part"><b>${p[0]}</b><i style="--v:${p[1]*4}%"></i><span class="num" style="font-size:20px;font-weight:700">${Math.round(p[1])}/25</span><small>${esc(p[2])}</small></div>`).join('')}
@@ -241,15 +325,15 @@ app.addEventListener('click',e=>{
   if(founder&&(new Set(draft.map(t=>t.city)).size!==8||draft.some(t=>!t.nickname.trim()))){
    $('#issue').textContent='Choose eight different cities and name every club.';return
   }
-  const go=()=>{S=G.start(undefined,sandbox,draft);sel=null;at=null;showReal=false;view='all';tab='teams';save();render();scrollTo(0,0)};load()&&load().phase!=='end'?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
- if('cont' in d){S=load();render();scrollTo(0,0);return}
- if(d.league){if(d.league!==G.L.id){setLeague(d.league);render();$(`[data-league=${d.league}]`)?.focus({preventScroll:true});say(G.L.full)}return}
+  const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft);sel=null;at=null;showReal=false;view='all';tab='teams';save();render();scrollTo(0,0)};load()&&load().phase!=='end'?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
+ if('cont' in d){prepareGame();S=load();render();scrollTo(0,0);return}
+ if(d.league){if(d.league!==G.L.id){setLeague(d.league);sportLink(d.league);render();$(`[data-league=${d.league}]`)?.focus({preventScroll:true});say(G.L.full)}return}
  if('home' in d){setLeague(G.L.id);render();scrollTo(0,0);return}
  if('new' in d&&founder){setLeague(G.L.id);render();scrollTo(0,0);return}
- if('new' in d){const go=()=>{S=G.start(undefined,sandbox,draft);sel=null;at=null;showReal=false;view='all';tab='teams';save();render();scrollTo(0,0)};S.phase==='end'?go():ask('Start a new league? This one will be replaced.',go,'New game');return}
+ if('new' in d){const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft);sel=null;at=null;showReal=false;view='all';tab='teams';save();render();scrollTo(0,0)};S.phase==='end'?go():ask('Start a new league? This one will be replaced.',go,'New game');return}
  if(d.view){view=d.view;$('#mapbox').innerHTML=mapCard();return}
  if(d.real){showReal=d.real==='1';$('#mapbox').innerHTML=mapCard();return}
- if(d.tab){keep(()=>{tab=d.tab});$(`[data-tab=${tab}]`)?.focus({preventScroll:true});return}
+ if(d.tab){keep(()=>{tab=d.tab;venueSeason=null});$(`[data-tab=${tab}]`)?.focus({preventScroll:true});return}
  if('close' in d){keep(()=>{sel=null});return}
  if('copy' in d){const t=G.story(S);(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>{b.textContent='Copied'},()=>{const D=$('#dlg');D.innerHTML=`<p style="margin-top:0">Copy this text:</p><textarea readonly rows="9" style="width:100%;font:16px Barlow,sans-serif">${esc(t)}</textarea><div class="row"><button id="dn">Close</button></div>`;D.showModal();D.querySelector('textarea').select();$('#dn').onclick=()=>D.close()});return}
  if(d.it!=null){const i=+d.it;keep(()=>{const r=G.choose(S,i,+d.j);if(r){say(r.say);save()}});const c=$('#it'+i);if(c&&c.getBoundingClientRect().top<0)c.scrollIntoView({block:'start'});return}

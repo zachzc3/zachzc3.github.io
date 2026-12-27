@@ -6,7 +6,7 @@ const real=typeof NBA_REAL!=='undefined'?NBA_REAL:require('./nba-real.js');
 const M=(s,id,to,why,really,x)=>({s,id,to,why,really,...x});
 const O=(t,fx,say,x)=>({t,fx,say,...x});
 const L={
- id:'nba',name:'NBA',full:'National Basketball Association',sport:'basketball',first:1951,last:2026,off:1,term:3,games:82,
+ id:'nba',name:'NBA',full:'National Basketball Association',sport:'basketball',first:1951,last:2026,off:1,term:3,games:[[1951,68],[1953,70],[1954,72],[1960,75],[1961,79],[1962,80],[1967,81],[1968,82]],
  others:'NFL, MLB and NHL teams',
  real:real.teams,champs:real.champs,
  intro:'It’s the summer of 1950. The new NBA has 17 teams, from Madison Square Garden to a gym in Sheboygan, Wisconsin, and several of them can’t pay their bills.',
