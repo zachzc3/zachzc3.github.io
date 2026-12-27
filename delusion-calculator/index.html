@@ -123,7 +123,9 @@ summary{cursor:pointer;min-height:44px;align-items:center;margin:0;list-style:no
 @media(max-width:600px){.vs{grid-template-columns:1fr}.vs .btn{justify-self:start}.duo div{padding:14px}.pairs p{grid-template-columns:104px minmax(0,1fr) 48px}}
 #msay{font-size:20px;font-weight:600;max-width:52ch}
 #map{--m0:light-dark(#fce0db,#43201f);--m1:light-dark(#7d0c03,#ffab9c);margin:0;max-width:980px}#msvg{display:block;width:100%;height:auto}
-#msvg [data-id]{stroke:var(--bg);stroke-width:1.5;fill:var(--line);cursor:pointer;transition:fill .2s}#msvg [data-id]:hover{stroke:var(--ink);stroke-width:2.5}#msvg .on{stroke:var(--ink);stroke-width:4;paint-order:stroke}
+#msvg [data-id]{stroke:var(--bg);stroke-width:1.5;fill:var(--line);cursor:pointer;transition:fill .2s}
+#msvg .on,#state-outline{stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round}
+#state-outline{fill:none;pointer-events:none}
 #msvg pattern path{stroke:var(--mute);stroke-width:2}#msvg pattern rect{fill:var(--field)}
 figcaption{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px;font-size:15px;font-variant-numeric:tabular-nums}#ramp{width:min(240px,40vw);height:14px;background:linear-gradient(90deg in oklab,var(--m0),var(--m1))}#mrare{margin-left:12px;display:inline-flex;gap:6px;align-items:center}
 #tip{position:fixed;z-index:6;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 12px;border-radius:8px;font-size:15px;line-height:1.35;max-width:240px}#tip b{display:block;font-size:17px}
@@ -605,14 +607,15 @@ async function drawMap() {
   shapes ??= fetch('states.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).catch(e => { shapes = null; throw e; });
   const S = await shapes; if ($('msvg').childElementCount) return;
   $('msvg').innerHTML = '<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8"/><path d="M0 0V8"/></pattern></defs>'
-    + Object.entries(S).map(([k, d]) => `<path data-id="${esc(k)}" d="${esc(d)}"/>`).join('');
+    + Object.entries(S).map(([k, d]) => `<path data-id="${esc(k)}" d="${esc(d)}"/>`).join('')
+    + '<path id="state-outline" aria-hidden="true"/>';
   $('small').innerHTML = SMALL.map(([k, t]) => `<button type="button" data-id="${k}"><svg width="22" height="22" aria-hidden="true"><rect width="22" height="22"/></svg>${t}</button>`).join('');
 }
 async function paintMap() {
   if (!mSeen || !meta) return;
   const t = ++mTicket, s = sex, P = meta.places.filter(p => p.kind == 'state'), out = []; let i = 0, done = 0;
   try { await drawMap(); } catch { $('msay').textContent = 'Couldn’t load the map. Change any standard to try again.'; return; }
-  const mark = () => { for (const e of $('map').querySelectorAll('[data-id]')) e.classList.toggle('on', e.dataset.id == id); const e = $('msvg').querySelector('path.on'); if (e) $('msvg').append(e); /* outline on top */ };
+  const mark = () => { for (const e of $('map').querySelectorAll('[data-id]')) e.classList.toggle('on', e.dataset.id == id); const e = $('msvg').querySelector('path.on'); if (e) $('state-outline').before(e); /* outline on top */ };
   mark();
   const work = async () => { while (i < P.length && t == mTicket) { const p = P[i++], had = files[`${p.id}-${'mw'[s]}`]; try { const rows = await load(p.id, s); if (t != mTicket) return; out.push([p, Calc.run(rows, q, p, s, meta)]); } catch {} done++; if (!had && t == mTicket) $('msay').textContent = `Loading states: ${done} of ${P.length}`; } };
   await Promise.all(Array.from({ length: 8 }, work)); if (t != mTicket) return;
@@ -627,9 +630,23 @@ async function paintMap() {
     : flat ? `Only ${nm(ok[0][0])} has enough matches to measure.` : `Best in ${nm(ok[0][0])} at ${pc(hi)}, lowest in ${nm(ok.at(-1)[0])} at ${pc(lo)}${ok.length < out.length ? ' among states with enough matches to measure' : ''}. Similar shades are often within survey error.`) + (bad ? ` ${bad} didn’t load.` : '');
   $('msvg').setAttribute('aria-label', 'Map of the states colored by your odds. ' + $('msay').textContent + ' The ranked list below has every number.');
 }
-const tipOff = () => $('tip').hidden = true;
+// Paint above neighboring states without changing hit targets or tab order.
+function outlineState(path) {
+  const outline = $('state-outline');
+  if (!outline) return;
+  const d = path?.getAttribute('d') || '';
+  if (outline.getAttribute('d') !== d) outline.setAttribute('d', d);
+}
+const tipOff = () => {
+  $('tip').hidden = true;
+  const key = $('small').querySelector('button:focus-visible')?.dataset.id;
+  outlineState(key && $('msvg').querySelector('[data-id="' + CSS.escape(key) + '"]'));
+};
+$('small').addEventListener('focusin', tipOff);
+$('small').addEventListener('focusout', () => outlineState(null));
 $('msvg').addEventListener('pointermove', e => {
   const m = mRows[e.target.dataset?.id]; if (!m) return tipOff();
+  outlineState(e.target);
   const [p, r, n, of] = m, T = $('tip'), b = document.createElement('b'); b.textContent = p.name;
   T.replaceChildren(b, r.few ? 'Too rare to measure' : `${pc(r.share)} of ${who()}, about ${num(r.people)}. Rank ${n} of ${of}.`); T.hidden = false;
   T.style.left = Math.max(8, Math.min(innerWidth - T.offsetWidth - 8, e.clientX + 14)) + 'px'; T.style.top = (e.clientY > T.offsetHeight + 24 ? e.clientY - T.offsetHeight - 14 : e.clientY + 18) + 'px';
