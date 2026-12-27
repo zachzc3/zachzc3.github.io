@@ -10,7 +10,7 @@
 - **Map:** shows placed near similar shows (t-SNE over shared genres, settings, creators and cast), or grouped by genre, network, decade, country or creator, with similarity connection lines when a show is highlighted.
 - **Places:** where each story is set, by year in the story, on a world map.
 - **People:** every actor and creator linked to their shows, quick-try pairs, and the shortest chain between any two people.
-- **Timeline:** each show's run as a bar, dynamically scaled to the visible year range.
+- **Timeline:** interactive Gantt rows with mini posters, sticky year axis, era zoom, sort/group options, an interactive "shows on air each year" bar chart that drops a vertical comparison line (`#timeline/<year>`), and an optional compact swimlanes mode.
 - **Higher or Lower:** Streak, Daily five (with full 5-question recap and sharing), Premiere order and Timeline, with keyboard shortcuts (`1`/`2`, arrows, `Enter`).
 
 ## Shared features

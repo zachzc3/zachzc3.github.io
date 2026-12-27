@@ -1008,38 +1008,248 @@ new ResizeObserver(() => { if (current === 'places') requestAnimationFrame(paint
 
 /* ---------- timeline ---------- */
 const tcv = $('tlCv'), tctx = tcv.getContext('2d');
-let TL = {bars: []};
+const TL_ERAS = [
+  ['all', 'All (1950–2025)', 1950, NOW],
+  ['classic', '1950–1989', 1950, 1989],
+  ['90s', '1990–2009', 1990, 2009],
+  ['peak', '2000–2025', 2000, NOW],
+  ['recent', '2015–2025', 2015, NOW]
+];
+const TL = {
+  bars: [],
+  mode: store.get('tlMode', 'list'),
+  era: store.get('tlEra', 'all'),
+  sort: store.get('tlSort', 'run'),
+  group: store.get('tlGroup', 'none'),
+  q: '',
+  pinYear: null,
+  pinOnly: false,
+  limit: 60
+};
 const probe = document.createElement('span');
 probe.hidden = true; document.body.append(probe);
 const cssColor = v => { probe.style.color = `var(${v})`; probe.hidden = false; const c = getComputedStyle(probe).color; probe.hidden = true; return c; };
+
+$('tlEra').innerHTML = TL_ERAS.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('');
+$('tlSort').value = TL.sort;
+$('tlGroup').value = TL.group;
+$('tlN').value = store.get('tlN', '150');
+
+$('tlMode').onclick = e => { const b = e.target.closest('button'); if (!b) return; TL.mode = b.dataset.k; store.set('tlMode', TL.mode); drawTL(); };
+$('tlEra').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  TL.era = b.dataset.k; store.set('tlEra', TL.era);
+  const [, , y0, y1] = TL_ERAS.find(x => x[0] === TL.era) || TL_ERAS[0];
+  if (TL.pinYear != null && (TL.pinYear < y0 || TL.pinYear > y1)) { TL.pinYear = null; TL.pinOnly = false; }
+  TL.limit = 60;
+  drawTL();
+};
+$('tlSort').onchange = () => { TL.sort = $('tlSort').value; store.set('tlSort', TL.sort); TL.limit = 60; drawTL(); };
+$('tlGroup').onchange = () => { TL.group = $('tlGroup').value; store.set('tlGroup', TL.group); TL.limit = 60; drawTL(); };
+$('tlFind').addEventListener('input', () => { TL.q = $('tlFind').value.trim(); TL.limit = 60; drawTL(); });
+$('tlN').onchange = () => { store.set('tlN', $('tlN').value); drawTL(); };
+
+function tlPinSet(yr) {
+  if (TL.pinYear === yr) { TL.pinYear = null; TL.pinOnly = false; }
+  else { TL.pinYear = yr; }
+  if (current === 'timeline') history.replaceState(null, '', TL.pinYear ? '#timeline/' + TL.pinYear : '#timeline');
+  drawTL();
+}
+function tlTicksFor(Y0, Y1) {
+  const span = Y1 - Y0;
+  const narrow = window.innerWidth <= 680;
+  const step = narrow
+    ? (span <= 15 ? 5 : span <= 35 ? 10 : 20)
+    : (span <= 15 ? 2 : span <= 35 ? 5 : 10);
+  const ticks = [Y0];
+  let y = Math.ceil(Y0 / step) * step;
+  if (y === Y0) y += step;
+  for (; y < Y1; y += step) {
+    if (y - Y0 >= step * 0.72 && Y1 - y >= step * 0.72) ticks.push(y);
+  }
+  ticks.push(Y1);
+  return ticks;
+}
+function tlRowHTML(s, Y0, Y1, ticks, pinPct) {
+  const span = (Y1 + 1) - Y0;
+  const endY = s.e || NOW;
+  const clipL = s.y < Y0, clipR = endY > Y1;
+  const x0 = Math.max(Y0, s.y);
+  const x1 = Math.min(Y1 + 1, endY + 1);
+  const left = ((x0 - Y0) / span * 100);
+  const width = Math.max(0.8, ((x1 - x0) / span * 100));
+  const onAir = TL.pinYear != null && s.y <= TL.pinYear && endY >= TL.pinYear;
+  const cls = TL.pinYear != null ? (onAir ? ' hit' : ' dim') : '';
+  const thumb = posterUrl(s, false);
+  const durTxt = `${s.run} ${s.run === 1 ? 'yr' : 'yrs'}${s.e ? '' : ' · running'}`;
+  const barCls = `tl-bar${!s.e && !clipR ? ' live' : ''}${clipL ? ' clip-l' : ''}${clipR ? ' clip-r' : ''}`;
+  const rightEdge = left + width;
+  let durHtml = '';
+  if (rightEdge < 80) {
+    durHtml = `<span class="tl-dur" style="left:calc(${rightEdge.toFixed(2)}% + 8px)">${durTxt}</span>`;
+  } else if (width > 24) {
+    durHtml = `<span class="tl-dur inside" style="left:calc(${left.toFixed(2)}% + 8px)">${durTxt}</span>`;
+  } else {
+    durHtml = `<span class="tl-dur" style="right:calc(${(100 - left).toFixed(2)}% + 8px)">${durTxt}</span>`;
+  }
+  const grids = ticks.map(t => `<span class="tl-grid" style="left:${((t - Y0) / span * 100).toFixed(2)}%"></span>`).join('');
+  const pinLine = pinPct != null ? `<span class="tl-pinline" style="left:${pinPct.toFixed(2)}%"></span>` : '';
+  return `<div class="tl-row${cls}" role="button" tabindex="0" data-open="${s.id}">
+   <div class="tl-info">
+    ${thumb ? `<img class="tl-thumb" src="${esc(thumb)}" alt="" loading="lazy">` : `<span class="tl-thumb" style="${artVars(s)}"></span>`}
+    <div class="tl-meta">
+     <b>${esc(s.t)}</b>
+     <small>${logo(s.ng, 1)}${esc(yrs(s))} · ${s.i.toFixed(1)} · ${s.S}S</small>
+    </div>
+   </div>
+   <div class="tl-track">
+    ${grids}${pinLine}
+    <span class="${barCls}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;background:${FAM[s.f][1]}" title="${esc(s.t)} (${esc(yrs(s))}, ${s.S} seasons, ${s.E.toLocaleString()} episodes)"></span>
+    ${durHtml}
+   </div>
+  </div>`;
+}
+
 function drawTL() {
   if (current !== 'timeline') return;
+  $('tlMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === TL.mode));
+  $('tlEra').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === TL.era));
+  $('tlListCtls').hidden = TL.mode !== 'list';
+  $('tlCompactCtls').hidden = TL.mode !== 'compact';
+  $('tlListWrap').hidden = TL.mode !== 'list';
+  $('tlMore').hidden = TL.mode !== 'list';
+  $('tlStage').hidden = TL.mode !== 'compact';
+
+  const [, , Y0, Y1] = TL_ERAS.find(x => x[0] === TL.era) || TL_ERAS[0];
+  const base = S.filter(s => pass(s) && s.y <= Y1 && (s.e || NOW) >= Y0 && (!TL.q || textMatch(s, TL.q)));
+
+  // Activity histogram (shows on air each year in [Y0, Y1])
+  const years = [];
+  for (let y = Y0; y <= Y1; y++) years.push(y);
+  const counts = years.map(y => base.filter(s => s.y <= y && (s.e || NOW) >= y).length);
+  const maxC = Math.max(...counts, 1);
+  let peakY = Y0, peakC = 0;
+  counts.forEach((c, i) => { if (c >= peakC) { peakC = c; peakY = years[i]; } });
+
+  // Facts strip
+  const longest = base.slice().sort((a, b) => b.run - a.run || b.E - a.E)[0];
+  const runs = base.map(s => s.run).sort((a, b) => a - b);
+  const med = runs.length ? runs[Math.floor(runs.length / 2)] : 0;
+  const liveCnt = base.filter(s => !s.e).length;
+  $('tlTitle').textContent = TL.pinYear
+    ? `${counts[TL.pinYear - Y0] || 0} shows were on the air in ${TL.pinYear}`
+    : (longest ? `${longest.t} ran the longest (${longest.run} years)` : 'No shows match');
+  $('tlFacts').innerHTML = `<div><b>${base.length}</b>${base.length === 1 ? 'show in view' : 'shows in view'}</div>` +
+    `<div><b>${longest ? `<button type="button" style="font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--soft)" data-open="${longest.id}">${esc(longest.t)}</button>` : '–'}</b>longest run${longest ? ` (${longest.run} yrs)` : ''}</div>` +
+    `<div><b>${med} ${med === 1 ? 'yr' : 'yrs'}</b>median run length</div>` +
+    `<div><b>${liveCnt}</b>still running</div>` +
+    `<div><b>${peakC ? `<button type="button" style="font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--soft)" data-tlpin="${peakY}">${peakY}</button>` : '–'}</b>busiest year (${peakC} on air)</div>`;
+
+  // Render histogram
+  $('tlHist').style.gridTemplateColumns = `repeat(${years.length}, minmax(0, 1fr))`;
+  $('tlHist').innerHTML = years.map((y, i) => `<button type="button" data-tly="${y}" aria-pressed="${TL.pinYear === y}" title="${y}: ${counts[i]} shows on air" aria-label="${y}: ${counts[i]} shows on air"><i style="height:${counts[i] ? Math.max(5, counts[i] / maxC * 100) : 2}%"></i></button>`).join('');
+  const hTicks = tlTicksFor(Y0, Y1);
+  $('tlHistTicks').innerHTML = hTicks.map(t => `<span style="left:${((t - Y0) / ((Y1 - Y0) || 1) * 100).toFixed(2)}%">${t}</span>`).join('');
+
+  // Pin banner
+  const renderPinBar = hoverY => {
+    const y = hoverY != null ? hoverY : TL.pinYear;
+    if (y != null) {
+      const c = counts[y - Y0] || 0;
+      const isPin = hoverY == null;
+      $('tlPinBar').innerHTML = `<b>${y}: ${c} ${c === 1 ? 'show' : 'shows'} on air</b>` +
+        (isPin ? `<button type="button" class="btn sm" id="tlPinOnly" aria-pressed="${TL.pinOnly}">Only ${y}</button><button type="button" class="btn sm" id="tlPinClr">Clear</button>` : '<span style="color:var(--mut)">Click bar to pin</span>');
+      if (isPin) {
+        $('tlPinOnly').onclick = () => { TL.pinOnly = !TL.pinOnly; TL.limit = 60; drawTL(); };
+        $('tlPinClr').onclick = () => { TL.pinYear = null; TL.pinOnly = false; history.replaceState(null, '', '#timeline'); drawTL(); };
+      }
+    } else {
+      $('tlPinBar').innerHTML = '<span style="color:var(--mut)">Click any year to compare what aired together</span>';
+    }
+  };
+  renderPinBar(null);
+  $('tlHist').onpointerover = e => { const b = e.target.closest('[data-tly]'); if (b && e.pointerType === 'mouse' && TL.pinYear == null) renderPinBar(+b.dataset.tly); };
+  $('tlHist').onpointerleave = () => { if (TL.pinYear == null) renderPinBar(null); };
+
+  const activeList = (TL.pinYear != null && TL.pinOnly)
+    ? base.filter(s => s.y <= TL.pinYear && (s.e || NOW) >= TL.pinYear)
+    : base;
+
+  if (TL.mode === 'list') {
+    const cmp = {
+      run: (a, b) => b.run - a.run || b.E - a.E || b.v - a.v,
+      v: (a, b) => b.v - a.v,
+      i: (a, b) => b.i - a.i || b.v - a.v,
+      y: (a, b) => a.y - b.y || b.run - a.run,
+      yn: (a, b) => b.y - a.y || b.v - a.v
+    }[TL.sort];
+    const sorted = activeList.slice().sort(cmp);
+    const span = (Y1 + 1) - Y0;
+    const pinPct = TL.pinYear != null ? ((TL.pinYear - Y0 + 0.5) / span * 100) : null;
+    const ticks = tlTicksFor(Y0, Y1);
+    const axisHTML = `<div class="tl-axis">
+      <div class="tl-axis-l"><span>Show</span><span style="font-weight:500;color:var(--mut)">${sorted.length}</span></div>
+      <div class="tl-axis-r">
+       ${ticks.map((t, idx) => `<span class="${idx === ticks.length - 1 ? 'end' : ''}" style="left:${((t - Y0) / span * 100).toFixed(2)}%">${t}</span>`).join('')}
+       ${pinPct != null ? `<span class="pin-tag" style="left:${pinPct.toFixed(2)}%">${TL.pinYear}</span>` : ''}
+      </div>
+     </div>`;
+    if (!sorted.length) {
+      $('tlListWrap').innerHTML = axisHTML + '<p class="empty" style="padding:20px 16px">No shows match these filters.</p>';
+      $('tlMore').innerHTML = '';
+      return;
+    }
+    const shown = sorted.slice(0, TL.limit);
+    let bodyHTML = '';
+    if (TL.group === 'none') {
+      bodyHTML = shown.map(s => tlRowHTML(s, Y0, Y1, ticks, pinPct)).join('');
+    } else {
+      const gMap = new Map();
+      for (const s of shown) {
+        const gk = TL.group === 'f' ? FAM[s.f][0] : TL.group === 'ng' ? s.ng : (Math.floor(s.y / 10) * 10 + 's');
+        if (!gMap.has(gk)) gMap.set(gk, []);
+        gMap.get(gk).push(s);
+      }
+      const entries = [...gMap.entries()];
+      if (TL.group === 'dec') entries.sort((a, b) => parseInt(a[0]) - parseInt(b[0]));
+      else entries.sort((a, b) => b[1].length - a[1].length);
+      bodyHTML = entries.map(([name, list]) => `<div class="tl-group-hd"><span>${esc(name)}</span><small>${list.length} ${list.length === 1 ? 'show' : 'shows'}</small></div>` + list.map(s => tlRowHTML(s, Y0, Y1, ticks, pinPct)).join('')).join('');
+    }
+    $('tlListWrap').innerHTML = axisHTML + bodyHTML;
+    $('tlMore').innerHTML = sorted.length > shown.length
+      ? `<div class="ctl" style="margin:0"><button type="button" class="btn sm" id="tlLoadMore">Show 60 more (${sorted.length - shown.length} left)</button><button type="button" class="btn sm" id="tlLoadAll">Show all ${sorted.length}</button></div>`
+      : '';
+    if ($('tlLoadMore')) $('tlLoadMore').onclick = () => { TL.limit += 60; drawTL(); };
+    if ($('tlLoadAll')) $('tlLoadAll').onclick = () => { TL.limit = sorted.length; drawTL(); };
+    return;
+  }
+
+  // Compact swimlanes canvas mode
   const stageW = $('tlStage').clientWidth;
   const W = Math.max(stageW, 680);
-  const vis = S.filter(pass).sort((a, b) => b.v - a.v).slice(0, +$('tlN').value);
-  const minY = vis.length ? Math.min(...vis.map(s => s.y)) : 1950;
-  const Y0 = Math.max(1950, Math.floor(minY / 5) * 5);
-  const Y1 = NOW + 1, left = 10, right = 16, top = 34, rowH = 18;
-  const xs = y => left + (y - Y0) / (Y1 - Y0 || 1) * (W - left - right);
+  const vis = activeList.slice().sort((a, b) => b.v - a.v).slice(0, +$('tlN').value);
+  const left = 10, right = 16, top = 34, rowH = 22;
+  const xs = y => left + (y - Y0) / ((Y1 + 1 - Y0) || 1) * (W - left - right);
   const bars = []; let y = top;
   const heads = [];
-  tctx.font = '600 11px Figtree,system-ui,sans-serif';
+  tctx.font = '600 11.5px Figtree,system-ui,sans-serif';
   for (const f of FK) {
     const l = vis.filter(s => s.f === f).sort((a, b) => a.y - b.y || (b.e || NOW) - (a.e || NOW));
     if (!l.length) continue;
-    heads.push([f, y]); y += 22;
+    heads.push([f, y]); y += 24;
     const rows = [], lanes = [];
     for (const s of l) {
-      const x0 = xs(s.y), x1 = Math.max(x0 + 4, xs((s.e || NOW) + 1));
-      const tw = Math.min(tctx.measureText(s.t).width + 6, 94);
-      let r = rows.findIndex(end => end + 3 <= x0);
+      const x0 = Math.max(left, xs(s.y));
+      const x1 = Math.min(W - right, Math.max(x0 + 5, xs((s.e || NOW) + 1)));
+      const tw = Math.min(tctx.measureText(s.t).width + 8, 110);
+      let r = rows.findIndex(end => end + 4 <= x0);
       if (r < 0) { r = rows.length; rows.push(0); lanes.push([]); }
       rows[r] = Math.max(x1 + (s.e ? 0 : 6), x0 + tw);
       const b = {s, x0, x1, y: y + r * rowH};
       lanes[r].push(b); bars.push(b);
     }
-    for (const lane of lanes) lane.forEach((b, i) => { b.room = (lane[i + 1] ? lane[i + 1].x0 : W) - b.x0 - 4; });
-    y += rows.length * rowH + 12;
+    for (const lane of lanes) lane.forEach((b, i) => { b.room = (lane[i + 1] ? lane[i + 1].x0 : W - right) - b.x0 - 4; });
+    y += rows.length * rowH + 14;
   }
   const H = Math.max(120, y + 10), d = window.devicePixelRatio || 1;
   tcv.style.width = W + 'px';
@@ -1053,29 +1263,38 @@ function drawTL() {
     tctx.fillText('No shows match these filters.', 16, 44);
     TL.bars = []; return;
   }
-  const step = (Y1 - Y0) <= 20 ? 2 : (Y1 - Y0) <= 40 ? 5 : 10;
-  const firstTick = Math.ceil(Y0 / step) * step;
+  const ticks = tlTicksFor(Y0, Y1);
   tctx.font = '13px Figtree,system-ui,sans-serif';
-  for (let yr = firstTick; yr <= NOW; yr += step) {
+  for (const yr of ticks) {
     const x = xs(yr); tctx.fillStyle = line; tctx.fillRect(x, top - 6, 1, H - top);
-    tctx.fillStyle = mut; tctx.fillText(String(yr), x + 3, 18);
+    tctx.fillStyle = mut; tctx.fillText(String(yr), Math.min(x + 3, W - 36), 18);
   }
-  for (const [f, hy] of heads) { tctx.font = '800 15px Figtree,system-ui,sans-serif'; tctx.fillStyle = ink; tctx.fillText(`${FAM[f][0]} (${vis.filter(s => s.f === f).length})`, left, hy + 14); }
-  tctx.font = '600 11px Figtree,system-ui,sans-serif';
+  if (TL.pinYear != null) {
+    const px = xs(TL.pinYear + 0.5);
+    tctx.fillStyle = '#ffd400'; tctx.fillRect(px - 1, top - 10, 2, H - top + 10);
+  }
+  for (const [f, hy] of heads) { tctx.font = '800 15px Figtree,system-ui,sans-serif'; tctx.fillStyle = ink; tctx.fillText(`${FAM[f][0]} (${vis.filter(s => s.f === f).length})`, left, hy + 15); }
+  tctx.font = '600 11.5px Figtree,system-ui,sans-serif';
   for (const b of bars) {
+    const dim = TL.pinYear != null && !(b.s.y <= TL.pinYear && (b.s.e || NOW) >= TL.pinYear);
+    tctx.globalAlpha = dim ? 0.25 : 1;
     tctx.fillStyle = FAM[b.s.f][1];
-    tctx.fillRect(b.x0, b.y, b.x1 - b.x0, 6);
-    if (!b.s.e) { tctx.beginPath(); tctx.moveTo(b.x1, b.y - 1); tctx.lineTo(b.x1 + 5, b.y + 3); tctx.lineTo(b.x1, b.y + 7); tctx.fill(); }
+    tctx.fillRect(b.x0, b.y, b.x1 - b.x0, 7);
+    if (!b.s.e && (b.s.e || NOW) <= Y1) { tctx.beginPath(); tctx.moveTo(b.x1, b.y - 1); tctx.lineTo(b.x1 + 5, b.y + 3.5); tctx.lineTo(b.x1, b.y + 8); tctx.fill(); }
     let t = b.s.t;
     if (tctx.measureText(t).width > b.room) { while (t.length > 3 && tctx.measureText(t + '…').width > b.room) t = t.slice(0, -1); t = t.length > 3 ? t + '…' : ''; }
-    if (t) { tctx.fillStyle = ink; tctx.fillText(t, b.x0, b.y + 16); }
+    if (t) { tctx.fillStyle = ink; tctx.fillText(t, b.x0, b.y + 18); }
   }
+  tctx.globalAlpha = 1;
   TL.bars = bars;
 }
-$('tlN').value = store.get('tlN', '150');
-$('tlN').onchange = () => { store.set('tlN', $('tlN').value); drawTL(); };
+$('tlHist').addEventListener('click', e => { const b = e.target.closest('[data-tly]'); if (b) tlPinSet(+b.dataset.tly); });
+$('tlFacts').addEventListener('click', e => { const b = e.target.closest('[data-tlpin]'); if (b) tlPinSet(+b.dataset.tlpin); });
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tl-row[data-open]')) { e.preventDefault(); openShow(S[+e.target.dataset.open]); }
+});
 {
-  const at = e => { const r = tcv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return TL.bars.find(b => x >= b.x0 - 2 && x <= Math.max(b.x1, b.x0 + Math.min(b.room, 60)) + 2 && y >= b.y - 3 && y <= b.y + 18); };
+  const at = e => { const r = tcv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return TL.bars.find(b => x >= b.x0 - 2 && x <= Math.max(b.x1, b.x0 + Math.min(b.room, 70)) + 2 && y >= b.y - 3 && y <= b.y + 20); };
   tcv.addEventListener('pointermove', e => {
     const b = at(e), tip = $('tlTip');
     if (!b) { tip.style.display = 'none'; return; }
@@ -1648,6 +1867,10 @@ function parseRoute(raw) {
     }
     const p = findPerson(decodeURIComponent(parts[1]));
     if (p) PP.sel = p.n;
+  }
+  if (head === 'timeline' && parts[1]) {
+    const y = parseInt(parts[1], 10);
+    if (y >= 1950 && y <= NOW) TL.pinYear = y;
   }
   show(head, false);
 }
