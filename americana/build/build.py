@@ -124,6 +124,7 @@ for f in('wm.json','mon.json'):
 cemn=len(P)-npsn-pickn
 # ---- Pure Americana (fun.txt), locations from funco.json
 CO=L('funco.json');near=[]
+NS={v:k for k,v in re.findall(r"([A-Z]{2}):'([^']+)'",open(HERE.parent/'index.html',encoding='utf8').read())}  # state name -> code
 FL=[l for l in open(HERE/'fun.txt',encoding='utf8') if l.strip() and l[0]!='#'];TH=list(dict.fromkeys(l.split('|')[0] for l in FL))
 for l in sorted(FL,key=lambda l:TH.index(l.split('|')[0])):
     if not l.strip() or l[0]=='#':continue
@@ -132,8 +133,11 @@ for l in sorted(FL,key=lambda l:TH.index(l.split('|')[0])):
     elif q[0]=='@':la,lo=map(float,q[1:].split(','))
     elif q in CO:_,la,lo=CO[q]
     else:print('NO LOCATION',n,q);continue
-    while any(abs(la-a)<.01 and abs(lo-o)<.01 for a,o in near) and ap:lo-=.03  # keep town pins apart
-    near.append((la,lo));add(n,'fun',t,la,lo,w,b=b,pl=pl,t=t,nt='The pin marks the town, not the exact spot.' if ap else None)
+    if ap:  # fan pins for the same town out in a small ring
+        k=near.count((la,lo));near.append((la,lo))
+        if k:la,lo=la+.018*k**.5*math.sin(k*2.4),lo+.022*k**.5*math.cos(k*2.4)
+    add(n,'fun',t,la,lo,w,b=b,pl=pl,t=t,nt='The pin marks the town, not the exact spot.' if ap else None)
+    if ap:P[-1]['s']=NS[pl.split(', ')[-1]]  # border towns: trust the written state
 funn=len(P)-npsn-pickn-cemn
 gone={r['i'] for r in L('spend.json')};n0=len(P)
 for r in L('sp.json'):
