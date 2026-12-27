@@ -22,25 +22,158 @@ const TYPE = {
 };
 const NTYPE = {};
 for (const k in TYPE) for (const n of TYPE[k]) NTYPE[n] = k;
-const LOGO = {NBC:'nbc',CBS:'cbs',ABC:'abc',FOX:'fox','HBO / Max':'hbo-max',Netflix:'netflix','Prime Video':'prime-video',Hulu:'hulu','Apple TV+':'apple-tv','Disney+':'disney-plus','Paramount+':'paramount-plus',Peacock:'peacock',AMC:'amc',FX:'fx',Showtime:'showtime','USA Network':'usa-network','Comedy Central':'comedy-central','Cartoon Network':'cartoon-network','Adult Swim':'cartoon-network',Nickelodeon:'nickelodeon','Disney Channel':'disney-channel',MTV:'mtv',PBS:'pbs','The CW':'the-cw-wb','The WB':'the-cw-wb','Paramount Network':'paramount-network',Discovery:'discovery',CNN:'cnn'};
+const LOGO = {
+  NBC:'nbc', CBS:'cbs', ABC:'abc', FOX:'fox', 'HBO / Max':'hbo-max', Netflix:'netflix', 'Prime Video':'prime-video',
+  Hulu:'hulu', 'Apple TV+':'apple-tv', 'Disney+':'disney-plus', 'Paramount+':'paramount-plus', Peacock:'peacock',
+  AMC:'amc', FX:'fx', FXX:'fx', Showtime:'showtime', 'USA Network':'usa-network', 'Comedy Central':'comedy-central',
+  'Cartoon Network':'cartoon-network', 'Adult Swim':'cartoon-network', Nickelodeon:'nickelodeon',
+  'Disney Channel':'disney-channel', MTV:'mtv', PBS:'pbs', 'The CW':'the-cw-wb', 'The WB':'the-cw-wb',
+  'Paramount Network':'paramount-network', Discovery:'discovery', CNN:'cnn',
+  TNT:'tnt-tbs', TBS:'tnt-tbs', ESPN:'espn', 'Fox News':'fox-news'
+};
+const NET_ABBR = {
+  'BBC One':'BBC1', 'BBC Two':'BBC2', 'BBC Three':'BBC3', 'BBC America':'BBCA',
+  'Channel 4':'Ch 4', 'Channel 5':'Ch 5', 'Food Network':'Food', 'Syndicated':'Synd',
+  'TV Tokyo':'TV Tokyo', 'Nippon TV':'NTV', 'Yomiuri TV':'YTV', 'TV Asahi':'Asahi',
+  'Tokyo MX':'MX', 'Fox Kids':'Fox Kids', 'ABC Kids':'ABC Kids', 'History':'History',
+  'Lifetime':'Lifetime', 'YouTube Red':'YouTube', 'Angel Studios':'Angel', 'DC Universe':'DCU',
+  'Sky Atlantic':'Sky Atl', 'Sky One':'Sky 1', 'Sky 1':'Sky 1', 'Showcase':'Show',
+  'Antena 3':'Antena 3', 'France 2':'Fr 2', 'Fuji TV':'Fuji TV', 'Disney XD':'DXD'
+};
+const hash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const logo = (n, sm) => {
-  if (LOGO[n]) return `<img class="logo${sm ? ' sm' : ''}" src="logos/${LOGO[n]}.svg" alt="${esc(n)}" loading="lazy">`;
-  const clean = n.replace(/^The /, ''), max = sm ? 10 : 12;
+  if (LOGO[n]) return `<img class="logo${sm ? ' sm' : ''}" src="logos/${LOGO[n]}.svg" alt="" title="${esc(n)}" loading="lazy">`;
+  const clean = NET_ABBR[n] || n.replace(/^The /, '');
+  const max = sm ? 9 : 8;
   const label = clean.length <= max ? clean : clean.slice(0, max - 1).trimEnd() + '…';
-  return `<span class="logo ph${sm ? ' sm' : ''}" style="background:hsl(${hash(n) % 360} 55% 38%)" title="${esc(n)}" aria-hidden="true">${esc(label)}</span>`;
+  return `<span class="logo ph${sm ? ' sm' : ''}" style="background:hsl(${hash(n) % 360} 54% 36%)" title="${esc(n)}" aria-hidden="true">${esc(label)}</span>`;
 };
 const fmtV = k => k >= 1000 ? (k / 1000).toFixed(k >= 9950 ? 0 : 1).replace(/\.0$/, '') + 'M' : k + 'K';
 const yrs = s => s.y + (s.e ? (s.e === s.y ? '' : '–' + s.e) : '–');
-const hash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const slugOf = str => String(str).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const cleanExtract = (txt, max) => {
+  const s = (txt || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const abbr = /\b(?:Dr|Mr|Mrs|Ms|St|Jr|Sr|Prof|Sgt|Lt|Det|Gen|Gov|Sen|Rep|Rev|No|U\.S|U\.K)$/;
+  let pos = cut.lastIndexOf('. ');
+  while (pos > max * 0.55) {
+    if (!abbr.test(cut.slice(0, pos))) return cut.slice(0, pos + 1);
+    pos = cut.lastIndexOf('. ', pos - 1);
+  }
+  return cut.replace(/\s+\S*$/, '').replace(/[,;:\-–—]+$/, '') + '…';
+};
 
-let S = [], NO1 = [], byTitle = new Map();
-const F = Object.assign({fam: FK.slice(), from: 1950, to: NOW, ctry: 'all', nt: 'all', q: ''}, store.get('filters', {}));
+/* ---------- toast & share ---------- */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+function copyText(txt, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast(okMsg || 'Copied!'), () => toast('Copy blocked here'));
+  } else {
+    toast('Copy unavailable here');
+  }
+}
+function shareUrl(hashPart, title, text) {
+  const url = location.origin + location.pathname + (hashPart ? '#' + hashPart : '');
+  if (navigator.share) {
+    navigator.share({title: title || 'Prime Time', text: text || '', url}).catch(() => {});
+    return;
+  }
+  copyText(text ? `${text}\n${url}` : url, 'Link copied to clipboard');
+}
+
+/* ---------- theme toggle ---------- */
+function isDarkTheme() {
+  const t = document.documentElement.dataset.theme;
+  if (t === 'dark') return true;
+  if (t === 'light') return false;
+  return matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function syncThemeBtn() {
+  const dark = isDarkTheme();
+  const b = $('themeBtn');
+  if (!b) return;
+  b.textContent = dark ? '☀ Light' : '☾ Dark';
+  b.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  b.setAttribute('aria-label', b.title);
+}
+syncThemeBtn();
+$('themeBtn').onclick = () => {
+  const next = isDarkTheme() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('prime-time-theme', next); } catch (e) {}
+  syncThemeBtn();
+  if (current === 'map') requestAnimationFrame(paintMap);
+  if (current === 'places') requestAnimationFrame(paintPlaces);
+  if (current === 'timeline') drawTL();
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  syncThemeBtn();
+  if (current === 'map') requestAnimationFrame(paintMap);
+  if (current === 'places') requestAnimationFrame(paintPlaces);
+  if (current === 'timeline') drawTL();
+});
+
+/* ---------- watchlist & watched ---------- */
+const WL = new Set(store.get('watchlist', []));
+const WD = new Set(store.get('watched', []));
+const isWL = s => WL.has(s.t);
+const isWD = s => WD.has(s.t);
+function toggleWL(s) {
+  if (WL.has(s.t)) { WL.delete(s.t); toast(`Removed "${s.t}" from watchlist`); }
+  else { WL.add(s.t); toast(`Added "${s.t}" to watchlist`); }
+  store.set('watchlist', [...WL]);
+  refreshListState();
+}
+function toggleWD(s) {
+  if (WD.has(s.t)) { WD.delete(s.t); toast(`Unmarked "${s.t}" as watched`); }
+  else { WD.add(s.t); WL.delete(s.t); toast(`Marked "${s.t}" as watched`); }
+  store.set('watched', [...WD]);
+  store.set('watchlist', [...WL]);
+  refreshListState();
+}
+function refreshListState() {
+  if (current === 'browse') drawBrowse();
+  else if (current === 'top') drawTop();
+  else if (current === 'by-year') drawYear();
+}
+
+/* ---------- global state & filters ---------- */
+let S = [], NO1 = [], byTitle = new Map(), bySlug = new Map();
+const DEF_F = {fam: FK.slice(), from: 1950, to: NOW, ctry: 'all', nt: 'all', st: 'all', list: 'all', q: ''};
+const F = Object.assign({}, DEF_F, store.get('filters', {}));
+if (!Array.isArray(F.fam) || !F.fam.length) F.fam = FK.slice();
+
 const pass = s => F.fam.includes(s.f) && s.y >= F.from && s.y <= F.to &&
   (F.ctry === 'all' || (F.ctry === 'other' ? s.c !== 'US' && s.c !== 'UK' : s.c === F.ctry)) &&
-  (F.nt === 'all' || s.nt === F.nt);
+  (F.nt === 'all' || s.nt === F.nt) &&
+  (F.st === 'all' || (F.st === 'run' ? !s.e : F.st === 'end' ? !!s.e && !s.m : !!s.m)) &&
+  (F.list === 'all' || (F.list === 'wl' ? isWL(s) : F.list === 'wd' ? isWD(s) : !isWD(s)));
+
+function activeFilterCount() {
+  let n = 0;
+  if (F.fam.length !== FK.length) n++;
+  if (F.from !== 1950 || F.to !== NOW) n++;
+  if (F.ctry !== 'all') n++;
+  if (F.nt !== 'all') n++;
+  if (F.st !== 'all') n++;
+  if (F.list !== 'all') n++;
+  if (F.q.trim()) n++;
+  return n;
+}
 
 /* ---------- shared filters ---------- */
 function renderFilters() {
+  const fc = activeFilterCount();
   document.querySelectorAll('.filters').forEach(box => {
     const top = box.dataset.f === 'top';
     box.innerHTML = `<div class="chips" role="group" aria-label="Genre families">${FK.map(k => `<button type="button" data-fam="${k}" aria-pressed="${F.fam.includes(k)}"><i class="dot" style="background:${FAM[k][1]}"></i>${FAM[k][0]}</button>`).join('')}</div>
@@ -48,11 +181,16 @@ function renderFilters() {
      <label class="l">Premiered <input type="number" data-k="from" min="1950" max="${NOW}" value="${F.from}" aria-label="Premiered from"> to <input type="number" data-k="to" min="1950" max="${NOW}" value="${F.to}" aria-label="Premiered to"></label>
      <label class="l">Made in <select data-k="ctry"><option value="all">Anywhere</option><option value="US">United States</option><option value="UK">United Kingdom</option><option value="other">Elsewhere</option></select></label>
      <label class="l">First aired on <select data-k="nt"><option value="all">Any network</option><option>Broadcast</option><option>Cable</option><option>Premium</option><option>Streaming</option><option value="Outside the US">Outside the US</option></select></label>
-     ${top ? `<input type="search" data-k="q" placeholder="Search shows, people, places" aria-label="Search shows" value="${esc(F.q)}">` : ''}
-     <button type="button" class="btn" data-clear>Clear filters</button>
+     <label class="l">Status <select data-k="st"><option value="all">Any status</option><option value="run">Still running</option><option value="end">Ended</option><option value="lim">Limited series</option></select></label>
+     ${top ? `<label class="l">My list <select data-k="list"><option value="all">All shows</option><option value="wl">Watchlist (${WL.size})</option><option value="wd">Watched (${WD.size})</option><option value="un">Not watched</option></select></label>
+     <input type="search" data-k="q" placeholder="Search shows, people, places" aria-label="Search shows, people, places" value="${esc(F.q)}">` : ''}
+     <button type="button" class="btn sm${fc ? ' pri' : ''}" data-clear ${fc ? '' : 'disabled'}>Clear filters${fc ? ` (${fc})` : ''}</button>
     </div>`;
     box.querySelector('[data-k=ctry]').value = F.ctry;
     box.querySelector('[data-k=nt]').value = F.nt;
+    box.querySelector('[data-k=st]').value = F.st;
+    const listSel = box.querySelector('[data-k=list]');
+    if (listSel) listSel.value = F.list;
   });
 }
 document.addEventListener('click', e => {
@@ -66,7 +204,7 @@ document.addEventListener('click', e => {
     filtersChanged(true);
   }
   if (e.target.closest('.filters [data-clear]')) {
-    Object.assign(F, {fam: FK.slice(), from: 1950, to: NOW, ctry: 'all', nt: 'all', q: ''});
+    Object.assign(F, DEF_F, {fam: FK.slice()});
     filtersChanged(true);
   }
 });
@@ -94,13 +232,94 @@ function filtersChanged(redraw) {
     const q = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
     renderFilters();
     if (q === 'q') { const el = document.querySelector('.filters [data-k=q]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+  } else {
+    const fc = activeFilterCount();
+    document.querySelectorAll('.filters [data-clear]').forEach(btn => {
+      btn.disabled = !fc;
+      btn.classList.toggle('pri', !!fc);
+      btn.textContent = fc ? `Clear filters (${fc})` : 'Clear filters';
+    });
   }
   show(current, true);
 }
 
+/* ---------- global quick search ---------- */
+{
+  const inp = $('gFind'), drop = $('gDrop'), box = $('gSearchBox'), clr = $('gClr');
+  let activeIdx = -1;
+  const closeDrop = () => { drop.hidden = true; activeIdx = -1; };
+  const renderDrop = () => {
+    const raw = inp.value.trim();
+    box.classList.toggle('has-q', !!raw);
+    if (!raw || !S.length) { closeDrop(); return; }
+    const q = raw.toLowerCase();
+    const shows = S.filter(s => s.t.toLowerCase().includes(q) || s.n.some(n => n.toLowerCase().includes(q)) || s.g.some(g => g.toLowerCase().includes(q)))
+      .sort((a, b) => {
+        const at = a.t.toLowerCase(), bt = b.t.toLowerCase();
+        const as = at.startsWith(q) ? 2 : at.includes(q) ? 1 : 0;
+        const bs = bt.startsWith(q) ? 2 : bt.includes(q) ? 1 : 0;
+        return bs - as || b.v - a.v;
+      }).slice(0, 6);
+    const people = [...PP.idx.values()]
+      .filter(p => p.n.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const as = a.n.toLowerCase().startsWith(q) ? 1 : 0;
+        const bs = b.n.toLowerCase().startsWith(q) ? 1 : 0;
+        return bs - as || (b.a.length + b.c.length) - (a.a.length + a.c.length);
+      }).slice(0, 4);
+    const netMap = new Map();
+    S.forEach(s => { if (s.ng.toLowerCase().includes(q)) netMap.set(s.ng, (netMap.get(s.ng) || 0) + 1); });
+    const nets = [...netMap.entries()].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    let html = '';
+    if (shows.length) {
+      html += '<div class="gdrop-hd">Shows</div>' + shows.map(s => `<button type="button" role="option" data-gshow="${s.id}"><span><b>${esc(s.t)}${isWL(s) ? ' ★' : ''}${isWD(s) ? ' ✓' : ''}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(FAM[s.f][0])}</small></span><span class="gright">${s.i.toFixed(1)}</span></button>`).join('');
+    }
+    if (people.length) {
+      html += '<div class="gdrop-hd">People</div>' + people.map(p => { const n = showsOf(p).length; return `<button type="button" role="option" data-gperson="${esc(p.n)}"><span><b>${esc(p.n)}</b><small>${p.c.length && p.a.length ? 'Creator & cast' : p.c.length ? 'Creator' : 'Actor'}</small></span><span class="gright">${n} ${n === 1 ? 'show' : 'shows'}</span></button>`; }).join('');
+    }
+    if (nets.length) {
+      html += '<div class="gdrop-hd">Networks</div>' + nets.map(([n, c]) => `<button type="button" role="option" data-gnet="${esc(n)}"><span><b>${logo(n, 1)}${esc(n)}</b></span><span class="gright">${c} shows</span></button>`).join('');
+    }
+    if (!html) html = `<p class="gempty">No shows, people or networks match “${esc(raw)}”.</p>`;
+    drop.innerHTML = html;
+    drop.hidden = false;
+    activeIdx = -1;
+  };
+  const syncActive = () => {
+    const btns = [...drop.querySelectorAll('button')];
+    btns.forEach((b, i) => b.classList.toggle('act', i === activeIdx));
+    if (btns[activeIdx]) btns[activeIdx].scrollIntoView({block: 'nearest'});
+  };
+  inp.addEventListener('input', renderDrop);
+  inp.addEventListener('focus', () => { if (inp.value.trim()) renderDrop(); });
+  clr.addEventListener('click', () => { inp.value = ''; box.classList.remove('has-q'); closeDrop(); inp.focus(); });
+  inp.addEventListener('keydown', e => {
+    if (drop.hidden) return;
+    const btns = [...drop.querySelectorAll('button')];
+    if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = Math.min(btns.length - 1, activeIdx + 1); syncActive(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = Math.max(0, activeIdx - 1); syncActive(); }
+    else if (e.key === 'Enter' && btns.length) { e.preventDefault(); (btns[activeIdx] || btns[0]).click(); }
+    else if (e.key === 'Escape') { closeDrop(); inp.blur(); }
+  });
+  drop.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    closeDrop(); inp.value = ''; box.classList.remove('has-q');
+    if (b.dataset.gshow != null) openShow(S[+b.dataset.gshow]);
+    else if (b.dataset.gperson) { PP.sel = b.dataset.gperson; navigate('people/' + encodeURIComponent(b.dataset.gperson)); }
+    else if (b.dataset.gnet) { netType = 'all'; netOpen = b.dataset.gnet; navigate('networks/' + encodeURIComponent(b.dataset.gnet)); }
+  });
+  document.addEventListener('click', e => { if (!box.contains(e.target)) closeDrop(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !dlg.open) {
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault(); inp.focus(); inp.select();
+    }
+  });
+}
+
 /* ---------- posters and summaries from Wikipedia ---------- */
-// Live on github.io: each show's poster or title art and a short summary come from its Wikipedia article.
-// Where Wikipedia can't be reached (like the claude.ai preview) every show keeps its own drawn title art.
 const PC = store.get('wiki-v4', {}), pend = {}, queue = [];
 let qTimer = null, wikiOff = false, inflight = false, tries = 0;
 const cands = s => { const T = s.t.replace(/ \((UK|US|anime|\d{4})\)$/, ''); return s.wk ? [s.wk] : [T + ' (TV series)', T + ` (${s.y} TV series)`, T + (s.c === 'UK' ? ' (British TV series)' : ' (American TV series)'), T]; };
@@ -137,7 +356,7 @@ function flush() {
         const th = pg.thumbnail;
         let img = th ? th.source : '';
         if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(img)) img = '';
-        out = {u: img, r: th && th.height ? +(th.width / th.height).toFixed(2) : 0, x: (pg.extract || '').slice(0, 700), w: pg.title};
+        out = {u: img, r: th && th.height ? +(th.width / th.height).toFixed(2) : 0, x: (pg.extract || '').slice(0, 880), w: pg.title};
         break;
       }
       PC[s.t] = out; const pd = pend[s.t]; delete pend[s.t]; pd && pd.res(out);
@@ -157,12 +376,16 @@ function artVars(s) {
   return `--c1:hsl(${h1} 62% ${l1}%);--c2:hsl(${h2} 66% ${l2}%)`;
 }
 function paintPoster(el, s, opt) {
+  const hideSub = opt && opt.includes('hide-sub');
   const K = {comedy: .58, drama: .56, crime: .56, scifi: .95, horror: .52, action: .42, anim: .58, kids: .58, reality: .56, talk: .56}[s.f];
   const longest = Math.max(...s.t.split(/\s+/).map(w => w.length)), L = s.t.length;
   const fs = Math.max(6.5, Math.min(24, 118 / Math.pow(L, .62) * (.58 / K), 84 / (longest * K)));
   el.className = 'poster f-' + s.f + (opt ? ' ' + opt : '');
   el.setAttribute('style', artVars(s) + `;--fs:${fs.toFixed(1)}`);
-  el.innerHTML = `<div class="tex"></div><div class="glow"></div><span class="bdg">${logo(s.ng, 1)}</span><div class="ttl"></div><div class="sub">${s.y}${s.e ? '' : ' · still running'}${s.m ? ' · limited series' : ''}</div>`;
+  const flags = !hideSub && (isWL(s) || isWD(s))
+    ? `<span class="pflag" aria-hidden="true">${isWD(s) ? '<span class="wd" title="Watched">✓</span>' : ''}${isWL(s) ? '<span class="wl" title="On watchlist">★</span>' : ''}</span>`
+    : '';
+  el.innerHTML = `<div class="tex"></div><div class="glow"></div><span class="bdg">${logo(s.ng, 1)}</span>${flags}<div class="ttl"></div>${hideSub ? '' : `<div class="sub">${s.y}${s.e ? '' : ' · still running'}${s.m ? ' · limited series' : ''}</div>`}`;
   el.querySelector('.ttl').textContent = s.t;
   el.dataset.t = s.t;
   wiki(s).then(w => {
@@ -171,7 +394,7 @@ function paintPoster(el, s, opt) {
     im.onload = () => {
       if (el.dataset.t !== s.t || el.querySelector('img.pimg,img.plg')) return;
       const r = im.naturalWidth / (im.naturalHeight || 1);
-      if (r > 1.15) { // a wide title logo or title card: show it as the title art, Netflix style
+      if (r > 1.15) {
         im.className = 'plg'; const plate = document.createElement('div'); plate.className = 'plate'; plate.append(im);
         el.append(plate); el.classList.add('has-logo');
       } else { im.className = 'pimg'; el.append(im); el.classList.add('has-img'); }
@@ -182,17 +405,40 @@ function paintPoster(el, s, opt) {
 
 /* ---------- browse ---------- */
 const lazy = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { lazy.unobserve(e.target); paintPoster(e.target, S[+e.target.dataset.sid]); } }), {rootMargin: '300px'}) : null;
-function shelf(title, list, top10) {
-  if (list.length < 4) return '';
+function shelf(title, list, top10, seeAllAction, minLen) {
+  if (list.length < (minLen || 4)) return '';
   const id = 'sh' + (hash(title) % 1e6);
-  return `<section class="shelf"><div class="hd"><h3>${esc(title)}</h3><div class="nav"><button type="button" class="btn" data-scroll="${id}" data-d="-1" aria-label="Back">‹</button><button type="button" class="btn" data-scroll="${id}" data-d="1" aria-label="More">›</button></div></div>
-   <div class="rowx${top10 ? ' top10' : ''}" id="${id}">${list.map((s, i) => `<button type="button" data-open="${s.id}" aria-label="${esc(s.t)}">${top10 ? `<span class="n" aria-hidden="true">${i + 1}</span>` : ''}<div class="poster ph" data-sid="${s.id}"></div><small>${s.i.toFixed(1)} · ${esc(s.n[0])}</small></button>`).join('')}</div></section>`;
+  const seeAll = seeAllAction ? `<button type="button" class="see-all" data-seeall="${esc(seeAllAction)}">See all →</button>` : '';
+  return `<section class="shelf"><div class="hd"><div class="hd-left"><h3>${esc(title)}</h3>${seeAll}</div><div class="nav"><button type="button" class="btn" data-scroll="${id}" data-d="-1" aria-label="Scroll ${esc(title)} back">‹</button><button type="button" class="btn" data-scroll="${id}" data-d="1" aria-label="Scroll ${esc(title)} forward">›</button></div></div>
+   <div class="rowx${top10 ? ' top10' : ''}" id="${id}">${list.map((s, i) => `<button type="button" data-open="${s.id}" aria-label="${esc(s.t)} (${s.i.toFixed(1)} on IMDb, ${esc(s.n[0])})">${top10 ? `<span class="n" aria-hidden="true">${i + 1}</span>` : ''}<div class="poster ph" data-sid="${s.id}"></div><small>${s.i.toFixed(1)} · ${esc(s.n[0])}</small></button>`).join('')}</div></section>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-scroll]');
-  if (!b) return;
-  const r = $(b.dataset.scroll);
-  r.scrollBy({left: +b.dataset.d * r.clientWidth * .85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  if (b) {
+    const r = $(b.dataset.scroll);
+    r.scrollBy({left: +b.dataset.d * r.clientWidth * .85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+    return;
+  }
+  const sa = e.target.closest('[data-seeall]');
+  if (sa) {
+    const act = sa.dataset.seeall;
+    Object.assign(F, DEF_F, {fam: FK.slice()});
+    if (act === 'top-i') topBy = 'i';
+    else if (act === 'top-v') topBy = 'v';
+    else if (act === 'top-w') topBy = 'w';
+    else if (act === 'new-2020') { topBy = 'v'; F.from = 2020; }
+    else if (act === 'running') { topBy = 'v'; F.st = 'run'; }
+    else if (act === 'limited') { topBy = 'v'; F.st = 'lim'; }
+    else if (act === 'uk') { topBy = 'v'; F.ctry = 'UK'; }
+    else if (act === 'intl') { topBy = 'v'; F.ctry = 'other'; }
+    else if (act === 'classic') { topBy = 'v'; F.to = 1979; }
+    else if (act === 'wl') { topBy = 'i'; F.list = 'wl'; }
+    else if (act.startsWith('fam:')) { topBy = 'v'; F.fam = [act.slice(4)]; }
+    store.set('topBy', topBy);
+    store.set('filters', Object.assign({}, F, {q: ''}));
+    renderFilters();
+    navigate('top');
+  }
 });
 document.addEventListener('keydown', e => {
   const r = e.target.closest && e.target.closest('.rowx');
@@ -211,39 +457,76 @@ function drawBrowse() {
   }
   const s = heroShow, last = store.get('lastOpened', null), lastS = last != null && byTitle.get(String(last).toLowerCase());
   $('hero').setAttribute('style', artVars(s));
-  $('hero').innerHTML = `<div class="poster" id="heroPoster"></div><div><p class="meta">${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(FAM[s.f][0])} · ${s.i.toFixed(1)} on IMDb</p><h2>${esc(s.t)}</h2><p id="heroSum">${esc(s.g.join(' · '))}. Created by ${esc(s.cr.join(', '))}. Starring ${esc(s.a.slice(0, 3).join(', '))}.</p><div class="ctl" style="margin-bottom:0"><button type="button" class="btn pri" data-open="${s.id}">More info</button><button type="button" class="btn" id="heroNext">Show me another</button></div></div>`;
+  $('hero').innerHTML = `<div class="poster" id="heroPoster"></div>
+   <div class="hero-body">
+    <div class="hero-head">
+     <p class="meta">${logo(s.ng, 1)}<span>${esc(yrs(s))} · ${esc(FAM[s.f][0])} · ${s.i.toFixed(1)} on IMDb</span></p>
+     <h2>${esc(s.t)}</h2>
+    </div>
+    <p id="heroSum">${esc(s.g.join(' · '))}. Created by ${esc(s.cr.join(', '))}.${s.a.length ? ' Starring ' + esc(s.a.slice(0, 3).join(', ')) + '.' : ''}</p>
+    <div class="ctl hero-acts" style="margin-bottom:0">
+     <button type="button" class="btn pri" data-open="${s.id}">More info</button>
+     <button type="button" class="btn${isWL(s) ? ' saved' : ''}" id="heroWL">${isWL(s) ? '★ On watchlist' : '☆ Watchlist'}</button>
+     <button type="button" class="btn" id="heroNext">Show me another</button>
+    </div>
+   </div>`;
   paintPoster($('heroPoster'), s);
-  wiki(s).then(w => { if (w.x && heroShow === s && $('heroSum')) { let t = w.x.replace(/\s+/g, ' '); if (t.length > 300) t = t.slice(0, 300).replace(/\s\S*$/, '') + '…'; $('heroSum').textContent = t; } });
+  wiki(s).then(w => { if (w.x && heroShow === s && $('heroSum')) { const t = cleanExtract(w.x, 300); if (t) $('heroSum').textContent = t; } });
   $('heroNext').onclick = () => { const pool = S.filter(x => x.v >= 100 && x !== heroShow); heroShow = pick(pool); drawBrowse(); };
+  $('heroWL').onclick = () => toggleWL(s);
+  const wlList = S.filter(isWL).sort(rate);
   const shelves = [
-    lastS ? ['Because you looked at ' + lastS.t, lastS.sim.map(i => S[i])] : null,
-    ['Top 10 rated on IMDb', by(x => x.v >= 40, rate, 10), true],
-    ['Most watched around the world', by(() => true, votes)],
-    ['New since 2020', by(x => x.y >= 2020, votes)],
-    ['Still running', by(x => !x.e, votes)],
-    ['Emmy winners', by(x => x.w.length, (a, b) => b.w.length - a.w.length || b.v - a.v, 40)],
-    ['Limited series', by(x => x.m, votes)],
-    ...FK.map(f => [FAM[f][0], by(x => x.f === f, votes)]),
-    ['From Britain', by(x => x.c === 'UK', votes)],
-    ['From around the world', by(x => x.c !== 'US' && x.c !== 'UK', votes)],
-    ['Classic TV, before 1980', by(x => x.y < 1980, votes)],
-    ['Hidden gems: rated 8.3 or better, fewer ratings', by(x => x.i >= 8.3 && x.v < 60, rate)]
+    wlList.length ? ['Your watchlist', wlList, false, 'wl', 1] : null,
+    lastS ? ['Because you looked at ' + lastS.t, lastS.sim.map(i => S[i]), false, null, 4] : null,
+    ['Top 10 rated on IMDb', by(x => x.v >= 40, rate, 10), true, 'top-i', 4],
+    ['Most watched around the world', by(() => true, votes), false, 'top-v', 4],
+    ['New since 2020', by(x => x.y >= 2020, votes), false, 'new-2020', 4],
+    ['Still running', by(x => !x.e, votes), false, 'running', 4],
+    ['Emmy winners', by(x => x.w.length, (a, b) => b.w.length - a.w.length || b.v - a.v, 40), false, 'top-w', 4],
+    ['Limited series', by(x => x.m, votes), false, 'limited', 4],
+    ...FK.map(f => [FAM[f][0], by(x => x.f === f, votes), false, 'fam:' + f, 4]),
+    ['From Britain', by(x => x.c === 'UK', votes), false, 'uk', 4],
+    ['From around the world', by(x => x.c !== 'US' && x.c !== 'UK', votes), false, 'intl', 4],
+    ['Classic TV, before 1980', by(x => x.y < 1980, votes), false, 'classic', 4],
+    ['Hidden gems: rated 8.3 or better, fewer ratings', by(x => x.i >= 8.3 && x.v < 60, rate), false, null, 4]
   ].filter(Boolean);
-  $('shelves').innerHTML = shelves.map(([t, l, top]) => shelf(t, l, top)).join('');
+  $('shelves').innerHTML = shelves.map(([t, l, top, act, minLen]) => shelf(t, l, top, act, minLen)).join('');
   $('shelves').querySelectorAll('.poster.ph').forEach(p => { if (lazy) lazy.observe(p); else paintPoster(p, S[+p.dataset.sid]); });
 }
 
 /* ---------- show details ---------- */
 const dlg = $('dlg');
+let dlgShow = null;
 $('dClose').onclick = () => dlg.close();
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-function openShow(s) {
+dlg.addEventListener('close', () => {
+  dlgShow = null;
+  if (location.hash.startsWith('#show/')) history.replaceState(null, '', '#' + (current || 'browse'));
+});
+function showRankBadges(s) {
+  const out = [];
+  if (s.v >= 8) {
+    const r = S.filter(x => x.v >= 8 && (x.i > s.i || (x.i === s.i && x.v > s.v))).length + 1;
+    if (r <= 100) out.push(`#${r} rated`);
+  }
+  const vr = S.filter(x => x.v > s.v).length + 1;
+  if (vr <= 50) out.push(`#${vr} most rated`);
+  const n1 = NO1.filter(r => r[1].toLowerCase() === s.t.toLowerCase());
+  if (n1.length) out.push(`Nielsen #1 (${n1.length === 1 ? n1[0][0] : n1.length + ' seasons'})`);
+  return out;
+}
+function openShow(s, updateHash) {
+  dlgShow = s;
   const em = s.w.length ? s.w.map(w => ({D: 'Drama', C: 'Comedy', L: 'Limited'}[w[0]] + ' ' + w.slice(1))).join(', ') : '';
+  const famLabel = FAM[s.f][0];
+  const extraGenres = s.g.filter(g => g.toLowerCase() !== famLabel.toLowerCase());
+  const badges = showRankBadges(s);
   $('dBody').innerHTML = `<div class="poster" id="dPoster"></div>
   <div>
    <h3 id="dTitle">${esc(s.t)}</h3>
-   <p class="meta">${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n.join(', '))} · ${esc(CN[s.c] || s.c)}${s.m ? ' · Limited series' : ''}</p>
-   <div class="chips"><span class="pill" style="cursor:default"><i class="dot" style="background:${FAM[s.f][1]}"></i> ${esc(FAM[s.f][0])}</span>${s.g.map(g => `<span class="pill" style="cursor:default">${esc(g)}</span>`).join('')}</div>
+   <p class="meta">${logo(s.ng, 1)}${esc(yrs(s))} · <button type="button" class="cast-net" data-jump-net="${esc(s.ng)}" style="font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;text-decoration-color:var(--soft);cursor:pointer">${esc(s.n[0])}</button>${s.n.length > 1 ? ', ' + esc(s.n.slice(1).join(', ')) : ''} · ${esc(CN[s.c] || s.c)}${s.m ? ' · Limited series' : ''}</p>
+   ${badges.length ? `<div class="badges">${badges.map(b => `<span class="rank-badge">${esc(b)}</span>`).join('')}</div>` : ''}
+   <div class="chips"><button type="button" class="pill" data-jump-fam="${s.f}"><i class="dot" style="background:${FAM[s.f][1]}"></i> ${esc(famLabel)}</button>${extraGenres.map(g => `<button type="button" class="pill" data-jump-q="${esc(g)}">${esc(g)}</button>`).join('')}</div>
    <dl>
     <div><dt>IMDb rating</dt><dd>${s.i.toFixed(1)}</dd></div>
     <div><dt>IMDb ratings</dt><dd>~${fmtV(s.v)}</dd></div>
@@ -256,26 +539,73 @@ function openShow(s) {
    ${setIn(s)}
    <p class="note" id="dSum"></p>
    <p id="dLink"></p>
-   <h3 style="margin-top:14px">Similar shows</h3>
+   <div class="ctl" style="margin:12px 0">
+    <button type="button" class="btn sm${isWL(s) ? ' saved' : ''}" id="dWL">${isWL(s) ? '★ On watchlist' : '☆ Watchlist'}</button>
+    <button type="button" class="btn sm${isWD(s) ? ' watched' : ''}" id="dWD">${isWD(s) ? '✓ Watched' : 'Mark watched'}</button>
+    <button type="button" class="btn sm" data-onmap="${s.id}">Find on map</button>
+    ${s.pl && s.pl.length ? `<button type="button" class="btn sm" data-onplaces="${s.id}">See on Places</button>` : ''}
+    <button type="button" class="btn sm" id="dShare">Copy link</button>
+   </div>
+   <h3 style="margin-top:12px">Similar shows</h3>
    <div class="chips">${s.sim.slice(0, 8).map(i => `<button type="button" class="pill" data-open="${i}">${esc(S[i].t)}</button>`).join('')}</div>
-   <div class="ctl"><button type="button" class="btn" data-onmap="${s.id}">Find on the map</button></div>
   </div>`;
   paintPoster($('dPoster'), s);
   store.set('lastOpened', s.t);
+  $('dWL').onclick = () => { toggleWL(s); openShow(s, false); };
+  $('dWD').onclick = () => { toggleWD(s); openShow(s, false); };
+  $('dShare').onclick = () => shareUrl('show/' + slugOf(s.t), s.t + ' — Prime Time', `${s.t} (${yrs(s)}, ${s.i.toFixed(1)} on IMDb)`);
   wiki(s).then(w => {
     if (!dlg.open || $('dTitle').textContent !== s.t) return;
-    if (w.x) $('dSum').textContent = w.x;
-    if (w.w) { const a = document.createElement('a'); a.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(w.w.replace(/ /g, '_')); a.textContent = 'Read more on Wikipedia'; a.rel = 'noopener'; a.target = '_blank'; $('dLink').append(a); }
+    if (w.x) $('dSum').textContent = cleanExtract(w.x, 560);
+    if (w.w) { const a = document.createElement('a'); a.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(w.w.replace(/ /g, '_')); a.textContent = 'Read more on Wikipedia →'; a.rel = 'noopener'; a.target = '_blank'; $('dLink').replaceChildren(a); }
   });
+  if (updateHash !== false) history.replaceState(null, '', '#show/' + slugOf(s.t));
   if (!dlg.open) dlg.showModal();
 }
 document.addEventListener('click', e => {
   const o = e.target.closest('[data-open]');
   if (o) { openShow(S[+o.dataset.open]); return; }
   const pp = e.target.closest('[data-person]');
-  if (pp) { if (dlg.open) dlg.close(); PP.sel = pp.dataset.person; if (current === 'people') drawPeople(); else location.hash = 'people'; window.scrollTo(0, 0); return; }
+  if (pp) { if (dlg.open) dlg.close(); PP.sel = pp.dataset.person; navigate('people/' + encodeURIComponent(pp.dataset.person)); window.scrollTo(0, 0); return; }
   const m = e.target.closest('[data-onmap]');
-  if (m) { dlg.close(); MAP.focus = +m.dataset.onmap; MAP.pendingCenter = true; location.hash = 'map'; if (current === 'map') show('map', true); }
+  if (m) { dlg.close(); MAP.focus = +m.dataset.onmap; MAP.pendingCenter = true; navigate('map'); return; }
+  const pl = e.target.closest('[data-onplaces]');
+  if (pl) {
+    const s = S[+pl.dataset.onplaces];
+    dlg.close();
+    if (s && s.pl && s.pl.length) {
+      const y0 = s.pl[0][2];
+      const era = ERAS.find(x => x[0] !== 'all' && y0 >= x[2] && y0 <= x[3]) || ERAS[ERAS.length - 1];
+      PLs.era = era[0]; PLs.year = null; PLs.reg = 'world'; PLs.fit = true;
+      store.set('plEra', PLs.era); store.set('plReg', PLs.reg);
+    }
+    navigate('places');
+    return;
+  }
+  const jf = e.target.closest('[data-jump-fam]');
+  if (jf) {
+    dlg.close();
+    Object.assign(F, DEF_F, {fam: [jf.dataset.jumpFam]});
+    store.set('filters', Object.assign({}, F, {q: ''}));
+    renderFilters();
+    navigate('top');
+    return;
+  }
+  const jq = e.target.closest('[data-jump-q]');
+  if (jq) {
+    dlg.close();
+    Object.assign(F, DEF_F, {fam: FK.slice(), q: jq.dataset.jumpQ});
+    store.set('filters', Object.assign({}, F, {q: ''}));
+    renderFilters();
+    navigate('top');
+    return;
+  }
+  const jn = e.target.closest('[data-jump-net]');
+  if (jn) {
+    dlg.close();
+    netType = 'all'; netOpen = jn.dataset.jumpNet;
+    navigate('networks/' + encodeURIComponent(jn.dataset.jumpNet));
+  }
 });
 document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.row[data-open]')) { e.preventDefault(); openShow(S[+e.target.dataset.open]); }
@@ -318,43 +648,74 @@ function drawTop() {
   const nets = {}; all.forEach(s => nets[s.ng] = (nets[s.ng] || 0) + 1);
   const topNet = Object.entries(nets).sort((a, b) => b[1] - a[1])[0];
   const emm = all.reduce((a, s) => a + s.w.length, 0);
-  $('topFacts').innerHTML = `<div><b>${all.length}</b>shows match</div><div><b>${avg.toFixed(1)}</b>average IMDb rating</div><div><b>${all.length ? Math.round(run / all.length * 100) : 0}%</b>still running</div><div><b>${topNet ? esc(topNet[0]) : '–'}</b>launched the most (${topNet ? topNet[1] : 0})</div><div><b>${emm}</b>top-series Emmys between them</div>`;
-  $('topBoard').innerHTML = shown.length ? shown.map((s, i) => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span><span class="bar"><i style="width:${Math.max(2, (val(s) - min) / (max - min || 1) * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${esc(fmt(s))}<small>${esc(sub(s))}</small></span></li>`).join('') : '<li class="empty">No shows match these filters.</li>';
+  $('topFacts').innerHTML = `<div><b>${all.length}</b>${all.length === 1 ? 'show matches' : 'shows match'}</div><div><b>${avg.toFixed(1)}</b>average IMDb rating</div><div><b>${all.length ? Math.round(run / all.length * 100) : 0}%</b>still running</div><div><b>${topNet ? esc(topNet[0]) : '–'}</b>launched the most (${topNet ? topNet[1] : 0})</div><div><b>${emm}</b>${emm === 1 ? 'top-series Emmy' : 'top-series Emmys'}</div>`;
+  $('topBoard').innerHTML = shown.length ? shown.map((s, i) => {
+    const marks = (isWL(s) ? '<span class="tag-mark wl" title="On watchlist">★</span>' : '') + (isWD(s) ? '<span class="tag-mark wd" title="Watched">✓</span>' : '');
+    return `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}${marks}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span><span class="bar"><i style="width:${Math.max(2, (val(s) - min) / (max - min || 1) * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${esc(fmt(s))}<small>${esc(sub(s))}</small></span></li>`;
+  }).join('') : '<li class="empty">No shows match these filters.</li>';
 }
 
 /* ---------- by year ---------- */
-let yrSel = store.get('year', 2008);
+let yrSel = store.get('year', 2008), yrShowAll = false;
+function setYear(y) {
+  yrSel = Math.max(1951, Math.min(NOW, y));
+  yrShowAll = false;
+  store.set('year', yrSel);
+  if (current === 'by-year') history.replaceState(null, '', '#by-year/' + yrSel);
+  drawYear();
+}
 function drawYear() {
   const dec = Math.floor(yrSel / 10) * 10;
   $('decades').innerHTML = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map(d => `<button type="button" data-d="${d}" aria-pressed="${d === dec}">${d}s</button>`).join('');
+  $('yrPrev').disabled = yrSel <= 1951;
+  $('yrNext').disabled = yrSel >= NOW;
   const years = []; for (let y = dec; y < dec + 10 && y <= NOW; y++) years.push(y);
   const cnt = years.map(y => S.filter(s => s.y === y).length), mx = Math.max(...cnt, 1);
   const cols = `repeat(${years.length},minmax(0,1fr))`;
   $('yrCols').style.gridTemplateColumns = $('yrTicks').style.gridTemplateColumns = cols;
-  $('yrCols').innerHTML = years.map((y, i) => `<button type="button" data-y="${y}" aria-pressed="${y === yrSel}" aria-label="${y}: ${cnt[i]} premieres" title="${y}: ${cnt[i]} premieres"><b style="height:${Math.max(2, cnt[i] / mx * 100)}%"></b></button>`).join('');
+  $('yrCols').innerHTML = years.map((y, i) => `<button type="button" data-y="${y}" aria-pressed="${y === yrSel}" aria-label="${y}: ${cnt[i]} ${cnt[i] === 1 ? 'premiere' : 'premieres'}" title="${y}: ${cnt[i]} premieres"><span class="cnt">${cnt[i] || ''}</span><b style="height:${cnt[i] ? Math.max(4, cnt[i] / mx * 84) : 2}%"></b></button>`).join('');
   $('yrTicks').innerHTML = years.map(y => `<span>${y === yrSel ? '<b>' + y + '</b>' : "'" + String(y).slice(2)}</span>`).join('');
   const list = S.filter(s => s.y === yrSel).sort((a, b) => b.v - a.v);
   $('yrTitle').textContent = list.length ? `${list[0].t} was ${yrSel}'s biggest premiere` : `No premieres from ${yrSel} on this site`;
   $('yrListTitle').textContent = `Shows that premiered in ${yrSel} (${list.length})`;
   const mv = list.length ? list[0].v : 1;
-  $('yrBoard').innerHTML = list.slice(0, 15).map((s, i) => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span><span class="bar"><i style="width:${Math.max(2, s.v / mv * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">~${fmtV(s.v)}<small>${s.i.toFixed(1)} on IMDb</small></span></li>`).join('') || '<li class="empty">Nothing yet.</li>';
+  const visible = yrShowAll ? list : list.slice(0, 15);
+  $('yrBoard').innerHTML = visible.map((s, i) => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${esc(s.n[0])}</small></span><span class="bar"><i style="width:${Math.max(2, s.v / mv * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">~${fmtV(s.v)}<small>${s.i.toFixed(1)} on IMDb</small></span></li>`).join('') || '<li class="empty">Nothing yet.</li>';
+  $('yrMore').innerHTML = list.length > 15 ? `<button type="button" class="btn sm" id="yrMoreBtn">${yrShowAll ? 'Show top 15' : `Show all ${list.length} premieres`}</button>` : '';
+  if ($('yrMoreBtn')) $('yrMoreBtn').onclick = () => { yrShowAll = !yrShowAll; drawYear(); };
   const no1 = NO1.find(r => +r[0].slice(0, 4) === yrSel);
   const best = list.slice().sort((a, b) => b.i - a.i)[0];
   const ended = S.filter(s => s.e === yrSel).sort((a, b) => b.v - a.v);
   const m = no1 && byTitle.get(no1[1].toLowerCase());
-  $('yrNo1').innerHTML = (no1 ? `<p class="note" style="margin:0">TV's #1 show, ${esc(no1[0])} season (Nielsen)</p><div class="big">${m ? `<a href="#by-year" data-open="${m.id}">${esc(no1[1])}</a>` : esc(no1[1])}</div><p class="note" style="margin-top:0">${esc(no1[2])}${no1[3] ? ` · ${no1[3]} household rating` : ''}</p>` : '<p class="note" style="margin:0">No Nielsen season on record for this year.</p>') +
-    (best ? `<p class="note" style="margin:14px 0 0">Best-rated premiere</p><div class="big"><a href="#by-year" data-open="${best.id}">${esc(best.t)}</a></div><p class="note" style="margin-top:0">${best.i.toFixed(1)} on IMDb</p>` : '') +
-    (ended.length ? `<p class="note" style="margin:14px 0 4px">Said goodbye in ${yrSel}</p><div class="chips">${ended.slice(0, 8).map(s => `<button type="button" class="pill" data-open="${s.id}">${esc(s.t)}</button>`).join('')}</div>` : '');
+  $('yrNo1').innerHTML = (no1 ? `<p class="note" style="margin:0">TV's #1 show, ${esc(no1[0])} season (Nielsen)</p><div class="big">${m ? `<a href="#show/${slugOf(m.t)}" data-open="${m.id}">${esc(no1[1])}</a>` : esc(no1[1])}</div><p class="note" style="margin-top:0">${esc(no1[2])}${no1[3] ? ` · ${no1[3]} household rating` : ''}</p>` : '<p class="note" style="margin:0">No Nielsen season on record for this year.</p>') +
+    (best ? `<p class="note" style="margin:14px 0 0">Best-rated premiere</p><div class="big"><a href="#show/${slugOf(best.t)}" data-open="${best.id}">${esc(best.t)}</a></div><p class="note" style="margin-top:0">${best.i.toFixed(1)} on IMDb</p>` : '') +
+    (ended.length ? `<p class="note" style="margin:14px 0 4px">Said goodbye in ${yrSel}</p><div class="chips">${ended.slice(0, 10).map(s => `<button type="button" class="pill" data-open="${s.id}">${esc(s.t)}</button>`).join('')}</div>` : '');
 }
-$('decades').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = +b.dataset.d; const yrsIn = []; for (let y = d; y < d + 10 && y <= NOW; y++) yrsIn.push(y); yrSel = yrsIn.reduce((a, y) => S.filter(s => s.y === y).length >= S.filter(s => s.y === a).length ? y : a, yrsIn[0]); store.set('year', yrSel); drawYear(); };
-$('yrCols').onclick = e => { const b = e.target.closest('button'); if (!b) return; yrSel = +b.dataset.y; store.set('year', yrSel); drawYear(); };
+$('decades').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = +b.dataset.d; const yrsIn = []; for (let y = d; y < d + 10 && y <= NOW; y++) yrsIn.push(y); const bestY = yrsIn.reduce((a, y) => S.filter(s => s.y === y).length >= S.filter(s => s.y === a).length ? y : a, yrsIn[0]); setYear(bestY); };
+$('yrCols').onclick = e => { const b = e.target.closest('button'); if (!b) return; setYear(+b.dataset.y); };
+$('yrPrev').onclick = () => setYear(yrSel - 1);
+$('yrNext').onclick = () => setYear(yrSel + 1);
 
 /* ---------- networks ---------- */
-let netType = 'all', netOpen = null;
+let netType = 'all', netOpen = null, no1Sel = -1;
 $('netType').innerHTML = ['all', 'Broadcast', 'Cable', 'Premium', 'Streaming', 'Outside the US'].map(t => `<button type="button" data-t="${t}">${t === 'all' ? 'All' : t}</button>`).join('');
 $('netType').onclick = e => { const b = e.target.closest('button'); if (!b) return; netType = b.dataset.t; drawNets(); };
 $('netSort').onchange = drawNets;
-$('netBoard').onclick = e => { const b = e.target.closest('.netrow'); if (!b) return; netOpen = netOpen === b.dataset.n ? null : b.dataset.n; drawNets(); };
+$('netBoard').onclick = e => {
+  const b = e.target.closest('.netrow');
+  if (!b) return;
+  netOpen = netOpen === b.dataset.n ? null : b.dataset.n;
+  history.replaceState(null, '', netOpen ? '#networks/' + encodeURIComponent(netOpen) : '#networks');
+  drawNets();
+};
+function showNo1Readout(idx) {
+  no1Sel = idx;
+  const r = NO1[idx];
+  if (!r) return;
+  $('no1Strip').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', i === idx));
+  const m = byTitle.get(r[1].toLowerCase());
+  $('no1Readout').innerHTML = `<span><b>${esc(r[0])}:</b> ${m ? `<button type="button" class="pill" data-open="${m.id}">${esc(r[1])}</button>` : `<b>${esc(r[1])}</b>`} · ${esc(r[2])}</span><span style="color:var(--mut)">${r[3] ? `${r[3]} household rating` : 'Nielsen #1 overall'}</span>`;
+}
 function drawNets() {
   $('netType').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === netType));
   const g = {};
@@ -364,25 +725,35 @@ function drawNets() {
   const k = $('netSort').value;
   if (k === 'r') rows = rows.filter(x => x.c >= 4);
   const key = {n: x => x.c + x.v / 1e7, r: x => x.r, w: x => x.w + x.c / 1e3, v: x => x.v}[k];
+  const rawVal = {n: x => x.c, r: x => x.r, w: x => x.w, v: x => x.v}[k];
   rows.sort((a, b) => key(b) - key(a));
   const fmt = {n: x => String(x.c), r: x => x.r.toFixed(2), w: x => String(x.w), v: x => '~' + fmtV(x.v)}[k];
-  const sub = {n: x => 'shows', r: x => x.c + ' shows', w: x => 'Emmys', v: x => 'ratings'}[k];
-  const mx = rows.length ? key(rows[0]) : 1, mn = k === 'r' ? Math.min(...rows.map(key)) - .3 : 0;
+  const sub = {n: x => 'shows', r: x => x.c + ' shows', w: x => x.w === 1 ? 'Emmy' : 'Emmys', v: x => 'ratings'}[k];
+  const mx = rows.length ? rawVal(rows[0]) : 1, mn = k === 'r' ? Math.min(...rows.map(rawVal)) - .3 : 0;
   const lead = rows[0];
   $('netTitle').textContent = lead ? {n: `${lead.n} launched the most shows here`, r: `${lead.n} has the best average rating`, w: `${lead.n} has won the most top-series Emmys`, v: `${lead.n}'s shows have the most IMDb ratings`}[k] : 'No networks';
-  $('netBoard').innerHTML = rows.map((x, i) => `<button type="button" class="netrow" data-n="${esc(x.n)}" aria-expanded="${netOpen === x.n}"><span class="rk">${i + 1}</span>${logo(x.n)}<span class="t"><b>${esc(x.n)}</b><small>${esc(x.t)} · biggest: ${esc(x.top.t)}</small></span><span class="bar"><i style="width:${Math.max(2, (key(x) - mn) / (mx - mn || 1) * 100).toFixed(1)}%"></i></span><span class="v">${fmt(x)}<small>${sub(x)}</small></span></button>` +
-    (netOpen === x.n ? `<div class="netshows">${x.l.slice().sort((a, b) => b.v - a.v).map(s => `<button type="button" class="pill" data-open="${s.id}">${esc(s.t)} <span style="color:var(--mut)">${s.y}</span></button>`).join('')}</div>` : '')).join('') || '<p class="empty">No networks of this type.</p>';
+  $('netBoard').innerHTML = rows.map((x, i) => {
+    const rv = rawVal(x);
+    const pct = rv <= 0 ? 0 : Math.max(2, (rv - mn) / (mx - mn || 1) * 100);
+    return `<button type="button" class="netrow" data-n="${esc(x.n)}" aria-expanded="${netOpen === x.n}"><span class="rk">${i + 1}</span>${logo(x.n)}<span class="t"><b>${esc(x.n)}</b><small>${esc(x.t)} · biggest: ${esc(x.top.t)}</small></span><span class="bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="v">${fmt(x)}<small>${sub(x)}</small></span></button>` +
+      (netOpen === x.n ? `<div class="netshows">${x.l.slice().sort((a, b) => b.v - a.v).map(s => `<button type="button" class="pill" data-open="${s.id}">${esc(s.t)} <span style="color:var(--mut)">${s.y}</span></button>`).join('')}</div>` : '');
+  }).join('') || '<p class="empty">No networks of this type.</p>';
   const NC = {NBC: '#e9a400', CBS: '#3b6fd8', ABC: '#1fa36a', FOX: '#d64545'};
-  $('no1Strip').innerHTML = NO1.map(r => `<span style="background:${NC[r[2]] || '#8b8b98'}" title="${esc(r[0])}: ${esc(r[1])} (${esc(r[2])})"></span>`).join('');
+  $('no1Strip').innerHTML = NO1.map((r, i) => `<button type="button" data-n1="${i}" aria-pressed="${i === no1Sel}" style="background:${NC[r[2]] || '#8b8b98'}" title="${esc(r[0])}: ${esc(r[1])} (${esc(r[2])})" aria-label="${esc(r[0])}: ${esc(r[1])}, ${esc(r[2])}"></button>`).join('');
+  if (no1Sel >= 0 && NO1[no1Sel]) showNo1Readout(no1Sel);
+  else if (NO1.length) showNo1Readout(NO1.length - 1);
   const cnt = {}; NO1.forEach(r => cnt[r[2]] = (cnt[r[2]] || 0) + 1);
   $('no1Legend').innerHTML = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<span><i class="dot" style="background:${NC[n] || '#8b8b98'}"></i>${esc(n)} ${c}</span>`).join('');
 }
+$('no1Strip').addEventListener('click', e => { const b = e.target.closest('[data-n1]'); if (b) showNo1Readout(+b.dataset.n1); });
+$('no1Strip').addEventListener('pointerover', e => { const b = e.target.closest('[data-n1]'); if (b && e.pointerType === 'mouse') showNo1Readout(+b.dataset.n1); });
 
 /* ---------- map ---------- */
 const MAP = {by: store.get('mapBy', 'sim'), k: 1, ox: 0, oy: 0, focus: null, hover: null, pts: [], groups: [], labels: [], anim: 0, fitted: false, pendingCenter: false};
 const MB = [['sim', 'Similar shows'], ['f', 'Genre'], ['ng', 'Network'], ['dec', 'Decade'], ['c', 'Country'], ['cr', 'Creator']];
 $('mapBy').innerHTML = MB.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('');
 $('mapBy').onclick = e => { const b = e.target.closest('button'); if (!b) return; MAP.by = b.dataset.k; store.set('mapBy', MAP.by); MAP.fitted = false; drawMap(); };
+$('mapClearFocus').onclick = () => { MAP.focus = null; $('mapFind').value = ''; $('mapClearFocus').hidden = true; requestAnimationFrame(paintMap); };
 const cv = $('mapCv'), ctx = cv.getContext('2d');
 function gkey(s, m) {
   if (m === 'f') return FAM[s.f][0];
@@ -470,15 +841,32 @@ function paintMap() {
   for (const q of MAP.pts) { q.x = q.fx + (q.tx - q.fx) * e; q.y = q.fy + (q.ty - q.fy) * e; }
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const ink = cssColor('--ink'), bg = cssColor('--bg');
+  const ink = cssColor('--ink'), bg = cssColor('--bg'), deep = cssColor('--deep');
   const X = x => x * MAP.k + MAP.ox, Y = y => y * MAP.k + MAP.oy;
+  const focusPt = MAP.focus != null ? MAP.pts.find(q => q.s.id === MAP.focus) : null;
+  const focusSim = focusPt ? new Set(focusPt.s.sim) : null;
+  $('mapClearFocus').hidden = !focusPt;
+  if (focusPt && p >= 1) {
+    ctx.save();
+    ctx.strokeStyle = deep;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.6;
+    const fx = X(focusPt.x), fy = Y(focusPt.y);
+    for (const q of MAP.pts) {
+      if (!focusSim.has(q.s.id)) continue;
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(X(q.x), Y(q.y)); ctx.stroke();
+    }
+    ctx.restore();
+  }
   const pts = MAP.pts.slice().sort((a, b) => a.s.v - b.s.v);
   for (const q of pts) {
     const r = rad(q.s), x = X(q.x), y = Y(q.y);
     if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
-    ctx.fillStyle = FAM[q.s.f][1]; ctx.globalAlpha = MAP.focus != null && MAP.focus !== q.s.id ? .55 : .9; ctx.fill();
-    ctx.globalAlpha = 1; ctx.lineWidth = .8; ctx.strokeStyle = bg; ctx.stroke();
+    ctx.fillStyle = FAM[q.s.f][1];
+    ctx.globalAlpha = focusPt ? (q.s.id === focusPt.s.id || focusSim.has(q.s.id) ? 1 : .28) : .9;
+    ctx.fill();
+    ctx.globalAlpha = 1; ctx.lineWidth = focusSim && focusSim.has(q.s.id) ? 1.8 : .8; ctx.strokeStyle = focusSim && focusSim.has(q.s.id) ? deep : bg; ctx.stroke();
   }
   const taken = [];
   const put = (txt, x, y, font, weight, col) => {
@@ -490,9 +878,16 @@ function paintMap() {
     ctx.lineWidth = 3.5; ctx.strokeStyle = bg; ctx.lineJoin = 'round'; ctx.strokeText(txt, x - tw / 2, y);
     ctx.fillStyle = col || ink; ctx.fillText(txt, x - tw / 2, y); return true;
   };
-  if (MAP.focus != null) {
-    const q = MAP.pts.find(q => q.s.id === MAP.focus);
-    if (q) { const x = X(q.x), y = Y(q.y), r = rad(q.s) + 5; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#ffd400'; ctx.stroke(); put(q.s.t, x, y - r - 4, 16, 800); }
+  if (focusPt) {
+    const x = X(focusPt.x), y = Y(focusPt.y), r = rad(focusPt.s) + 5;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = '#ffd400'; ctx.stroke();
+    put(focusPt.s.t, x, y - r - 4, 16, 800);
+    if (p >= 1) {
+      for (const q of MAP.pts) {
+        if (!focusSim.has(q.s.id)) continue;
+        put(q.s.t, X(q.x), Y(q.y) - rad(q.s) - 3, 12.5, 700, deep);
+      }
+    }
   }
   for (const g of MAP.groups) put(`${g.name} (${g.n})`, X(g.x), Y(g.y), 15, 800);
   if (p >= 1) for (const l of MAP.labels) put(l.t, X(l.x), Y(l.y), 16, 800);
@@ -526,7 +921,6 @@ function hit(mx, my) {
   let drag = null, moved = false;
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const pointers = new Map();
-  // Up or down swipes scroll the page, sideways drags move the map, two fingers do both.
   for (const t of ['touchstart', 'touchmove']) cv.addEventListener(t, e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, pos(e)); drag = {p: pos(e), ox: MAP.ox, oy: MAP.oy}; moved = false; });
   cv.addEventListener('pointermove', e => {
@@ -572,11 +966,11 @@ function zoomAt(x, y, f) {
 }
 $('zIn').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.6);
 $('zOut').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1 / 1.6);
-$('zFit').onclick = () => { MAP.focus = null; fit(); requestAnimationFrame(paintMap); };
+$('zFit').onclick = () => { MAP.focus = null; $('mapFind').value = ''; fit(); requestAnimationFrame(paintMap); };
 $('mapFind').addEventListener('change', e => {
   const s = byTitle.get(e.target.value.trim().toLowerCase());
   if (!s) return;
-  if (!pass(s)) { Object.assign(F, {fam: FK.slice(), from: 1950, to: NOW, ctry: 'all', nt: 'all'}); renderFilters(); }
+  if (!pass(s)) { Object.assign(F, DEF_F, {fam: FK.slice()}); renderFilters(); }
   MAP.focus = s.id; MAP.pendingCenter = true; drawMap();
 });
 new ResizeObserver(() => { if (current === 'places') requestAnimationFrame(paintPlaces); if (current === 'map') requestAnimationFrame(paintMap); if (current === 'timeline') drawTL(); }).observe($('main'));
@@ -589,9 +983,13 @@ probe.hidden = true; document.body.append(probe);
 const cssColor = v => { probe.style.color = `var(${v})`; probe.hidden = false; const c = getComputedStyle(probe).color; probe.hidden = true; return c; };
 function drawTL() {
   if (current !== 'timeline') return;
-  const W = $('tlStage').clientWidth, Y0 = 1950, Y1 = NOW + 1, left = 10, right = 14, top = 34, rowH = 17;
-  const xs = y => left + (y - Y0) / (Y1 - Y0) * (W - left - right);
+  const stageW = $('tlStage').clientWidth;
+  const W = Math.max(stageW, 680);
   const vis = S.filter(pass).sort((a, b) => b.v - a.v).slice(0, +$('tlN').value);
+  const minY = vis.length ? Math.min(...vis.map(s => s.y)) : 1950;
+  const Y0 = Math.max(1950, Math.floor(minY / 5) * 5);
+  const Y1 = NOW + 1, left = 10, right = 16, top = 34, rowH = 18;
+  const xs = y => left + (y - Y0) / (Y1 - Y0 || 1) * (W - left - right);
   const bars = []; let y = top;
   const heads = [];
   tctx.font = '600 11px Figtree,system-ui,sans-serif';
@@ -602,7 +1000,7 @@ function drawTL() {
     const rows = [], lanes = [];
     for (const s of l) {
       const x0 = xs(s.y), x1 = Math.max(x0 + 4, xs((s.e || NOW) + 1));
-      const tw = Math.min(tctx.measureText(s.t).width + 6, 90);
+      const tw = Math.min(tctx.measureText(s.t).width + 6, 94);
       let r = rows.findIndex(end => end + 3 <= x0);
       if (r < 0) { r = rows.length; rows.push(0); lanes.push([]); }
       rows[r] = Math.max(x1 + (s.e ? 0 : 6), x0 + tw);
@@ -612,14 +1010,22 @@ function drawTL() {
     for (const lane of lanes) lane.forEach((b, i) => { b.room = (lane[i + 1] ? lane[i + 1].x0 : W) - b.x0 - 4; });
     y += rows.length * rowH + 12;
   }
-  const H = y + 10, d = window.devicePixelRatio || 1;
+  const H = Math.max(120, y + 10), d = window.devicePixelRatio || 1;
+  tcv.style.width = W + 'px';
   tcv.style.height = H + 'px';
   tcv.width = Math.round(W * d); tcv.height = Math.round(H * d);
   tctx.setTransform(d, 0, 0, d, 0, 0);
   const ink = cssColor('--ink'), mut = cssColor('--mut'), line = cssColor('--line');
   tctx.clearRect(0, 0, W, H);
+  if (!vis.length) {
+    tctx.font = '600 15px Figtree,system-ui,sans-serif'; tctx.fillStyle = mut;
+    tctx.fillText('No shows match these filters.', 16, 44);
+    TL.bars = []; return;
+  }
+  const step = (Y1 - Y0) <= 20 ? 2 : (Y1 - Y0) <= 40 ? 5 : 10;
+  const firstTick = Math.ceil(Y0 / step) * step;
   tctx.font = '13px Figtree,system-ui,sans-serif';
-  for (let yr = 1950; yr <= NOW; yr += 10) {
+  for (let yr = firstTick; yr <= NOW; yr += step) {
     const x = xs(yr); tctx.fillStyle = line; tctx.fillRect(x, top - 6, 1, H - top);
     tctx.fillStyle = mut; tctx.fillText(String(yr), x + 3, 18);
   }
@@ -645,7 +1051,8 @@ $('tlN').onchange = () => { store.set('tlN', $('tlN').value); drawTL(); };
     const r = $('tlStage').getBoundingClientRect();
     tip.style.display = 'block';
     tip.innerHTML = `<b>${esc(b.s.t)}</b><small>${logo(b.s.ng, 1)}${esc(yrs(b.s))} · ${b.s.S} seasons, ${b.s.E.toLocaleString()} episodes</small>`;
-    tip.style.left = Math.min(e.clientX - r.left + 14, r.width - 270) + 'px'; tip.style.top = (e.clientY - r.top + $('tlStage').scrollTop + 14) + 'px';
+    tip.style.left = Math.min(e.clientX - r.left + $('tlStage').scrollLeft + 14, tcv.clientWidth - 270) + 'px';
+    tip.style.top = (e.clientY - r.top + $('tlStage').scrollTop + 14) + 'px';
   });
   tcv.addEventListener('pointerleave', () => { $('tlTip').style.display = 'none'; });
   tcv.addEventListener('click', e => { const b = at(e); if (b) openShow(b.s); });
@@ -684,8 +1091,23 @@ function pair(l, k, keep, R) {
 }
 function better(a, b, k) { const va = Q[k].val(a), vb = Q[k].val(b); return Q[k].hi ? va >= vb : va <= vb; }
 function cardHTML(i) { return `<button type="button" class="card2" data-c="${i}"><div class="poster"></div><b></b><small class="note nt" style="margin:0"></small><span class="ans" aria-live="polite"></span></button>`; }
-function fillCard(el, s) { paintPoster(el.querySelector('.poster'), s); el.querySelector('b').textContent = s.t; el.querySelector('.nt').innerHTML = logo(s.ng, 1) + esc(s.n[0]); el.querySelector('.ans').textContent = ''; el.classList.remove('ok', 'no'); el.disabled = false; el.setAttribute('aria-label', s.t); }
+function fillCard(el, s) {
+  paintPoster(el.querySelector('.poster'), s, 'hide-sub');
+  el.querySelector('b').textContent = s.t;
+  el.querySelector('.nt').innerHTML = logo(s.ng, 1) + esc(s.n[0]);
+  el.querySelector('.ans').textContent = '';
+  el.classList.remove('ok', 'no');
+  el.disabled = false;
+  el.setAttribute('aria-label', `${s.t}, ${s.n[0]}`);
+}
+let hlKeyHandler = null;
+function setHLKeys(fn) {
+  if (hlKeyHandler) document.removeEventListener('keydown', hlKeyHandler);
+  hlKeyHandler = fn;
+  if (fn) document.addEventListener('keydown', fn);
+}
 function startHL() {
+  setHLKeys(null);
   $('hlMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === HL.mode));
   ({streak: hlStreak, daily: hlDaily, order: hlOrder, tline: hlTline})[HL.mode]();
 }
@@ -698,7 +1120,7 @@ function hlStreak() {
    <p class="q" id="hlQtext"></p>
    <div class="duel">${cardHTML(0)}<span class="vs">or</span>${cardHTML(1)}</div>
    <p class="msg" id="hlMsg" aria-live="polite"></p>
-   <div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button></div>`;
+   <div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button><span class="note" style="margin:0">Tip: press 1 or 2 to pick, Enter for next.</span></div>`;
   $('hlQ').value = HL.q;
   const syncStyle = () => $('hlStyle').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === HL.style));
   syncStyle();
@@ -735,6 +1157,14 @@ function hlStreak() {
     $('hlScore').textContent = st.score; $('hlNext').hidden = false; $('hlNext').focus();
   });
   $('hlNext').onclick = () => round(HL.style === 'stay' && st.win ? st.win : null);
+  setHLKeys(e => {
+    if (current !== 'higher-or-lower' || HL.mode !== 'streak' || dlg.open) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if ((e.key === '1' || e.key === 'ArrowLeft') && !cards[0].disabled) { e.preventDefault(); cards[0].click(); }
+    else if ((e.key === '2' || e.key === 'ArrowRight') && !cards[1].disabled) { e.preventDefault(); cards[1].click(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && !$('hlNext').hidden && document.activeElement !== $('hlNext')) { e.preventDefault(); $('hlNext').click(); }
+  });
   round(null);
 }
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -752,25 +1182,35 @@ function hlDaily() {
   $('hlBody').innerHTML = `<p class="note">Five questions, the same for everyone today, from well-known shows. A new set comes at midnight.</p>
    <div class="score"><div><b id="dScore">0/5</b>today</div><div><b id="dRound">1</b>question</div></div>
    <p class="q" id="hlQtext"></p><div class="duel">${cardHTML(0)}<span class="vs">or</span>${cardHTML(1)}</div>
-   <p class="msg" id="hlMsg" aria-live="polite"></p><div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button><button type="button" class="btn" id="dCopy" hidden>Copy my result</button></div>`;
+   <p class="msg" id="hlMsg" aria-live="polite"></p>
+   <ul class="daily-review" id="dReview" hidden></ul>
+   <div class="ctl"><button type="button" class="btn pri" id="hlNext" hidden>Next</button><button type="button" class="btn pri" id="dCopy" hidden>Share my result</button></div>`;
   const cards = [...$('hlBody').querySelectorAll('.card2')];
   const done = () => {
     const sc = res.filter(Boolean).length;
     $('dScore').textContent = `${sc}/5`;
+    $('dRound').textContent = 'Done';
     $('hlQtext').textContent = `You got ${sc} of 5 today.`;
-    $('hlMsg').textContent = res.map(r => r ? '✓' : '✗').join(' ');
+    $('hlMsg').textContent = res.map(r => r ? '🟩' : '🟥').join(' ');
     $('hlMsg').className = 'msg';
     $('hlBody').querySelector('.duel').hidden = true; $('hlNext').hidden = true; $('dCopy').hidden = false;
+    $('dReview').hidden = false;
+    $('dReview').innerHTML = rounds.map(({k, pr}, idx) => {
+      const a = pr[0], b = pr[1];
+      const va = Q[k].fmt(Q[k].val(a)), vb = Q[k].fmt(Q[k].val(b));
+      return `<li class="${res[idx] ? 'ok' : 'no'}"><span><b>${res[idx] ? '✓' : '✗'} ${esc(Q[k].q)}</b><br><button type="button" class="pill" data-open="${a.id}">${esc(a.t)} (${esc(va)})</button> vs <button type="button" class="pill" data-open="${b.id}">${esc(b.t)} (${esc(vb)})</button></span></li>`;
+    }).join('');
   };
   $('dCopy').onclick = () => {
     const txt = `Prime Time daily five, ${day}: ${res.filter(Boolean).length}/5 ` + res.map(r => r ? '🟩' : '🟥').join('');
-    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => { $('dCopy').textContent = 'Copied'; }, () => { $('dCopy').textContent = 'Copy blocked here'; });
+    if (window.shareProject) window.shareProject('Prime Time — Daily Five', txt);
+    else copyText(txt, 'Result copied!');
   };
   function round() {
     const i = res.length;
     if (i >= rounds.length) return done();
     const {k, pr} = rounds[i];
-    $('dRound').textContent = i + 1; $('dScore').textContent = `${res.filter(Boolean).length}/5`;
+    $('dRound').textContent = `${i + 1}/5`; $('dScore').textContent = `${res.filter(Boolean).length}/5`;
     $('hlQtext').textContent = Q[k].q;
     cards.forEach((c, j) => fillCard(c, pr[j]));
     $('hlMsg').textContent = ''; $('hlMsg').className = 'msg'; $('hlNext').hidden = true;
@@ -785,6 +1225,14 @@ function hlDaily() {
     $('hlNext').textContent = res.length >= 5 ? 'See my score' : 'Next'; $('hlNext').hidden = false; $('hlNext').focus();
   });
   $('hlNext').onclick = round;
+  setHLKeys(e => {
+    if (current !== 'higher-or-lower' || HL.mode !== 'daily' || dlg.open || res.length >= 5) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if ((e.key === '1' || e.key === 'ArrowLeft') && !cards[0].disabled) { e.preventDefault(); cards[0].click(); }
+    else if ((e.key === '2' || e.key === 'ArrowRight') && !cards[1].disabled) { e.preventDefault(); cards[1].click(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && !$('hlNext').hidden && document.activeElement !== $('hlNext')) { e.preventDefault(); $('hlNext').click(); }
+  });
   res.length >= 5 ? done() : round();
 }
 function hlOrder() {
@@ -844,7 +1292,7 @@ function hlTline() {
       if (!over) h += `<button type="button" class="slot" data-slot="${i}">${i === 0 ? (key === 'y' ? 'Earlier than this' : 'Lower than this') : i === sorted.length ? (key === 'y' ? 'Later than this' : 'Higher than this') : 'Between these'}</button>`;
       if (i < sorted.length) { const s = sorted[i]; h += `<div class="placed ${s === line.last ? (line.lastOk ? 'new' : 'bad') : ''}"><span class="yr">${fmt(s)}</span><span><b>${esc(s.t)}</b><br><small class="note">${esc(s.n[0])}</small></span></div>`; }
     }
-    $('tLine').innerHTML = key === 'y' ? h : h;
+    $('tLine').innerHTML = h;
   };
   const deal = () => {
     for (let t = 0; t < 500; t++) {
@@ -853,7 +1301,7 @@ function hlTline() {
       left.splice(i, 1); cur = s; break;
     }
     if (!cur) { over = true; $('hlMsg').textContent = 'You placed every show!'; return; }
-    paintPoster($('tDeal').querySelector('.poster'), cur);
+    paintPoster($('tDeal').querySelector('.poster'), cur, 'hide-sub');
     $('tName').textContent = cur.t; $('tSub').textContent = `${cur.n[0]} · ${FAM[cur.f][0]}`;
   };
   const start = () => { line = []; score = 0; over = false; cur = null; const first = pick(left); left.splice(left.indexOf(first), 1); line.push(first); deal(); draw(); $('tScore').textContent = 0; $('hlMsg').textContent = ''; $('hlMsg').className = 'msg'; $('hlNext').hidden = true; $('tDeal').hidden = false; };
@@ -886,11 +1334,21 @@ function setIn(s) {
 
 /* ---------- people ---------- */
 const PP = {sel: null, role: 'a', idx: new Map()};
+const PP_PAIR_IDEAS = [
+  ['Bryan Cranston', 'Amy Poehler'],
+  ['Pedro Pascal', 'Julia Louis-Dreyfus'],
+  ['Steve Carell', 'David Tennant'],
+  ['Jennifer Aniston', 'Giancarlo Esposito']
+];
 function buildPeople() {
   PP.idx = new Map();
   const add = (n, id, r) => { if (!PP.idx.has(n)) PP.idx.set(n, {n, a: [], c: []}); const p = PP.idx.get(n); if (!p[r].includes(id)) p[r].push(id); };
   S.forEach(s => { s.a.forEach(n => add(n, s.id, 'a')); s.cr.forEach(n => add(n, s.id, 'c')); });
   $('allPeople').innerHTML = [...PP.idx.keys()].sort().map(n => `<option value="${esc(n)}">`).join('');
+  const validPairs = PP_PAIR_IDEAS.filter(([a, b]) => PP.idx.has(a) && PP.idx.has(b));
+  $('ppPresets').innerHTML = validPairs.length
+    ? `<span class="note" style="margin:0;align-self:center">Try:</span>` + validPairs.map(([a, b]) => `<button type="button" class="pill" data-pppair="${esc(a)}|${esc(b)}">${esc(a)} ↔ ${esc(b)}</button>`).join('')
+    : '';
 }
 const showsOf = p => [...new Set(p.a.concat(p.c))].map(i => S[i]);
 function findPerson(q) {
@@ -901,7 +1359,6 @@ function findPerson(q) {
   return null;
 }
 function connect(A, B) {
-  // breadth-first search over people and shows
   const prev = new Map([[A.n, null]]), q = [A.n];
   while (q.length) {
     const n = q.shift();
@@ -919,10 +1376,23 @@ function drawChain(A, B) {
   if (A === B) { out.innerHTML = '<p class="note">That\u2019s the same person twice.</p>'; return; }
   const ch = connect(A, B);
   if (!ch) { out.innerHTML = `<p class="note">No chain links ${esc(A.n)} and ${esc(B.n)} through the shows on this site.</p>`; return; }
-  out.innerHTML = `<p class="big" style="font-size:28px;margin:12px 0 0">${ch.length} ${ch.length === 1 ? 'step' : 'steps'} apart</p><div class="chain"><button type="button" class="pill p" data-person="${esc(A.n)}">${esc(A.n)}</button>` +
+  const summary = `${A.n} → ` + ch.map(([, sid, n]) => `${S[sid].t} → ${n}`).join(' → ');
+  out.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px"><p class="big" style="font-size:28px;margin:0">${ch.length} ${ch.length === 1 ? 'step' : 'steps'} apart</p><button type="button" class="btn sm" id="ppCopyChain">Copy chain</button></div><div class="chain"><button type="button" class="pill p" data-person="${esc(A.n)}">${esc(A.n)}</button>` +
     ch.map(([, sid, n]) => `<span class="arr">in</span><button type="button" class="pill" data-open="${sid}">${esc(S[sid].t)}</button><span class="arr">with</span><button type="button" class="pill p" data-person="${esc(n)}">${esc(n)}</button>`).join('') + '</div>';
+  $('ppCopyChain').onclick = () => shareUrl(`people/${encodeURIComponent(A.n)}/${encodeURIComponent(B.n)}`, 'Prime Time — Six Degrees', `${ch.length} ${ch.length === 1 ? 'step' : 'steps'}: ${summary}`);
 }
-$('ppGo').onclick = () => drawChain(findPerson($('ppA').value), findPerson($('ppB').value));
+$('ppGo').onclick = () => {
+  const A = findPerson($('ppA').value), B = findPerson($('ppB').value);
+  drawChain(A, B);
+  if (A && B && A !== B) history.replaceState(null, '', `#people/${encodeURIComponent(A.n)}/${encodeURIComponent(B.n)}`);
+};
+$('ppPresets').onclick = e => {
+  const b = e.target.closest('[data-pppair]');
+  if (!b) return;
+  const [a, c] = b.dataset.pppair.split('|');
+  $('ppA').value = a; $('ppB').value = c;
+  $('ppGo').click();
+};
 $('ppRand').onclick = () => {
   const big = [...PP.idx.values()].filter(p => p.a.length >= 2);
   for (let t = 0; t < 50; t++) {
@@ -931,7 +1401,7 @@ $('ppRand').onclick = () => {
   }
 };
 [$('ppA'), $('ppB')].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') $('ppGo').click(); }));
-$('ppFind').addEventListener('change', () => { const p = findPerson($('ppFind').value); if (p) { PP.sel = p.n; drawPeople(); } });
+$('ppFind').addEventListener('change', () => { const p = findPerson($('ppFind').value); if (p) { PP.sel = p.n; history.replaceState(null, '', '#people/' + encodeURIComponent(p.n)); drawPeople(); } });
 $('ppRole').onclick = e => { const b = e.target.closest('button'); if (!b) return; PP.role = b.dataset.k; drawPeople(); };
 function drawPeople() {
   $('ppRole').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === PP.role));
@@ -947,8 +1417,9 @@ function drawPeople() {
     $('ppCard').innerHTML = `<h3>${esc(p.n)}</h3><p class="note" style="margin-top:2px">${p.a.length ? `In ${p.a.length} ${p.a.length === 1 ? 'show' : 'shows'}` : ''}${p.a.length && p.c.length ? ' · ' : ''}${p.c.length ? `created ${p.c.length}` : ''} on this site · linked to ${reach.n.toLocaleString()} people, ${reach.d} steps away at most</p>
      <ol class="board" style="margin-top:10px">${list.map(s => `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${s.y}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc(yrs(s))} · ${p.c.includes(s.id) ? (p.a.includes(s.id) ? 'creator and cast' : 'creator') : 'cast'}</small></span><span class="bar"><i style="width:${(s.i * 10).toFixed(0)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${s.i.toFixed(1)}<small>on IMDb</small></span></li>`).join('')}</ol>
      ${often.length ? `<p class="note" style="margin:14px 0 6px">Worked together more than once</p><div class="chips">${often.map(([m, l]) => `<button type="button" class="pill" data-person="${esc(m)}">${esc(m)} <span style="color:var(--mut)">${l.length}</span></button>`).join('')}</div>` : ''}
-     <div class="ctl"><button type="button" class="btn" id="ppUseA">Connect from ${esc(p.n)}</button></div>`;
+     <div class="ctl"><button type="button" class="btn sm" id="ppUseA">Connect from ${esc(p.n)}</button><button type="button" class="btn sm" id="ppShare">Copy link</button></div>`;
     $('ppUseA').onclick = () => { $('ppA').value = p.n; $('ppB').focus(); };
+    $('ppShare').onclick = () => shareUrl('people/' + encodeURIComponent(p.n), p.n + ' — Prime Time', `${p.n} on Prime Time`);
     $('ppTitle').textContent = p.n;
   } else { $('ppCard').hidden = true; $('ppTitle').textContent = 'The people who connect TV'; }
   const rows = [...PP.idx.values()].filter(x => x[PP.role].length >= 2).sort((a, b) => b[PP.role].length - a[PP.role].length || a.n.localeCompare(b.n)).slice(0, 40);
@@ -967,11 +1438,11 @@ document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === 
 const GEO = {url: null, data: null, loading: null};
 const REG = {world: ['World', -170, 75, 190, -58], us: ['United States', -126, 50, -66, 23], eu: ['Europe', -12, 62, 32, 35], asia: ['East Asia', 70, 50, 150, 5]};
 const ERAS = [['old', 'Before 1500', -100, 1499, 'before 1500'], ['early', '1500–1899', 1500, 1899, 'between 1500 and 1899'], ['1900', '1900–1949', 1900, 1949, 'between 1900 and 1949'], ['1950', '1950–1999', 1950, 1999, 'between 1950 and 1999'], ['2000', '2000–2029', 2000, 2029, 'between 2000 and 2029'], ['future', 'The future', 2030, 3020, 'in the future, from 2030 on'], ['all', 'All of time', -100, 3020, 'anywhere on Earth, at any time']];
-const PLs = {reg: store.get('plReg', 'world'), era: store.get('plEra', '1950'), year: null, k: 1, ox: 0, oy: 0, dots: [], play: null};
+const PLs = {reg: store.get('plReg', 'world'), era: store.get('plEra', '1950'), year: null, k: 1, ox: 0, oy: 0, dots: [], play: null, showAll: false};
 $('plRegion').innerHTML = Object.entries(REG).map(([k, r]) => `<button type="button" data-k="${k}">${r[0]}</button>`).join('');
 $('plEra').innerHTML = ERAS.map(([k, l]) => `<button type="button" data-k="${k}">${l}</button>`).join('');
 $('plRegion').onclick = e => { const b = e.target.closest('button'); if (!b) return; PLs.reg = b.dataset.k; store.set('plReg', PLs.reg); PLs.fit = true; drawPlaces(); };
-$('plEra').onclick = e => { const b = e.target.closest('button'); if (!b) return; PLs.era = b.dataset.k; store.set('plEra', PLs.era); PLs.year = null; stopPlay(); drawPlaces(); };
+$('plEra').onclick = e => { const b = e.target.closest('button'); if (!b) return; PLs.era = b.dataset.k; store.set('plEra', PLs.era); PLs.year = null; PLs.showAll = false; stopPlay(); drawPlaces(); };
 $('plYear').addEventListener('input', () => { PLs.year = +$('plYear').value; drawPlaces(true); });
 $('plWhole').onclick = () => { PLs.year = null; stopPlay(); drawPlaces(); };
 function stopPlay() { if (PLs.play) { clearInterval(PLs.play); PLs.play = null; $('plPlay').textContent = 'Play'; } }
@@ -991,23 +1462,29 @@ function drawPlaces(quick) {
   const era = ERAS.find(x => x[0] === PLs.era);
   const yr = $('plYear');
   if (+yr.min !== era[2] || +yr.max !== era[3]) { yr.min = era[2]; yr.max = era[3]; }
-  yr.value = PLs.year == null ? era[2] : PLs.year;
+  const whole = PLs.year == null;
+  yr.value = whole ? Math.round((era[2] + era[3]) / 2) : PLs.year;
+  yr.style.opacity = whole ? '0.45' : '1';
+  $('plWhole').setAttribute('aria-pressed', whole);
   const [w0, w1] = plWindow();
-  $('plYearOut').textContent = PLs.year == null ? 'whole era' : yspan(PLs.year, PLs.year);
+  $('plYearOut').textContent = whole ? 'Whole era' : yspan(PLs.year, PLs.year);
   const vis = S.filter(pass);
   const dots = [];
   for (const s of vis) for (const p of s.pl || []) if (p[3] >= w0 && p[2] <= w1) dots.push({s, lat: p[0], lon: p[1], a: p[2], b: p[3], place: p[4]});
   PLs.dots = dots;
   const shows = [...new Set(dots.map(d => d.s))].sort((a, b) => b.v - a.v);
-  $('plCount').textContent = `${shows.length} shows`;
-  const when = PLs.year == null ? era[4] : 'in ' + yspan(PLs.year, PLs.year);
+  $('plCount').textContent = `${shows.length} ${shows.length === 1 ? 'show' : 'shows'}`;
+  const when = whole ? era[4] : 'in ' + yspan(PLs.year, PLs.year);
   $('plTitle').textContent = shows.length ? `${shows.length} ${shows.length === 1 ? 'show is' : 'shows are'} set ${when}` : `No shows are set ${when}`;
   $('plListTitle').textContent = `The biggest shows set ${when}`;
-  $('plBoard').innerHTML = shows.slice(0, 20).map((s, i) => { const here = dots.filter(d => d.s === s); return `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc([...new Set(here.map(d => d.place))].join(', '))}</small></span><span class="bar"><i style="width:${(s.v / shows[0].v * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${yspan(Math.min(...here.map(d => d.a)), Math.max(...here.map(d => d.b)))}<small>in the story</small></span></li>`; }).join('') || '<li class="empty">Try another era or clear the filters.</li>';
+  const lim = PLs.showAll ? shows.length : 25;
+  $('plBoard').innerHTML = shows.slice(0, lim).map((s, i) => { const here = dots.filter(d => d.s === s); return `<li class="row" tabindex="0" data-open="${s.id}"><span class="rk">${i + 1}</span><span class="t"><b>${esc(s.t)}</b><small>${logo(s.ng, 1)}${esc([...new Set(here.map(d => d.place))].join(', '))}</small></span><span class="bar"><i style="width:${(s.v / shows[0].v * 100).toFixed(1)}%;background:${FAM[s.f][1]}"></i></span><span class="v">${yspan(Math.min(...here.map(d => d.a)), Math.max(...here.map(d => d.b)))}<small>in the story</small></span></li>`; }).join('') || '<li class="empty">Try another era or clear the filters.</li>';
+  $('plMore').innerHTML = shows.length > 25 ? `<button type="button" class="btn sm" id="plMoreBtn">${PLs.showAll ? 'Show top 25' : `Show all ${shows.length} shows`}</button>` : '';
+  if ($('plMoreBtn')) $('plMoreBtn').onclick = () => { PLs.showAll = !PLs.showAll; drawPlaces(true); };
   if (!quick) {
     const worlds = new Map();
     vis.forEach(s => (s.wo || []).forEach(w => { if (!worlds.has(w)) worlds.set(w, []); worlds.get(w).push(s); }));
-    $('plWorlds').innerHTML = [...worlds.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([w, l]) => `<p style="margin:10px 0 4px"><b>${esc(w)}</b></p><div class="chips">${l.map(s => `<button type="button" class="pill" data-open="${s.id}">${esc(s.t)}</button>`).join('')}</div>`).join('');
+    $('plWorlds').innerHTML = [...worlds.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([w, l]) => `<p style="margin:10px 0 4px"><b>${esc(w)}</b></p><div class="chips">${l.map(s => `<button type="button" class="pill" data-open="${s.id}">${esc(s.t)}</button>`).join('')}</div>`).join('') || '<p class="empty">None matching these filters.</p>';
   }
   if (!GEO.data) {
     if (!GEO.loading && GEO.url) GEO.loading = fetch(GEO.url).then(r => r.json()).then(d => { GEO.data = d; PLs.fit = true; requestAnimationFrame(paintPlaces); }).catch(() => { $('plCount').textContent = 'The map outline could not load.'; });
@@ -1033,12 +1510,11 @@ function paintPlaces() {
   const X = (lon, lat) => { const [x, y] = proj(lon, lat); return [x * PLs.k + PLs.ox, y * PLs.k + PLs.oy]; };
   const land = cssColor('--bg'), edge = cssColor('--line'), ink = cssColor('--ink'), mut = cssColor('--mut');
   if (GEO.data) {
-    const ring = (r, fill) => { pctx.beginPath(); for (let i = 0; i < r.length; i += 2) { const [x, y] = X(r[i], r[i + 1]); i ? pctx.lineTo(x, y) : pctx.moveTo(x, y); } pctx.closePath(); };
+    const ring = r => { pctx.beginPath(); for (let i = 0; i < r.length; i += 2) { const [x, y] = X(r[i], r[i + 1]); i ? pctx.lineTo(x, y) : pctx.moveTo(x, y); } pctx.closePath(); };
     pctx.fillStyle = land; pctx.strokeStyle = edge; pctx.lineWidth = .8;
     for (const r of GEO.data.land) { ring(r); pctx.fill(); pctx.stroke(); }
     if (PLs.k / PLs.k0 > 0 && PLs.reg !== 'eu' && PLs.reg !== 'asia') { pctx.lineWidth = .5; for (const r of GEO.data.states) { ring(r); pctx.stroke(); } }
   }
-  // spread dots that share a place
   const groups = new Map();
   for (const dt of PLs.dots) { const k = dt.lat + ',' + dt.lon; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(dt); }
   const r0 = Math.min(2.2, Math.max(.9, Math.sqrt(PLs.k / (PLs.k0 || 1))));
@@ -1054,18 +1530,25 @@ function paintPlaces() {
   }
   PLs.drawn.sort((a, b) => a.dt.s.v - b.dt.s.v);
   for (const q of PLs.drawn) { pctx.beginPath(); pctx.arc(q.x, q.y, q.r, 0, 7); pctx.fillStyle = FAM[q.dt.s.f][1]; pctx.globalAlpha = .88; pctx.fill(); pctx.globalAlpha = 1; pctx.lineWidth = .8; pctx.strokeStyle = land; pctx.stroke(); }
-  // labels for the biggest shows and the busiest places
   const taken = [];
   const put = (txt, x, y, size, wt, col) => {
     pctx.font = `${wt} ${size}px Figtree,system-ui,sans-serif`;
-    const tw = pctx.measureText(txt).width, box = [x - tw / 2 - 2, y - size, x + tw / 2 + 2, y + 4];
+    const tw = pctx.measureText(txt).width, box = [x - tw / 2 - 4, y - size - 1, x + tw / 2 + 4, y + 5];
     if (box[0] < 0 || box[2] > w || box[1] < 0 || box[3] > h || taken.some(b => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) return false;
     taken.push(box); pctx.lineWidth = 3.5; pctx.lineJoin = 'round'; pctx.strokeStyle = land; pctx.strokeText(txt, x - tw / 2, y); pctx.fillStyle = col || ink; pctx.fillText(txt, x - tw / 2, y); return true;
   };
+  const labeledShows = new Set();
   const places = [...groups.values()].sort((a, b) => b.length - a.length);
-  for (const g of places.slice(0, 14)) { const [x, y] = X(g[0].lon, g[0].lat); put(`${g[0].place} ${g.length}`, x, y + 22 * r0, 12, 700, mut); }
+  for (const g of places.slice(0, 14)) {
+    const [x, y] = X(g[0].lon, g[0].lat);
+    if (g.length >= 2) put(`${g[0].place} ${g.length}`, x, y + 22 * r0, 12, 700, mut);
+  }
   let n = 0;
-  for (const q of PLs.drawn.slice().sort((a, b) => b.dt.s.v - a.dt.s.v)) { if (n > 26 * Math.max(1, PLs.k / PLs.k0)) break; if (put(q.dt.s.t, q.x, q.y - q.r - 3, 12.5, 600)) n++; }
+  for (const q of PLs.drawn.slice().sort((a, b) => b.dt.s.v - a.dt.s.v)) {
+    if (n > 24 * Math.max(1, PLs.k / PLs.k0)) break;
+    if (labeledShows.has(q.dt.s.id)) continue;
+    if (put(q.dt.s.t, q.x, q.y - q.r - 3, 12.5, 600)) { labeledShows.add(q.dt.s.id); n++; }
+  }
 }
 {
   let drag = null, moved = false;
@@ -1098,17 +1581,55 @@ function paintPlaces() {
   pcv.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = pos(e); zoomP(x, y, Math.exp(-e.deltaY * .0015)); }, {passive: false});
   $('pIn').onclick = () => zoomP(pcv.clientWidth / 2, pcv.clientHeight / 2, 1.6);
   $('pOut').onclick = () => zoomP(pcv.clientWidth / 2, pcv.clientHeight / 2, 1 / 1.6);
+  $('pFit').onclick = () => { fitPlaces(); requestAnimationFrame(paintPlaces); };
 }
 
 /* ---------- routing ---------- */
 const VIEWS = ['browse', 'top', 'by-year', 'networks', 'map', 'places', 'people', 'timeline', 'higher-or-lower'];
 let current = null;
+function navigate(hash) {
+  if (location.hash === '#' + hash) parseRoute(hash);
+  else location.hash = hash;
+}
+function parseRoute(raw) {
+  const parts = (raw || '').split('/').filter(Boolean);
+  const head = parts[0] || 'browse';
+  if (head === 'show' && parts[1]) {
+    const s = bySlug.get(parts[1].toLowerCase()) || byTitle.get(decodeURIComponent(parts[1]).toLowerCase());
+    show(current || 'browse', false);
+    if (s) openShow(s, false);
+    return;
+  }
+  if (head === 'by-year' && parts[1]) {
+    const y = parseInt(parts[1], 10);
+    if (y >= 1951 && y <= NOW) { yrSel = y; store.set('year', yrSel); }
+  }
+  if (head === 'networks' && parts[1]) {
+    netOpen = decodeURIComponent(parts[1]);
+  }
+  if (head === 'people' && parts[1]) {
+    if (parts[2]) {
+      const a = decodeURIComponent(parts[1]), b = decodeURIComponent(parts[2]);
+      $('ppA').value = a; $('ppB').value = b;
+      show('people', false);
+      drawChain(findPerson(a), findPerson(b));
+      return;
+    }
+    const p = findPerson(decodeURIComponent(parts[1]));
+    if (p) PP.sel = p.n;
+  }
+  show(head, false);
+}
 function show(v, again) {
   if (!VIEWS.includes(v)) v = 'browse';
   const changed = v !== current;
   current = v;
   VIEWS.forEach(x => $('v-' + x).hidden = x !== v);
-  document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
+  document.querySelectorAll('nav a').forEach(a => {
+    const active = a.getAttribute('href') === '#' + v;
+    a.setAttribute('aria-current', active ? 'page' : 'false');
+    if (active && changed && a.scrollIntoView) a.scrollIntoView({block: 'nearest', inline: 'center'});
+  });
   if (v === 'browse' && (changed || !again)) drawBrowse();
   if (v === 'top') drawTop();
   if (v === 'by-year') drawYear();
@@ -1117,10 +1638,9 @@ function show(v, again) {
   if (v === 'timeline') drawTL();
   if (v === 'places') drawPlaces();
   if (v === 'people') drawPeople();
-  if (v === 'higher-or-lower' && changed && !again) startHL();
-  if (v === 'higher-or-lower' && again && changed) startHL();
+  if (v === 'higher-or-lower' && changed) startHL();
 }
-window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+window.addEventListener('hashchange', () => parseRoute(location.hash.slice(1)));
 
 fetch('data.json').then(r => r.json()).then(d => {
   S = d.shows; NO1 = d.no1;
@@ -1130,12 +1650,13 @@ fetch('data.json').then(r => r.json()).then(d => {
     s.nt = NTYPE[s.ng] || (s.c === 'US' ? 'Cable' : 'Outside the US');
     s.run = (s.e || NOW) - s.y + 1;
     byTitle.set(s.t.toLowerCase(), s);
+    bySlug.set(slugOf(s.t), s);
   });
   $('allTitles').innerHTML = S.map(s => `<option value="${esc(s.t)}">`).join('');
   buildPeople();
   GEO.url = 'geo.json';
   $('loading').remove();
   renderFilters();
-  show(location.hash.slice(1));
+  parseRoute(location.hash.slice(1));
 }).catch(() => { $('loading').textContent = 'The show list could not load. Try reloading the page.'; });
 }
