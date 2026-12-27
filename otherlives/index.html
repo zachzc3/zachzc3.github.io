@@ -1612,11 +1612,11 @@ function countryOf(L){return W(L).countries.find(c=>c[0]===L.country)||W(L).coun
 function nameBank(w,cn){const c=w.countries.find(x=>x[0]===cn);if(c&&c[2])return{m:c[2],f:c[3],l:c[4]};if(w.names)return w.names;const u=WORLDS[0].countries[0];return{m:u[2],f:u[3],l:u[4]};}
 function rndName(w,cn,sex){const b=nameBank(w,cn);return pick(sex==="m"?b.m:b.f)+" "+pick(b.l);}
 function an(t){t=t.toLowerCase();return (/^(?!uni|use|eu|one)[aeiou]/.test(t)?"an ":"a ")+t;}
-function first(n){return n.split(" ")[0].match(/^(Comrade|Admiral)$/)?n.split(" ").slice(0,2).join(" "):n.split(" ")[0];}
+function first(n){n=n.replace(/^Sir (?=.)/,"");return n.split(" ")[0].match(/^(Comrade|Admiral)$/)?n.split(" ").slice(0,2).join(" "):n.split(" ")[0];}
 function moveCountry(L,cn){const was=L.country;mvOf(L);const c=W(L).countries.find(x=>x[0]===cn)||pick(W(L).countries);L.country=c[0];L.city=pick(c[1]);if(was!==L.country)landed(L,was);}
 let RID=1;
-function palAsk(L){if(!L.pal||L.pal.at!==L.age){const s=ch(0.5)?"m":"f";L.pal={at:L.age,s,n:rndName(W(L),L.country,s)};}return L.pal;}
-function mkRel(L,role,o){const sex=o.sex||(ch(0.5)?"m":"f");const r=Object.assign({id:"r"+(L.nid++),role,sex,name:o.name||rndName(W(L),L.country,sex),age:o.age||0,close:o.close==null?rr(45,85):o.close,alive:true,gone:false},o);r.sex=sex;L.rel.push(r);return r;}
+function palAsk(L){if(!L.pal||L.pal.at!==L.age){const s=ch(0.5)?"m":"f";L.pal={at:L.age,s,n:newName(L,s)};}return L.pal;}
+function mkRel(L,role,o){const sex=o.sex||(ch(0.5)?"m":"f");const r=Object.assign({id:"r"+(L.nid++),role,sex,name:o.name||newName(L,sex),age:o.age||0,close:o.close==null?rr(45,85):o.close,alive:true,gone:false},o);r.sex=sex;L.rel.push(r);return r;}
 function relOf(L,f){return L.rel.filter(r=>r.alive&&!r.gone&&f(r));}
 function partner(L){return L.rel.find(r=>r.alive&&!r.gone&&(r.role==="Partner"||r.role==="Spouse"||r.role==="Fiancé"||r.role==="Fiancée"));}
 function kids(L){return L.rel.filter(r=>r.role==="Son"||r.role==="Daughter");}
@@ -1642,24 +1642,114 @@ function lg(L,t){CHANGES=changes(L,t);logLines(L).push([t].concat(CHANGES).join(
 function hasA(L,k){return L.assets.some(a=>a.k===k);}
 function eduName(L){if(L.ed.lvl===3&&L.ed.college)return L.ed.college+" degree"+degreeText(L);return ["No diploma",(L.ed.hs||W(L).sch[1])+" diploma",W(L).sch[3]+" certificate",W(L).sch[2]+" degree"+degreeText(L)][L.ed.lvl];}
 function setJob(L,t){const j=W(L).jobs.find(x=>x[0]===t);if(!j)return;L.job={t:j[0],pay:j[1],perf:60,yrs:0,dg:j[4]||1};L.retired=false;}
-function tok(L,s){if(typeof s==="function")s=s(L);const p=partner(L);return s.replace(/\{city\}/g,L.city).replace(/\{country\}/g,L.country).replace(/\{ride\}/g,W(L).lab.ride).replace(/\{partner\}/g,p?first(p.name):"your partner").replace(/\{any\}/g,()=>first(rndName(W(L),L.country,ch(0.5)?"m":"f")));}
+function tok(L,s){if(typeof s==="function")s=s(L);const p=partner(L);return s.replace(/\{city\}/g,L.city).replace(/\{country\}/g,L.country).replace(/\{ride\}/g,W(L).lab.ride).replace(/\{partner\}/g,p?first(p.name):"your partner").replace(/\{any\}/g,()=>first(newName(L,ch(0.5)?"m":"f")));}
+
+// ===== Names =====
+// WORLDS only gives each place a few first names. These are more of the same sort, so that two people you know hardly ever share one. [boys, girls]
+const NAMES={
+us:["Henry Eli Isaac Levi Carter Dylan Gavin Tucker Nolan Wesley Miles Jonah Colton Parker Grant Reid Silas Everett Brody Theo Simon Walker Dean Marcus","Hazel Lucy Stella Violet Paige Sadie Naomi Ruby Willa Audrey Molly Piper Claire June Tessa Daisy Ivy Quinn Josie Hannah Lydia Faith Georgia Wren"],
+uk:["Alfred Stanley Toby Rory Ewan Angus Gareth Dylan Barnaby Rupert Jasper Miles Reggie Archie Finlay Hamish Ralph Edmund Hector Ned","Martha Edith Florence Maisie Matilda Imogen Harriet Beth Megan Eilidh Tilly Elsie Nancy Winnie Pippa Bronwen Cerys Iris Flora Dora"],
+ie:["Fionn Tadhg Eoin Declan Cormac Donal Ronan Padraig Fergal Killian Lorcan Brendan Diarmuid Ruairi Malachy Eamon","Orla Sinead Maeve Clodagh Eimear Aisling Grainne Sorcha Brigid Deirdre Una Noreen Caoimhe Bronagh Fidelma Nuala"],
+fr:["Antoine Bastien Remy Luc Etienne Mathis Victor Maxime Olivier Simon Thibault Yves Marius Pascal Benoit Gaspard Clement Noel","Camille Elodie Margot Juliette Celine Agathe Solene Clemence Odette Anais Romane Simone Colette Ines Margaux Heloise Adele Sylvie"],
+de:["Moritz Emil Anton Karl Jakob Matthias Stefan Otto Ralf Niklas Till Bruno Konrad Tobias Dieter Kurt Florian Oskar","Greta Klara Heidi Ingrid Anja Petra Frieda Marta Lotte Ulrike Katrin Johanna Birgit Liesel Nele Paula Ronja Thea"],
+es:["Javier Andres Joaquin Rafael Ignacio Tomas Felipe Esteban Ramon Emilio Ruben Hector Gonzalo Oscar Salvador Marcos Julian Nicolas Bruno Ernesto","Carmen Elena Lola Pilar Rocio Ines Alba Beatriz Marisol Teresa Gloria Adriana Paloma Consuelo Noelia Esperanza Daniela Rosario Luz Renata"],
+it:["Marco Luca Giovanni Pietro Enzo Riccardo Nicola Davide Fabio Salvatore Dario Stefano Bruno Carlo Vito Elio","Chiara Francesca Martina Bianca Elisa Rosa Carlotta Silvia Lucia Paola Caterina Viola Serena Marta Nives Fiorella"],
+pt:["Tiago Duarte Andre Nuno Rui Diogo Paulo Caio Vitor Davi Bruno Thiago Otavio Renato Jorge Henrique Marcelo Leandro","Ines Carolina Mariana Luiza Sofia Camila Rita Teresa Joana Fernanda Alice Clara Bruna Lara Gabriela Vera Catarina Livia"],
+nl:["Bram Jesse Thijs Ruben Lars Joost Pieter Maarten Wouter Koen Niels Bas Hendrik Jeroen Teun Gijs","Lotte Fleur Sanne Anouk Femke Maud Noor Roos Eva Marijke Saskia Lieke Ilse Hanneke Fenna Merel"],
+nor:["Lars Nils Anders Mikkel Gustav Rasmus Soren Aksel Tor Viggo Henrik Magnus Oskar Kristian Stellan Arvid Birger Jens","Signe Karin Linnea Solveig Greta Johanna Tuva Marit Ebba Hedda Vigdis Agnes Sif Thea Britta Runa Silje Dagny"],
+pl:["Piotr Tomasz Marek Wojciech Adam Pawel Krzysztof Filip Michal Stanislaw Leszek Igor Mateusz Kamil Zbigniew Bartek","Agnieszka Kasia Magda Ewa Alicja Oliwia Barbara Natalia Dorota Gosia Wanda Irena Helena Joanna Iga Halina"],
+gr:["Yannis Kostas Panagiotis Stavros Vasilis Petros Spyros Andreas Thanos Leonidas Manolis Stelios Aris Christos","Ioanna Vasiliki Despina Zoe Anna Kalliope Dimitra Irini Georgia Eftychia Danae Marina Stella Chrysa"],
+uk2:["Andriy Bohdan Taras Vasyl Petro Ihor Yaroslav Mykola Danylo Roman Stepan Ostap","Oksana Solomiya Kateryna Yulia Daryna Iryna Lesia Nadiia Olena Zlata Halyna Bohdana"],
+ru:["Aleksei Dmitri Nikolai Pavel Yuri Sergei Boris Viktor Oleg Andrei Igor Grigori Leonid Konstantin Fyodor Vasili Timofei Lev Matvei Semyon","Tatiana Olga Irina Svetlana Natalia Ekaterina Galina Vera Nadezhda Lyudmila Polina Ksenia Yelena Zoya Darya Marina Raisa Larisa Inna Tamara"],
+tr:["Mehmet Kerem Baris Emre Kemal Orhan Selim Hakan Can Ozan Tarik Levent Deniz Murat Cem Ilker","Ayse Leyla Esra Selin Ceren Merve Nil Hande Sibel Ebru Melis Yasemin Gul Ayla Derya Fatma"],
+ar:["Hassan Ibrahim Tariq Samir Bilal Khalil Ziad Nabil Hamza Mahmoud Fares Waleed Idris Jamal Anwar Rayan Sami Majid","Layla Huda Rania Samira Dalia Amal Zahra Nadia Hanan Rana Lina Khadija Iman Dina Asma Sawsan Amina Maha"],
+he:["Eitan Uri Daniel Amir Gal Itai Yonatan Omer Lior Asher Boaz Gideon","Talia Yael Michal Adi Hadas Liora Ayelet Rivka Shani Naama Dalia Efrat"],
+ng:["Segun Obinna Ikenna Babatunde Kelechi Femi Uche Ibrahim Sani Dele Kunle Chidi Nnamdi Wale","Adaeze Folake Ifeoma Yetunde Halima Nkechi Bukola Temitope Aisha Simi Uju Ebele Ronke Hauwa"],
+gh:["Kwabena Kwaku Kwesi Yaw Kwadwo Ekow Fiifi Selorm Edem Paa Kobina Atsu","Adwoa Yaa Esi Afia Akua Araba Dzifa Maame Adjoa Sena Naa Serwaa"],
+ke:["Mwangi Kipchoge Juma Baraka Odhiambo Njoroge Dennis Kiprono Musyoka Omondi Peter Wafula","Achieng Njeri Chebet Wambui Zawadi Atieno Grace Nyambura Esther Jelimo Makena Halima"],
+et:["Bereket Tesfaye Solomon Kebede Girma Mulugeta Natnael Biruk Eyob Haile Getachew Tadesse","Tigist Bethlehem Almaz Mahlet Eden Genet Rahel Senait Hiwot Aster Meseret Tsion"],
+za:["Bongani Pieter Mandla Johan Siyabonga Themba Riaan Kagiso Hendrik Lwazi Tshepo Ruan","Nomsa Thandi Annelie Zanele Lindiwe Palesa Marike Busisiwe Karabo Nandi Elsabe Precious"],
+in:["Karan Amit Sanjay Dev Nikhil Ravi Manish Kabir Suresh Varun Ashok Gopal Siddharth Vivek Harish Anil","Meera Lakshmi Pooja Neha Sunita Rani Tara Anjali Leela Deepa Nisha Shreya Radha Kiran Uma Divya"],
+pk:["Bilal Usman Imran Zain Saad Faizan Kamran Asif Junaid Shahid Nadeem Rehan Tariq Salman","Sana Maryam Mahnoor Rabia Amna Saima Nadia Bushra Sadia Laiba Rukhsana Mehreen Shirin Noor"],
+zh:["Lei Bo Feng Tao Yong Zhen Jian Kang Peng Bin Chao Long Shan Gang Wen Yi Kun Song Dong Liang","Lan Xiu Jing Hua Yan Fang Min Li Ying Qing Lian Shu Hong Juan Xia Yun Na Rong Zhu Ping"],
+jp:["Kaito Takumi Shota Kenta Yuki Daiki Makoto Satoshi Akira Naoki Isamu Tomo Ryota Shin Goro Masato Osamu Jiro Noboru Kazuo","Emi Haruka Misaki Nanami Yoko Keiko Chiyo Natsuki Ayumi Rin Fumiko Tomoko Sayuri Kiko Mariko Noriko Asuka Hitomi Yumi Setsuko"],
+kr:["Joon-ho Sung-min Hyun-woo Tae-yang Jae-hyun Woo-jin Dong-hyun Seung-ho Young-ho Kyu-min Sang-woo Chan-ho","Soo-jin Hye-jin Eun-ji Yu-na Mi-rae Da-eun Su-bin Na-ri Chae-won Bo-ra Hyo-rin Yeon-hee"],
+ph:["Ramon Danilo Jericho Benjie Carlo Rico Nestor Arnel Rodel Jomar Bong Efren","Marites Luz Jasmine Rosario Liezel Tala Cherry Imelda Joy Ligaya Rowena Divina"],
+vn:["Duc Long Tuan Nam Hieu Quang Phong Dung Son Trung Hai Vinh","Huong Lan Trang Mai Hoa Phuong Thuy Nga Yen Chi Hanh Quynh"],
+th:["Anan Chai Kittisak Niran Prasert Suchart Wichai Arthit Boon Decha Pravat Sakda","Malai Achara Pim Ratana Suda Dao Orathai Chanida Lawan Mali Noi Wanida"],
+id:["Joko Andi Bayu Hendra Wahyu Eko Yusuf Arief Fajar Teguh Galih Surya","Rina Wulan Indah Lestari Fitri Ratna Yuni Maya Citra Intan Sari Mega"],
+nz:["Tane Wiremu Rawiri Tama Hemi Ariki Mikaere Kahu Manaaki Rangi Finn Hunter","Anahera Aroha Ngaio Marama Hana Kiri Moana Mere Tui Whetu Ruby Ataahua"],
+jm:["Damian Winston Desmond Errol Tyrone Leroy Omari Clive Dwayne Rohan Neville Delroy","Keisha Marcia Sheryl Althea Camille Rochelle Nadine Paulette Sashoy Marva Beverley Imani"],
+vic:["Algernon Montague Barnaby Erasmus Horatio Phineas Lemuel Septimus Augustus Reginald Ambrose Jasper Obadiah Rupert Clarence Mortimer Cuthbert Leopold Hector Wilfred Ernest Fitzroy","Arabella Winifred Millicent Euphemia Georgiana Hester Dorothea Clementine Octavia Araminta Florence Constance Prudence Sybil Mabel Agatha Lucinda Ottoline Minerva Philomena Edith Harriet"],
+red:["Boris Roy Oleg Chester Harlan Yuri Merle Gus Anatoly Floyd Emmett Leon Viktor Orville Stan Wendell Maxim Virgil Pyotr Norm","Olga Ethel Svetlana Verna Galina Blanche Wilma Ludmila Edna Zoya Hattie Bernice Raisa Fern Vera Geraldine Tamara Agnes Nina Myrtle"],
+rom:["Publius Servius Tiberius Cassius Flavius Felix Maximus Horatius Cato Remus Crispus Drusus Varro Silvanus Severus Magnus Priscus Aelius Fabius Lepidus Corvus Tullius","Antonia Fausta Drusilla Marcella Sabina Hortensia Lucretia Priscilla Camilla Domitia Vibia Portia Silvia Tullia Faustina Aemilia Junia Fulvia Prisca Caecilia Virginia Albina"],
+fif:["Bud Chuck Gene Norm Wally Ray Eddie Mickey Gus Vern Lloyd Stu Marty Biff Ernie Howie Dwight Clint Rudy Archie Ozzie Mort","Barbara Doris Gladys Nancy Shirley Patsy Joyce Norma Phyllis Trixie Bernice Donna Maxine Ginny Thelma Wanda Sally Gloria Bev Arlene Kitty Dolly"],
+sea:["Finn Bay Drake Gil Skipper Calder Morgan Rip Sandy Barnacle Harbor Dylan Nemo Ray Cove Fisher Murray Wade Ferry Buoy","Marin Shelly Oceane Sirena Lagoona Misty Cordelia Muriel Sandy Naia Undine Lorelei Meryl Tethys Dory Cove Ariel Morwenna Kelpie Rilla"],
+mex:["Acolmiztli Tlaloc Chimalli Nahuel Yaotl Coyotl Cipactli Matlal Tepiltzin Izel Moctezuma Huitzil Ocelotl Necalli Tizoc Zolin Amoxtli Cuixtli","Xiadani Papalotl Metztli Izel Centehua Malinalli Teicui Erendira Tlalli Ameyalli Zyanya Yolotl Coszcatl Necahual Yolitzin Teyacapan Tepin Xoco"],
+stone:["Boulder Tusk Grub Clay Knox Burr Thorn Crag Rufus Hale Brock Dag Ridge Moss Stig Gravel Otter Bones","Marsh Clover Willa Reed Briar Sorrel Tansy Juniper Hazel Birdie Shale Nettle Ivy Bracken Sage Linnet Ochre Pebble"],
+neon:["Ryu Akira Kaito Jiro Blade Ken Shin Raiden Haru Goro Taro Isamu Pixel Tetsuo Noboru Volt Makoto Satoshi","Yuki Emi Neon Sakura Rin Chiyo Natsuki Yoko Ayame Midori Kiko Miyu Tomoe Astra Sayuri Keiko Noriko Ume"],
+fey:["Eldric Rowan Tamsin Bramwell Corwin Dorian Evander Hollis Ivor Jareth Kestrel Leoric Peregrine Quillon Rhydian Sorrel Tobin Ulric Valen Wystan","Briar Calla Davina Eirlys Faye Ginevra Hollis Imogen Juniper Lunet Melisande Nimue Oriel Primrose Rowena Sable Thessaly Una Vesper Yarrow"],
+col:["Ezekiel Nathaniel Ebenezer Jedediah Elijah Samuel Caleb Amos Gideon Winthrop Cornelius Isaiah Phineas Tobias Enoch Barnabas Jeremiah Cyrus Rufus Asa","Patience Mercy Temperance Prudence Hester Susannah Charity Lydia Dorcas Honor Mehitabel Faith Rebecca Clarissa Phoebe Hannah Tabitha Verity Louisa Augusta"],
+nap:["Etienne Claude Philippe Marcel Armand Bertrand Guillaume Laurent Maximilien Auguste Gerard Emile Jacques Honore Fabrice Leopold Victor Baptiste Remy Gaspard","Adele Sophie Charlotte Eugenie Therese Colette Madeleine Clarisse Victoire Emilie Delphine Isabelle Louise Henriette Valentine Mathilde Noemie Apolline Sidonie Blanche"],
+west:["Clint Dallas Emilio Boone Silas Rafael Wade Beau Hank Ramon Jesse Colt Ezra Rusty Amos Cisco Shane Lonnie Virgil Zeke Huck Mateo","Annabelle Carmen Loretta Maribel Sadie Josefina Cheyenne Belle Ruby Consuelo Clementine Abilene Dolores Hattie Marisol Laramie Juanita Willa Sierra Trinidad Mae Paloma"],
+nrs:["Gunnar Harald Ivar Ragnar Sigurd Torsten Ulf Eskil Hakon Arne Knut Orm Stig Vidar Eirik Asger Folke Halfdan Njal Roald","Gudrun Helga Solveig Thora Ragnhild Yrsa Signe Hilda Astra Embla Inga Runa Svea Tove Unn Dagny Bergljot Alva Hedda Turid"],
+cal:["Dustin Marco Chad Joaquin Trent Skyler Beau Rafael Chase Emilio Derek Jesse Shane Andres Trevor Miguel Corey Bodhi Zane Hector","Marisol Heather Amber Lola Tiffany Paloma Skye Vanessa Mariana Destiny Celeste Jessie Monica Ariana Shelby Esme Dana Lucia Coral Tawny"],
+byz:["Leo Theophilos Nikodemos Isaac Matyas Zoltan Romanos Gabor Demetrios Bela Andronikos Ferenc Kyrillos Stephanos Tibor Gregorios Philaretos Imre Damianos Karoly","Sophia Maria Ilona Kassia Agnes Xenia Margit Euphrosyne Zsofia Pulcheria Klara Evdoxia Magdolna Anastasia Marta Thekla Piroska Melania Dorottya Photine"],
+sev:["Jerry Steve Wayne Roger Glenn Keith Doug Barry Frank Rodney Craig Marvin Vince Ted Randy Clyde Gil Terry Russ Stan Leon Neil","Barbara Brenda Diane Cheryl Janet Marcia Darlene Connie Gail Rhonda Bonnie Denise Wendy Tammy Marlene Rita Sheila Cindy Paulette Lorna Yolanda Maureen"],
+early:["Ernest Chester Alfred Percy Ralph Emil Leonard Herbert Floyd Roscoe Elmer Hugo Sidney Arnold Wilbur Edgar Oswald Homer Milton Archie","Florence Alma Bertha Elsie Minnie Agnes Opal Cora Lillian Viola Nellie Irma Pearl Della Beulah Emma Estelle Flossie Winifred Ada"],
+steppe:["Tolui Mongke Hulagu Chagatai Bayan Altai Nergui Ganbold Bataar Tomor Erden Naran Sukh Ariq Berke Dorji Oktai Tugrul","Mandukhai Bayarma Enkhe Tsetseg Narantuya Solongo Odval Checheg Hoelun Alaqai Tuya Zaya Bolormaa Ariun Khongor Delger Uyanga Nomin"],
+nile:["Amenemhat Senusret Horemheb Ptah Menes Khafre Pepi Imhotep Unas Hori Paser Nakht Sennedjem Userkaf Meryre Ani Intef Teti","Neferure Mutnofret Merneith Henut Tausret Ahhotep Khentkaus Satiah Iset Meresankh Tuya Mayet Neith Hetepheres Kiya Maatkare Ipi Takhat"],
+pir:["Barnabas Roger Israel Solomon Ned Jonas Ezekiel Long-Tom Silas Olivier Gideon Rackham Benito Thatch Cutlass Laurens Rowan Diego","Molly Bess Isabela Nell Peg Constance Scarlett Marguerite Tempest Lucinda Kitty Moll Esmeralda Dorothy Coraline Ximena Hannah Joan"],
+kni:["Lancelot Bors Osric Aldous Bertram Geoffrey Lionel Gareth Wulfric Ector Reynard Ambrose Piers Leofric Everard Bevis Ranulf Fulk Giles Alaric","Rosamund Philippa Isabeau Gwendolyn Beatrice Lynette Avice Constance Rowena Millicent Sybilla Elspeth Hildegard Maud Cecily Winifred Emmeline Morwen Petronilla Joan"],
+rock:["Granite Basalt Cobalt Feldspar Shale Peter Galen Quarry Marl Sterling Rocky Tuff Beryn Dolomite Jett Sard Copper Flintlock","Jade Crystal Coral Sapphire Topaz Gemma Citrine Esmeralda Jacinth Silica Perle Olivine Goldie Sparrow Selenite Marcasite Tourmaline Dusty"],
+ice:["Isbrand Kallik Sven Miksa Yorick Amaruq Frost Hauk Siku Ulvar Eskil Pakak Vint Osgood Koda Nevin Ragn Tulok","Aput Sila Astrid Kirima Solvi Neva Ulla Nuka Freyja Tikaani Crystal Isolde Winter Hanne Miki Frida Pana Skadi"],
+bug:["Weevil Skeeter Ladd Webster Moth Clegg Jitter Antony Chafer Burrow Mite Gnatty Buckeye Humphrey Midge Skipper Drone Earwin","Lady Dewdrop Clover Papillia Bumble Monarch Glow Tansy Libella Aphie Willow Melissa Nectar Damsel Pollina Vanessa Silk Marigold"],
+jazz:["Louie Mickey Sammy Nicky Benny Dutch Harry Moe Meyer Charlie Rocco Ace Waxey Gus Enzo Lefty Solly Tommy Dino Ralphie","Billie Zelda Ruby Josephine Flo Trixie Clara Louise Bessie Dot Vivian Theda Ethel Cleo Gilda Hattie Lola Marion Peaches Stella"],
+myth:["Orion Ajax Perseus Castor Damon Linus Phaedon Lysias Icarus Proteus Helios Jason Orestes Zephyr Solon Phoebus Alcaeus Myron","Calliope Daphne Selene Ariadne Penelope Thetis Phoebe Leda Amphitrite Electra Io Halcyon Xanthe Clio Melia Eurydice Rhea Callisto"],
+wor:["Mateus Viktor Kofi Lars Omar Pierre Andrei Tomas Kwame Sven Luca Arjun Tariq Pavel Hugo Joon-ho Diego Nils Emre Bao","Elena Aisha Mei Ingrid Priya Chiara Amara Sofia Nia Katya Lucia Freya Zainab Anouk Yara Hana Carmen Solveig Leila Thandi"],
+air:["Amelio Cecil Douglas Ernst Basil Clifton Lionel Otto Rex Wolfgang Harold Leslie Monty Ronald Franz Humphrey Leopold Spencer Tyrone Rudolph","Amelia Bessie Claudette Dorothy Irene Lana Marion Olive Rosalind Sylvia Theda Trudy Veronica Winnie Carole Lottie Norma Ruby Beryl Dinah"],
+bot:["Norbert Marvin Karel Hal Rusty Diode Cog Sprocket Turing Max Servo Volt Hector Gus Clank Theo Otto Rivet Neil Watt","Hedy Maria Olivetti Joan Widget Gadget Lovelace Olympia Eva Electra Margaret Sprocket Chip Helen Radia Mabel Copper Beth Tilda Lumen"],
+sov:["Mikhail Sergei Boris Dmitri Nikolai Pavel Konstantin Oleg Viktor Anatoly Igor Vasily Grigori Fyodor Lev Arkady Semyon Gennady Leonid Valery","Galina Oksana Nadia Yelena Larisa Raisa Vera Nina Ludmila Olga Zoya Tamara Katya Ksenia Polina Alla Inna Marina Rimma Anya"],
+tv:["Dick Gene Regis Bert Merv Garry Allen Wayne Drew Wesley Jeff Hughie Bruce Larry Dale Ricky Noel Lyle Skip Buzz","Carol Sherry Jackie Barbie Trixie Marjorie Sally Lorna Connie Gloria Kitty Sandi Bunny Paula Rhonda Cheryl Mitzi Anthea Peggy Dinah"],
+tea:["Emre Josef Orhan Gustav Osman Leopold Sigmund Murat Heinrich Tarik Egon Ismail Oskar Yusuf Rudolf Stefan Kerem Maximilian Halil Viktor","Amalia Zeynep Elisabeth Fatma Sisi Ayse Mathilde Yasemin Franziska Gisela Selin Helene Meryem Antonia Nesrin Greta Emine Valerie Johanna Esma"],
+dee:["Haddock Drake Perch Murk Gil Cod Fathom Ray Dory Calder Kelp Ripley Angler Silt Remo Wade Barney Morgan","Coral Brine Lorelei Anemone Undine Dory Morgana Salacia Naia Shell Tethys Lumina Muriel Sirena Abby Cordelia Meryl Merrow"],
+inv:["Alexander Edison Heinrich Samuel Ludvik Zoran Orville Rudolf Mihailo Josef Lewis Stevan Emil Branko Percival Marko Hertz Alistair","Jelena Mildred Danica Hertha Lise Zora Bertha Milica Edith Ivana Maud Ljuba Beatrice Sofija Augusta Rosa Ksenija Olive"],
+lost:["Norris Buckle Umberto Glover Thimble Duffel Wallace Locke Ferris Biro Humphrey Scarfe Marbles Eustace Dudley Odd Keys Mitch","Brolly Pearl Locket Hanky Winnie Purse Gloria Penny Beret Ticket Marnie Olive Satchel Ribbon Brooch Edna Scarlet Dolly"],
+back:["Bertie Conrad Rufus Hubert Encore Silas Morris Alvin Ferdy Leopold Hector Walt Percy Clement Ivor Otis Barney Lionel","Anna Hannah Elle Renata Ava Eve Viv Beatrice Edith Harriet Sylvie Marta Winnie Clara Olive Lottie Ida Greta"],
+luck:["Damien Lucky Shamus Chance Omen Barnaby Salem Edwin Rook Vincent Morris Ambrose Crispin Corbin Thaddeus Grim Walter Penn","Clementine Salem Tabitha Hester Mildew Prudence Penny Agatha Trinity Ophelia Belladonna Faith Dahlia Ivy Umbra Winnie Magpie Constance"],
+lazy:["Bartleby Otis Humphrey Wilf Monty Barney Quentin Rollo Desmond Hector Gilbert Lionel Snoozer Ambrose Percy Cedric Bertie Wendell","Daisy Hettie Mabel Dorothy Lulu Primrose Olive Winnie Poppy Edie Bettina Flora Myrtle Dilly Nell Marguerite Lottie Pansy"]
+};
+const NAMED={brass:"vic",reds:"red",rome:"rom",atomic:"fif",drowned:"sea",mexica:"mex",saurian:"stone",tsar:"ru",chrome:"neon",arcane:"fey",imperial:"col",union1812:"us",napoleon:"nap",nouvelle:"nap",many:"west",kalmar:"nrs",quake:"cal",byzantine:"byz",nixon:"sev",soccer:"cal",anglo:"early",steamrome:"rom",cats:"us",vinland:"nrs",khanate:"steppe",disco:"sev",spacewest:"west",pharaoh:"nile",pirates:"pir",knights:"kni",deep:"rock",snowball:"ice",britmars:"vic",bugs:"bug",samuraiwest:"jp",ming:"zh",prohibition:"jazz",atlantis:"myth",olympic:"wor",deco:"air",robots:"bot",fungal:"fey",dinorome:"rom",redmars:"sov",pocket:"us",gameshow:"tv",winged:"fey",vienna:"tea",abyss:"dee",lunarsoviet:"sov",tesla:"inv",lostfound:"lost",reunion:"back",thirteen:"luck",sunday:"lazy",
+"United States":"us",Canada:"us","United Kingdom":"uk",Ireland:"ie",France:"fr",Germany:"de",Spain:"es",Italy:"it",Portugal:"pt",Netherlands:"nl",Belgium:"fr",Denmark:"nor",Sweden:"nor",Norway:"nor",Poland:"pl",Greece:"gr",Switzerland:"de",Ukraine:"uk2",Russia:"ru",Turkey:"tr",Lebanon:"ar",Israel:"he","Saudi Arabia":"ar","United Arab Emirates":"ar",Egypt:"ar",Morocco:"ar",Nigeria:"ng",Ghana:"gh",Kenya:"ke",Ethiopia:"et","South Africa":"za",India:"in",Pakistan:"pk",Bangladesh:"pk",China:"zh",Japan:"jp","South Korea":"kr",Philippines:"ph",Vietnam:"vn",Thailand:"th",Indonesia:"id",Singapore:"zh",Australia:"uk","New Zealand":"nz",Mexico:"es",Cuba:"es",Jamaica:"jm",Colombia:"es",Brazil:"pt",Argentina:"es",Chile:"es",Peru:"es"};
+function moreNames(w,cn,sex){const c=w.countries.find(x=>x[0]===cn),k=NAMED[c&&c[2]?cn:w.names?w.id:"United States"],m=NAMES[k];return m?m[sex==="m"?0:1].split(" "):[];}
+// everybody whose name you'd mix up, and then the smaller set that it really can't be
+function taken(L,near){const s=new Set(L.name?[first(L.name)]:[]),put=n=>{if(n)s.add(first(n));};
+  (L.rel||[]).forEach(r=>{if(!near||r.alive&&!r.gone)put(r.name);});if(near)return s;
+  if(L.crush&&L.crush.age===L.age){put(L.crush.f);put(L.crush.m);}if(L.pal&&L.pal.at===L.age)put(L.pal.n);if(L.cr&&L.cr.insp)put(L.cr.insp[0]);if(L.il&&L.il.bed)put(L.il.bed[0]);if(L.shop)put(L.shop.hand);
+  ((L.tch||{}).list||[]).forEach(t=>put(t.n));(L.assets||[]).forEach(a=>{if(a.ten&&a.ten[0])put(a.ten[0]);});return s;}
+// a name that nobody you know has got. key: the same one each time it's asked for, this year
+function newName(L,sex,key){
+  const w=W(L),b=nameBank(w,L.country),all=[...new Set((sex==="m"?b.m:b.f).concat(moreNames(w,L.country,sex)))],me=L.name?first(L.name):"",mine=L.name?L.name.split(" ").slice(-1)[0]:"";
+  let o;for(const s of [taken(L),taken(L,1),new Set([me])]){o=all.filter(n=>!s.has(first(n)));if(o.length)break;}
+  const l=b.l.filter(n=>n!==mine),n=key?o[Math.floor(mix(L,key+L.age)*o.length)]:pick(o);return n+" "+pick(l.length?l:b.l);
+}
 
 // ===== New life =====
 function newLife(o){
   const w=WM[o.world]||pick(WORLDS);
   const c=w.countries.find(x=>x[0]===o.country)||pick(w.countries);
   const sex=o.sex||(ch(0.5)?"m":"f");
-  const L={v:1,id:Date.now()+"-"+rr(1,1e6),world:w.id,country:c[0],city:c[1].includes(o.city)?o.city:pick(c[1]),sex,name:o.name||rndName(w,c[0],sex),age:o.age||0,year:o.year||rr(w.born[0],w.born[1]),
+  const L={v:1,id:Date.now()+"-"+rr(1,1e6),world:w.id,country:c[0],city:c[1].includes(o.city)?o.city:pick(c[1]),sex,name:o.name||(o.raw?rndName(w,c[0],sex):newName({world:w.id,country:c[0]},sex)),age:o.age||0,year:o.year||rr(w.born[0],w.born[1]),
     s:{hap:rr(60,95),hea:rr(70,100),sma:rr(10,95),loo:rr(10,95),rep:rr(35,60)},cash:o.cash||0,loan:0,loanPay:0,
     ed:{lvl:0,in:null,yrs:0},job:null,retired:false,pension:0,jail:0,ill:null,rel:[],assets:[],log:[],flags:{},seen:{},done:[],nid:1,
     alive:true,visited:[w.id],gen:o.gen||1,jobsHeld:[],cause:null,peak:0};
   if(o.inherit){L.s=Object.assign(L.s,o.inherit);}
   if(o.lastName){L.name=first(L.name)+" "+o.lastName;}
-  const last=L.name.split(" ").slice(-1)[0];
+  const nm=x=>o.raw?rndName(w,c[0],x):newName(L,x),last=L.name.split(" ").slice(-1)[0];
   if(!o.noParents){
-    mkRel(L,"Mother",{sex:"f",age:rr(19,40),name:first(rndName(w,c[0],"f"))+" "+last});
-    mkRel(L,"Father",{sex:"m",age:rr(20,45),name:first(rndName(w,c[0],"m"))+" "+last});
-    const ns=rr(0,2);for(let i=0;i<ns;i++){const sx=ch(0.5)?"m":"f";mkRel(L,sx==="m"?"Brother":"Sister",{sex:sx,age:rr(1,10),name:first(rndName(w,c[0],sx))+" "+last});}
+    mkRel(L,"Mother",{sex:"f",age:rr(19,40),name:first(nm("f"))+" "+last});
+    mkRel(L,"Father",{sex:"m",age:rr(20,45),name:first(nm("m"))+" "+last});
+    const ns=rr(0,2);for(let i=0;i<ns;i++){const sx=ch(0.5)?"m":"f";mkRel(L,sx==="m"?"Brother":"Sister",{sex:sx,age:rr(1,10),name:first(nm(sx))+" "+last});}
   }
   L.start={w:w.id,c:L.country,t:L.city,s:sex,y:L.year-L.age,st:STATS.map(([k])=>L.s[k])};// for the replay link
   if(o.family)o.family.forEach(r=>{r.id="r"+(L.nid++);L.rel.push(r);});
@@ -1701,7 +1791,7 @@ last:["You've had some very nice letters.","Your coach has taken up fishing.","T
 small:["Nobody told them.","They've asked for a cup, for effort. It's an egg cup.","One of them did it right. It was an accident, but still.","They thought that they'd won. You let them.","They all got lost on the way to one, and had a lovely day.","One of them's learned to whistle, so it's been very confusing.","They've made up a dance for when they win. They do it anyway.","They stopped in the middle of one, to look at a worm."]
 };
 function deal(L,k){const D=L.dk||(L.dk={}),n=LINES[k].length;let u=D[k]||[],o=LINES[k].map((x,i)=>i).filter(i=>!u.includes(i));if(!o.length){const l=u[u.length-1];u=[];o=LINES[k].map((x,i)=>i).filter(i=>i!==l||n===1);}const i=pick(o);D[k]=u.concat(i);return LINES[k][i];}
-function line(L,k,r,g,nm){const t=r?they(r):["","",""],N=nm||(r?first(r.name):"");let a="";if(LINES[k][0].includes("{any}")){let i=0;do a=first(rndName(W(L),L.country,ch(0.5)?"m":"f"));while(i++<12&&(a===first(L.name)||L.rel.some(x=>x.alive&&first(x.name)===a)));}return deal(L,k).replace(/\{n\}/g,N).replace(/\{he\}/g,t[0]).replace(/\{He\}/g,cap1(t[0]||" ")).replace(/\{him\}/g,t[1]).replace(/\{his\}/g,t[2]).replace(/\{\$\}/g,()=>g||"").replace(/\{any\}/g,a);}
+function line(L,k,r,g,nm){const t=r?they(r):["","",""],N=nm||(r?first(r.name):"");let a="";if(LINES[k][0].includes("{any}")){let i=0;do a=first(newName(L,ch(0.5)?"m":"f"));while(i++<12&&(a===first(L.name)||L.rel.some(x=>x.alive&&first(x.name)===a)));}return deal(L,k).replace(/\{n\}/g,N).replace(/\{he\}/g,t[0]).replace(/\{He\}/g,cap1(t[0]||" ")).replace(/\{him\}/g,t[1]).replace(/\{his\}/g,t[2]).replace(/\{\$\}/g,()=>g||"").replace(/\{any\}/g,a);}
 // The four that used to come round and round: a few of each, once a life. [who's asking, button, what it pays, what it doesn't, button, walking on]
 const HELP=[["g_help","A stranger in the street asks you for help carrying heavy bags.","Help them","They turned out to be wealthy, and slipped you {g} for carrying their bags.","You carried a stranger's bags. They were full of other bags.","Walk past","You walked past somebody with heavy bags. You had places to be."],
 ["g_help2","There's an old man at the side of the road, looking at it. He's been there for a while. He says that it used to be a lot narrower.","Walk him across","You walked an old man across the road. It turned out to be his road. He owns all of it. He gave you {g}.","You walked an old man across the road. He hadn't wanted to go across. He'd had a lovely time, though, so you walked him back.","Leave him to it","You left an old man looking at the road. He was still there when you came home. He'd got a chair."],
@@ -1737,7 +1827,7 @@ const GEN=[
   {id:"g_word",a:[1,2],p:0.6,once:1,f:L=>"Your first word was '"+pick(["no","more","why","up","mine","ball","hot","uh-oh"])+"'."},
   {id:"g_walk",a:[1,2],p:0.6,once:1,f:L=>"You took your first wobbly steps."},
   {id:"g_tant",a:[2,4],p:0.2,f:L=>{add(L,"hap",-2);return "You threw a spectacular tantrum in the middle of the market.";}},
-  {id:"g_bully",a:[6,14],p:0.12,t:L=>first(rndName(W(L),L.country,"m"))+" from school has been shoving you in the hallway every day.",c:[
+  {id:"g_bully",a:[6,14],p:0.12,t:L=>first(newName(L,"m","bully"))+" from school has been shoving you in the hallway every day.",c:[
     {l:"Fight back",f:L=>{if(ch(0.5)){add(L,"hap",8);add(L,"rep",5);return "You won the fight. Nobody bothers you any more.";} add(L,"hea",-8);add(L,"hap",-5);return "You lost the fight, and got a black eye for it.";}},
     {l:"Tell a teacher",f:L=>{add(L,"hap",3);return "The teacher put a stop to it. Mostly.";}},
     {l:"Ignore it",f:L=>{add(L,"hap",-6);return "It went on for months. It hurt more than you let on.";}}]},
@@ -3301,7 +3391,7 @@ WM.spacewest.ev=(WM.spacewest.ev||[]).concat([
 
 // ===== Actions =====
 // this year's two crushes, kept on the life so their names hold still
-function crushes(L){if(!L.crush||L.crush.age!==L.age)L.crush={age:L.age,f:rndName(W(L),L.country,"f"),m:rndName(W(L),L.country,"m")};return L.crush;}
+function crushes(L){if(!L.crush||L.crush.age!==L.age)L.crush={age:L.age,f:newName(L,"f"),m:newName(L,"m")};return L.crush;}
 function askOut(L,sex){
   const name=crushes(L)[sex];
   if(ch(0.25+L.s.loo/250)){mkRel(L,"Partner",{sex,name,age:L.age,close:70});add(L,"hap",12);return first(name)+" said yes! You're going out together.";}
@@ -3315,10 +3405,10 @@ function babyTry(L,p){
   const pt=partner(L);if(!pt)return "You have no partner.";
   const mAge=L.sex==="f"?L.age:pt.age; if(L.sex===pt.sex){ if(ch(0.6)){return adopt(L);} return "The adoption agency put you on a waiting list.";}
   if(mAge>46)return "You tried for a baby, but it seems that ship has sailed.";
-  if(ch(p*(mAge>38?0.5:1))){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:0,close:rr(80,100),name:first(rndName(W(L),L.country,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",15);L.flags.kids=(L.flags.kids||0)+1;return "You welcomed a baby "+(sx==="m"?"boy":"girl")+", "+first(k.name)+"!";}
+  if(ch(p*(mAge>38?0.5:1))){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:0,close:rr(80,100),name:first(newName(L,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",15);L.flags.kids=(L.flags.kids||0)+1;return "You welcomed a baby "+(sx==="m"?"boy":"girl")+", "+first(k.name)+"!";}
   return "You tried for a baby. No luck this year. Maybe next year.";
 }
-function adopt(L){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:rr(0,6),close:rr(70,95),name:first(rndName(W(L),L.country,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",14);return "You adopted "+first(k.name)+", age "+k.age+". Welcome home.";}
+function adopt(L){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:rr(0,6),close:rr(70,95),name:first(newName(L,sx))+" "+L.name.split(" ").slice(-1)[0]});add(L,"hap",14);return "You adopted "+first(k.name)+", age "+k.age+". Welcome home.";}
 
 function canApply(L,j){return jobOk(L,j)&&!lacksSub(L,j)&&(favor(L)||0)>=favorNeed(L,j)&&L.ed.lvl>=j[2]&&(L.age>=18||(L.age>=16&&j[2]===0));}
 function applyJob(L,j){
@@ -3676,7 +3766,7 @@ function takeAfter(L,N,k){// carrying on as your child: they're who you raised
 const isGk=r=>/^Grand(son|daughter)$/.test(r.role),gks=L=>L.rel.filter(r=>isGk(r)&&r.alive&&!r.gone),paOf=(L,g)=>L.rel.find(r=>r.id===g.pa),paHere=(L,g)=>{const p=paOf(L,g);return !!p&&p.alive&&!p.gone;},gkIn=L=>gks(L).filter(g=>g.in&&g.age<18);
 const GKMAX=7,GNAMES=["Bup","Moomin","The Captain","Nonk","Biscuit","Old Bean","Gub","Umpa"],youAre=L=>L.sex==="f"?"grandmother":"grandfather",kin2=(L,g)=>{const p=paOf(L,g);return p&&p.sex==="m"?"father":"mother";};
 function born2(L,k,o){// a new grandchild, for your child k
-  const sex=o&&o.sex||(ch(0.5)?"m":"f"),used=L.rel.map(r=>first(r.name));let n=o&&o.n,i=0;if(!n)do n=first(rndName(W(L),L.country,sex));while(used.includes(n)&&i++<20);
+  const sex=o&&o.sex||(ch(0.5)?"m":"f"),used=L.rel.map(r=>first(r.name));let n=o&&o.n,i=0;if(!n)do n=first(newName(L,sex));while(used.includes(n)&&i++<20);
   const g=mkRel(L,sex==="m"?"Grandson":"Granddaughter",{sex,age:o&&o.age||0,close:clamp(Math.round(35+k.close*0.4+rr(-5,8))),name:n+" "+k.name.split(" ").slice(-1)[0],pa:k.id});kd(L,g);L.flags.grand=(L.flags.grand||0)+(o&&o.old?0:1);if(gks(L).length>=5)prize(L,"s_gfive");return g;
 }
 function grandActs(L,r){
@@ -3816,7 +3906,7 @@ const LAWISH=/^(Son|Daughter)-in-law$/,FAMISH=r=>isKin(r)||LAWISH.test(r.role)||
 const inLaw=(L,k)=>L.rel.find(r=>LAWISH.test(r.role)&&r.sp===k.id&&r.alive&&!r.gone),came=L=>{const g=L.pt&&L.pt.g||[];return L.rel.filter(r=>r.alive&&!r.gone&&g.includes(r.id));};
 const feudOf=L=>{const f=L.fd,x=f&&[f.a,f.b].map(i=>L.rel.find(r=>r.id===i));return x&&x.every(r=>r&&r.alive&&!r.gone)?x:null;};
 function wedKid(L,k){// your child gets married, and you get somebody new
-  const sex=mix(L,"same"+k.id)<0.1?k.sex:k.sex==="m"?"f":"m",used=L.rel.map(r=>first(r.name));let n,i=0;do n=rndName(W(L),L.country,sex);while(used.includes(first(n))&&i++<20);
+  const sex=mix(L,"same"+k.id)<0.1?k.sex:k.sex==="m"?"f":"m",used=L.rel.map(r=>first(r.name));let n,i=0;do n=newName(L,sex);while(used.includes(first(n))&&i++<20);
   const r=mkRel(L,sex==="m"?"Son-in-law":"Daughter-in-law",{sex,name:n,age:Math.max(20,k.age+rr(-4,5)),close:rr(38,60),sp:k.id});lg(L,first(k.name)+" got married, to "+n+". "+pick(["Nobody's allowed to mention the boat.","It rained, and nobody minded.","There was a speech. It was longer than the engagement.","You cried at the wrong bit, and then at the right bit."]));return r;
 }
 // Who does what to whom, once they're all in the same room. Each is told once a life, apart from people who aren't speaking.
@@ -4310,8 +4400,8 @@ const crewAll=(L,d)=>mob(L).forEach(r=>{r.close=clamp(r.close+d);});
 const skill=(L,k)=>{const r=mob(L).find(x=>x.plot===k);return r?45+mix(L,"sk"+r.id)*45:20;};
 const prizeOf=L=>{const c=W(L).cost;return Math.round(Math.min(c*40,Math.max(c*28,W(L).crimes[2][1])));};
 function crewUp(L){
-  L.cr={st:1,heat:15,jobs:0,big:0,insp:(x=>[rndName(W(L),L.country,x),x])(ch(0.5)?"m":"f")};
-  Object.keys(CREW).forEach((k,i)=>{const sex=ch(0.5)?"m":"f";let n,g=0;do n=rndName(W(L),L.country,sex);while(g++<20&&(first(n)===first(L.name)||mob(L).some(r=>first(r.name)===first(n))));mkRel(L,"Crew",{plot:k,sex,name:n,age:Math.max(19,L.age+[12,rr(-3,4),rr(-6,2)][i]),close:rr(48,62)});});
+  L.cr={st:1,heat:15,jobs:0,big:0,insp:(x=>[newName(L,x),x])(ch(0.5)?"m":"f")};
+  Object.keys(CREW).forEach((k,i)=>{const sex=ch(0.5)?"m":"f";let n,g=0;do n=newName(L,sex);while(g++<20&&(first(n)===first(L.name)||mob(L).some(r=>first(r.name)===first(n))));mkRel(L,"Crew",{plot:k,sex,name:n,age:Math.max(19,L.age+[12,rr(-3,4),rr(-6,2)][i]),close:rr(48,62)});});
 }
 function crewEnd(L,st,role){mob(L).forEach(r=>{r.role=role||"Old crew";});L.cr.st=st;L.cr.out=L.age;L.cr.plan=null;}
 function nab(L,y){L.jail=y;loseJob(L);add(L,"rep",-18);add(L,"hap",-16);if(favor(L)!=null&&L.world!=="spacewest")addFavor(L,-10);L.flags.crimes=(L.flags.crimes||0)+1;L.cr.heat=30;L.cr.plan=null;L.cr.deal=1;return y+" year"+(y>1?"s":"");}
@@ -4452,7 +4542,7 @@ function dishonour(L){return L.cr&&L.cr.told||L.flags.crimes||L.flags.bankrupt||
 function stand(L,lv,pr){// the campaign starts; the rest of it is events, one after another
   const c=po(L),f=L.fm&&L.fm.w===L.world?L.fm.f:0;L.cash-=Math.round(W(L).cost*RUNCOST[lv-1]);
   c.go=lv;c.pr=pr.map(k=>({k,d:0}));c.runs++;c.sup=clamp(Math.round(5+L.s.rep*0.24+L.s.sma*0.06+L.s.loo*0.05+f*0.12+(c.terms?(c.pop-50)*0.35:0)+Math.min(c.kept,4)*2-Math.min(c.broke,5)*4-[0,12,28][lv-1]+pr.reduce((t,k)=>t+VOWED[k][1]*0.6,0)));
-  const o=rival_(L);if(!o){let n,g=0;const sex=ch(0.5)?"m":"f";do n=rndName(W(L),L.country,sex);while(g++<20&&L.rel.some(r=>first(r.name)===first(n)));mkRel(L,"Opponent",{plot:"eO",sex,name:n,age:Math.max(24,L.age+rr(-6,12)),close:25});}
+  const o=rival_(L);if(!o){let n,g=0;const sex=ch(0.5)?"m":"f";do n=newName(L,sex);while(g++<20&&L.rel.some(r=>first(r.name)===first(n)));mkRel(L,"Opponent",{plot:"eO",sex,name:n,age:Math.max(24,L.age+rr(-6,12)),close:25});}
   // two or three moments, and never the same ones twice running
   const all=["e_speech","e_debate","e_doors","e_band","e_photo","e_rain","e_pie","e_song"],k=(c.runs-1)%4;c.path=[all[k*2],all[k*2+1]];if(dishonour(L)&&!L.seen.e_past){L.seen.e_past=1;c.path.push("e_past");}c.path.push("e_night");
   Q.unshift(voteEv(L,c.path.shift()));
@@ -4645,7 +4735,7 @@ function takeInv(L,x){// out of the dullest first; returns what there was
   const v=inv(L);let got=0;["safe","fund","risk"].forEach(k=>{const g=Math.min(v[k],x-got);v[k]-=g;got+=g;});v.put=Math.max(0,v.put-got);L.cash+=got;return got;
 }
 const invAll=(L,f)=>{const v=inv(L);v.fund=Math.round(v.fund*f);v.risk=Math.round(v.risk*(f<1?f*0.8:f*1.1));};
-function newTenant(L,a){const sex=ch(0.5)?"m":"f";a.ten=[rndName(W(L),L.country,sex),sex,L.age];}
+function newTenant(L,a){const sex=ch(0.5)?"m":"f";a.ten=[newName(L,sex),sex,L.age];}
 // the rent, before it's added to the year's income
 function rentYear(L){let t=0;lets(L).forEach(a=>{if(!a.ten){if(ch(0.75)){newTenant(L,a);t+=Math.round(rentOf(a)/2);}}else if(L.age-a.ten[2]>1&&ch(0.12))a.ten=null;else t+=rentOf(a);});return t;}
 function worthYear(L){// what everything's worth, a year on
@@ -4911,7 +5001,7 @@ const rankOf=c=>c.led?"You run it":c.r<25?"You're new":c.r<50?"You're one of the
 const recWord=n=>["The police don't know your name","The police know your name","The police know your coat","The police know your family, and send a card"][Math.min(3,n)];
 function joinGang(L){
   L.gg={w:L.world,st:1,at:L.age,r:12};
-  Object.keys(GP).forEach((k,i)=>{const sex=ch(0.5)?"m":"f";let n,g=0;do n=rndName(W(L),L.country,sex);while(g++<20&&L.rel.some(r=>first(r.name)===first(n))||first(n)===first(L.name)&&g<25);mkRel(L,"Gang",{plot:k,sex,name:n,age:Math.max(9,L.age+[2,0,-3][i]),close:rr(35,50)});});
+  Object.keys(GP).forEach((k,i)=>{const sex=ch(0.5)?"m":"f";let n,g=0;do n=newName(L,sex);while(g++<20&&L.rel.some(r=>first(r.name)===first(n))||first(n)===first(L.name)&&g<25);mkRel(L,"Gang",{plot:k,sex,name:n,age:Math.max(9,L.age+[2,0,-3][i]),close:rr(35,50)});});
 }
 function leaveGang(L,st){mates(L).forEach(r=>{r.role="Old gang";});L.gg.st=st;L.gg.out=L.age;}
 // Under 18, getting caught goes in steps: walked home, then litter, then a judge.
@@ -5295,7 +5385,7 @@ function ilEv(L,id){
       {l:"Tell "+(s0?t[1]:"her")+" what you're frightened of",f:L=>{cl(14);mend(L,6);up("hap",8);prize(L,"s_ilsit");return "When you were ill, you told "+N+" what you were frightened of. "+(s0?E:"She")+" didn't say that it'd be all right. "+(s0?E:"She")+" said, 'Yes,' and moved up closer, and you were both frightened of it for a while. It was a lot smaller with two.";}},
       {l:"Fall asleep",f:L=>{cl(9);mend(L,9);up("hap",6);return "When you were ill, you fell asleep while "+N+" was there. You woke up, and it was dark, and "+(s0?t[0]:"she")+" hadn't moved, because you'd got hold of "+(s0?t[2]:"her")+" sleeve.";}},
       {l:"Make "+(s0?t[1]:"her")+" laugh",f:L=>{cl(11);mend(L,5);up("hap",9);return "When you were ill, you made "+N+" laugh. It was about the bucket. "+(s0?E:"She")+" laughed until somebody came to see what was wrong, and then it turned into the other thing, and then it turned back.";}}]);}
-  if(id==="il_bed"){if(!I.bed){const x=mix(L,"bedsex")<0.5?"m":"f";let b,g=0;do b=rndName(W(L),L.country,x);while(g++<20&&L.rel.some(r=>first(r.name)===first(b)));I.bed=[b,x,Math.max(18,L.age+Math.floor(mix(L,"bedage")*30)-12)];}const [bn,bx,ba]=I.bed,B=first(bn),bt=they({sex:bx}),mk=c=>mkRel(L,"Friend",{name:bn,sex:bx,age:ba,close:c});return ev("There's somebody in the next bed. It's "+B+". "+cap1(bt[0])+"'s got what you've got. "+cap1(bt[0])+"'s got a chart on the wall, and it isn't the hospital's. It's the puddings, with marks out of ten. 'Never have the yellow one,' "+bt[0]+" says.",[
+  if(id==="il_bed"){if(!I.bed){const x=mix(L,"bedsex")<0.5?"m":"f";let b,g=0;do b=newName(L,x);while(g++<20&&L.rel.some(r=>first(r.name)===first(b)));I.bed=[b,x,Math.max(18,L.age+Math.floor(mix(L,"bedage")*30)-12)];}const [bn,bx,ba]=I.bed,B=first(bn),bt=they({sex:bx}),mk=c=>mkRel(L,"Friend",{name:bn,sex:bx,age:ba,close:c});return ev("There's somebody in the next bed. It's "+B+". "+cap1(bt[0])+"'s got what you've got. "+cap1(bt[0])+"'s got a chart on the wall, and it isn't the hospital's. It's the puddings, with marks out of ten. 'Never have the yellow one,' "+bt[0]+" says.",[
     {l:"Have the yellow one",f:L=>{mk(66);up("hap",9);mend(L,3);prize(L,"s_ilbed");return "You were in the next bed to "+B+", who told you never to have the yellow pudding. You had it. You looked at each other. 'I did try to tell you,' "+bt[0]+" said. You've been friends ever since, and neither of you's ever said what was in it.";}},
     {l:"Start your own chart, about the doctors",f:L=>{mk(62);up("hap",8,"rep",2);mend(L,3);prize(L,"s_ilbed");return "You and "+B+", in the next bed, kept a chart of the doctors, with marks out of ten. One of them found it. She'd got a six. She's been warming her hands up ever since. She's an eight now.";}},
     {l:"Pull the curtain",f:L=>{up("hap",2);mend(L,4);return "You pulled the curtain, and had a rest from everybody. In the night "+B+" pushed a biscuit under it. You pushed back half.";}}]);}
@@ -5337,7 +5427,7 @@ function ilEv(L,id){
     {l:"Put the shark one up",f:L=>{up("hap",10);mend(L,4);return "Your class sent you thirty-one cards in hospital, and you put up the one with the shark. The nurses added to it. By the end there was a submarine, and you'd won.";}},
     {l:"Send them all one back",f:L=>{up("hap",7,"rep",3);mend(L,3);return "Your class sent you thirty-one cards in hospital, and you sent thirty-one back. They all said 'I Am Trying'. The teacher's still got hers.";}},
     {l:"Mark the spelling",f:L=>{up("hap",7,"sma",1);mend(L,3);return "Your class sent you thirty-one cards in hospital, and you marked the spelling, and sent them back. You gave them all three out of ten. They were delighted. They said that you must be getting better.";}}]);
-  if(id==="il_kbed"){if(!I.bed){const x=mix(L,"kbedsex")<0.5?"m":"f";let b,g=0;do b=rndName(W(L),L.country,x);while(g++<20&&L.rel.some(r=>first(r.name)===first(b)));I.bed=[b,x,Math.max(5,Math.min(17,L.age+Math.floor(mix(L,"kbedage")*5)-2))];}const [bn,bx,ba]=I.bed,B=first(bn),bt=they({sex:bx}),mk=c=>mkRel(L,"Friend",{name:bn,sex:bx,age:ba,close:c});return ev("There's another one, in the next bed. It's "+B+", who's "+ba+". "+cap1(bt[0])+"'s got a drip on wheels, and so have you. "+cap1(bt[0])+"'s looking at the corridor. It's very long, and it goes down a bit at the end. 'Have you ever raced one?' "+bt[0]+" says.",[
+  if(id==="il_kbed"){if(!I.bed){const x=mix(L,"kbedsex")<0.5?"m":"f";let b,g=0;do b=newName(L,x);while(g++<20&&L.rel.some(r=>first(r.name)===first(b)));I.bed=[b,x,Math.max(5,Math.min(17,L.age+Math.floor(mix(L,"kbedage")*5)-2))];}const [bn,bx,ba]=I.bed,B=first(bn),bt=they({sex:bx}),mk=c=>mkRel(L,"Friend",{name:bn,sex:bx,age:ba,close:c});return ev("There's another one, in the next bed. It's "+B+", who's "+ba+". "+cap1(bt[0])+"'s got a drip on wheels, and so have you. "+cap1(bt[0])+"'s looking at the corridor. It's very long, and it goes down a bit at the end. 'Have you ever raced one?' "+bt[0]+" says.",[
     {l:"Race",f:L=>{mk(76);up("hap",13);mend(L,3);prize(L,"s_ilrace");return "You and "+B+" raced your drips down the hospital corridor. It goes downhill at the end. You went through the kitchens. There's a sign up there now, with both of your names on, and a picture.";}},
     {l:"Say that you'll be the judge",f:L=>{mk(68);up("hap",9);mend(L,4);return "You were too tired to race, so you were the judge. "+B+" raced a doctor. The doctor won. You looked at it very carefully, and gave it to "+B+".";}},
     {l:"Ask how long "+bt[0]+"'s been here",f:L=>{mk(72);up("hap",7);mend(L,3);return "You asked "+B+" how long "+bt[0]+"'d been in the hospital. 'Since I was small,' "+bt[0]+" said. "+cap1(bt[0])+" showed you where everything was. "+cap1(bt[0])+" knew which nurse would do the voices.";}}]);}
@@ -5566,7 +5656,7 @@ const nbKey=L=>{const h=homeA(L);return L.world+"|"+L.country+"|"+L.city+"|"+(L.
 const hers=r=>they(r)[2]==="his"?"his":"hers",nbMade=L=>{nbO(L).made=1;prize(L,"s_nbhedge");};
 const nbSay=(r,s)=>{const t=they(r);return s.replace(/\$s/g,hers(r)).replace(/\$N/g,first(r.name)).replace(/\$e/g,t[0]).replace(/\$E/g,cap1(t[0])).replace(/\$h/g,t[2]);};
 function newNb(L,i){
-  const sex=ch(0.5)?"m":"f",have=nbs(L).map(r=>r.nk),ks=Object.keys(HABIT).filter(k=>!have.includes(k));let n,g=0;do n=rndName(W(L),L.country,sex);while(g++<20&&(first(n)===first(L.name)||L.rel.some(r=>first(r.name)===first(n))));
+  const sex=ch(0.5)?"m":"f",have=nbs(L).map(r=>r.nk),ks=Object.keys(HABIT).filter(k=>!have.includes(k));let n,g=0;do n=newName(L,sex);while(g++<20&&(first(n)===first(L.name)||L.rel.some(r=>first(r.name)===first(n))));
   return mkRel(L,"Neighbour",{sex,name:n,age:i?rr(48,70):rr(24,52),close:rr(28,42),nk:pick(ks),nbk:nbO(L).k,nba:L.age});
 }
 function nbHome(L){// make sure that the right people are next door, and say so once
@@ -6358,7 +6448,7 @@ function starStory(L,q){
     if(no("n_name")&&L.age>=18&&c.f>=14&&ch(0.5))return go("n_name");
     if(no("n_big")&&c.f>=20&&c.f<65&&ch(0.2))return go("n_big");
     if(no("n_fan")&&c.f>=25&&ch(0.25))return go("n_fan");
-    if(no("n_rival")&&c.f>=35&&ch(0.2)){let n,g=0;do n=rndName(W(L),L.country);while(g++<20&&L.rel.some(x=>first(x.name)===first(n)));mkRel(L,"Rival",{plot:"nR",name:n,age:Math.max(16,L.age+rr(-8,1)),close:30});return go("n_rival");}
+    if(no("n_rival")&&c.f>=35&&ch(0.2)){const sex=ch(0.5)?"m":"f";let n,g=0;do n=newName(L,sex);while(g++<20&&L.rel.some(x=>first(x.name)===first(n)));mkRel(L,"Rival",{plot:"nR",sex,name:n,age:Math.max(16,L.age+rr(-8,1)),close:30});return go("n_rival");}
     if(no("n_ad")&&L.age>=18&&c.f>=40&&ch(0.2))return go("n_ad");
     if(no("n_count")&&mgr(L)&&c.f>=45&&ch(0.15))return go("n_count");
     if(no("n_tour")&&L.age>=20&&c.f>=45&&L.rel.some(r=>r.alive&&!r.gone&&/^(Son|Daughter|Spouse|Partner)$/.test(r.role))&&ch(0.25))return go("n_tour");
@@ -6410,7 +6500,7 @@ const INSIDE={
 const cellmate=L=>L.pr?L.rel.find(r=>r.id===L.pr.mate&&r.alive&&!r.gone):null;
 // the first look round: somebody's already got the top bunk
 function cell(L){
-  if(L.pr&&L.pr.in)return L.pr;const sex=ch(0.5)?"m":"f";let n,g=0;do n=rndName(W(L),L.country,sex);while(g++<20&&L.rel.some(r=>first(r.name)===first(n)));
+  if(L.pr&&L.pr.in)return L.pr;const sex=ch(0.5)?"m":"f";let n,g=0;do n=newName(L,sex);while(g++<20&&L.rel.some(r=>first(r.name)===first(n)));
   L.pr={in:1,dig:0,mate:mkRel(L,"Cellmate",{sex,name:n,age:L.age<18?L.age+rr(0,1):Math.max(18,L.age+rr(-8,22)),close:rr(25,45)}).id};return L.pr;
 }
 function outCell(L){const c=L.pr;if(!c||!c.in)return;const m=cellmate(L);if(m)m.role="Old cellmate";c.in=0;c.out=L.age;}
@@ -6958,7 +7048,7 @@ const sawExam=()=>{mem();S.mem.exam=1;};// the exam always happens in your first
 function castOf(L){
   if(mate(L,"mA"))return;const c=school(L);mem();c.story=!S.mem.exam||ch(0.5);
   const used=new Set(L.rel.map(r=>first(r.name)).concat(first(L.name)));
-  [["mA",35,50],["mB",20,40],["mC",35,50],["mT",30,45]].forEach(([k,a,b])=>{const sex=ch(0.5)?"m":"f";let name;for(let i=0;i<40;i++){name=rndName(W(L),L.country,sex);if(!used.has(first(name)))break;}
+  [["mA",35,50],["mB",20,40],["mC",35,50],["mT",30,45]].forEach(([k,a,b])=>{const sex=ch(0.5)?"m":"f";let name;for(let i=0;i<40;i++){name=newName(L,sex);if(!used.has(first(name)))break;}
     used.add(first(name));mkRel(L,k==="mT"?"Teacher":"Classmate",{plot:k,sex,name,age:k==="mT"?L.age+rr(18,32):L.age,close:rr(a,b)});});
 }
 // The School screen: two bars, what you're spending the year on, and the last report card.
@@ -7006,7 +7096,7 @@ function teachers(L){// whoever teaches you now. A new year or a new school brin
   if(L.tch)L.old=(L.old||[]).concat(L.tch.list.map(t=>({...t,w:L.tch.key.split(":")[0],at:L.age,nm:t.nm}))).sort((a,b)=>Math.abs(b.k-50)-Math.abs(a.k-50)).slice(0,6);
   const used=new Set(L.rel.map(r=>first(r.name))),tr=TRAITS.map((_,i)=>i).sort(()=>Math.random()-0.5);
   const subs=st===0?["Everything"]:st===1?["Maths","Science","History","Art"]:st===2?SUBJECTS:st===3?topicsOf(L):["Practical Work"];
-  L.tch={key,list:subs.map((sub,i)=>{const x=ch(0.5)?"m":"f";let n;const last=()=>"/"+n.split(" ").pop();for(let j=0;j<60;j++){n=rndName(W(L),L.country,x);if(!used.has(last())&&(j>30||!used.has(first(n))))break;}used.add(first(n)).add(last());const t={n,x,s:sub,q:tr[i],k:rr(40,55),a:rr(26,58),p:st===3?1:0};t.nm=tName(L,t);return t;})};
+  L.tch={key,list:subs.map((sub,i)=>{const x=ch(0.5)?"m":"f";let n;const last=()=>"/"+n.split(" ").pop();for(let j=0;j<60;j++){n=newName(L,x);if(!used.has(last())&&(j>30||!used.has(first(n))))break;}used.add(first(n)).add(last());const t={n,x,s:sub,q:tr[i],k:rr(40,55),a:rr(26,58),p:st===3?1:0};t.nm=tName(L,t);return t;})};
   return L.tch.list;
 }
 const like=(t,v)=>{t.k=clamp(t.k+v);};
@@ -7198,7 +7288,7 @@ const SHOP_EV=[
     {l:"Walk on past",f:L=>{L.flags.passed=1;return "You walked on past the "+SHOPS[L.world][0]+". You do still slow down by the window.";}}]},
   {id:"k_job",self:1,t:L=>{const r=kin(L,"kS");return "Your "+r.role.toLowerCase()+" "+first(r.name)+" wants a job at the shop. "+cap1(he(L,"kS")[0])+"'s good with people, terrible with money, and has already told everybody that you said yes.";},c:[
     {l:L=>"Hire "+mn(L,"kS"),f:L=>{L.shop.who="sib";near(L,"kS",20);trade(L,4);return "You hired "+mn(L,"kS")+", who was late on the first day, and brought half the street along as customers.";}},
-    {l:"Hire a stranger who can add up",f:L=>{const s=L.shop;s.who="hire";s.hand=first(rndName(W(L),L.country,ch(0.5)?"m":"f"));near(L,"kS",-18);trade(L,14);return "You hired "+s.hand+", who can add up, and who reorganised the shelves by noon. "+mn(L,"kS")+" said that it was fine. It was said very quietly.";}},
+    {l:"Hire a stranger who can add up",f:L=>{const s=L.shop;s.who="hire";s.hand=first(newName(L,ch(0.5)?"m":"f"));near(L,"kS",-18);trade(L,14);return "You hired "+s.hand+", who can add up, and who reorganised the shelves by noon. "+mn(L,"kS")+" said that it was fine. It was said very quietly.";}},
     {l:L=>"Lend "+mn(L,"kS")+" the money to open "+he(L,"kS")[2]+" own",f:L=>{L.shop.who="rival";const g=spend(L,0.3);near(L,"kS",10);trade(L,-6);return "You lent "+mn(L,"kS")+" "+(g?fmt(L,g):"your good ladder")+" to open a shop. It opened directly opposite yours. It also sells "+L.shop.g+".";}}]},
   {id:"k_star",self:1,t:L=>"Your shop has had its first review. One star. 'Lovely "+L.shop.g+". I preferred the box.'",c:[
     {l:"Start selling the boxes",f:L=>{if(ch(0.6)){trade(L,15);return "You started selling the boxes. You've had to get a second box, to put the money in.";}trade(L,-4);return "You started selling the boxes. The next review says, 'Box was empty.'";}},
@@ -7248,7 +7338,7 @@ function passShop(L,N){
   else{
     Object.assign(o,{y:s.y,pa:L.sex==="f"?"mother":"father",S:first(was.name),ss:was.sex==="f"?"mother":"father"});
     if(m)mkRel(N,m.role==="Cousin"?"Cousin":m.sex==="f"?"Aunt":"Uncle",{plot:"kM",sex:m.sex,name:m.name,age:m.age,close:clamp(cold(o)?15:m.close*0.8)});
-    else{o.cuz=1;const sex=ch(0.5)?"m":"f",a=Math.max(18,N.age+rr(-3,6));mkRel(N,"Cousin",{plot:"kM",sex,name:first(rndName(W(N),N.country,sex))+" "+was.name.split(" ").slice(-1)[0],age:a,close:cold(o)?15:50});}
+    else{o.cuz=1;const sex=ch(0.5)?"m":"f",a=Math.max(18,N.age+rr(-3,6));mkRel(N,"Cousin",{plot:"kM",sex,name:first(newName(N,sex))+" "+was.name.split(" ").slice(-1)[0],age:a,close:cold(o)?15:50});}
     lg(N,"You were left "+(s.will==="half"?"half of ":"")+shopN(N)+(N.age<18?". It'll be there when you're 18.":"."));
   }
 }
@@ -7633,7 +7723,7 @@ function boxStory(L,q){
   if(L.age>15||!ch(0.3))return;
   const t=pick(THINGS.concat(ODD[L.world]||[]).filter(t=>!hadIt(L,t))),r=pick(relOf(L,r=>/Mother|Father|Brother|Sister/.test(r.role)&&r.age>=8));if(!t)return;
   if(no("b_find"))o.push(["b_find",{t}]);if(no("b_gift")&&r)o.push(["b_gift",{t,who:r.id}]);
-  if(no("b_swap")&&b.items.length)o.push(["b_swap",{t,mine:pick(b.items).t,kid:first(rndName(W(L),L.country,ch(0.5)?"m":"f"))}]);
+  if(no("b_swap")&&b.items.length)o.push(["b_swap",{t,mine:pick(b.items).t,kid:first(newName(L,ch(0.5)?"m":"f"))}]);
   if(o.length)go(...pick(o));
 }
 // What a child finds in the garage: the three things most worth keeping come first.
@@ -7964,7 +8054,7 @@ function chumStory(L,q){
   if(L.jail)return;const p=L.pal,go=id=>{L.seen[id]=1;q.push(chumEv(L,id));return true;};
   if(!p){
     if(L.age<6||L.age>8||!inSchool(L)||(L.age<8&&(q.length||!ch(0.4))))return;
-    let name,sex,n=0;do{sex=ch(0.5)?"m":"f";name=rndName(W(L),L.country,sex);}while(++n<20&&L.rel.some(r=>first(r.name)===first(name)));
+    let name,sex,n=0;do{sex=ch(0.5)?"m":"f";name=newName(L,sex);}while(++n<20&&L.rel.some(r=>first(r.name)===first(name)));
     L.pal={id:mkRel(L,"Friend",{sex,name,age:L.age,close:40}).id,b:0,st:1,m:{},log:[]};return go("f_meet");
   }
   const r=L.rel.find(x=>x.id===p.id);if(!r||!r.alive||p.end)return;
@@ -8938,7 +9028,7 @@ const dayWorld=k=>turn(WORLDS,Math.max(0,dayNo(k)-1),"earth"),dayGoal=k=>turn(GO
 function dayLife(k){
   const was=Math.random;let a=Math.floor(mix({id:"day"+k},"seed")*4294967296);
   Math.random=()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
-  try{const L=newLife({world:dayWorld(k).id});face(L);L.seed="day"+k;L.day=k;return L;}finally{Math.random=was;}
+  try{const L=newLife({world:dayWorld(k).id,raw:1});face(L);L.seed="day"+k;L.day=k;return L;}finally{Math.random=was;}
 }
 const count=(g,n)=>n+(g[1][0]==="%"?"":" ")+(n===1?g[1]:g[2]),medalOf=(g,n)=>g[4].filter(x=>n>=x).length;
 function streak(){const d=daily().done;let k=dayKey(),n=0;if(!d[k])k=dayBack(k,1);while(d[k]){n++;k=dayBack(k,1);}return n;}
@@ -9476,7 +9566,7 @@ function openNew(){
   $("wSearch").oninput=sift;$("shB").querySelectorAll(".fc").forEach(b=>b.onclick=()=>{if(b.dataset.f==="nv")pickF.nv=!pickF.nv;else pickF.g=b.dataset.f;sift();});
   sift();
   bind({day:()=>openDay(null,openNew),copy:()=>openCopy(openNew),unpark,go:()=>{const nm=$("nName").value.trim();const o={world:pickW||pick(pool.length?pool:WORLDS).id,sex:$("nSex").value||null,country:$("nCountry")?$("nCountry").value:null,city:$("nCity")?$("nCity").value:null};
-    const L=newLife(o);if(nm){L.name=nm.slice(0,40);L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+". Your name is "+L.name+".":t);}
+    const L=newLife(o);if(nm){L.name=nm.slice(0,40);L.rel.forEach(r=>{if(first(r.name)===first(L.name))r.name=first(newName(L,r.sex))+" "+r.name.split(" ").slice(-1)[0];});L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+". Your name is "+L.name+".":t);}
     S.cur=L;Q=[];closeSheet();save();render();}});
 }
 
