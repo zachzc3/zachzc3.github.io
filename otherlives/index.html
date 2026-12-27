@@ -62,6 +62,12 @@ header h1 span{color:var(--acc)}
 .ill{margin:2px 0 0;color:var(--lo);font-size:14px;font-weight:700}
 nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;gap:4px;padding:6px 0 max(10px,env(safe-area-inset-bottom))}
 nav button{background:none;border:0;color:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;font-weight:700;min-height:52px;cursor:pointer;border-radius:12px;padding:4px}
+nav button{position:relative}nav button.nd::after,.fc.nd::after{content:"";position:absolute;top:4px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:#ffb703}.fc.nd{position:relative}.fc.nd::after{top:2px;right:2px;box-shadow:0 0 0 2px var(--panel)}
+.tabs{display:flex;gap:6px;position:sticky;top:0;z-index:1;background:var(--panel);margin:0 -16px;padding:4px 16px 8px}.tabs .fc{flex:1 1 auto;padding-left:6px;padding-right:6px}
+.pan:has(.tabs){height:88vh}
+.nw{font:700 11px Nunito,sans-serif;background:#ffb703;color:#1d1b22;border-radius:8px;padding:2px 7px;margin-left:4px;vertical-align:2px}
+.tip{border:2px solid var(--acc);border-radius:14px;padding:8px 14px 10px;margin:12px 0 2px}.tip p{margin:0 0 4px}.tip button{background:none;border:0;padding:8px 0;min-height:36px;color:var(--mut);text-decoration:underline;font-size:14px;cursor:pointer}
+@media(max-width:350px){header h1{font-size:21px}.hb{padding:9px 10px}}
 nav button:hover{background:rgba(255,255,255,.12)}
 #age{justify-self:center;width:78px;height:78px;border-radius:50%;background:var(--acc);color:#1d1b22;font:700 15px/1 Fredoka,sans-serif;box-shadow:0 6px 0 rgba(0,0,0,.25),0 8px 24px rgba(0,0,0,.3);margin-top:-22px;justify-content:center}
 #age big{font-size:28px;line-height:1}
@@ -7542,7 +7548,7 @@ function render(){
   $("banner").innerHTML=art(w)+'<div class="bt"><div class="bg">'+globe(w,46)+'</div><div><b>'+esc(eN(w))+' <small>'+esc(w.name)+'</small></b><span>'+esc(L.city)+", "+esc(L.country)+" · "+esc(yearStr(L))+'</span></div></div>';
   $("who").innerHTML='<div class="av">'+face(L)+'</div><div class="wn"><h2>'+esc(L.name)+'</h2><p>'+esc(statusLine(L))+'</p></div><div class="wm"><span>Age</span><b>'+L.age+'</b></div><div class="wm"><span>Bank</span><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div>';
   $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
-  $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("");
+  $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("")+tipHtml(L);if($("tipX"))$("tipX").onclick=()=>{S.tips={off:1};save();render();};navDots(L);
   const lg_=$("log");lg_.scrollTop=lg_.scrollHeight;
   $("bCareer").querySelector("span").textContent=schoolStatus(L)?"School":"Career";
   $("age").disabled=!L.alive;
@@ -8060,24 +8066,59 @@ function after(t,reopen){if(t===null){toast("You've already done that this year.
 function row(o){return '<button class="row'+(o.off?' off':'')+'" data-a="'+o.a+'"'+(o.off?' aria-disabled="true"':'')+'><span><b>'+esc(o.t)+'</b>'+(o.d?'<small>'+esc(o.d)+'</small>':'')+'</span>'+(o.r?'<em>'+esc(o.r)+'</em>':'')+'</button>';}
 function bind(map){$("shB").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(b.getAttribute("aria-disabled"))return;const f=map[b.dataset.a];if(f)f();});}
 
+// ===== Tabs, and what's new =====
+// L.saw = {id: 1} for everything on a menu that you've already been shown, so that whatever's just been unlocked can have a dot. S.tips = {id: 1} for the first-life tips that are done, or {off: 1}.
+const TAB={acts:"",assets:""},ACTTAB={days:"go",trip:"go",move:"go",crime:"bad",lotto:"bad",rift:"bad"},NAVB={acts:"bActs",assets:"bAssets",people:"bPeople",work:"bCareer"};
+const actOk=(L,a)=>(!a.min||L.age>=a.min)&&(!a.req||a.req(L));
+function menuNow(L){// everything you could do now that wasn't always there: [page, tab, id on the page, what to remember it by]
+  if(!L.alive||L.jail)return [];const o=[],put=(p,t,a,k)=>o.push([p,t,a,k||a]);
+  allActs(L).filter(a=>actOk(L,a)).forEach(a=>a.k[0]==="w"&&/^w\d+$/.test(a.k)?put("acts","day",a.k,a.k+"@"+L.world):put("acts",ACTTAB[a.k]||"day",a.k));
+  if(L.age>=5)mgList(L).forEach(g=>put("acts","game","mg_"+g.k));if(canTrouble(L))put("acts","bad","yo");if(isTeen(L))put("acts","day","tsneak");
+  if(L.age>=18){put("assets","cash","subs");put("assets","cash","inv");put("assets","cash","lets");put("assets","home","home0");put("assets","ride","ride0");put("assets","ride","bt0");if(partyRow(L,{}))put("people","","party");}
+  if(starRow(L,{}))put("work","","star");if(canOffice(L))put("work","","post");return o;
+}
+function fresh(L){const l=menuNow(L);if(!L.saw){L.saw={};l.forEach(x=>L.saw[x[3]]=1);}return l.filter(x=>!L.saw[x[3]]);}
+function navDots(L){const f=fresh(L);Object.keys(NAVB).forEach(p=>{const on=f.some(x=>x[0]===p),b=$(NAVB[p]);b.classList.toggle("nd",on);b.title=on?"There's something new in here":"";});}
+function showNew(L,page,tab){// put New on whatever's new on the part of the page that's showing, and remember that it's been shown
+  const l=fresh(L).filter(x=>x[0]===page&&x[1]===tab);l.forEach(x=>{const b=$("shB").querySelector('[data-a="'+x[2]+'"] b');if(!b)return;L.saw[x[3]]=1;b.insertAdjacentHTML("beforeend",' <i class="nw">New</i>');});
+  const f=fresh(L);$("shB").querySelectorAll("[data-tab]").forEach(c=>c.classList.toggle("nd",c.dataset.tab!==tab&&f.some(x=>x[0]===page&&x[1]===c.dataset.tab)));if(l.length){save();navDots(L);}
+}
+function tabbed(page,parts){// parts: [id, name, html]. Everything's on the page, and one part of it shows
+  const l=parts.filter(p=>p[2]);if(!l.some(p=>p[0]===TAB[page]))TAB[page]=l.length?l[0][0]:"";
+  return (l.length>1?'<div class="tabs" role="group" aria-label="Show">'+l.map(p=>'<button class="fc" data-tab="'+p[0]+'" aria-pressed="'+(p[0]===TAB[page])+'">'+p[1]+'</button>').join("")+'</div>':"")+l.map(p=>'<div data-part="'+p[0]+'"'+(p[0]===TAB[page]?"":" hidden")+'>'+p[2]+'</div>').join("");
+}
+function bindTabs(L,page){
+  $("shB").querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{const t=TAB[page]=b.dataset.tab;$("shB").querySelectorAll("[data-tab]").forEach(x=>x.setAttribute("aria-pressed",x===b));$("shB").querySelectorAll("[data-part]").forEach(x=>x.hidden=x.dataset.part!==t);$("shB").scrollTop=0;showNew(L,page,t);});
+  showNew(L,page,TAB[page]);
+}
+const TIPS=[["age",0,"Tap <b>Age</b> to live another year. Things will happen, and you'll get to choose what you do."],["acts",4,"There's more to a year than getting older. Tap <b>Activities</b>. A dot means that there's something new."],["people",6,"Tap <b>People</b> to spend time with somebody. They remember how you've treated them."],["work",8,"Tap <b>School</b> to see how you're doing. When you've finished there, it's where you'll find a job."],["assets",18,"You're grown up. <b>Assets</b> is where the money is: somewhere to live, something to drive, and what you've saved."]];
+const tipDone=k=>{if(S.tips&&!S.tips[k]&&!S.tips.off){S.tips[k]=1;return true;}return false;};
+function tipNow(L){// one at a time, and only in your very first life
+  if(!S.tips)S.tips=S.graves.length||L.age>1||L.gen>1?{off:1}:{};if(S.tips.off||!L.alive||L.jail||S.graves.length)return null;if(L.age>=2)S.tips.age=1;
+  return TIPS.find(t=>!S.tips[t[0]]&&L.age>=t[1])||null;
+}
+const tipHtml=L=>{const t=tipNow(L);return t?'<div class="tip"><p>'+(t[0]==="work"&&!schoolStatus(L)?t[2].replace("School","Career"):t[2])+'</p><button id="tipX">No more tips</button></div>':"";};
+function openPage(k,f){const t=tipDone(k);f();if(t){save();render();}}
+
 function openActs(){
   const L=S.cur;if(!L.alive)return;
   if(L.jail)return openCell();
   const acts=allActs(L);const w=W(L);const m={};
-  const ok=a=>(!a.min||L.age>=a.min)&&(!a.req||a.req(L));
-  const gr=grounded(L),r=a=>{if(gr&&OUTDOORS.includes(a.k))return row({a:"x"+a.k,t:a.n,d:"Not while you're grounded.",off:true});const done=L.done.includes(a.k)||(a.once&&L.seen["act_"+a.k+L.world]);const cost=a.cost&&a.k!=="trip"?Math.round(w.cost*a.cost):0;return row({a:a.k,t:a.n,d:a.d,off:done,r:done?"Done":(cost&&L.age>=18?fmt(L,cost):"")});};
-  const gen=acts.filter(a=>!a.k.startsWith("w")&&ok(a)),own=acts.filter(a=>a.k.startsWith("w")&&ok(a));
-  let h='';
-  if(L.age>=5){const gs=mgList(L);h+='<h4>Play a minigame</h4>'+gs.map(g=>{const dn=L.done.includes("mg:"+g.k);return row({a:"mg_"+g.k,t:g.n,d:g.d,off:dn,r:dn?"Played":"Play"});}).join("");gs.forEach(g=>m["mg_"+g.k]=()=>mgStart(L,g));}
-  if(own.length)h+='<h4>Only in '+esc(w.name)+'</h4>'+ruleHtml(L)+own.map(r).join("");
-  if(inCrew(L)){h+='<h4>After dark</h4>'+row({a:"crew",t:"The crew",d:heatWord(L.cr.heat),r:"Open"});m.crew=openCrew;}
-  h+=gangHtml(L,m)+teenHtml(L,m)+'<h4>Everyday</h4>'+gen.map(r).join("");
+  const gr=grounded(L),r=a=>{if(gr&&OUTDOORS.includes(a.k))return row({a:"x"+a.k,t:a.n,d:"Not while you're grounded.",off:true});const done=L.done.includes(a.k)||(a.once&&L.seen["act_"+a.k+L.world]);const cost=a.cost&&a.k!=="trip"?Math.round(w.cost*a.cost):0;return row({a:a.k,t:a.n,d:cost?a.d.replace("Costs "+fmt(L,w.cost*a.cost)+". ",""):a.d,off:done,r:done?"Done":(cost&&L.age>=18?fmt(L,cost):"")});};
+  const gen=acts.filter(a=>!/^w\d/.test(a.k)&&actOk(L,a)),own=acts.filter(a=>/^w\d/.test(a.k)&&actOk(L,a)),of=t=>gen.filter(a=>(ACTTAB[a.k]||"day")===t).map(r).join("");
+  let day="",go=of("go"),game="",bad=gangHtml(L,m);
+  if(own.length)day+='<h4>Only in '+esc(w.name)+'</h4>'+ruleHtml(L)+own.map(r).join("");
+  day+=teenHtml(L,m);{const e=of("day");if(e)day+='<h4>Everyday</h4>'+e;}
+  if(L.age>=5){const gs=mgList(L);game=gs.map(g=>{const dn=L.done.includes("mg:"+g.k);return row({a:"mg_"+g.k,t:g.n,d:g.d,off:dn,r:dn?"Played":"Play"});}).join("");gs.forEach(g=>m["mg_"+g.k]=()=>mgStart(L,g));}
+  if(inCrew(L)){bad+='<h4>After dark</h4>'+row({a:"crew",t:"The crew",d:heatWord(L.cr.heat),r:"Open"});m.crew=openCrew;}
+  {const e=of("bad");if(e)bad+=(bad?'<h4>Chancing it</h4>':"")+e;}
+  let h=tabbed("acts",[["day","Everyday",day],["go","Go out",go],["game","Games",game],["bad","Trouble",bad]]);
   if(!gen.length&&!own.length)h='<p class="note">You are a baby. Your main activity is being adorable.</p>';
   acts.forEach(a=>m[a.k]=()=>{
     if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);if(a.k==="pet"||a.k==="crime"&&Q.length){closeSheet();save();render();if(a.k==="crime")toast(t,CHANGES);nextEv();return;}after(t,openActs);});bind(mm);return;}
     after(doAct(L,a),openActs);});
   m.trip=openTrip;if(!grounded(L))m.days=openFun;
-  sheet("Activities",h);bind(m);
+  sheet("Activities",h);bind(m);bindTabs(L,"acts");
 }
 function checkRift(){
   const L=S.cur;if(!L)return;
@@ -8110,7 +8151,7 @@ function openCareer(){
       h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":subOdds(L,j)>0?"Your degree helps":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:lacksSub(L,j)?"Needs a degree in "+DEGREES[needSub(j)][0]:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
       m["j"+i]=()=>{L.done.push("apply:"+j[0]);const t=applyJob(L,j);lg(L,t);after(t,openCareer);};});
   }else if(!L.job&&!sc)h+='<p class="note">You can start applying for jobs at 16.</p>';
-  sheet(sc?"School":"Career",h);bind(m);
+  sheet(sc?"School":"Career",h);bind(m);showNew(L,"work","");
 }
 
 function openAssets(){
@@ -8122,8 +8163,9 @@ function openAssets(){
   if(L.age<18||over(L))h=h.replace(/$/,()=>boxHtml(L,m));
   if(L.age<18){sheet("Assets",h+'<p class="note">Homes and rides can wait until you\'re 18.</p>');bind(m);return;}
   const shop=(kind,list,label)=>{h+='<h4>'+label+'</h4>';list.forEach((it,i)=>{if(!itemOk(L,it))return;const own=L.assets.some(a=>a.t===it[0]);const down=kind==="home"?Math.round(it[1]*0.2):it[1];h+=row({a:kind+i,t:it[0],d:kind==="home"?"Buy with "+fmt(L,down)+" down, or rent for "+fmt(L,rentFor(L,it))+" a year":"Or lease for "+fmt(L,leaseFor(L,it))+" a year",r:own?"Owned":fmt(L,it[1]),off:own||L.age<18});m[kind+i]=()=>openWant(kind,it);});};
-  h+=homeHtml(L,m)+payHtml(L,m)+wealthHtml(L,m);shop("home",w.homes,"Homes");shop("ride",w.rides,"Getting around");h+=boatHtml(L,m);if(!over(L))h+=boxHtml(L,m);
-  sheet("Assets",h);bind(m);
+  const part=f=>{const was=h;h="";f();const x=h;h=was;return x;},top=h.slice(0,h.indexOf("</div></div>")+12),rest=h.slice(top.length);
+  h=top+tabbed("assets",[["cash","Money",rest+homeHtml(L,m)+payHtml(L,m)+wealthHtml(L,m)],["home","Homes",part(()=>shop("home",w.homes,"Buy or rent"))],["ride","Rides",part(()=>shop("ride",w.rides,"Buy or lease"))+boatHtml(L,m)],["box","Things",over(L)?"":boxHtml(L,m)]]);
+  sheet("Assets",h);bind(m);bindTabs(L,"assets");
 }
 
 function openPeople(){
@@ -8136,7 +8178,7 @@ function openPeople(){
   if(L.gen>1||kids(L).length){h=row({a:"tree",t:"Family tree",d:"Everybody so far",r:L.gen>1?L.gen+" generations":""})+h;m.tree=()=>{TREEBACK=openPeople;openTree();};}
   h=partyRow(L,m)+h;
   if(!h)h='<p class="note">It\'s just you. Make some friends in Activities.</p>';
-  sheet("People",h);bind(m);
+  sheet("People",h);bind(m);showNew(L,"people","");
 }
 function openLost(r){
   const L=S.cur,n=first(r.name),wid=homeOf(r),m={},there=wid===L.world,back=()=>r.alive&&r.gone?openLost(r):openPeople();
@@ -8343,7 +8385,7 @@ function openNew(){
   const chip=(k,t,on)=>'<button class="fc" data-f="'+k+'" aria-pressed="'+on+'">'+t+'</button>';
   const card=w=>'<div class="wc'+(pickW===w.id?' on':'')+'" data-w="'+w.id+'" data-q="'+esc((eN(w)+" "+w.name+" "+w.short+" "+w.blurb).toLowerCase())+'"><button class="wp" aria-pressed="'+(pickW===w.id)+'"><span class="sky" aria-hidden="true">'+art(w)+'</span><span class="wl">'+globe(w,44)+'<span><b>'+esc(w.name)+'</b><small>'+esc(w.short)+'</small></span></span></button><div class="wf"><button class="wk" aria-expanded="false" aria-label="Know more about '+esc(w.name)+'">Know more</button><small>'+(been.has(w.id)||mem().sec.has(w.id)?'Visited · ':'')+esc(eN(w))+'</small></div><div class="wst" hidden></div></div>';
   const found=SECRET.filter(w=>known(w.id));
-  let h=dayRow()+(!S.cur&&!S.graves.length?row({a:"copy",t:"Played before?",d:"Load a copy from another phone or browser."}):"")+'<p class="lead">'+WORLDS.length+' Earths on the list. Pick one to be born on, or let the multiverse decide.</p><input id="wSearch" type="search" placeholder="Search Earths: Rome, Mars, pirates..." autocomplete="off" aria-label="Search Earths">'+
+  let h=(!S.cur&&!S.graves.length?'<p class="lead">Live a whole life, one year at a time, on an Earth where history went a bit differently.</p>':"")+dayRow()+(!S.cur&&!S.graves.length?row({a:"copy",t:"Played before?",d:"Load a copy from another phone or browser."}):"")+'<p class="lead">'+WORLDS.length+' Earths on the list. Pick one to be born on, or let the multiverse decide.</p><input id="wSearch" type="search" placeholder="Search Earths: Rome, Mars, pirates..." autocomplete="off" aria-label="Search Earths">'+
     '<div class="fcs" role="group" aria-label="Filter Earths">'+chip("","All",!pickF.g)+GR.map(([g,n])=>chip(g,g==="hist"?"History":g==="era"?"Eras":g==="wild"?"Strange":n,pickF.g===g)).join("")+(been.size&&left?chip("nv","Not visited ("+left+")",pickF.nv):"")+'</div>'+
     '<div class="worlds"><div class="wc rnd'+(pickW===null?' on':'')+'" data-w=""><button class="wp" aria-pressed="'+(pickW===null)+'"><span class="wl"><span class="q">?</span><span><b>Surprise me</b><small id="wAny"></small></span></span></button></div></div><p class="note" id="wNone" role="status" hidden>No Earths match. Try another word or filter.</p>'+
     (found.length?'<section class="wg"><h4>Not on the list</h4><div class="worlds">'+found.map(card).join("")+'</div></section>':'')+
@@ -8399,7 +8441,7 @@ function start(data){
   if(!S.graves)S.graves=[];
   if(S.cur&&!WM[S.cur.world])S.cur=null;if(S.park&&!WM[S.park.world])S.park=null;
   [["bCareer","career"],["bAssets","assets"],["bPeople","people"],["bActs","acts"]].forEach(([i,k])=>$(i).insertAdjacentHTML("afterbegin",ico(k)));
-  $("bCareer").onclick=openCareer;$("bAssets").onclick=openAssets;$("bPeople").onclick=openPeople;$("bActs").onclick=openActs;$("age").onclick=ageBtn;
+  $("bCareer").onclick=()=>openPage("work",openCareer);$("bAssets").onclick=()=>openPage("assets",openAssets);$("bPeople").onclick=()=>openPage("people",openPeople);$("bActs").onclick=()=>openPage("acts",openActs);$("age").onclick=ageBtn;
   $("banner").addEventListener("click",e=>{if(e.target.closest(".bg"))knock();});
   $("shX").onclick=closeSheet;$("mgX").onclick=()=>{mgClose();openActs();};$("bRec").onclick=openRecords;$("bNew").onclick=()=>{pickW=S.cur?S.cur.world:null;openNew();};
   $("sh").addEventListener("click",e=>{if(e.target.id==="sh"&&S.cur&&S.cur.alive)closeSheet();});
