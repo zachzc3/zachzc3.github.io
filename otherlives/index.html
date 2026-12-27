@@ -1615,6 +1615,7 @@ function an(t){t=t.toLowerCase();return (/^(?!uni|use|eu|one)[aeiou]/.test(t)?"a
 function first(n){return n.split(" ")[0].match(/^(Comrade|Admiral)$/)?n.split(" ").slice(0,2).join(" "):n.split(" ")[0];}
 function moveCountry(L,cn){const was=L.country;mvOf(L);const c=W(L).countries.find(x=>x[0]===cn)||pick(W(L).countries);L.country=c[0];L.city=pick(c[1]);if(was!==L.country)landed(L,was);}
 let RID=1;
+function palAsk(L){if(!L.pal||L.pal.at!==L.age){const s=ch(0.5)?"m":"f";L.pal={at:L.age,s,n:rndName(W(L),L.country,s)};}return L.pal;}
 function mkRel(L,role,o){const sex=o.sex||(ch(0.5)?"m":"f");const r=Object.assign({id:"r"+(L.nid++),role,sex,name:o.name||rndName(W(L),L.country,sex),age:o.age||0,close:o.close==null?rr(45,85):o.close,alive:true,gone:false},o);r.sex=sex;L.rel.push(r);return r;}
 function relOf(L,f){return L.rel.filter(r=>r.alive&&!r.gone&&f(r));}
 function partner(L){return L.rel.find(r=>r.alive&&!r.gone&&(r.role==="Partner"||r.role==="Spouse"||r.role==="Fiancé"||r.role==="Fiancée"));}
@@ -1681,8 +1682,8 @@ const GEN=[
     {l:"Yes, a cat",f:L=>{const odd=L.world==="cats";newPet(L,odd?"rabbit":"cat");add(L,"hap",6);Q.unshift(petEv(L,"a_name"));return odd?"You asked for a cat. The cat interviewed you, and decided against it. It recommended a rabbit. You've got a rabbit.":"Your family got you a cat. It's looked at every room in the house, and it's picked yours.";}},
     {l:"Yes, something odd",f:L=>{const k=pick(["rabbit","parrot","tortoise"]);newPet(L,k);add(L,"hap",6);Q.unshift(petEv(L,"a_name"));return "Your family got you "+an(PETS[k][0])+". It came in a box with holes in it. You've both looked through the holes.";}},
     {l:"No thanks",f:L=>"You'd rather not pick up after anything."}]},
-  {id:"g_friend",a:[5,16],p:0.12,t:L=>"A kid named "+first(rndName(W(L),L.country,ch(0.5)?"m":"f"))+" asks if you want to be best friends.",c:[
-    {l:"Of course",f:L=>{const r=mkRel(L,"Friend",{age:L.age});add(L,"hap",6);return "You and "+first(r.name)+" are inseparable now.";}},
+  {id:"g_friend",a:[5,16],p:0.12,t:L=>"A kid named "+first(palAsk(L).n)+" asks if you want to be best friends.",c:[
+    {l:"Of course",f:L=>{const p=palAsk(L),r=mkRel(L,"Friend",{age:L.age,name:p.n,sex:p.s});L.pal=null;add(L,"hap",6);return "You and "+first(r.name)+" are inseparable now.";}},
     {l:"Not really",f:L=>"You prefer your own company."}]},
   {id:"g_coin",a:[4,14],p:0.06,f:L=>{const g=Math.round(W(L).cost*0.004)+5;L.cash+=g;return "You found "+fmt(L,g)+" on the ground and kept it.";}},
   {id:"g_arm",a:[5,14],p:0.05,f:L=>{add(L,"hea",-6);return "You broke your arm falling off a wall. The cast was signed by everyone.";}},
@@ -1717,7 +1718,7 @@ const GEN=[
     {l:"Confront them",f:L=>{if(ch(0.5)){L.job.perf=clamp(L.job.perf+8);return "The boss heard the truth. Your coworker went pale.";} add(L,"hap",-5);return "It turned into a shouting match. Nobody came out of it well.";}},
     {l:"Let it go",f:L=>{add(L,"hap",-4);return "You swallowed it. It still stings.";}}]},
   {id:"g_wedding",a:[22,70],p:0.06,f:L=>{add(L,"hap",4);return "You went to "+tok(L,"{any}")+"'s wedding and danced until the band left.";}},
-  {id:"g_reunion",a:[28,70],p:0.04,f:L=>{add(L,"hap",5);return "You bumped into an old school friend, "+tok(L,"{any}")+", and talked for three hours.";}},
+  {id:"g_reunion",a:[28,70],p:0.04,req:L=>L.world===(L.visited||[L.world])[0],f:L=>{const o=L.rel.filter(r=>r.alive&&!r.gone&&r.role==="Old classmate"),r=o.length?pick(o):null;if(r)r.close=clamp(r.close+5);add(L,"hap",5);return "You bumped into an old school friend, "+(r?first(r.name):tok(L,"{any}"))+", and talked for three hours.";}},
   {id:"g_ridebreak",a:[18,90],p:0.07,req:L=>hasA(L,"ride"),f:L=>{const c=Math.round(W(L).cost*0.05);L.cash-=c;return "Your "+L.assets.find(a=>a.k==="ride").t.replace(/ \(.*\)/,"").replace(/^(?!Icelandic)[A-Z](?=[a-z'-]*( [a-z]|$))/,x=>x.toLowerCase())+" gave up halfway into town. Putting that right cost "+fmt(L,c)+".";}},
   {id:"g_kidwant",a:[24,42],p:0.12,req:L=>{const p=partner(L);return p&&p.role==="Spouse"&&kids(L).length<4;},t:L=>"{partner} says it's time to start, or grow, your family.",c:[
     {l:"Let's do it",f:L=>babyTry(L,0.8)},
@@ -1734,7 +1735,7 @@ const GEN=[
     {l:"Write them",f:L=>{if(ch(0.3)){const g=Math.round(W(L).cost*rr(5,40)/10);L.cash+=g;add(L,"rep",10);return "Your memoir was a modest hit and earned "+fmt(L,g)+".";} add(L,"hap",5);return "It sold 312 copies. You love every one of them.";}},
     {l:"Some stories stay private",f:L=>"You smiled and said no."}]},
   {id:"g_promo",a:[20,65],p:0.06,req:L=>L.job&&L.job.perf>65&&L.job.pay<payCap(L),t:L=>"Your boss offers you a promotion, but it means transferring to another city.",c:[
-    {l:"Take it and move",f:L=>{raisePay(L,1.3);L.job.perf=55;L.city=pick(countryOf(L)[1].filter(x=>x!==L.city).concat([L.city]));add(L,"hap",4);return "You moved to "+L.city+" for the promotion. You now earn "+fmt(L,L.job.pay)+".";}},
+    {l:"Take it and move",f:L=>{raisePay(L,1.3);L.job.perf=55;const o=countryOf(L)[1].filter(x=>x!==L.city);add(L,"hap",4);if(o.length)L.city=pick(o);return (o.length?"You moved to "+L.city+" for the promotion.":"You packed everything, for the promotion. It turned out to be the office across the road.")+" You now earn "+fmt(L,L.job.pay)+".";}},
     {l:"Stay put",f:L=>"You turned it down. Home is home."}]}
 ];
 
@@ -3440,7 +3441,7 @@ function doRel(L,r,a){const key="rel:"+r.id+":"+a.k;if(L.done.includes(key))retu
 // ===== Setbacks =====
 // Each comes once a life at most, never within three years of another, and neither answer is free.
 const bill=(L,x)=>{const g=Math.max(1,Math.round(W(L).cost*x));L.cash-=g;return fmt(L,g);};
-const oldie=L=>parents(L).find(r=>r.alive&&!r.gone&&r.age>=68);
+const oldie=L=>parents(L).some(r=>r.inn===1&&r.alive)?null:parents(L).find(r=>r.alive&&!r.gone&&r.age>=68&&!r.inn);// inn: 1 lives with you, 2 somewhere nice
 const HARD=[
   {id:"h_cuts",a:[22,64],p:0.05,req:L=>!!L.job,t:"There isn't enough money at work, and there's a list of who's going. You're on it.",c:[
     {l:"Offer to take less pay",f:L=>{L.job.pay=Math.round(L.job.pay*0.8);add(L,"hap",-6);return "You kept your job by taking a fifth less for it. You now earn "+fmt(L,L.job.pay)+" a year. They've thanked you with a card.";}},
@@ -3461,7 +3462,7 @@ const HARD=[
     {l:"Go without",f:L=>{add(L,"hap",-9);add(L,"hea",-4);return "You went without, the year that bread doubled. You can still make a soup out of almost anything, and you'd rather not.";}},
     {l:"Pay it",f:L=>{add(L,"hap",-2);return "You paid double for bread all year. It came to "+bill(L,0.4)+" more than you'd planned, and there was nothing to show for it but breakfast.";}}]},
   {id:"h_care",a:[30,70],p:0.09,req:L=>!!oldie(L),t:L=>{const r=oldie(L);return r?"Your "+r.role.toLowerCase()+", "+first(r.name)+", has left the stove on again, and can't manage alone any more.":"Somebody in the family can't manage alone any more.";},c:[
-    {l:"Move them in with you",f:L=>{const r=oldie(L);add(L,"hap",-7);add(L,"hea",-3);if(L.job)L.job.perf=clamp(L.job.perf-10);if(!r)return "You made up the spare bed.";r.close=clamp(r.close+25);return "Your "+r.role.toLowerCase()+" moved in with you. It's been the hardest year you've had. You've also heard all the stories now, some of them nine times.";}},
+    {l:"Move them in with you",f:L=>{const r=oldie(L);add(L,"hap",-7);add(L,"hea",-3);if(L.job)L.job.perf=clamp(L.job.perf-10);if(!r)return "You made up the spare bed.";r.inn=1;r.close=clamp(r.close+25);return "Your "+r.role.toLowerCase()+" moved in with you. It's been the hardest year you've had. You've also heard all the stories now, some of them nine times.";}},
     {l:"Pay somebody to help",f:L=>{const r=oldie(L);add(L,"hap",-3);if(!r)return "You paid "+bill(L,0.6)+" for help.";r.close=clamp(r.close-8);return "You paid "+bill(L,0.6)+" for somebody to look in on your "+r.role.toLowerCase()+". They get on very well. You try not to mind.";}}]},
   {id:"h_alone",a:[28,80],p:0.06,req:L=>!partner(L)&&L.rel.filter(r=>r.alive&&!r.gone&&r.close>50).length<3,t:"It's your birthday. Nobody's remembered. It's nearly bedtime.",c:[
     {l:"Tell somebody",f:L=>{if(ch(0.55)){const r=mkRel(L,"Friend",{age:Math.max(18,L.age+rr(-4,4))});add(L,"hap",3);return "You told a stranger that it was your birthday. "+first(r.name)+" went out, and came back with a bun and a match. You've been friends ever since.";}add(L,"hap",-9);return "You told somebody that it was your birthday. 'Oh,' they said, 'happy birthday,' and there wasn't any more after that.";}},
@@ -4736,6 +4737,7 @@ const SUBS={gym:["","Health, if you go.",0.03],class:["An evening class","A bit 
 const CLASSY=["the lute","tax law","bird calls","how to fold things","a language with no word for 'yes'","pottery, mostly bowls"],BOXED=["nine left gloves","a candle that smells of rope","cheese, with a map","a very small chair","somebody's keys","a book with the end missing"];
 const subN=(L,k)=>k==="gym"?cap1(GYMS[L.world]||GYMS.prime):SUBS[k][0],subPay=(L,k)=>Math.max(1,Math.round(W(L).cost*SUBS[k][2])),subs=L=>L.subs||(L.subs={}),subSum=L=>Object.keys(L.subs||{}).reduce((t,k)=>t+(SUBS[k]?subPay(L,k):0),0);
 const rentFor=(L,it)=>Math.round(W(L).cost*0.35+it[1]*0.045),leaseFor=(L,it)=>Math.max(1,Math.round(it[1]*0.17)),lowT=t=>t.replace(/ \(.*\)/,"").replace(/^The /,"").replace(/^(?!Icelandic|Palatine|Haussmann|Creole|Mississippi|Malibu|Volvo|Volkswagen|Bosporus|Levittown|Schwinn|Ford|Cadillac|BMX|Jeep|Ferrari|Packard|Silk Road|Orient|Citroen|Googie|Muskoka|Hill Country|Gilded Age|Khan)[A-Z]/,x=>x.toLowerCase()),oneT=t=>/^(Roller skates|Wing warmers|Racing goggles|State-issue moon boots)/.test(t)?"a pair of "+lowT(t):an(lowT(t)),fixedCosts=L=>(L.ten?L.ten.r:0)+(L.lease?L.lease.r:0)+subSum(L);
+const canPay=(L,r)=>L.cash>=-W(L).cost*0.25&&r<=Math.max(0,L.cash)+(L.job?L.job.pay:0)+(L.pension||0);// they like to know that you can
 function takeRent(L,it){// moving into somebody else's house
   if(L.done.includes("moved"))return null;L.done.push("moved");const was=L.ten?L.ten.v:0,h=homeA(L);L.ten={t:it[0],v:it[1],r:rentFor(L,it),at:L.age,late:0};if(hm(L).in)leaveHome(L,"good");if(it[1]>was&&!h)add(L,"hap",5);
   return "You're renting "+oneT(it[0])+" now, for "+fmt(L,L.ten.r)+" a year. "+pick(["The last person left a spoon.","There's a list of things that you mustn't put on the walls. It starts with 'things'.","You've got one key. Somebody else has got the other one."]);
@@ -4743,12 +4745,12 @@ function takeRent(L,it){// moving into somebody else's house
 function takeLease(L,it){if(L.done.includes("leased"))return null;L.done.push("leased");L.lease={t:it[0],v:it[1],r:leaseFor(L,it),at:L.age,end:L.age+3};add(L,"hap",3);return "You've leased "+oneT(it[0])+" for three years, at "+fmt(L,L.lease.r)+" a year. It isn't yours. You keep patting it anyway.";}
 function endTen(L){L.ten=null;}
 // after the year's money: who's fallen behind, what's gone up, and whether you ever went
-function tenYear(L){
-  const c=W(L).cost;
+function tenYear(L,q){
+  const c=W(L).cost,due=re=>(q||[]).some(e=>re.test(e.id));// a scene about it is waiting, so nothing happens to it this year
   if(L.jail){if(L.ten||L.lease||Object.keys(L.subs||{}).length){L.ten=L.lease=null;L.subs={};lg(L,"Whatever you were renting has been let to somebody else. They've sent on a box.");}return;}
   if(L.ten&&hasA(L,"home"))L.ten=null;
-  if(L.ten){L.ten.r=Math.round(L.ten.r*1.01);if(L.cash<-c*0.25)L.ten.late++;else L.ten.late=0;if(L.ten.late>=3){add(L,"hap",-10);lg(L,"You got too far behind with the rent, and they've changed the lock on the "+lowT(L.ten.t)+". You're back in a room somewhere, with a kettle.");L.ten=null;}}
-  if(L.lease&&L.cash<-c*0.5){lg(L,"You couldn't pay for the "+lowT(L.lease.t)+", so somebody came and took it away. They waved.");add(L,"hap",-4);L.lease=null;}
+  if(L.ten){L.ten.r=Math.round(L.ten.r*1.01);if(L.cash<-c*0.25)L.ten.late++;else L.ten.late=0;if(L.ten.late>=3&&!due(/^rr_(up|fix|lord|wall|sell)$/)){add(L,"hap",-10);lg(L,"You got too far behind with the rent, and they've changed the lock on the "+lowT(L.ten.t)+". You're back in a room somewhere, with a kettle.");L.ten=null;}}
+  if(due(/^rr_back$/)){}else if(L.lease&&L.cash<-c*0.5){lg(L,"You couldn't pay for the "+lowT(L.lease.t)+", so somebody came and took it away. They waved.");add(L,"hap",-4);L.lease=null;}
   else if(L.lease&&L.age>=L.lease.end){if(L.seen.rr_back){lg(L,"The three years were up on the "+lowT(L.lease.t)+", so it went back. You had to walk home from there.");L.lease=null;}}
   const u=subs(L);if(L.cash<-c*0.5&&Object.keys(u).length){L.subs={};lg(L,"Your memberships have all stopped. Your card did the talking.");return;}
   if(u.gym){const g=u.gym;g.idle++;if(ch(Math.max(0.12,0.65-g.idle*0.14))){add(L,"hea",rr(1,2));g.w++;}else if(ch(0.2))lg(L,"You've paid for another year at "+GYMS[L.world]+". You've been "+(g.w<1?"past it":g.w===1?"once":"a few times, if you count the car park")+".");if(L.age-g.at>=15)prize(L,"s_gymlong");}
@@ -4802,7 +4804,7 @@ function leaseEv(L,id){
 function leaseStory(L,q){
   if(L.age<18||L.jail||q.length)return;const no=id=>!L.seen[id],go=id=>{L.seen[id]=1;q.push(leaseEv(L,id));},o=[],t=L.ten,u=L.subs||{};
   if(L.lease&&L.age>=L.lease.end&&no("rr_back"))return go("rr_back");
-  if(t&&L.age-t.at>=1){["rr_up","rr_fix","rr_lord","rr_wall"].forEach(i=>{if(no(i))o.push(i);});if(L.age-t.at>=3&&no("rr_sell"))o.push("rr_sell","rr_sell");}
+  if(t&&L.age-t.at>=1&&t.late<2){["rr_up","rr_fix","rr_lord","rr_wall"].forEach(i=>{if(no(i))o.push(i);});if(L.age-t.at>=3&&no("rr_sell"))o.push("rr_sell","rr_sell");}
   if(u.gym&&no("rr_gym")&&L.age-u.gym.at>=4&&u.gym.idle>=2)o.push("rr_gym","rr_gym");if(u.gym&&no("rr_fit")&&L.age-u.gym.at>=1)o.push("rr_fit");
   if(u.club&&no("rr_club")&&L.age-u.club.at>=3)o.push("rr_club");if(u.box&&no("rr_box")&&L.age-u.box.at>=1)o.push("rr_box");
   if(o.length&&ch(0.3))go(pick(o));
@@ -4812,7 +4814,7 @@ function openWant(kind,it){// one home or ride: have it for good, or pay by the 
     each=home?Math.round((it[1]-down)/20+it[1]*0.012):Math.round(it[1]*0.05),r=home?rentFor(L,it):leaseFor(L,it),now=home?L.ten&&L.ten.t===it[0]:L.lease&&L.lease.t===it[0];
   let h='<div class="card"><small>Price</small><b>'+esc(fmt(L,it[1]))+'</b></div>'+
     row({a:"buy",t:home?"Buy it":"Buy it outright",d:home?fmt(L,down)+" now, then about "+fmt(L,each)+" a year for 20 years. It can go up in value. If the roof goes, it's your roof.":"All of it now, and about "+fmt(L,each)+" a year to keep. You can sell it, for less every year.",r:own?"Owned":"",off:own})+
-    row({a:"rent",t:home?"Rent it":"Lease it for three years",d:home?"Nothing now, and "+fmt(L,r)+" a year. Leave when you like. You'll never own it, and it can go up.":"Nothing now, and "+fmt(L,r)+" a year. If it breaks, it's their problem. Then it goes back.",r:now?"Now":"",off:now||home&&hasA(L,"home")||!home&&!!L.lease});
+    row({a:"rent",t:home?"Rent it":"Lease it for three years",d:!now&&!canPay(L,r)?"It's "+fmt(L,r)+" a year. They've looked at your money, and they've said no, very kindly.":home?"Nothing now, and "+fmt(L,r)+" a year. Leave when you like. You'll never own it, and it can go up.":"Nothing now, and "+fmt(L,r)+" a year. If it breaks, it's their problem. Then it goes back.",r:now?"Now":"",off:now||!canPay(L,r)||home&&hasA(L,"home")||!home&&!!L.lease});
   if(home&&hasA(L,"home"))h+='<p class="note">You\'ve got a home of your own. Sell it first if you\'d rather rent.</p>';
   else if(home)h+='<p class="note">'+(hm(L).in&&parents(L).length?"Living with your parents is cheapest of all, while it lasts.":L.ten?"You're renting the "+esc(lowT(L.ten.t))+" now.":"You live in a room somewhere. It's in your living costs already, so you'd save some of that.")+'</p>';
   else if(L.lease&&!now)h+='<p class="note">You\'re already leasing one. It goes back when you\'re '+L.lease.end+'.</p>';
@@ -5003,24 +5005,25 @@ const SPLV=["For the road","For the town","For a living","For the whole country"
 const spN=c=>c.k==="own"?(SPOWN[c.w]||SPOWN.prime)[0]:SPORT[c.k][0].toLowerCase(),spWho=c=>c.k==="own"?spN(c).replace(/^the /,"")+" player":SPORT[c.k][1],teamN=(L,x)=>"the "+plc(L.city).replace(/^The /,"")+" "+TEAMW[Math.floor(mix(L,"team"+x+L.city)*TEAMW.length)],gift=(L,k)=>0.55+mix(L,"gift"+k)*0.95,spCap=(L,c)=>Math.round(42+Math.pow(mix(L,"gift"+c.k),2)*54),knackW=(L,c)=>{const x=spCap(L,c);return x>=80?"You were made for it.":x>=62?"You've got something.":x>=50?"You get by.":"It isn't really your game.";};
 const oppN=L=>{const o=countryOf(L)[1].filter(t=>t!==L.city),t=o.length?o[Math.floor(mix(L,"oppt")*o.length)]:"Lower "+plc(L.city),mine=TEAMW.findIndex(x=>teamN(L,"a").endsWith(x));return "the "+plc(t).replace(/^The /,"")+" "+TEAMW[(mine+1+Math.floor(mix(L,"opp")*(TEAMW.length-1)))%TEAMW.length];};
 const spOn=L=>!!L.sp&&L.sp.st===1&&!L.jail,spCl=n=>Math.max(0,Math.min(100,n)),spUp=(L,n)=>{const c=L.sp;c.sk=n>0?Math.max(c.sk,Math.min(spCap(L,c),c.sk+n*gift(L,c.k)*(1.15-c.sk/100))):spCl(c.sk+n);};
+const isBall=c=>c.k==="foot"||c.k==="bat";
 const posW=n=>n===1?"first":n===10?"last":n+(n===2?"nd":n===3?"rd":"th");
 function spJoin(L,k){
   const was=L.sp,same=was&&was.k===k&&(k!=="own"||was.w===L.world);L.sp={k,w:L.world,st:1,sk:same?was.sk:Math.round(6+gift(L,k)*7+(was?was.sk*0.25:0)),lv:0,top:was?was.top:0,team:teamN(L,"a"),opp:oppN(L),city:L.city,at:L.age,n:was?was.n:0,cups:was?was.cups:0,mt:null,inj:0,pos:0};
-  const c=L.sp;return "You've joined "+c.team+", to do "+spN(c)+". "+(L.age<13?"You've been given a shirt. It comes down to your knees. You're number eleven, and there are ten of you.":pick(["There are nine of you, and you've been asked if you own a ball.","They shook your hand. They looked at your knees, and then they looked at each other."]));
+  const c=L.sp;return "You've joined "+c.team+", to do "+spN(c)+". "+(L.age<13?"You've been given a shirt. It comes down to your knees. You're number eleven, and there are ten of you.":pick(["There are nine of you, and you've been asked if you own "+(isBall(c)?"a ball":"any shoes")+".","They shook your hand. They looked at your knees, and then they looked at each other."]));
 }
 function spPro(L,lv){// it's your job now
   const c=L.sp;if(L.job&&!L.job.sp){L.jobsHeld.push(L.job.t);L.job=null;}c.lv=lv;c.top=Math.max(c.top,lv);const p=Math.round(W(L).cost*(lv===3?8:3.2));if(L.job)L.job.pay=Math.max(L.job.pay,p);else L.job={t:"Professional "+spWho(c),pay:p,perf:65,yrs:0,dg:1.2,sp:1};L.retired=false;
 }
 function spStop(L,st){const c=L.sp;if(L.job&&L.job.sp){L.jobsHeld.push(L.job.t);L.job=null;}c.st=st;c.lv=0;if(st===2){c.at=L.age;c.team=teamN(L,"kids");}}
 const SPEV={// once a life: when it can happen, while you're playing
-  sp_picked:(L,c)=>L.age<=12,sp_side:(L,c)=>L.age<=16&&parents(L).length>0,sp_shirt:(L,c)=>true,sp_bus:(L,c)=>L.age>=9&&L.rel.length<45,sp_ref:(L,c)=>L.age>=11,sp_rival:(L,c)=>L.age>=14&&c.n>=3&&L.rel.length<45,sp_song:(L,c)=>c.lv>=1,sp_bribe:(L,c)=>c.lv>=2,sp_final:(L,c)=>c.pos>0&&c.pos<=3&&c.n>=2,sp_nerves:(L,c)=>c.lv>=1
+  sp_picked:(L,c)=>L.age<=12,sp_side:(L,c)=>L.age<=16&&parents(L).length>0,sp_shirt:(L,c)=>true,sp_bus:(L,c)=>L.age>=9&&L.rel.length<45,sp_ref:(L,c)=>L.age>=11&&c.pos>0&&c.pos<=5,sp_rival:(L,c)=>L.age>=14&&c.n>=3&&L.rel.length<45,sp_song:(L,c)=>c.lv>=1,sp_bribe:(L,c)=>c.lv>=2,sp_final:(L,c)=>c.pos>0&&c.pos<=3&&c.n>=2,sp_nerves:(L,c)=>c.lv>=1
 },SPCO={sp_worst:(L,c)=>true,sp_shout:(L,c)=>c.n>=1};
 function spEv(L,id){
-  const c=L.sp||{k:"foot",w:L.world,st:1,sk:30,lv:0,team:teamN(L,"a"),opp:oppN(L),at:L.age,n:1},X=spN(c),T=c.team,O=c.opp,P=parents(L).sort((a,b)=>b.close-a.close)[0],PN=P?first(P.name):"Somebody",pt=they(P||{sex:"f"}),ev=(tx,o)=>({id,self:1,t:tx,c:o}),up=(...a)=>{for(let i=0;i<a.length;i+=2)add(L,a[i],a[i+1]);},cp=d=>{if(P)P.close=clamp(P.close+d);},sk=n=>{if(L.sp)spUp(L,n);},F=L.fan||{n:teamN(L,"fan"),at:L.age-9,dry:9,won:0};
+  const c=L.sp||{k:"foot",w:L.world,st:1,sk:30,lv:0,team:teamN(L,"a"),opp:oppN(L),at:L.age,n:1},X=spN(c),T=c.team,O=c.opp,P=parents(L).sort((a,b)=>b.close-a.close)[0],PN=P?first(P.name):"Somebody",pt=they(P||{sex:"f"}),ev=(tx,o)=>({id,self:1,t:tx,c:o}),up=(...a)=>{for(let i=0;i<a.length;i+=2)add(L,a[i],a[i+1]);},cp=d=>{if(P)P.close=clamp(P.close+d);},sk=n=>{if(L.sp)spUp(L,n);},F=L.fan||{n:teamN(L,"fan"),at:L.age-9,dry:9,won:0},SM=c.at<14?"since you were small":"for years";
   if(id==="sp_try")return ev("There's a piece of paper up. "+cap1(T)+" are only the road. This is the real one, for the whole of "+plc(L.city)+", with a proper shirt, and a bus. You've got to turn up on Saturday, and be looked at.",[
     {l:"Turn up",f:L=>{const ok=ch(0.45+(c.sk-SPNEED[1])/60);if(ok){c.lv=1;c.top=Math.max(c.top,1);prize(L,"s_sptown");}up("hap",ok?9:-4);return ok?"You turned up to be looked at, for "+X+", and you got in. The woman with the clipboard didn't look up. 'You'll do,' she said. You've had it said about you since by all sorts of people, and never so well.":"You turned up to be looked at, for "+X+", and you didn't get in. The woman with the clipboard said that you'd got something. She didn't say what. You've been wondering if you ought to see somebody about it.";}},
     {l:"Turn up, and bring a friend, so it doesn't matter",f:L=>{const ok=ch(0.35+(c.sk-SPNEED[1])/60);if(ok){c.lv=1;c.top=Math.max(c.top,1);prize(L,"s_sptown");}up("hap",ok?7:3);return ok?"You brought a friend along to the "+X+" trials, so that it wouldn't matter, and you got in, and so did your friend. Your friend's better.":"You brought a friend along to the "+X+" trials, so that it wouldn't matter. Your friend got in. You go and watch. You were right: it hardly matters at all.";}},
-    {l:"Stay with the road",f:L=>{L.flags.spno1=1;up("hap",5);return "You didn't go to the "+X+" trials. You stayed with "+T+". On Saturday there were four of you, and a dog in goal, and it was the best one that you've ever had.";}}]);
+    {l:"Stay with the road",f:L=>{L.flags.spno1=1;up("hap",5);return "You didn't go to the "+X+" trials. You stayed with "+T+". On Saturday there were four of you, and a dog"+(c.k==="foot"?" in goal":"")+", and it was the best one that you've ever had.";}}]);
   if(id==="sp_scout")return ev("There's a man in a long coat at every match. He's got a notebook. He's been looking at you since the autumn. Today he's come over. 'How would you like to do it for money?' he says. He looks as if he's a bit cold.",[
     {l:"Say yes",f:L=>{const j=L.job&&!L.job.sp?L.job.t.toLowerCase():null;spPro(L,2);up("hap",12);prize(L,"s_sppro");return "Somebody's paying you to do "+X+". "+(j?"You've given up being "+an(j)+". ":"")+"You get "+fmt(L,L.job.pay)+" a year, and your knees looked at. You used to be told off for doing this near windows.";}},
     {l:"Ask him what he wrote down",f:L=>{spPro(L,2);up("hap",11,"sma",1);prize(L,"s_sppro");return "A man offered to pay you for "+X+", and you asked what he'd written in the notebook. He showed you. It just said 'Oh!', forty times, with the dates. So you said yes. It's "+fmt(L,L.job.pay)+" a year.";}},
@@ -5031,7 +5034,7 @@ function spEv(L,id){
     {l:"Say that you're washing your hair",f:L=>{L.flags.spno3=1;up("hap",3,"rep",-3);return "They asked you to do "+X+" for the whole of "+L.country+", and you panicked, and said that you were washing your hair. They've still got the shirt. Somebody else wears it. It's got your name on.";}}]);
   if(id==="sp_picked")return ev("They're picking teams. There's a wall, and you're standing against it. There were twelve of you, and then there were six, and now there's you, and there's a boy who's eating a leaf. They're having a talk about it.",[
     {l:"Pick yourself",f:L=>{up("hap",7,"rep",3);sk(3);prize(L,"s_sppick");return "You were nearly last to be picked, so you walked off the wall, and picked yourself. Nobody knew if you could. You picked the boy with the leaf, too. You've been a team of two ever since, and you've beaten some big ones.";}},
-    {l:"Ask to go in goal",f:L=>{up("hap",4);sk(4);return "You were nearly last to be picked, so you said that you'd go in goal. There isn't a goal in "+X+". They made one. You kept everything out of it.";}},
+    {l:"Ask to go in goal",f:L=>{up("hap",4);sk(4);return "You were nearly last to be picked, so you said that you'd go in goal. "+(c.k==="foot"?"Nobody ever says that. They cheered. You kept nearly everything out of it.":"There isn't a goal in "+X+". They made one. You kept everything out of it.");}},
     {l:"Eat a leaf",f:L=>{up("hap",6);if(L.rel.length<45){const r=mkRel(L,"Friend",{age:L.age,sex:"m",close:62});return "You were nearly last to be picked, so you had a leaf. It wasn't bad. "+first(r.name)+" showed you which ones. They'd finished picking by then, and neither of you had noticed.";}return "You were nearly last to be picked, so you had a leaf. It wasn't bad.";}}]);
   if(id==="sp_side")return ev(PN+"'s come to watch. You can hear "+pt[1]+". Everybody can hear "+pt[1]+". "+cap1(pt[0])+"'s shouting 'That's it!' whatever you do. Just now you fell over, and "+pt[0]+" shouted it then.",[
     {l:"Wave",f:L=>{cp(13);up("hap",7);return PN+" shouted 'That's it!' at everything that you did, so you waved, and "+pt[0]+" went completely quiet, and had to be given a chair. "+cap1(pt[0])+" told people on the bus.";}},
@@ -5049,8 +5052,8 @@ function spEv(L,id){
     {l:"Tell the referee",f:L=>{up("hap",6,"rep",10);prize(L,"s_spthumb");return "You told the referee that you hadn't really won. They had to put you down. You lost. "+cap1(O)+" stood in two lines, and clapped you off. Somebody shook your hand, and wouldn't let go of it.";}},
     {l:"Say nothing",f:L=>{up("hap",5);L.flags.thumb=1;return "You won by a thumb that wasn't there, and you've never told anybody. There's a photograph, up in the club. If you know where to look, you can see it. You always know where to look.";}},
     {l:"Tell just one person",f:L=>{up("hap",7,"rep",1);return "You won by a thumb that wasn't there, and you told just one person. It was the one who'd marked you. 'I know,' they said. 'I was out by a thumb myself, in March.'";}}]);
-  if(id==="sp_rival")return ev("It's "+O+" again. There's one of theirs who you've been up against since you were small. You know the back of that head better than your own. The showers are broken on their side, and here they are, in yours, looking for some soap.",[
-    {l:"Lend them the soap",f:L=>{const r=mkRel(L,"Friend",{age:Math.max(12,L.age+rr(-2,2)),close:64});up("hap",9);prize(L,"s_spsoap");return "You lent your soap to the one from "+O+" who you'd been trying to beat since you were small. It's "+first(r.name)+". You'd never known that there was a name. You've each still got half.";}},
+  if(id==="sp_rival")return ev("It's "+O+" again. There's one of theirs who you've been up against "+SM+". You know the back of that head better than your own. The showers are broken on their side, and here they are, in yours, looking for some soap.",[
+    {l:"Lend them the soap",f:L=>{const r=mkRel(L,"Friend",{age:Math.max(12,L.age+rr(-2,2)),close:64});up("hap",9);prize(L,"s_spsoap");return "You lent your soap to the one from "+O+" who you'd been trying to beat "+SM+". It's "+first(r.name)+". You'd never known that there was a name. You've each still got half.";}},
     {l:"Ask what they do with their left foot",f:L=>{sk(9);up("hap",5);return "You asked the one from "+O+" about the thing with the left foot. They showed you, in a towel. You showed them yours. You both got a lot better, and it came out exactly the same.";}},
     {l:"Hide the soap",f:L=>{up("hap",4,"rep",-1);return "You hid the soap from the one who plays for "+O+". They beat you the next week, and the week after that. They smelled dreadful. You think that it might have been a tactic.";}}]);
   if(id==="sp_song")return ev("They've got a song about you. It's the whole of one end. You can't quite hear the words. You've gone over a bit closer, to listen. It rhymes your name with 'cabbage', and it isn't clear if that's good.",[
@@ -5062,9 +5065,9 @@ function spEv(L,id){
     {l:"Have an ordinary day",f:L=>{L.cash+=g;const c2=ch(0.3);up("hap",-9,"rep",c2?-22:-2);if(c2&&L.job&&L.job.sp)L.job.perf=clamp(L.job.perf-40);return c2?"You took "+fmt(L,g)+" to lose a match, and somebody found out. It was in all the papers. A boy on your road took your picture off his wall. You watched him do it, from the bus.":"You took "+fmt(L,g)+" to have an ordinary day. You missed one that you'd never have missed. Nobody's ever said anything. Everybody told you that it was bad luck, and that was the worst of it.";}},
     {l:"Take it, and win",f:L=>{const ok=ch(0.5);L.cash+=g;up("hap",ok?10:-4,"hea",ok?0:-14);return ok?"You took "+fmt(L,g)+" to lose a match, and then you won it. You gave it all to the children's ward. He came back. He'd brought his own jam, and he only wanted to say that he'd never seen anybody do that.":"You took "+fmt(L,g)+" to lose a match, and then you won it. They were waiting by the bins. It was a very ordinary sort of beating. They even apologised.";}}]);}
   if(id==="sp_final")return ev("It's the cup. It's the last one that matters, against "+O+", and it's level, and it's come down to you. It's just you. There's a noise like the sea, and then there isn't. You can hear somebody's crisps.",[
-    {l:"Do it the way that you've practised",f:L=>{const ok=ch(0.4+c.sk/220);if(ok&&L.sp){c.cups++;prize(L,"s_spcup");}up("hap",ok?15:-7,"rep",ok?5:0);return ok?"It was the cup, and it came down to you, and you did it the way that you'd done it nine thousand times, against a shed. It went in just like it did with the shed. You looked round for your tea.":"It was the cup, and it came down to you, and you did it the way that you'd practised, and it missed. You know which blade of grass it was. You could take somebody to it.";}},
-    {l:"Look at them, and smile, and then do it",f:L=>{const ok=ch(0.35+c.sk/220);if(ok&&L.sp){c.cups++;prize(L,"s_spcup");}up("hap",ok?16:-5,"rep",ok?6:1);return ok?"It was the cup, and it came down to you, and you smiled at them first. They've talked about that smile ever since. You were thinking about crisps.":"It was the cup, and it came down to you, and you smiled at them first, and missed. They've got a picture of the smile up in their bar. They're very fond of you.";}},
-    {l:"Let somebody else",f:L=>{const ok=ch(0.55);if(ok&&L.sp)c.cups++;up("hap",ok?9:-2,"sma",1);return ok?"It was the cup, and it came down to you, and you gave it to the smallest one, who'd never once been asked. It went in. You've never seen a face like it, and you weren't even in the photograph.":"It was the cup, and it came down to you, and you let somebody else. They missed. You bought them chips every day for a week, and you've never told them that you're glad it wasn't you.";}}]);
+    {l:"Do it the way that you've practised",f:L=>{const ok=ch(0.4+c.sk/220);if(ok&&L.sp){c.cups++;prize(L,"s_spcup");}up("hap",ok?15:-7,"rep",ok?5:0);return ok?"It was the cup, and it came down to you, and you did it the way that you'd done it nine thousand times, against a shed. It worked just like it did with the shed. You looked round for your tea.":"It was the cup, and it came down to you, and you did it the way that you'd practised, and it went wrong. You know the exact spot. You could take somebody to it.";}},
+    {l:"Look at them, and smile, and then do it",f:L=>{const ok=ch(0.35+c.sk/220);if(ok&&L.sp){c.cups++;prize(L,"s_spcup");}up("hap",ok?16:-5,"rep",ok?6:1);return ok?"It was the cup, and it came down to you, and you smiled at them first. They've talked about that smile ever since. You were thinking about crisps.":"It was the cup, and it came down to you, and you smiled at them first, and then got it wrong. They've got a picture of the smile up in their bar. They're very fond of you.";}},
+    {l:"Let somebody else",f:L=>{const ok=ch(0.55);if(ok&&L.sp)c.cups++;up("hap",ok?9:-2,"sma",1);return ok?"It was the cup, and it came down to you, and you gave it to the smallest one, who'd never once been asked. It worked. You've never seen a face like it, and you weren't even in the photograph.":"It was the cup, and it came down to you, and you let somebody else. They got it wrong. You bought them chips every day for a week, and you've never told them that you're glad it wasn't you.";}}]);
   if(id==="sp_nerves")return ev("You can't go out there. You were all right on the bus. Now you're sitting on the bench, with one sock on, and you can't make your hand do the other one. They're calling the names. The man who does the towels has sat down next to you.",[
     {l:"Tell him",f:L=>{up("hap",9);sk(4);return "You told the man who does the towels that you couldn't go out there. 'Nobody can,' he said. 'I've done forty years of towels.' He put your sock on for you. He does everybody's, it turns out. He's never said.";}},
     {l:"Go out with one sock",f:L=>{up("hap",7,"rep",1);return "You went out there with one sock on. You won. You've never dared to wear the other one since, and you're not the only one. They sell them singly now, at the gate.";}},
@@ -5076,17 +5079,17 @@ function spEv(L,id){
   if(id==="sp_last")return ev("It's your last one. You've told them. You're "+L.age+", and you've been putting your boots on for ten minutes, because after this you won't be. The young ones have all gone quiet. One of them's got your picture on his bag. He's trying to hide it.",[
     {l:"Give him your boots",f:L=>{spStop(L,0);up("hap",7,"rep",5);prize(L,"s_splast");return "You played your last match of "+X+", and gave your boots to the one with your picture on his bag. You walked home in your socks. Everybody that you passed knew exactly what it meant, and nobody said a thing.";}},
     {l:"Ask if they need somebody for the small ones",f:L=>{spStop(L,2);c.n=0;up("hap",8,"rep",3);prize(L,"s_splast");return "You played your last match of "+X+", and asked if they needed anybody for the small ones. They did. There are nineteen of them. One's stuck in a tree. You start on Saturday.";}},
-    {l:"One more year",f:L=>{sk(-3);L.seen.sp_last=0;up("hap",2,"hea",-6);return "You were going to stop doing "+X+", and then you did one more year. You were slower than the referee. Nobody told you. They'd all started passing to you very gently.";}}]);
+    {l:"One more year",f:L=>{sk(-3);L.seen.sp_last=0;up("hap",2,"hea",-6);return "You were going to stop doing "+X+", and then you did one more year. You were slower than the referee. Nobody told you. They'd all started being very gentle with you.";}}]);
   if(id==="sp_worst")return ev("You've got one, in the small ones, who's the worst that you've ever seen. She runs the wrong way. She's kicked you twice. She's never missed a Saturday, and she gets there an hour early, and she's got the biggest grin on the whole field.",[
-    {l:"Put her on for the big one",f:L=>{up("hap",13,"rep",3);prize(L,"s_spworst");return "You put the worst one on for the big match. She ran the wrong way, and it hit her on the back of the head, and it went in. She doesn't know. She thinks that she meant it, and so does everybody, and so do you.";}},
+    {l:"Put her on for the big one",f:L=>{up("hap",13,"rep",3);prize(L,"s_spworst");return "You put the worst one on for the big match. She ran the wrong way, and "+(c.k==="foot"?"it hit her on the back of the head, and it went in":"straight into the best one that they'd got, and that was that. You'd won")+". She doesn't know. She thinks that she meant it, and so does everybody, and so do you.";}},
     {l:"Ask her what she likes about it",f:L=>{up("hap",10,"sma",1);return "You asked the worst one in the team what she liked about it. She thought. 'When everybody shouts my name,' she said. You'd always thought that they were shouting at her to stop. You've told them all to do it louder.";}},
     {l:"Teach her one thing",f:L=>{up("hap",10);return "You taught the worst one in the team just one thing. It took two years. It's how to fall over without minding. She teaches the others now. They're unbeatable, in a way.";}}]);
   if(id==="sp_shout")return ev("There's a father on the side, and he's shouting at his boy. The boy's seven. He's stopped running. He's looking at his feet, and he's holding on to the bottom of his shirt. They're all looking at you, to see what happens.",[
     {l:"Give the father a job",f:L=>{up("hap",9,"rep",4);return "A father was shouting at his boy, so you gave him the oranges to do. You need both hands for the oranges. He got rather good at it. By the summer he was cutting them into stars.";}},
     {l:"Stand in between",f:L=>{up("hap",8,"rep",3);prize(L,"s_spside");return "A father was shouting at his boy, so you went and stood in between, with your back to him, and didn't say a word. After a bit another parent did, and then all of them. The boy looked round. It was a wall, and it was on his side.";}},
     {l:"Tell the boy 'That's it!'",f:L=>{up("hap",10);return "A father was shouting at his boy, so you shouted 'That's it!', a good deal louder. The boy hadn't done anything. He looked at you, and he ran. You've shouted it at him every week since. He's never been told what 'it' is.";}}]);
-  if(id==="sp_old")return ev("It's a reunion. It's "+(c.team||T)+", all of you who are left. Somebody's brought the old shirts, and nobody can get one past the ears. Somebody's found the ball. It's gone flat. You're all looking at it. There's a bit of grass outside.",[
-    {l:"Go out and play",f:L=>{up("hap",13,"hea",-3);prize(L,"s_spold");return "You had a reunion of "+T+", and you all went out, and played. It lasted four minutes. Nobody ran. It was nil-nil, and somebody lost a tooth, and you'd have given all the rest of it for those four minutes.";}},
+  if(id==="sp_old")return ev("It's a reunion. It's "+(c.team||T)+", all of you who are left. Somebody's brought the old shirts, and nobody can get one past the ears. "+(isBall(c)?"Somebody's found the ball. It's gone flat.":"Somebody's found the whistle. It's got a wasp in it.")+" You're all looking at it. There's a bit of grass outside.",[
+    {l:"Go out and play",f:L=>{up("hap",13,"hea",-3);prize(L,"s_spold");return "You had a reunion of "+T+", and you all went out, and played. It lasted four minutes. Nobody hurried. It was a draw, and somebody lost a tooth, and you'd have given all the rest of it for those four minutes.";}},
     {l:"Tell the one about the bus",f:L=>{up("hap",11);return "You had a reunion of "+T+", and you told the one about the bus. You were stopped nine times, by people putting it right. There are eleven versions now. In one of them you won.";}},
     {l:"Set out all the chairs",f:L=>{up("hap",9);return "You had a reunion of "+T+", and you set out all the chairs, even the ones for people who weren't coming. Nobody moved them. When it got late, you all said good night to each one, by name.";}}]);
   // sp_win: the ones you've followed all your life
@@ -5097,11 +5100,11 @@ function spEv(L,id){
 }
 function spStory(L,q){
   const c=L.sp,F=L.fan;
-  if(F){F.dry++;if(F.dry>=5&&!q.length&&ch(L.age-F.at>=25&&!F.won?0.05:0.02)){F.last=F.dry;F.won++;F.dry=0;if(F.won>1){add(L,"hap",5);lg(L,cap1(F.n)+" won again. You'd only just got used to the last one.");}else{q.push(spEv(L,"sp_win"));return;}}}
+  if(F){F.dry++;if((F.w||L.world)===L.world&&F.dry>=5&&!q.length&&ch(L.age-F.at>=25&&!F.won?0.05:0.02)){F.last=F.dry;F.won++;F.dry=0;if(F.won>1){add(L,"hap",5);lg(L,cap1(F.n)+" won again. You'd only just got used to the last one.");}else{q.push(spEv(L,"sp_win"));return;}}}
   if(!c||L.jail)return;
   if(c.w!==L.world&&c.st){spStop(L,0);lg(L,"Nobody here's ever heard of "+c.team+".");return;}
   if(c.st&&c.city!==L.city&&c.lv<2){c.city=L.city;c.team=teamN(L,c.st===2?"kids":"a");c.opp=oppN(L);c.lv=0;lg(L,"You found a new team in "+plc(L.city)+". They're "+c.team+".");}
-  if(c.st===2){c.n++;add(L,"hap",1);const p=rr(5,10);c.pos=p;if(L.age>=82){spStop(L,0);lg(L,"You've stopped running the small ones. They ran you round the field, on their shoulders, and only dropped you once.");return;}if(c.n%3===1)lg(L,"Your small ones came "+posW(p)+" this year. "+pick(["Nobody told them.","They've asked for a cup, for effort. It's an egg cup.","One of them scored. It was in the right end, too."]));if(q.length)return;const o=Object.keys(SPCO).filter(e=>!L.seen[e]&&SPCO[e](L,c));if(o.length&&ch(0.3)){const e=pick(o);L.seen[e]=1;q.push(spEv(L,e));}return;}
+  if(c.st===2){c.n++;add(L,"hap",1);const p=rr(5,10);c.pos=p;if(L.age>=82){spStop(L,0);lg(L,"You've stopped running the small ones. They ran you round the field, on their shoulders, and only dropped you once.");return;}if(c.n%3===1)lg(L,"Your small ones came "+posW(p)+" this year. "+pick(["Nobody told them.","They've asked for a cup, for effort. It's an egg cup.",isBall(c)?"One of them scored. It was in the right end, too.":"One of them did it right. It was an accident, but still."]));if(q.length)return;const o=Object.keys(SPCO).filter(e=>!L.seen[e]&&SPCO[e](L,c));if(o.length&&ch(0.3)){const e=pick(o);L.seen[e]=1;q.push(spEv(L,e));}return;}
   if(c.st!==1){if(c.n>=5&&L.age>=60&&!L.seen.sp_old&&!q.length&&ch(0.12)){L.seen.sp_old=1;q.push(spEv(L,"sp_old"));}return;}
   if(c.lv>=2&&!(L.job&&L.job.sp)){c.lv=1;lg(L,"You're not paid for "+spN(c)+" any more. You've still got the shirt.");}
   c.n++;const mt=c.mt;c.mt=null;
@@ -5110,7 +5113,7 @@ function spStory(L,q){
   if(ch(a<40?0.35:0.15))add(L,"hea",1);if(ch(0.3))add(L,"hap",1);
   const f=Math.min(16,c.sk-SPNEED[c.lv])-8+rr(-20,20)+(mt===1?6:mt===-1?-4:0);c.pos=Math.max(1,Math.min(10,Math.round(5.5-f/6)));
   if(c.pos===1){c.cups++;add(L,"hap",4);add(L,"rep",2);prize(L,"s_spcup");lg(L,cap1(c.team)+" came first. "+pick(["The cup's got a dent in it. It was you.","You've each got it for a month. You're March.","There was a parade. It was one car, but it went round twice."]));}
-  else if(c.pos>=9||c.pos===2||c.n%4===1)lg(L,cap1(c.team)+" came "+posW(c.pos)+" this year."+(c.pos===2?" You don't want to talk about it.":c.pos>=9?" "+pick(["You've had some very nice letters.","Your coach has taken up fishing.","There's talk of a new ball."]):""));
+  else if(c.pos>=9||c.pos===2||c.n%4===1)lg(L,cap1(c.team)+" came "+posW(c.pos)+" this year."+(c.pos===2?" You don't want to talk about it.":c.pos>=9?" "+pick(["You've had some very nice letters.","Your coach has taken up fishing.",isBall(c)?"There's talk of a new ball.":"There's talk of new shorts."]):""));
   if(c.lv>=2&&c.sk<SPNEED[c.lv]-(a>=33?5:13)){if(a>=32){if(!L.seen.sp_last&&!q.length){L.seen.sp_last=1;q.push(spEv(L,"sp_last"));return;}}else{c.lv--;if(c.lv<2){if(L.job&&L.job.sp){L.jobsHeld.push(L.job.t);L.job=null;}lg(L,"You weren't asked back. You're not a professional "+spWho(c)+" any more.");}else{if(L.job)L.job.pay=Math.round(W(L).cost*3.2);lg(L,"They've stopped asking you to play for "+L.country+".");}}}
   if(c.lv>=2&&a>=40){if(!q.length){L.seen.sp_last=1;q.push(spEv(L,"sp_last"));}return;}
   if(c.lv===1&&a>=46){c.lv=0;lg(L,"You've gone back to playing for the road. They walk, mostly. There's a rule about it.");}
@@ -5147,6 +5150,7 @@ function openSport(){
   if(!c||!c.st){const no=L.age>70?"Your knees have asked you not to.":L.il?"Not until you're better.":"";h+=no?'<p class="note">'+no+'</p>':'<h4>Join a team</h4>';if(!no)Object.keys(SPORT).concat("own").forEach(k=>{const n=k==="own"?cap1((SPOWN[L.world]||SPOWN.prime)[0]):SPORT[k][0],d=k==="own"?(SPOWN[L.world]||SPOWN.prime)[1]+" Only on this Earth.":SPORT[k][2];act("j"+k,n,d,()=>spJoin(L,k));});}
   h+='<h4>Shout at somebody else</h4>';
   if(!F)act("fan","Pick a team to follow","It's for life. It's usually sad.",()=>{L.fan={n:teamN(L,"fan"),at:L.age,dry:rr(2,14),won:0,w:L.world};return "You've picked a team to follow. It's "+L.fan.n+". They haven't won anything for "+L.fan.dry+" years. You've bought the scarf, and it's already come undone at one end.";});
+  else if(F.w&&F.w!==L.world)h+='<p class="note">'+esc("You follow "+F.n+". Nobody here's ever heard of them. You've still got the scarf.")+'</p>';
   else{h+='<p class="note">'+esc("You follow "+F.n+". "+(F.won?"They've won "+(F.won>1?F.won+" times":"once")+", in your time. ":"You've never seen them win anything. ")+(F.dry?"It's been "+F.dry+" year"+(F.dry>1?"s":"")+".":"It was this year."))+'</p>';
     const g=Math.max(1,Math.round(W(L).cost*0.008)),w=[partner(L)].concat(young(L).filter(k=>k.age>=4),parents(L),relOf(L,r=>r.role==="Friend")).filter(Boolean).sort((a,b)=>b.close-a.close)[0];act("go","Go and watch them",w?"With "+first(w.name)+".":"There's always somebody to sit next to.",()=>{if(L.age>=18)L.cash-=g;add(L,"hap",2);if(w)w.close=clamp(w.close+rr(3,6));return "You went to watch "+F.n+(w?" with "+first(w.name):"")+". "+pick(["They lost. You had a pie. You'd go again tomorrow.","It was nil-nil, and it rained, and somebody's hat blew on to the pitch, and that was the best bit.","They won. You didn't know what your face was supposed to do.","They were winning until you came back with the tea. You're not allowed to get the tea any more."]);},L.age>=18?fmt(L,g):"");}
   sheet("Sports",h,openActs);bind(m);
@@ -7660,9 +7664,9 @@ function homeEv(L,id){
   // u_flip: the other way round
   const bad=h.how==="thrown";
   return ev(cap1(N)+" is "+r.age+" and can't manage the stairs any more. "+T+"'s on your step with a lamp. "+(bad?"'I know what I said to you,' "+t[0]+" says. 'I'll pay rent.'":"'I won't be any trouble,' "+t[0]+" says. 'You were, but I won't be.'"),[
-    {l:"Move "+t[1]+" in",f:L=>{r.close=clamp(r.close+25);add(L,"hap",11);prize(L,"s_lamp");return "You moved "+N+" in. "+T+"'s rearranged all the spoons, and the lamp's in the good corner. You've not slept so well in years.";}},
-    {l:"Read "+t[1]+" the rules",f:L=>{r.close=clamp(r.close+18);add(L,"hap",13);prize(L,"s_lamp");return "You told "+N+" that there'd be rent, washing-up, and in by ten. "+T+" looked at you for a long time, and then you both laughed until somebody banged on the wall. "+T+" was in at eleven.";}},
-    {l:"Pay for somewhere nice",f:L=>{const v=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.4));L.cash-=v;r.close=clamp(r.close-6);add(L,"hap",-3);return "You found "+N+" somewhere nice"+(v?", for "+fmt(L,v):"")+". It's got a garden. "+T+" tells everybody there that you chose it.";}},
+    {l:"Move "+t[1]+" in",f:L=>{r.close=clamp(r.close+25);r.inn=1;add(L,"hap",11);prize(L,"s_lamp");return "You moved "+N+" in. "+T+"'s rearranged all the spoons, and the lamp's in the good corner. You've not slept so well in years.";}},
+    {l:"Read "+t[1]+" the rules",f:L=>{r.close=clamp(r.close+18);r.inn=1;add(L,"hap",13);prize(L,"s_lamp");return "You told "+N+" that there'd be rent, washing-up, and in by ten. "+T+" looked at you for a long time, and then you both laughed until somebody banged on the wall. "+T+" was in at eleven.";}},
+    {l:"Pay for somewhere nice",f:L=>{const v=Math.min(Math.max(L.cash,0),Math.round(W(L).cost*0.4));L.cash-=v;r.inn=2;r.close=clamp(r.close-6);add(L,"hap",-3);return "You found "+N+" somewhere nice"+(v?", for "+fmt(L,v):"")+". It's got a garden. "+T+" tells everybody there that you chose it.";}},
     {l:"Say that there's no room",f:L=>{r.close=clamp(r.close-30);add(L,"hap",-13);return "You told "+N+" that there wasn't any room. "+T+" said that "+t[0]+" quite understood, and picked up the lamp.";}}]);
 }
 function homeYear(L,q){
@@ -7670,7 +7674,7 @@ function homeYear(L,q){
   if(!h.in){
     const r=L.rel.find(x=>x.id===h.by&&x.alive&&!x.gone);if(q.length)return;
     if(/thrown|stormed/.test(h.how||"")&&r&&L.age-h.out>=4&&!L.seen.u_tea&&ch(0.35)){L.seen.u_tea=1;return go("u_tea");}
-    const old=ps.find(x=>x.age>=75);if(old&&L.age>=38&&!L.seen.u_flip&&ch(0.25)){L.seen.u_flip=1;h.by=old.id;go("u_flip");}
+    const old=ps.some(x=>x.inn===1)?null:ps.find(x=>x.age>=75&&!x.inn);if(old&&L.age>=38&&!L.seen.u_flip&&ch(0.25)){L.seen.u_flip=1;h.by=old.id;go("u_flip");}
     return;
   }
   if(!ps.length){h.in=0;h.neg=h.deal=null;return;}
@@ -7955,7 +7959,7 @@ function ageUp(L){
   else if(L.retired&&L.pension){income=L.pension;}
   if(L.shop)income+=shopYear(L);
   if(L.age>=18)income+=rentYear(L)+postPay(L);
-  if(L.age>=18&&!L.jail){yearMoney(L,income);worthYear(L);debtTrouble(L,q);tenYear(L);}
+  if(L.age>=18&&!L.jail){yearMoney(L,income);worthYear(L);debtTrouble(L,q);tenYear(L,q);}
   else{if(L.jail)tenYear(L);L.cash+=income;L.fin=null;}
   // stats drift
   const s=L.s;
