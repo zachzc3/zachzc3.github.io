@@ -2,6 +2,13 @@
 
 Set your standards for men or women and see what share of real people in a metro area, a state or the whole U.S. meet all of them. Static page: `index.html`, `calc.js` (the arithmetic) and `cells/` (packed records). Serve the folder over HTTP to run it locally.
 
+## Features
+
+- **Top toolbar, active filter pills, presets & undo**: see all active standards at a glance, remove any single standard in one click, jump to quick presets, reset all standards from the top or bottom, and undo recent changes (or press `Ctrl+Z` / `Cmd+Z`).
+- **Breakdown views**: switch "What each standard costs you" between leave-one-out impact (with one-click **Drop** buttons) and a **Step-by-step funnel** showing how the pool narrows jointly as each standard is added.
+- **Searchable places & rankings**: type to jump to any of the 51 states or 187 metro areas, filter the ranked list by name, and sort rankings by **%** or **total matches**.
+- **Saved snapshots, sharing & theme**: save up to 6 scenarios locally to reload and compare, copy a shareable link or text summary, generate a 1080×1350 result card image, and toggle light/dark mode.
+
 ## How it counts
 
 - **Census person records** (American Community Survey PUMS, 2022–2024, 8 million adults outside institutions): age, relationship status, income (2024 dollars), education, race, kids at home, living with parents, job type, college major, veteran status, homeownership. Everything is counted jointly, never by multiplying separate percentages. Large places are sampled down to 30,000 weighted groups per sex (200,000 for the U.S.).
