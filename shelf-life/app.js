@@ -5,7 +5,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const GC = ['#f26b21', '#e0b13a', '#a98be0', '#57bde3', '#ec6363', '#a6a6a6', '#f39abb', '#5fd3b4', '#ffd23f', '#cfa274', '#97bdf0', '#bcd770'];
 const GS = ['Literary', 'Classic', 'Fantasy', 'Sci-fi', 'Mystery', 'Horror', 'Romance', 'YA', "Children's", 'Historical', 'Nonfiction', 'Poetry & drama'];
 const LISTS = {M: 'Modern Library 100', T: 'TIME 100 Novels', G: 'The Guardian 100', L: 'Le Monde 100', P: 'Pulitzer Prize', K: 'Booker Prize', N: 'National Book Award', H: 'Hugo Award', E: 'Nebula Award', Y: 'Newbery Medal', C: 'Carnegie Medal'};
-let G = [], B = [], A = [], AM = new Map(), BEST = [], BY = new Map(), AU = new Map();
+let G = [], B = [], A = [], AM = new Map(), BEST = [], BY = new Map(), AU = new Map(), current = null;
 const yr = y => y < 0 ? (-y) + ' BC' : String(y);
 const yrs = (a, b) => a == null ? '' : (a === b ? yr(a) : yr(a) + '–' + yr(b));
 const mil = s => s == null ? '' : s >= 1 ? (s >= 100 ? Math.round(s) : +s.toFixed(1)) + ' million' : Math.round(s * 1000).toLocaleString() + ',000';
@@ -21,6 +21,73 @@ const slug = s => fold(s).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '')
 // Other names people know a book by, for search and guessing.
 const ALSO = {'Nineteen Eighty-Four': '1984', "Harry Potter and the Sorcerer's Stone": "Harry Potter and the Philosopher's Stone", 'The Golden Compass': 'Northern Lights', "Alice's Adventures in Wonderland": 'Alice in Wonderland', 'Frankenstein': 'The Modern Prometheus', 'Moby-Dick': 'Moby Dick', 'One Hundred Years of Solitude': '100 Years of Solitude', 'Catch-22': 'Catch 22', 'Slaughterhouse-Five': 'Slaughterhouse 5'};
 let MINE = store.get('mine', {}); if (!MINE || typeof MINE !== 'object') MINE = {}; // book slug -> 'r' (read) or 'w' (want to read)
+let hiMine = !!store.get('hiMine', false);
+const mineCount = () => Object.keys(MINE).length;
+function toast(msg) {
+  const n = document.createElement('div'); n.className = 'toast'; n.setAttribute('role', 'status'); n.textContent = msg;
+  document.body.append(n); setTimeout(() => n.remove(), 2400);
+}
+async function shareText(text) {
+  if (window.shareProject) return window.shareProject('Shelf Life', text);
+  try { await navigator.clipboard.writeText(text); toast('Result copied to clipboard'); }
+  catch { window.prompt('Copy your result', text); }
+}
+
+// ---------- theme, classic covers & nav edge fade ----------
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches; };
+function syncTheme() {
+  const d = isDark();
+  $('themeBtn').textContent = d ? 'Light mode' : 'Dark mode';
+  $('themeBtn').setAttribute('aria-pressed', d);
+  if (current === 'map') paintMap();
+}
+$('themeBtn').onclick = () => {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('shelf-theme', next); } catch {}
+  syncTheme();
+};
+new MutationObserver(syncTheme).observe(document.documentElement, {attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', syncTheme);
+syncTheme();
+
+function syncCovers() {
+  const on = document.documentElement.dataset.covers === 'classic';
+  $('covBtn').setAttribute('aria-pressed', on);
+}
+$('covBtn').onclick = () => {
+  const on = document.documentElement.dataset.covers === 'classic';
+  if (on) delete document.documentElement.dataset.covers; else document.documentElement.dataset.covers = 'classic';
+  try { localStorage.setItem('shelf-covers', on ? 'all' : 'classic'); } catch {}
+  syncCovers();
+};
+syncCovers();
+
+function syncNavFade() {
+  const nav = $('nav'), w = $('navWrap'); if (!nav || !w) return;
+  w.classList.toggle('fade-l', nav.scrollLeft > 2);
+  w.classList.toggle('fade-r', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2);
+}
+$('nav').addEventListener('scroll', syncNavFade, {passive: true});
+addEventListener('resize', syncNavFade);
+
+function syncMineToggles() {
+  const n = mineCount(), active = hiMine && n > 0;
+  for (const id of ['crMine', 'mpMine', 'scMine', 'bsMine']) {
+    const el = $(id); if (!el) continue;
+    el.setAttribute('aria-pressed', active);
+    el.textContent = n ? `Highlight my books (${n})` : 'Highlight my books';
+  }
+}
+function toggleHiMine() {
+  if (!mineCount()) { toast('Mark books as Read or Want on All books or My shelf first.'); return; }
+  hiMine = !hiMine; store.set('hiMine', hiMine); syncMineToggles();
+  if (current === 'critics') drawCritics();
+  else if (current === 'map') updateMap();
+  else if (current === 'school') renderSchool();
+  else if (current === 'best-sellers') setBestYear(bsY);
+}
+for (const id of ['crMine', 'mpMine', 'scMine', 'bsMine']) $(id).onclick = toggleHiMine;
 
 // ---------- covers, photos and live Wikipedia lookups ----------
 function cover(b, i) {
@@ -35,7 +102,7 @@ function pic(a) {
 }
 const WI = new Map(); let wikiOff = false, wikiBusy = false, wikiFails = 0;
 function applyWiki() {
-  for (const img of document.querySelectorAll('img[data-w]:not([src])')) { const w = WI.get(img.dataset.w); if (w && w.img) img.src = w.img; }
+  for (const img of document.querySelectorAll('img[data-w]:not([src])')) { const w = WI.get(img.dataset.w); if (w && w.img) { img.src = w.img; if (img.complete && img.naturalWidth) img.classList.add('on'); } }
   for (const sum of document.querySelectorAll('[data-sum]')) if (!sum.textContent) { const w = WI.get(sum.dataset.sum); if (w && w.ex) sum.textContent = w.ex; }
 }
 function loadWiki(extra) {
@@ -60,7 +127,8 @@ function loadWiki(extra) {
     wikiBusy = false; wikiFails = 0; applyWiki(); loadWiki();
   }).catch(() => { wikiBusy = false; if (++wikiFails >= 3) wikiOff = true; else setTimeout(() => loadWiki(titles), 2500 * wikiFails); });
 }
-document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.w) { t.removeAttribute('src'); t.removeAttribute('data-w'); } }, true);
+document.addEventListener('load', e => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.w && t.naturalWidth) t.classList.add('on'); }, true);
+document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && t.dataset.w) { t.classList.remove('on'); t.removeAttribute('src'); t.removeAttribute('data-w'); } }, true);
 const afterRender = () => requestAnimationFrame(() => { applyWiki(); loadWiki(); });
 
 // ---------- dialogs ----------
@@ -104,7 +172,7 @@ function drawBook(i) {
    <p style="margin:0 0 6px">by <button type="button" class="alink" data-au="${esc(b.a)}">${esc(b.a)}</button></p>
    <p class="sm" style="margin:0 0 10px">${esc(yr(b.y))} · ${esc(G[b.g])}${b.h ? ' · ' + (b.h === 1 ? 'one of the most assigned books in US high schools' : 'often assigned in US high schools') : ''}</p>
    <div class="marks">${markBtns(b, 'btn')}</div><p data-sum="${esc(b.w || '')}" style="margin:0"></p></div></div>
-   <div class="kv">${b.r ? `<div><span>Goodreads</span><b>${b.r.toFixed(2)}</b>${b.n ? ` <span>${kN(b.n)} ratings</span>` : ''}</div>` : ''}${b.s ? `<div><span>Copies sold</span><b>${milS(b.s)}</b><span>${b.sw ? 'Wikipedia estimate' : 'reported estimate'}</span></div>` : ''}${b.c ? `<div><span>Critics' score</span><b>${b.c}</b><span>${b.l.length} list${b.l.length > 1 ? 's' : ''} or prizes</span></div>` : ''}${best ? `<div><span>US top 10 of the year</span><b>${esc(best)}</b></div>` : ''}</div>
+   <div class="kv">${b.r ? `<div><span>Goodreads</span><b>${b.r.toFixed(2)}</b>${b.n ? ` <span>${kN(b.n)} ratings</span>` : ''}</div>` : ''}${b.s ? `<div><span>Copies sold</span><b>${milS(b.s)}</b><span>${b.sw ? 'Wikipedia estimate' : 'reported estimate'}</span></div>` : ''}${b.c ? `<div><span>Critics' score</span><b>${b.c}</b><span>${b.l.length} list${b.l.length === 1 ? '' : 's'} or prize${b.l.length === 1 ? '' : 's'}</span></div>` : ''}${best ? `<div><span>US top 10 of the year</span><b>${esc(best)}</b></div>` : ''}</div>
    ${b.l ? `<p class="sm" style="margin:0 0 10px">On: ${b.l.split('').map(c => esc(LISTS[c])).join(', ')}</p>` : ''}
    ${pl ? `<h3 style="font-size:16px;margin-top:14px">Where it's set</h3><ul style="margin:0;padding-left:20px">${pl}</ul>` : ''}${wl ? `<p class="sm">Set in a made-up world: ${wl}</p>` : ''}
    ${films ? `<h3 style="font-size:16px;margin-top:14px">On screen</h3><ul style="margin:0;padding-left:20px">${films}</ul><p class="sm" style="margin-top:4px">${b.r && hasAd(b) ? `The book rates higher on Goodreads than ${bp(b)}% of the adapted books here; the winner is whichever version ranks higher on its own site (movies judged on ${SRC[adSrc][0]}).` : ''}</p>` : ''}
@@ -145,17 +213,29 @@ document.addEventListener('click', e => {
 });
 
 // ---------- my shelf marks ----------
+function syncAllMarks() {
+  for (const c of document.querySelectorAll('.cv[data-k]')) { const m = MINE[c.dataset.k]; if (m) c.dataset.m = m; else delete c.dataset.m; }
+  for (const b of document.querySelectorAll('[data-mk]')) b.setAttribute('aria-pressed', MINE[b.dataset.mk] === b.dataset.mark);
+  syncMineToggles();
+}
 function setMark(k, m) {
   if (MINE[k] === m) delete MINE[k]; else MINE[k] = m;
   store.set('mine', MINE);
-  for (const c of document.querySelectorAll('.cv[data-k]')) if (c.dataset.k === k) { if (MINE[k]) c.dataset.m = MINE[k]; else delete c.dataset.m; }
-  for (const b of document.querySelectorAll('[data-mk]')) if (b.dataset.mk === k) b.setAttribute('aria-pressed', MINE[k] === b.dataset.mark);
+  syncAllMarks();
   if (current === 'my-shelf') renderMine();
+  else if (hiMine) {
+    if (current === 'critics') drawCritics();
+    else if (current === 'map') updateMap();
+    else if (current === 'school') renderSchool();
+    else if (current === 'best-sellers') setBestYear(bsY);
+  }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-mark]'); if (b) setMark(b.dataset.mk, b.dataset.mark); });
-addEventListener('storage', e => { if (e.key === 'shelf-mine') { MINE = store.get('mine', {}) || {}; done.clear(); RENDER[current](); done.add(current); } });
-const row = (i, sub, v, n) => { const b = B[i]; return `<li data-b="${i}">${n != null ? `<span class="n">${n}</span>` : '<span></span>'}<div>${cover(b)}</div><div><button type="button" class="tt lk">${esc(b.t)}</button><div class="sub">${esc(b.a)}${sub ? ' · ' + esc(sub) : ''}</div></div><span class="v">${esc(v || '')}</span></li>`; };
-const tile = i => { const b = B[i]; return `<button type="button" class="bk" data-b="${i}">${cover(b)}<div class="t">${esc(b.t)}</div><div class="s">${esc(b.a)}</div></button>`; };
+addEventListener('storage', e => { if (e.key === 'shelf-mine') { MINE = store.get('mine', {}) || {}; syncAllMarks(); done.clear(); RENDER[current](); done.add(current); } });
+const markPill = k => { const m = MINE[k]; return m === 'r' ? '<span class="pill r">Read</span>' : m === 'w' ? '<span class="pill w">Want</span>' : ''; };
+const row = (i, sub, v, n, hi) => { const b = B[i], m = hi ? MINE[b.k] : ''; return `<li data-b="${i}"${m ? ` class="hi-${m}"` : ''}>${n != null ? `<span class="n">${n}</span>` : '<span></span>'}<div>${cover(b)}</div><div><button type="button" class="tt lk">${esc(b.t)}</button>${hi ? markPill(b.k) : ''}<div class="sub">${esc(b.a)}${sub ? ' · ' + esc(sub) : ''}</div></div><span class="v">${esc(v || '')}</span></li>`; };
+const tileMeta = (i, meta) => { const b = B[i]; return `<button type="button" class="bk" data-b="${i}">${cover(b)}<div class="t">${esc(b.t)}</div><div class="s">${esc(b.a)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</button>`; };
+const tile = i => tileMeta(i, '');
 
 // ---------- the bookshelf ----------
 const spineF = (b, w, h) => Math.max(11, Math.min(20, w * .56, (h - 78) / (b.t.length * .47))).toFixed(1); // shrink long titles to fit
@@ -173,6 +253,7 @@ function spinesHTML(list, how) {
 }
 function renderSpines() {
   const how = $('spSort').value, el = $('spines');
+  $('spSub').textContent = `All ${B.length} books here. Thicker spines are more widely read; taller ones are better rated.`;
   el.innerHTML = spinesHTML(B.map((b, i) => i), how);
   el.scrollLeft = 0;
   $('spInfo').textContent = 'Scroll along the shelf and pull out a book.';
@@ -226,7 +307,15 @@ $('shelves').addEventListener('click', e => { const b = e.target.closest('[data-
 // ---------- all books ----------
 let bkMore = 60;
 const eachBook = f => B.map((b, i) => i).filter(i => f(B[i]));
-const markTile = i => `<div>${tile(i)}<div class="qm">${markBtns(B[i], '')}</div></div>`;
+function bookMeta(b, s) {
+  const parts = [yr(b.y)];
+  if (s === 'c' && b.c) parts.push('Critics ' + b.c);
+  else if (s === 's' && b.s) parts.push(milS(b.s) + ' sold');
+  else if (b.r) parts.push('★ ' + b.r.toFixed(2));
+  if (s === 'n' && b.n) parts.push(kN(b.n));
+  return parts.join(' · ');
+}
+const markTile = (i, meta) => `<div class="bcard">${tileMeta(i, meta)}<div class="qm">${markBtns(B[i], '')}</div></div>`;
 function renderBooks() {
   const t = fold($('bkFind').value.trim()), g = +$('bkGenre').value, era = $('bkEra').value, only = $('bkOnly').value, s = $('bkSort').value;
   const [lo, hi] = era ? era.split(',').map(Number) : [-1e9, 1e9];
@@ -235,7 +324,7 @@ function renderBooks() {
   const num = f => (p, q) => (f(B[q]) ?? -1e9) - (f(B[p]) ?? -1e9);
   list.sort(s === 't' ? (p, q) => B[p].t.replace(/^(The|A|An) /, '').localeCompare(B[q].t.replace(/^(The|A|An) /, '')) : num({n: b => b.n, r: b => b.r, c: b => b.c, s: b => b.s, new: b => b.y, old: b => -b.y}[s]));
   $('bkCount').textContent = list.length ? `${list.length} book${list.length === 1 ? '' : 's'}` : 'No books match. Try fewer filters.';
-  $('bkGrid').innerHTML = list.slice(0, bkMore).map(markTile).join('');
+  $('bkGrid').innerHTML = list.slice(0, bkMore).map(i => markTile(i, bookMeta(B[i], s))).join('');
   $('bkMoreP').hidden = list.length <= bkMore;
   $('bkMore').textContent = `Show ${Math.min(60, list.length - bkMore)} more of ${list.length - bkMore}`;
   afterRender();
@@ -244,11 +333,99 @@ function renderBooks() {
 $('bkMore').onclick = () => { const at = bkMore; bkMore += 60; renderBooks(); $('bkGrid').children[at]?.querySelector('button').focus({preventScroll: true}); };
 
 // ---------- my shelf ----------
+function setMyMsg(text) { const el = $('myMsg'); if (!text) { el.hidden = true; el.textContent = ''; return; } el.textContent = text; el.hidden = false; }
+function parseCSV(text) {
+  const rows = []; let row = [], val = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"' && text[i + 1] === '"') { val += '"'; i++; } else if (ch === '"') q = false; else val += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(val); val = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(val); rows.push(row); row = []; val = ''; }
+    else val += ch;
+  }
+  if (val.length || row.length) { row.push(val); rows.push(row); }
+  return rows;
+}
+function normTitle(s) {
+  return fold(String(s || '').replace(/\s*\([^)]*#\d+[^)]*\)\s*$/, '').replace(/\s*:\s*a novel\b.*$/i, '')).replace(/^(the|a|an)\s+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function lastName(s) { const p = fold(s).replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim().split(/\s+/); return p[p.length - 1] || ''; }
+function importGoodreadsCSV(text) {
+  const rows = parseCSV(text.replace(/^\uFEFF/, '')).filter(r => r.some(c => c.trim()));
+  if (rows.length < 2) return setMyMsg('That file did not look like a Goodreads CSV export.');
+  const hdr = rows[0].map(c => c.trim().toLowerCase());
+  const ti = hdr.indexOf('title'), ai = hdr.indexOf('author'), si = hdr.indexOf('exclusive shelf'), bsi = hdr.indexOf('bookshelves');
+  if (ti < 0) return setMyMsg('Could not find a Title column in that CSV. Export from Goodreads → My Books → Import and export.');
+  const byTA = new Map(), byT = new Map(), dupT = new Set();
+  const addKey = (nt, ln, b) => {
+    if (!nt) return;
+    byTA.set(nt + '|' + ln, b);
+    if (byT.has(nt) && byT.get(nt) !== b) dupT.add(nt); else byT.set(nt, b);
+  };
+  for (const b of B) {
+    const ln = lastName(b.a);
+    addKey(normTitle(b.t), ln, b);
+    if (ALSO[b.t]) addKey(normTitle(ALSO[b.t]), ln, b);
+  }
+  let matched = 0, readN = 0, wantN = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i], rawT = r[ti] || '', rawA = ai >= 0 ? (r[ai] || '') : '';
+    const shelf = (si >= 0 ? r[si] : bsi >= 0 ? r[bsi] : '').trim().toLowerCase();
+    const mark = shelf === 'read' ? 'r' : (shelf === 'to-read' || shelf === 'currently-reading' || shelf === 'want-to-read') ? 'w' : '';
+    if (!mark) continue;
+    const nt = normTitle(rawT), nt2 = normTitle(rawT.replace(/\s*\([^)]+\)\s*$/, '')), ln = lastName(rawA);
+    const b = byTA.get(nt + '|' + ln) || byTA.get(nt2 + '|' + ln) || (!dupT.has(nt) && byT.get(nt)) || (!dupT.has(nt2) && byT.get(nt2));
+    if (!b) continue;
+    if (MINE[b.k] !== 'r' || mark === 'r') MINE[b.k] = mark;
+    matched++; if (mark === 'r') readN++; else wantN++;
+  }
+  if (!matched) return setMyMsg('No matching books found in that CSV. Make sure it has Read or To-Read shelves from Goodreads.');
+  store.set('mine', MINE); syncAllMarks(); renderMine();
+  setMyMsg(`Imported ${matched} matching book${matched === 1 ? '' : 's'} from Goodreads (${readN} read, ${wantN} want to read).`);
+}
+$('myGrBtn').onclick = () => $('myGrFile').click();
+$('myGrFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  f.text().then(importGoodreadsCSV).catch(() => setMyMsg('Could not read that CSV file.'));
+});
+$('myExpBtn').onclick = () => {
+  const payload = JSON.stringify({app: 'shelf-life', version: 1, exportedAt: new Date().toISOString(), mine: MINE}, null, 2);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([payload], {type: 'application/json'}));
+  a.download = 'shelf-life-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setMyMsg(`Exported ${mineCount()} marked book${mineCount() === 1 ? '' : 's'} to shelf-life-backup.json.`);
+};
+$('myImpBtn').onclick = () => $('myImpFile').click();
+$('myImpFile').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  f.text().then(txt => {
+    const j = JSON.parse(txt), src = j && typeof j === 'object' && j.mine && typeof j.mine === 'object' ? j.mine : j;
+    if (!src || typeof src !== 'object') throw 0;
+    const valid = new Set(B.map(b => b.k)); let n = 0;
+    for (const [k, v] of Object.entries(src)) if (valid.has(k) && (v === 'r' || v === 'w')) { MINE[k] = v; n++; }
+    if (!n) return setMyMsg('No valid Shelf Life marks found in that backup file.');
+    store.set('mine', MINE); syncAllMarks(); renderMine();
+    setMyMsg(`Restored ${n} book mark${n === 1 ? '' : 's'} from backup.`);
+  }).catch(() => setMyMsg('Could not parse that backup JSON file.'));
+});
+$('myShareBtn').onclick = () => {
+  const read = eachBook(b => MINE[b.k] === 'r'), want = eachBook(b => MINE[b.k] === 'w');
+  const rated = read.filter(i => B[i].r), avg = rated.length ? (rated.reduce((s, i) => s + B[i].r, 0) / rated.length).toFixed(2) : null;
+  const old = read.length ? read.reduce((p, q) => B[q].y < B[p].y ? q : p) : null;
+  const hs = eachBook(b => b.h === 1), hsR = hs.filter(i => MINE[B[i].k] === 'r').length;
+  const lines = [`My Shelf Life: ${read.length}/${B.length} famous books read${want.length ? `, ${want.length} want to read` : ''}`];
+  if (avg) lines.push(`Average Goodreads rating: ★ ${avg}`);
+  if (old != null) lines.push(`Oldest read: ${B[old].t} (${yr(B[old].y)})`);
+  if (read.length) lines.push(`High school staples: ${hsR}/${hs.length}`);
+  shareText(lines.join('\n'));
+};
 function renderMine() {
   const read = eachBook(b => MINE[b.k] === 'r'), want = eachBook(b => MINE[b.k] === 'w');
+  $('myShareBtn').hidden = !read.length && !want.length;
   const pop = l => l.slice().sort((p, q) => (B[q].n || 0) - (B[p].n || 0));
+  const card = i => markTile(i, bookMeta(B[i], 'r'));
   if (!read.length && !want.length) {
-    $('myBody').innerHTML = `<p style="max-width:60ch">Nothing here yet. Mark the ones you've read below to see how far you are through the school shelf and the critics' lists, and what to read next.</p><h3 style="margin-top:22px">Start with the ones most people have read</h3><div class="bgrid">${pop(eachBook(() => true)).slice(0, 18).map(markTile).join('')}</div><p style="margin-top:22px"><a href="#books">See all ${B.length} books</a></p>`;
+    $('myBody').innerHTML = `<p style="max-width:60ch">Nothing here yet. Mark the ones you've read below (or import your Goodreads CSV above) to see how far you are through the school shelf and the critics' lists, and what to read next.</p><h3 style="margin-top:22px">Start with the ones most people have read</h3><div class="bgrid">${pop(eachBook(() => true)).slice(0, 18).map(card).join('')}</div><p style="margin-top:22px"><a href="#books">See all ${B.length} books</a></p>`;
     return afterRender();
   }
   let html = `<div class="facts"><div class="fact"><b>${read.length}</b><span>read, of ${B.length} here</span></div><div class="fact"><b>${want.length}</b><span>want to read</span></div>`;
@@ -258,7 +435,7 @@ function renderMine() {
     html += `<div class="fact"><b>${esc(B[old].t)}</b><span>the oldest you've read (${esc(yr(B[old].y))})</span></div>`;
   }
   html += '</div>';
-  const grid = (t, l) => l.length ? `<h3 style="margin-top:26px">${t}</h3><div class="bgrid">${l.map(markTile).join('')}</div>` : '';
+  const grid = (t, l) => l.length ? `<h3 style="margin-top:26px">${t}</h3><div class="bgrid">${l.map(card).join('')}</div>` : '';
   html += grid('Want to read', pop(want));
   if (read.length) {
     // Suggestions: score every unmarked book by its closest matches among those read.
@@ -271,7 +448,7 @@ function renderMine() {
     const gen = G.map((g, k) => [g, read.filter(i => B[i].g === k).length, '']).filter(x => x[1]).sort((p, q) => q[1] - p[1]);
     html += `<div class="split" style="margin-top:30px"><div class="card"><h3>How far through each list you are</h3><p class="note" style="margin-bottom:10px">Counts only the books on this site.</p><div class="bars">${prog.map(([n, a, b]) => `<div class="bar" style="cursor:default"><span>${esc(n)}</span><div class="tr"><i style="width:${a / b * 100}%"></i></div><b>${a} of ${b}</b></div>`).join('')}</div></div><div class="card"><h3>What you read</h3><div class="bars">${barsHTML(gen, gen[0][1], v => v)}</div></div></div>`;
   }
-  html += read.length ? `<h3 style="margin-top:26px">Read</h3><div class="spines">${spinesHTML(read, 'y')}</div><div class="bgrid" style="margin-top:16px">${pop(read).map(markTile).join('')}</div>` : '';
+  html += read.length ? `<h3 style="margin-top:26px">Read</h3><div class="spines">${spinesHTML(read, 'y')}</div><div class="bgrid" style="margin-top:16px">${pop(read).map(card).join('')}</div>` : '';
   // A click on a mark redraws this page, so put the focus back on the same button.
   const f = document.activeElement, key = f && f.closest('#myBody') && f.dataset.mk ? [f.dataset.mk, f.dataset.mark] : null;
   $('myBody').innerHTML = html;
@@ -306,6 +483,7 @@ sDlg.addEventListener('click', e => {
   if (r.dataset.yr) { bsY = +r.dataset.yr; stopBest(); renderBest(); done.add('best-sellers'); location.hash = '#best-sellers'; }
 });
 sDlg.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); sDlg.close(); return; }
   const l = [...$('sOut').querySelectorAll('.sr')], k = l.indexOf(document.activeElement);
   if (e.key === 'ArrowDown') (l[k + 1] || l[k])?.focus(); else if (e.key === 'ArrowUp' && k >= 0) (l[k - 1] || $('sIn')).focus(); else if (e.key === 'Enter' && e.target === $('sIn') && l[0]) l[0].click(); else return;
   e.preventDefault();
@@ -343,9 +521,10 @@ function renderBest() {
 function setBestYear(y) {
   bsY = Math.max(1900, Math.min(2024, y)); store.set('bsY', bsY);
   $('bsRange').value = bsY; $('bsYear').textContent = bsY;
-  const rows = BY.get(bsY) || [];
+  const rows = BY.get(bsY) || [], hi = hiMine && mineCount() > 0;
   $('bsListTitle').textContent = `The best-selling novels of ${bsY}`;
-  $('bsBoard').innerHTML = rows.map(r => r[4] >= 0 ? row(r[4], yr(B[r[4]].y) !== String(bsY) ? 'published ' + yr(B[r[4]].y) : '', '', r[1]) : `<li ${AM.has(r[3]) ? `data-au="${esc(r[3])}"` : ''}><span class="n">${r[1]}</span><div>${cover({t: r[2], a: r[3]})}</div><div>${AM.has(r[3]) ? `<button type="button" class="tt lk">${esc(r[2])}</button>` : `<div class="tt">${esc(r[2])}</div>`}<div class="sub">${esc(r[3])}</div></div><span></span></li>`).join('');
+  $('bsBoard').parentElement.classList.toggle('dim', hi && rows.some(r => r[4] >= 0 && MINE[B[r[4]].k]));
+  $('bsBoard').innerHTML = rows.map(r => r[4] >= 0 ? row(r[4], yr(B[r[4]].y) !== String(bsY) ? 'published ' + yr(B[r[4]].y) : '', '', r[1], hi) : `<li ${AM.has(r[3]) ? `data-au="${esc(r[3])}"` : ''}><span class="n">${r[1]}</span><div>${cover({t: r[2], a: r[3]})}</div><div>${AM.has(r[3]) ? `<button type="button" class="tt lk">${esc(r[2])}</button>` : `<div class="tt">${esc(r[2])}</div>`}<div class="sub">${esc(r[3])}</div></div><span></span></li>`).join('');
   const d = Math.floor(bsY / 10) * 10, c = new Map();
   for (const r of BEST) if (r[0] >= d && r[0] <= d + 9) c.set(r[3], (c.get(r[3]) || 0) + 1);
   const top = [...c].sort((p, q) => q[1] - p[1]).slice(0, 10);
@@ -381,15 +560,37 @@ $('crLegend').addEventListener('click', e => { const b = e.target.closest('[data
 function drawCritics() {
   const svg = $('crSvg'), W = svg.clientWidth || 800, H = Math.max(360, Math.min(560, W * .62));
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.style.height = H + 'px';
-  const m = {l: 46, r: 16, t: 18, b: 44}, y0 = 3.0, y1 = 4.7;
+  const m = {l: 58, r: 16, t: 18, b: 44}, y0 = 3.0, y1 = 4.7;
   const X = v => m.l + v / 100 * (W - m.l - m.r), Y = v => m.t + (1 - (Math.max(y0, Math.min(y1, v)) - y0) / (y1 - y0)) * (H - m.t - m.b);
   let s = '';
-  for (let v = 3; v <= 4.71; v += .25) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".12"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="currentColor" fill-opacity=".6">${v.toFixed(2)}</text>`;
+  for (let v = 3; v <= 4.71; v += .25) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".12"/><text x="${m.l - 10}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="currentColor" fill-opacity=".6">${v.toFixed(2)}</text>`;
   for (let v = 0; v <= 100; v += 20) s += `<line y1="${m.t}" y2="${H - m.b}" x1="${X(v)}" x2="${X(v)}" stroke="currentColor" stroke-opacity=".12"/><text x="${X(v)}" y="${H - m.b + 18}" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity=".6">${v}</text>`;
-  s += `<text x="${(W + m.l) / 2}" y="${H - 6}" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".75">Critics' score →</text><text transform="translate(13 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".75">Goodreads rating →</text>`;
+  s += `<text x="${(W + m.l) / 2}" y="${H - 6}" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".75">Critics' score →</text><text transform="translate(14 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="currentColor" fill-opacity=".75">Goodreads rating →</text>`;
   s += `<text x="${m.l + 10}" y="${m.t + 16}" font-size="13" font-weight="700" fill="currentColor" fill-opacity=".55">Readers love it, few lists</text><text x="${W - m.r - 10}" y="${H - m.b - 10}" text-anchor="end" font-size="13" font-weight="700" fill="currentColor" fill-opacity=".55">Critics love it, readers less so</text>`;
   const pts = B.map((b, i) => i).filter(i => B[i].c && B[i].r && !crOff.has(B[i].g)).sort((p, q) => (B[q].n || 0) - (B[p].n || 0));
-  for (const i of pts) { const b = B[i], jx = (hash(b.t) - .5) * 3.6; s += `<circle data-b="${i}" cx="${X(Math.max(0, Math.min(100, b.c + jx)))}" cy="${Y(b.r)}" r="${(3.5 + Math.sqrt(b.n || 1) / 9).toFixed(1)}" fill="${GC[b.g]}" fill-opacity=".85" stroke="var(--bg)" stroke-width="1.2" style="cursor:pointer"/>`; }
+  const hi = hiMine && mineCount() > 0;
+  const drawPt = (i, marked) => {
+    const b = B[i], jx = (hash(b.t) - .5) * 3.6, mk = MINE[b.k];
+    const op = hi ? (marked ? '1' : '.18') : '.78';
+    const st = hi && marked ? 'var(--ink)' : 'var(--bg)';
+    const sw = hi && marked ? '2.5' : '1.2';
+    const da = hi && mk === 'w' ? ' stroke-dasharray="3 2"' : '';
+    return `<circle data-b="${i}" cx="${X(Math.max(0, Math.min(100, b.c + jx)))}" cy="${Y(b.r)}" r="${(3.5 + Math.sqrt(b.n || 1) / 9).toFixed(1)}" fill="${GC[b.g]}" fill-opacity="${op}" stroke="${st}" stroke-width="${sw}"${da} style="cursor:pointer"/>`;
+  };
+  if (hi) {
+    for (const i of pts) if (!MINE[B[i].k]) s += drawPt(i, false);
+    for (const i of pts) if (MINE[B[i].k]) s += drawPt(i, true);
+    const myR = pts.filter(i => MINE[B[i].k] === 'r'), myW = pts.filter(i => MINE[B[i].k] === 'w');
+    if (myR.length) {
+      const ar = (myR.reduce((a, i) => a + B[i].r, 0) / myR.length).toFixed(2);
+      const ac = Math.round(myR.reduce((a, i) => a + B[i].c, 0) / myR.length);
+      $('crMineNote').textContent = `Solid ring: read (${myR.length}, avg ★ ${ar} · critics ${ac})${myW.length ? ` · Dashed ring: want (${myW.length})` : ''}`;
+    } else if (myW.length) $('crMineNote').textContent = `Dashed ring: ${myW.length} want-to-read book${myW.length === 1 ? '' : 's'} on this chart`;
+    else $('crMineNote').textContent = 'None of your marked books appear in the current genre filter.';
+  } else {
+    for (const i of pts) s += drawPt(i, false);
+    $('crMineNote').textContent = '';
+  }
   svg.innerHTML = s;
 }
 {
@@ -403,13 +604,18 @@ let scW = 0;
 function renderSchool() {
   const sb = B.filter(b => b.h && b.r), all = B.filter(b => b.r);
   const avg = l => l.reduce((s, b) => s + b.r, 0) / l.length;
+  const siteAvg = avg(all), avgPos = ((siteAvg - 3) / 1.65 * 100).toFixed(1);
   const best = sb.slice().sort((p, q) => q.r - p.r)[0], worst = sb.slice().sort((p, q) => p.r - q.r)[0];
-  $('scFacts').innerHTML = `<div class="fact"><b>${sb.length}</b><span>books on school reading lists</span></div><div class="fact"><b>${avg(sb).toFixed(2)}</b><span>their average Goodreads rating, against ${avg(all).toFixed(2)} for every book here</span></div><div class="fact"><b>${esc(best.t)}</b><span>the best-loved assignment (${best.r.toFixed(2)})</span></div><div class="fact"><b>${esc(worst.t)}</b><span>the least-loved assignment (${worst.r.toFixed(2)})</span></div>`;
+  $('scFacts').innerHTML = `<div class="fact"><b>${sb.length}</b><span>books on school reading lists</span></div><div class="fact"><b>${avg(sb).toFixed(2)}</b><span>their average Goodreads rating, against ${siteAvg.toFixed(2)} for every book here</span></div><div class="fact"><b>${esc(best.t)}</b><span>the best-loved assignment (${best.r.toFixed(2)})</span></div><div class="fact"><b>${esc(worst.t)}</b><span>the least-loved assignment (${worst.r.toFixed(2)})</span></div>`;
   for (const b of $('scWhich').children) b.setAttribute('aria-pressed', +b.dataset.k === scW);
   const s = $('scSort').value;
   const list = B.map((b, i) => i).filter(i => B[i].h && B[i].r && (!scW || B[i].h === scW)).sort((p, q) => s === 'y' ? B[p].y - B[q].y : s === 'n' ? (B[q].n || 0) - (B[p].n || 0) : B[q].r - B[p].r);
   const rs = list.map(i => B[i].r).sort((p, q) => p - q), q1 = rs[Math.floor(rs.length * .2)], q3 = rs[Math.floor(rs.length * .8)];
-  $('scBars').innerHTML = list.map(i => { const b = B[i]; const col = b.r <= q1 ? 'var(--bad)' : b.r >= q3 ? 'var(--good)' : 'var(--or)'; return `<div class="bar" data-b="${i}"><span><button type="button" class="lk sm-t">${esc(b.t)}</button> <span class="sm">${esc(b.a)}, ${esc(yr(b.y))}${b.f ? ' · filmed' : ''}</span></span><div class="tr"><i style="width:${Math.max(3, (b.r - 3) / 1.65 * 100)}%;background:${col}"></i></div><b>${b.r.toFixed(2)}</b></div>`; }).join('');
+  const hi = hiMine && mineCount() > 0;
+  const ticks = [3.0, 3.5, 4.0, 4.5].map(v => `<span style="left:${((v - 3) / 1.65 * 100).toFixed(1)}%">${v.toFixed(1)}</span>`).join('');
+  $('scScale').innerHTML = `<span>Goodreads scale (3.0–4.65)</span><div class="axis">${ticks}<span class="avg" style="left:${avgPos}%;bottom:13px">Avg ${siteAvg.toFixed(2)}</span></div><span></span>`;
+  $('scBars').classList.toggle('dim', hi && list.some(i => MINE[B[i].k]));
+  $('scBars').innerHTML = list.map(i => { const b = B[i], m = hi ? MINE[b.k] : ''; const col = b.r <= q1 ? 'var(--bad)' : b.r >= q3 ? 'var(--good)' : 'var(--or)'; return `<div class="bar${m ? ' hi-' + m : ''}" data-b="${i}"><span><button type="button" class="lk sm-t">${esc(b.t)}</button>${hi ? markPill(b.k) : ''} <span class="sm">${esc(b.a)}, ${esc(yr(b.y))}${b.f ? ' · filmed' : ''}</span></span><div class="tr"><i style="width:${Math.max(3, (b.r - 3) / 1.65 * 100)}%;background:${col}"></i><span class="ref" style="left:${avgPos}%" title="Site average ${siteAvg.toFixed(2)}"></span></div><b>${b.r.toFixed(2)}</b></div>`; }).join('');
 }
 $('scWhich').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; scW = +b.dataset.k; renderSchool(); });
 $('scSort').addEventListener('input', renderSchool);
@@ -468,10 +674,12 @@ function updateMap() {
   MP.shown = MP.pts.filter(p => p.y0 <= b && p.y1 >= a);
   $('mpYearOut').textContent = MP.whole ? yrs(e[2], Math.min(e[3], 2025)) : yr(MP.year);
   const books = [...new Set(MP.shown.map(p => p.i))].sort((p, q) => (B[q].n || 0) - (B[p].n || 0));
-  $('mpCount').textContent = `${books.length} book${books.length === 1 ? '' : 's'}, ${MP.shown.length} place${MP.shown.length === 1 ? '' : 's'}`;
+  const hi = hiMine && mineCount() > 0, myBooks = hi ? books.filter(i => MINE[B[i].k]) : [];
+  $('mpCount').textContent = `${books.length} book${books.length === 1 ? '' : 's'}, ${MP.shown.length} place${MP.shown.length === 1 ? '' : 's'}${hi ? ` · ${myBooks.length} on your shelf` : ''}`;
   $('mpTitle').textContent = MP.whole ? `Where stories happen: ${e[1].toLowerCase() === 'all time' ? 'all time' : e[1]}` : `Where stories happen in ${yr(MP.year)}`;
   $('mpListTitle').textContent = `Set in this window (${books.length})`;
-  $('mpBoard').innerHTML = books.slice(0, 60).map(i => { const ps = MP.shown.filter(p => p.i === i); return row(i, ps.map(p => p.n).join(', '), yrs(ps[0].y0, ps[0].y1)); }).join('') + (books.length > 60 ? `<li style="cursor:default"><span></span><span></span><span class="sub">and ${books.length - 60} more on the map</span></li>` : '');
+  $('mpBoard').parentElement.classList.toggle('dim', hi && myBooks.length > 0);
+  $('mpBoard').innerHTML = books.slice(0, 60).map(i => { const ps = MP.shown.filter(p => p.i === i); return row(i, ps.map(p => p.n).join(', '), yrs(ps[0].y0, ps[0].y1), null, hi); }).join('') + (books.length > 60 ? `<li style="cursor:default"><span></span><span></span><span class="sub">and ${books.length - 60} more on the map</span></li>` : '');
   paintMap(); afterRender();
 }
 function sizeMap() { const cv = $('mpCv'), w = cv.clientWidth || 800, h = Math.max(320, Math.min(560, w * .58)), dpr = devicePixelRatio || 1; if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; } return [w, h, dpr]; }
@@ -489,12 +697,22 @@ function paintMap() {
     if (MP.k / MP.k0 > 2.2) { c.lineWidth = .5; for (const r of MP.geo.states) for (const off of r.offs) { ring(r, off); c.stroke(); } }
   }
   const rad = Math.min(9, 4 + Math.log2(MP.k / MP.k0 + 1) * 1.6);
-  c.strokeStyle = cssColor('--bg'); c.lineWidth = 1.2;
-  for (const p of MP.shown) {
-    const [x, y] = P(p.lo, p.la); if (x < -10 || y < -10 || x > w + 10 || y > h + 10) continue;
-    c.beginPath(); c.arc(x, y, rad, 0, 7);
-    if (SEA.test(p.n)) { c.save(); c.lineWidth = 2.5; c.strokeStyle = GC[B[p.i].g]; c.stroke(); c.restore(); } // set at sea: an open ring
-    else { c.fillStyle = GC[B[p.i].g]; c.fill(); c.stroke(); }
+  const hi = hiMine && mineCount() > 0, ink = cssColor('--ink'), bg = cssColor('--bg');
+  const drawDot = (p, marked) => {
+    const [x, y] = P(p.lo, p.la); if (x < -12 || y < -12 || x > w + 12 || y > h + 12) return;
+    const r = hi && marked ? rad + 1.5 : rad;
+    c.save();
+    c.globalAlpha = hi ? (marked ? 1 : .18) : 1;
+    c.beginPath(); c.arc(x, y, r, 0, 7);
+    if (SEA.test(p.n)) { c.lineWidth = hi && marked ? 3 : 2.5; c.strokeStyle = GC[B[p.i].g]; c.stroke(); }
+    else { c.fillStyle = GC[B[p.i].g]; c.strokeStyle = hi && marked ? ink : bg; c.lineWidth = hi && marked ? 2.4 : 1.2; c.fill(); c.stroke(); }
+    c.restore();
+  };
+  if (hi) {
+    for (const p of MP.shown) if (!MINE[B[p.i].k]) drawDot(p, false);
+    for (const p of MP.shown) if (MINE[B[p.i].k]) drawDot(p, true);
+  } else {
+    for (const p of MP.shown) drawDot(p, false);
   }
 }
 function mapHit(e) {
@@ -542,7 +760,7 @@ const same = (st, a, b) => st === 's' ? Math.abs(a - b) <= Math.max(a, b) * .05 
 const pool = () => B.map((b, i) => i).filter(i => SETS[GM.set](B[i]) && STATS[GM.stat][1](B[i]) != null && (GM.stat !== 'r' || B[i].n >= 20));
 const bestKey = () => `best-${GM.mode}-${GM.stat}-${GM.set}`;
 function renderGames() {
-  const modes = [['mys', 's', 'Mystery book'], ['hl', 's', 'Higher or Lower: copies sold'], ['hl', 'r', 'Higher or Lower: Goodreads'], ['hl', 'y', 'Higher or Lower: year'], ['tl', 'y', 'Timeline: year published'], ['tl', 's', 'Timeline: copies sold']];
+  const modes = [['mys', 's', 'Mystery book'], ['hl', 's', 'Higher or Lower: sales'], ['hl', 'r', 'Higher or Lower: Goodreads'], ['hl', 'y', 'Higher or Lower: year'], ['tl', 'y', 'Timeline: year'], ['tl', 's', 'Timeline: sales']];
   $('gMode').innerHTML = modes.map(m => `<button type="button" data-m="${m[0]}" data-s="${m[1]}" aria-pressed="${GM.mode === m[0] && (m[0] === 'mys' || GM.stat === m[1])}">${esc(m[2])}</button>`).join('');
   $('gSetL').hidden = GM.mode === 'mys'; $('gSet').value = GM.set;
   if (GM.mode === 'mys') return drawMys();
@@ -563,7 +781,7 @@ function drawHL() {
   $('gBody').innerHTML = `<div class="score"><span><b>${h.streak}</b>streak</span><span><b>${Math.max(best, h.streak)}</b>best</span></div>
    <div class="duel">${side(A1, h.a, true)}<span class="or">vs</span>${side(B1, h.b, h.shown)}</div>
    <div class="msg ${h.ok == null ? '' : h.ok ? 'ok' : 'no'}" aria-live="polite">${h.ok == null ? '' : h.ok ? 'Right!' : `Not quite. Your streak ends at ${h.streak}.`}</div>
-   <div class="gbtns">${!h.shown ? `<button type="button" class="btn pri" data-g="hi">Higher</button><button type="button" class="btn pri" data-g="lo">Lower</button>` : h.ok ? `<button type="button" class="btn pri" data-g="next">Next book</button>` : `<button type="button" class="btn pri" data-g="again">Play again</button>`}<button type="button" class="btn" data-bk="${h.b}" ${h.shown ? '' : 'hidden'}>About this book</button></div>`;
+   <div class="gbtns">${!h.shown ? `<button type="button" class="btn pri" data-g="hi">Higher</button><button type="button" class="btn pri" data-g="lo">Lower</button>` : h.ok ? `<button type="button" class="btn pri" data-g="next">Next book</button>` : `<button type="button" class="btn pri" data-g="again">Play again</button><button type="button" class="btn" data-g="hlshare">Share result</button>`}<button type="button" class="btn" data-bk="${h.b}" ${h.shown ? '' : 'hidden'}>About this book</button></div>`;
   afterRender();
 }
 function drawTL() {
@@ -574,7 +792,7 @@ function drawTL() {
   const slot = k => t.over ? '' : `<button type="button" class="slot" data-slot="${k}" aria-label="Place it ${k === 0 ? 'at the top' : k === placed.length ? 'at the bottom' : 'between ' + esc(B[placed[k - 1]].t) + ' and ' + esc(B[placed[k]].t)}">Place here</button>`;
   const cur = B[t.cur];
   $('gBody').innerHTML = `<div class="score"><span><b>${t.placed.length - 1}</b>placed</span><span><b>${Math.max(best, t.placed.length - 1)}</b>best</span></div>
-   ${t.over ? `<div class="msg no" aria-live="polite">Not quite. ${esc(cur.t)} goes where it's outlined: ${esc(fmt(cur))}. You placed ${t.placed.length - 1}.</div><div class="gbtns" style="margin-bottom:14px"><button type="button" class="btn pri" data-g="tagain">Play again</button></div>`
+   ${t.over ? `<div class="msg no" aria-live="polite">Not quite. ${esc(cur.t)} goes where it's outlined: ${esc(fmt(cur))}. You placed ${t.placed.length - 1}.</div><div class="gbtns" style="margin-bottom:14px"><button type="button" class="btn pri" data-g="tagain">Play again</button><button type="button" class="btn" data-g="tlshare">Share result</button></div>`
     : `<div class="place"><div>${cover(cur)}</div><div><span class="sm">Place this book</span><h3 style="margin:2px 0">${esc(cur.t)}</h3><p class="sm" style="margin:0">${esc(cur.a)}${GM.stat === 's' ? ', ' + esc(yr(cur.y)) : ''}</p></div></div><div class="msg ok" aria-live="polite">${t.ok ? 'Right!' : ''}</div>`}
    <div class="tl"><span class="sm">${GM.stat === 'y' ? 'Latest' : 'Most copies'}</span>${placed.map((i, k) => slot(k) + `<div class="tli ${i === t.last ? 'new' : ''}" data-b="${i}">${cover(B[i])}<div><button type="button" class="lk sm-t">${esc(B[i].t)}</button><div class="sm">${esc(B[i].a)}</div></div><b>${esc(GM.stat === 's' ? milS(B[i].s) : yr(B[i].y))}</b></div>`).join('')}${slot(placed.length)}${t.over ? '' : ''}<span class="sm">${GM.stat === 'y' ? 'Earliest' : 'Fewest copies'}</span></div>`;
   if (t.over) { const el = document.querySelector(`.tli[data-b="${t.cur}"]`); if (el) el.classList.add('bad'); }
@@ -587,12 +805,20 @@ $('gBody').addEventListener('click', e => {
   const get = STATS[GM.stat][1];
   if (g && GM.mode === 'hl') {
     const h = GM.hl, va = get(B[h.a]), vb = get(B[h.b]);
+    if (g.dataset.g === 'hlshare') {
+      const best = Math.max(store.get(bestKey(), 0), h.streak);
+      return shareText(`Shelf Life Higher or Lower (${STATS[GM.stat][0].toLowerCase()}): streak of ${h.streak} (best ${best})`);
+    }
     if (g.dataset.g === 'hi' || g.dataset.g === 'lo') {
       h.ok = same(GM.stat, va, vb) || (g.dataset.g === 'hi' ? vb > va : vb < va); h.shown = true;
       if (h.ok) { h.streak++; if (h.streak > store.get(bestKey(), 0)) store.set(bestKey(), h.streak); }
     } else if (g.dataset.g === 'next') { const p = pool(); h.seen.push(h.b); h.a = h.b; h.b = pick(p.filter(i => !h.seen.includes(i)).length > 3 ? p.filter(i => !h.seen.includes(i)) : p, [h.a]); h.shown = false; h.ok = null; }
     else if (g.dataset.g === 'again') newHL();
     drawHL(); snap(); return;
+  }
+  if (g && g.dataset.g === 'tlshare') {
+    const t = GM.tl, n = t.placed.length - 1, best = Math.max(store.get(bestKey(), 0), n);
+    return shareText(`Shelf Life Timeline (${STATS[GM.stat][0].toLowerCase()}): placed ${n} books (best ${best})`);
   }
   if (g && g.dataset.g === 'tagain') { newTL(); drawTL(); snap(); return; }
   if (s && GM.mode === 'tl') {
@@ -682,7 +908,7 @@ function mysGuess(i) {
 function mysShare() {
   const m = mysLoad(), a = B[mysAnswer()], sq = {y: '🟩', c: '🟨', n: '⬜'};
   const text = `Shelf Life mystery book #${mysNo()}: ${m.won ? m.g.length : 'X'}/6\n` + m.g.map(k => clues(B[byKey(k)], a).map(c => sq[c[2]]).join('')).join('\n');
-  if (window.shareProject) window.shareProject('Shelf Life', text); else if (navigator.clipboard) navigator.clipboard.writeText(text);
+  shareText(text);
 }
 $('gBody').addEventListener('click', e => {
   const g = e.target.closest('[data-guess]'); if (g) return mysGuess(+g.dataset.guess);
@@ -707,7 +933,7 @@ try { hot = window.claude && window.claude.hot; } catch (e) {}
 // ---------- routing ----------
 const VIEWS = ['browse', 'books', 'my-shelf', 'authors', 'best-sellers', 'critics', 'school', 'adaptations', 'map', 'games'];
 const RENDER = {browse: renderBrowse, books: renderBooks, 'my-shelf': renderMine, authors: renderAuthors, 'best-sellers': renderBest, critics: renderCritics, school: renderSchool, adaptations: renderAdapt, map: renderMap, games: renderGames};
-let current = null; const done = new Set();
+const done = new Set();
 // Books and authors have their own addresses (#book/dune, #author/frank-herbert) and open over whichever view is showing.
 // history.state.d counts how many of them were opened in a row, so closing goes back to the view underneath.
 const isDeep = () => /^#(book|author)\//.test(location.hash);
@@ -744,8 +970,9 @@ function showView(v) {
   document.body.classList.toggle('inner', v !== 'browse');
   for (const x of VIEWS) $('v-' + x).hidden = x !== v;
   for (const a of $('nav').children) { if (a.getAttribute('href') === '#' + v) { a.setAttribute('aria-current', 'page'); $('nav').scrollLeft = a.offsetLeft - $('nav').offsetLeft - ($('nav').clientWidth - a.offsetWidth) / 2; } else a.removeAttribute('aria-current'); }
+  syncNavFade();
   if (!first) { const bar = document.querySelector('.navbar'), top = $('main').offsetTop - bar.offsetHeight; if (scrollY > top) scrollTo(0, top); }
-  if (!done.has(v) || ['map', 'critics', 'my-shelf', 'books'].includes(v)) { RENDER[v](); done.add(v); } else afterRender();
+  if (!done.has(v) || ['map', 'critics', 'my-shelf', 'books', 'school', 'best-sellers'].includes(v)) { RENDER[v](); done.add(v); } else afterRender();
 }
 addEventListener('hashchange', () => { if (sDlg.open) sDlg.close(); show(); });
 let rz = null;
@@ -768,9 +995,11 @@ function boot(state) {
     $('adGenre').innerHTML += G.map((g, k) => `<option value="${k}">${esc(g)}</option>`).join('');
     mapPoints();
     setPCT();
+    syncMineToggles();
     if (state && state.gm) Object.assign(GM, state.gm);
     $('loading').hidden = true;
     show();
+    syncNavFade();
   }).catch(() => { $('loading').textContent = 'The books could not load. Try reloading the page.'; });
 }
 if (hot && hot.snapshot) hot.snapshot(() => ({gm: {mode: GM.mode, stat: GM.stat, set: GM.set, hl: GM.hl, tl: GM.tl}}));
