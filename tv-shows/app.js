@@ -148,7 +148,7 @@ function refreshListState() {
 }
 
 /* ---------- global state & filters ---------- */
-let S = [], NO1 = [], byTitle = new Map(), bySlug = new Map();
+let S = [], NO1 = [], byTitle = new Map(), bySlug = new Map(), POSTER_BASE = '', POSTERS = {};
 const DEF_F = {fam: FK.slice(), from: 1950, to: NOW, ctry: 'all', nt: 'all', st: 'all', list: 'all', q: ''};
 const F = Object.assign({}, DEF_F, store.get('filters', {}));
 if (!Array.isArray(F.fam) || !F.fam.length) F.fam = FK.slice();
@@ -369,17 +369,45 @@ function flush() {
     for (const s of left) { const pd = pend[s.t]; delete pend[s.t]; pd && pd.res({}); }
   }).finally(() => { inflight = false; if (queue.length && !qTimer) qTimer = setTimeout(flush, 60); });
 }
-const PAL = {comedy: [20, 55, 62, 48], drama: [215, 280, 38, 22], crime: [205, 235, 30, 12], scifi: [190, 285, 36, 12], horror: [345, 375, 30, 7], action: [5, 35, 44, 18], anim: [0, 360, 56, 40], kids: [150, 210, 50, 34], reality: [285, 335, 46, 24], talk: [195, 225, 34, 18]};
+const PAL = {comedy: [28, 48, 36, 16], drama: [218, 252, 30, 12], crime: [208, 232, 26, 10], scifi: [195, 245, 28, 10], horror: [345, 368, 26, 8], action: [10, 30, 32, 12], anim: [275, 330, 36, 16], kids: [185, 215, 34, 15], reality: [290, 330, 32, 14], talk: [210, 230, 28, 12]};
 function artVars(s) {
   const h = hash(s.t), [a, b, l1, l2] = PAL[s.f];
-  const h1 = (a + h % (b - a + 1)) % 360, h2 = (h1 + 18 + (h >> 8) % 40) % 360;
-  return `--c1:hsl(${h1} 62% ${l1}%);--c2:hsl(${h2} 66% ${l2}%)`;
+  const h1 = (a + h % (b - a + 1)) % 360, h2 = (h1 + 16 + (h >> 8) % 30) % 360;
+  return `--c1:hsl(${h1} 48% ${l1}%);--c2:hsl(${h2} 54% ${l2}%)`;
+}
+function posterUrl(s, hiRes) {
+  const p = POSTERS[s.t];
+  if (!p) return '';
+  const u = /^https?:\/\//.test(p) ? p : POSTER_BASE + p;
+  return hiRes ? u.replace('/medium_portrait/', '/original_untouched/') : u;
+}
+function attachWikiArt(el, s) {
+  wiki(s).then(w => {
+    if (!w.u || el.dataset.t !== s.t || el.querySelector('img.pimg,img.pwide')) return;
+    const im = new Image(); im.alt = ''; im.decoding = 'async';
+    im.onload = () => {
+      if (el.dataset.t !== s.t || el.querySelector('img.pimg,img.pwide')) return;
+      const r = im.naturalWidth / (im.naturalHeight || 1);
+      if (r > 1.15) {
+        const bg = new Image(); bg.alt = ''; bg.className = 'pbg'; bg.src = w.u;
+        im.className = 'pwide';
+        el.append(bg, im);
+        el.classList.add('has-wide');
+      } else {
+        im.className = 'pimg';
+        el.append(im);
+        el.classList.add('has-img');
+      }
+    };
+    im.src = w.u;
+  });
 }
 function paintPoster(el, s, opt) {
   const hideSub = opt && opt.includes('hide-sub');
-  const K = {comedy: .58, drama: .56, crime: .56, scifi: .95, horror: .52, action: .42, anim: .58, kids: .58, reality: .56, talk: .56}[s.f];
+  const hiRes = opt && opt.includes('hires');
+  const K = {drama: .56, crime: .48, action: .48}[s.f] || .44;
   const longest = Math.max(...s.t.split(/\s+/).map(w => w.length)), L = s.t.length;
-  const fs = Math.max(6.5, Math.min(24, 118 / Math.pow(L, .62) * (.58 / K), 84 / (longest * K)));
+  const fs = Math.max(8, Math.min(25, 118 / Math.pow(L, .62) * (.56 / K), 84 / (longest * K)));
   el.className = 'poster f-' + s.f + (opt ? ' ' + opt : '');
   el.setAttribute('style', artVars(s) + `;--fs:${fs.toFixed(1)}`);
   const flags = !hideSub && (isWL(s) || isWD(s))
@@ -388,19 +416,22 @@ function paintPoster(el, s, opt) {
   el.innerHTML = `<div class="tex"></div><div class="glow"></div><span class="bdg">${logo(s.ng, 1)}</span>${flags}<div class="ttl"></div>${hideSub ? '' : `<div class="sub">${s.y}${s.e ? '' : ' · still running'}${s.m ? ' · limited series' : ''}</div>`}`;
   el.querySelector('.ttl').textContent = s.t;
   el.dataset.t = s.t;
-  wiki(s).then(w => {
-    if (!w.u || el.dataset.t !== s.t) return;
-    const im = new Image(); im.alt = ''; im.decoding = 'async';
-    im.onload = () => {
-      if (el.dataset.t !== s.t || el.querySelector('img.pimg,img.plg')) return;
-      const r = im.naturalWidth / (im.naturalHeight || 1);
-      if (r > 1.15) {
-        im.className = 'plg'; const plate = document.createElement('div'); plate.className = 'plate'; plate.append(im);
-        el.append(plate); el.classList.add('has-logo');
-      } else { im.className = 'pimg'; el.append(im); el.classList.add('has-img'); }
+  const src = posterUrl(s, hiRes);
+  if (src) {
+    const im = new Image(); im.alt = ''; im.decoding = 'async'; im.className = 'pimg';
+    im.onload = () => { if (el.dataset.t === s.t) el.classList.add('has-img'); };
+    im.onerror = () => {
+      if (el.dataset.t !== s.t) return;
+      const med = posterUrl(s, false);
+      if (hiRes && med && im.src !== med) { im.src = med; return; }
+      im.remove();
+      attachWikiArt(el, s);
     };
-    im.src = w.u;
-  });
+    el.append(im);
+    im.src = src;
+  } else {
+    attachWikiArt(el, s);
+  }
 }
 
 /* ---------- browse ---------- */
@@ -470,7 +501,7 @@ function drawBrowse() {
      <button type="button" class="btn" id="heroNext">Show me another</button>
     </div>
    </div>`;
-  paintPoster($('heroPoster'), s);
+  paintPoster($('heroPoster'), s, 'hires');
   wiki(s).then(w => { if (w.x && heroShow === s && $('heroSum')) { const t = cleanExtract(w.x, 300); if (t) $('heroSum').textContent = t; } });
   $('heroNext').onclick = () => { const pool = S.filter(x => x.v >= 100 && x !== heroShow); heroShow = pick(pool); drawBrowse(); };
   $('heroWL').onclick = () => toggleWL(s);
@@ -549,7 +580,7 @@ function openShow(s, updateHash) {
    <h3 style="margin-top:12px">Similar shows</h3>
    <div class="chips">${s.sim.slice(0, 8).map(i => `<button type="button" class="pill" data-open="${i}">${esc(S[i].t)}</button>`).join('')}</div>
   </div>`;
-  paintPoster($('dPoster'), s);
+  paintPoster($('dPoster'), s, 'hires');
   store.set('lastOpened', s.t);
   $('dWL').onclick = () => { toggleWL(s); openShow(s, false); };
   $('dWD').onclick = () => { toggleWD(s); openShow(s, false); };
@@ -1642,8 +1673,13 @@ function show(v, again) {
 }
 window.addEventListener('hashchange', () => parseRoute(location.hash.slice(1)));
 
-fetch('data.json').then(r => r.json()).then(d => {
+Promise.all([
+  fetch('data.json').then(r => r.json()),
+  fetch('posters.json').then(r => r.ok ? r.json() : {base: '', p: {}}).catch(() => ({base: '', p: {}}))
+]).then(([d, pdata]) => {
   S = d.shows; NO1 = d.no1;
+  POSTER_BASE = (pdata && pdata.base) || '';
+  POSTERS = (pdata && pdata.p) || {};
   S.forEach((s, i) => {
     s.id = i;
     s.ng = s.n[0] === 'HBO' || s.n[0] === 'HBO Max' ? 'HBO / Max' : s.n[0];

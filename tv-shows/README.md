@@ -3,7 +3,7 @@
 661 TV shows from the 1950s to now. No build step for the page itself: open `index.html` over a local server (it loads `app.js`, `data.json` and, for Places, `geo.json`).
 
 ## Views
-- **Browse:** a featured show, personal watchlist shelf, and Netflix-style poster rows with "See all" links into Top shows. Posters and summaries load live from each show's Wikipedia article; every show also has drawn title art underneath, used wherever Wikipedia can't be reached.
+- **Browse:** a featured show, personal watchlist shelf, and Netflix-style poster rows with "See all" links into Top shows. Vertical posters come from [TVMaze](https://www.tvmaze.com/api) (`posters.json`), with Wikipedia art and drawn title cards as fallback; summaries load live from each show's Wikipedia article.
 - **Top shows:** ranked by IMDb rating, number of IMDb ratings, seasons, episodes or top-series Emmys, with genre, year, country, network, status, personal watchlist/watched and search filters.
 - **By year:** each year's premieres with count labels, prev/next year controls, expandable full lists, and TV's #1 show that season (Nielsen, from `../tv-networks/data/seasons.json`).
 - **Networks:** shows launched, average rating and Emmys per network, plus an interactive tap/hover #1-show strip.
@@ -20,4 +20,4 @@
 - **Shareable deep links:** supports `#show/<slug>`, `#by-year/<year>`, `#networks/<network>`, `#people/<name>` and `#people/<nameA>/<nameB>`.
 
 ## Data
-Hand-compiled from public sources as known to late 2025 (`build/data/*.txt`, `build/cast-extra.txt`, `build/places.txt`, `build/settings.txt`). IMDb ratings and rating counts are rounded and approximate. Rebuild `data.json` with `python3 build/build.py ../tv-networks/data/seasons.json` (needs numpy and scikit-learn). Country outlines in `geo.json` come from Natural Earth via the world-atlas and us-atlas packages. Network logos are the same files as TV Networks.
+Hand-compiled from public sources as known to late 2025 (`build/data/*.txt`, `build/cast-extra.txt`, `build/places.txt`, `build/settings.txt`). IMDb ratings and rating counts are rounded and approximate. Rebuild `data.json` with `python3 build/build.py ../tv-networks/data/seasons.json` (needs numpy and scikit-learn), and refresh `posters.json` from [TVMaze](https://www.tvmaze.com/api) with `python3 build/fetch_posters.py`. Country outlines in `geo.json` come from Natural Earth via the world-atlas and us-atlas packages. Network logos are the same files as TV Networks.
