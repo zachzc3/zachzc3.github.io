@@ -215,7 +215,23 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script defer src="/projects.js" data-project="Ot"></script>
-</head>
+<style>
+#banner{height:clamp(85px,15dvh,145px)}
+#stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 12px}
+#stats .st{cursor:pointer;grid-template-columns:1fr auto;gap:2px;min-height:37px;font-size:clamp(11px,3vw,14px)}
+#stats .st span{overflow:hidden;text-overflow:ellipsis}
+#stats .st i{grid-area:2/1/3/3}
+#stats .ill{grid-column:1/-1}
+@media(min-width:850px),(max-width:360px){#stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#who,#log h3{cursor:pointer}#who h2:after{content:" ›"}
+#log h3{color:var(--ink)}#log .fold p{display:none}
+#log h3:after{content:"−";float:right}#log .fold h3:after{content:"+"}
+#toast{pointer-events:none}
+.origin{padding:20px;color:#fff8e8;border-radius:20px;margin-bottom:12px;background:radial-gradient(circle at 93% 22%,#408f94 0 14%,#337485 14% 22%,transparent 22%),#153854}
+.origin strong{display:block;font:700 30px Fredoka,sans-serif;max-width:70%;margin:10px 0 20px}
+.origin button{background:#ffc136;color:#171c28;text-align:center}
+#nightPad button{touch-action:manipulation}
+</style></head>
 <body>
 <div id="app" hidden>
   <header><h1>Other<span>lives</span></h1><button class="hb snd off" id="bSnd" aria-pressed="false" aria-label="Turn the sound on"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="on" d="M16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/><path class="no" d="M16.500 9.500l5 5M21.500 9.500l-5 5"/></g></svg></button><button class="hb" id="bRec">Records</button><button class="hb" id="bNew">New life</button></header>
@@ -1790,7 +1806,7 @@ function newLife(o){
   if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:""));}
   else{lg(L,"You are now living as "+L.name+", age "+L.age+", in "+L.city+".");}
   if(o.kin&&!o.age){L.rel=o.kin.map(r=>Object.assign({},r));L.nid=1+Math.max(0,...L.rel.map(r=>+String(r.id).slice(1)||0));}
-  if(L.age===0)L.kin=L.rel.map(r=>Object.assign({},r));// who was there when you were born, for living it again
+  if(L.age===0)homeOrigin(L);if(L.age===0)L.kin=L.rel.map(r=>Object.assign({},r));// who was there when you were born, for living it again
   if(o.altOf)L.altOf=o.altOf;
   return L;
 }
@@ -6544,7 +6560,7 @@ function openTrip(){
 }
 function tripWho(p){
   const L=S.cur,m={},c=W(L).cost*p.c,ks=Object.keys(WHO).filter(k=>k==="alone"||(k==="all"?young(L).length>0:company(L,k).length>0));
-  sheet(p.big?"The big one":p.p==="home"?"At home":p.p,'<p class="lead">Who\'s coming?</p>'+ks.map(k=>{const co=company(L,k),g=Math.round(c*WHO[k][2]),poor=g>0&&L.cash<g;m[k]=()=>{if(L.done.includes("trip"))return after(null);const t=goAway(L,p,k);lg(L,t);const o=HOL_EV.filter(id=>holFits(L,id));if(o.length&&ch(0.8)){const id=pick(o);L.seen[id]=1;Q.unshift(holEv(L,id));closeSheet();save();render();toast(t,CHANGES);nextEv();}else after(t,openActs);};
+  sheet(p.big?"The big one":p.p==="home"?"At home":p.p,'<p class="lead">Who\'s coming?</p>'+ks.map(k=>{const co=company(L,k),g=Math.round(c*WHO[k][2]),poor=g>0&&L.cash<g;m[k]=()=>homeBudget(L,"trip","Vacation budget",()=>tripWho(p),plan=>{if(L.done.includes("trip"))return after(null);L.cash-=plan.cost-g;add(L,"hap",plan.i);const t=goAway(L,p,k)+" "+plan.name+" · "+fmt(L,plan.cost)+".";lg(L,t);const o=HOL_EV.filter(id=>holFits(L,id));if(o.length&&ch(0.8)){const id=pick(o);L.seen[id]=1;Q.unshift(holEv(L,id));closeSheet();save();render();toast(t,CHANGES);nextEv();}else after(t,openActs);},g,co.length+1);
     return row({a:k,t:k==="alone"?WHO[k][0]:"With "+(co.length>2?first(co[0].name)+" and "+(co.length-1)+" more":co.map(r=>first(r.name)).join(" and ")),d:WHO[k][1]||(k==="love"?"Just the two of you.":"What could go wrong?"),off:poor,r:g?fmt(L,g):"Free"});}).join(""),openTrip);bind(m);
 }
 
@@ -6823,7 +6839,7 @@ function openCell(){
   const say=t=>{lg(L,t);after(t,openActs);},act=(k,f)=>m[k]=()=>{if(did(k))return after(null);L.done.push(k);say(f());},R=(k,t,d,x)=>row({a:k,t,d,off:did(k),r:did(k)?"Done":x||""});
   act("behave",()=>{if(ch(0.3)&&L.jail>1){L.jail--;return "Good behaviour took a year off your sentence.";}return "You kept your head down.";});
   const doEscape=won=>{const dug=c.dig>=40;if(won){letOut(L);add(L,"rep",-10);if(dug)prize(L,"s_tunnel");return dug?"You went down your own tunnel, and came up in a flower bed. You put the flowers back. You're free, technically.":"You tunnelled out with a spoon! You're free, technically.";}L.jail+=1;c.dig=0;add(L,"hea",-10);return "Guards caught you halfway over the wall. One more year.";};
-  m.escape=()=>{if(did("escape"))return after(null);offerStake({key:"escape",title:"Prison break",desc:"Get past the lights.",odds:odds/100,btn:"Do it yourself",back:openCell,onAuto:()=>{L.done.push("escape");say(doEscape(ch(odds/100)));},onDone:won=>{L.done.push("escape");say(doEscape(won));}});};
+  m.escape=()=>{if(did("escape"))return after(null);offerNight({key:"escape",title:"Prison break",desc:"Get past the lights.",odds:odds/100,btn:"Do it yourself",back:openCell,onAuto:()=>{L.done.push("escape");say(doEscape(ch(odds/100)));},onDone:won=>say(doEscape(won))});};
   act("dig",()=>{if(ch(0.12)){c.dig=0;add(L,"hap",-5);return "They found your tunnel, and filled it in. They said that it was very straight.";}c.dig=Math.min(60,(c.dig||0)+rr(18,28));return c.dig>=60?"You've finished the tunnel. You can hear a street at the other end of it.":pick(["You dug a bit more of the tunnel, and carried it out to the yard in your socks.","You dug a bit more of the tunnel. You've gone round a pipe, and said sorry to it."]);});
   act("lift",()=>{add(L,"hea",rr(3,7));return "You did push-ups until your arms gave out.";});
   act("chat",()=>{const n=first(mt.name),h=they(mt);mt.close=clamp(mt.close+rr(8,14));add(L,"hap",rr(3,6));return pick(["You stayed up talking to "+n+". "+cap1(h[0])+"'s been in here for nine years, for something to do with a goat.","You and "+n+" played cards for matchsticks. You owe "+h[1]+" a house.",""+n+" told you the whole of a film, with the voices. It took three nights. You've since found out that there's no such film."]);});
@@ -7753,20 +7769,20 @@ function heirStory(L,q){
   if(o.length&&ch(0.11)){const [e,x]=pick(o);if(x)L.hlk=x.k;go(e);}
 }
 const heirOffer=L=>Object.keys(HEIR).filter(k=>!(L.hl||[]).some(x=>x.k===k)).sort((a,b)=>mix(L,"hl"+a)-mix(L,"hl"+b)).slice(0,3);
-const willWho=(L,k)=>{const r=(L.will&&L.will.to||{})[k],p=r&&relI(L,r);return p?first(p.name):"Not decided";},willCash=L=>{const c=(L.will||{}).cash,r=c&&relI(L,c);return c==="cause"?"The donkeys":r?first(r.name):"Shared out";};
+const willWho=(L,k)=>{const r=(L.will&&L.will.to||{})[k],p=r&&relI(L,r);return p?first(p.name):"Not decided";},willCash=L=>{const c=(L.will||{}).cash,r=c&&relI(L,c);return c==="custom"?"Custom":c==="cause"?"The donkeys":r?first(r.name):"Shared out";};
 const heirRow=(L,m)=>{if(L.jail||L.age<16&&!(L.hl||[]).length)return "";m.heir=openHeir;const n=(L.hl||[]).length;return row({a:"heir",t:L.age>=18?"Heirlooms and your will":"Heirlooms",d:n?cap1((L.hl||[]).map(hlN).join(", "))+".":"One thing to keep, and who gets what.",r:""});};
 function openHeir(){
   const L=S.cur,m={},l=L.hl||[];let h="";const go=t=>{if(t)lg(L,t);after(t,openHeir);};
   l.forEach((x,i)=>{const d=L.done.includes("hl:"+x.k);h+='<div class="card"><small>'+(x.n?"In the family for "+(x.n+1)+" lives":"Started by you")+'</small><b>'+esc(cap1(hlN(x)))+'</b><p>'+esc(hlD(x))+(x.fake?" It isn't really it. There's a note inside.":"")+'</p>'+x.by.map(b=>'<p class="dim">'+esc(b[0])+' '+esc(b[1])+'.</p>').join("")+(x.you?'<p class="dim">You '+esc(x.you)+'.</p>':"")+'</div>'+row({a:"g"+i,t:"Get "+hlN(x)+" out",d:"Just to look at.",off:d,r:d?"Done":""});m["g"+i]=()=>{L.done.push("hl:"+x.k);add(L,"hap",rr(2,4));go(line(L,"hlget").replace(/\{x\}/g,hlN(x)).replace(/\{X\}/g,cap1(hlN(x))));};});
   if(!L.hlnew&&l.length<5&&L.age>=16){h+='<h4>'+(l.length?"Add something of your own":"Keep one thing")+'</h4><p class="note">Pick something to keep. It\'ll go to somebody when you die, with your name on its story. You only get to pick once.</p>';heirOffer(L).forEach(k=>{h+=row({a:"n"+k,t:cap1(HEIR[k][0]),d:HEIR[k][1]});m["n"+k]=()=>{heirNew(L,k);go("You've decided to keep "+HEIR[k][0]+", for whoever comes next. You've told it.");};});
     const b=(L.box&&L.box.items||[]).slice().sort((a,b)=>(b.g||0)-(a.g||0)||a.o-b.o)[0];if(b){h+=row({a:"nbox",t:cap1(lowT(b.t)),d:"Out of your box. You've had it since you were small."});m.nbox=()=>{L.box.items=L.box.items.filter(y=>y!==b);heirNew(L,"box",lowT(b.t));go("You've taken the "+lowT(b.t)+" out of your box, and you're keeping it, for whoever comes next.");};}}
-  if(L.age>=18){h+='<h4>Your will</h4>';l.forEach((x,i)=>{h+=row({a:"w"+i,t:"Who gets "+hlN(x),d:"If you don't say, it goes to whoever you carry on as.",r:willWho(L,x.k)});m["w"+i]=()=>openWill(x);});h+=row({a:"wc",t:"Your money",d:"What's left of it.",r:willCash(L)});m.wc=()=>openWill(null);}
+  if(L.age>=18){m.service=serviceDesk;h=homeEstatePanel(L)+row({a:"service",t:"Funeral wishes",r:"Edit"})+h;l.forEach((x,i)=>{h+=row({a:"w"+i,t:"Who gets "+hlN(x),d:"If you don't say, it goes to whoever you carry on as.",r:willWho(L,x.k)});m["w"+i]=()=>openWill(x);});h+=row({a:"wc",t:"Your money",d:"What's left of it.",r:willCash(L)});m.wc=()=>openWill(null);}
   sheet(L.age>=18?"Heirlooms and your will":"Heirlooms",h,openPeople);bind(m);
 }
 function openWill(x){// x: the thing, or null for the money
   const L=S.cur,m={},w=L.will=L.will||{to:{},cash:"even"};w.to=w.to||{};let h="";const set=(v,t)=>()=>{if(x)w.to[x.k]=v;else w.cash=v;if(!L.seen.willed){L.seen.willed=1;prize(L,"s_hlwill");}toast(t);save();render();openHeir();};
   const l=L.rel.filter(r=>r.alive&&!r.gone&&(x?!/^(Teacher|Crew|Gang|Opponent|Classmate)$/.test(r.role):/^(Spouse|Partner|Son|Daughter|Grandson|Granddaughter|Brother|Sister|Friend)$/.test(r.role))).sort((a,b)=>FAMISH(b)-FAMISH(a)||b.close-a.close).slice(0,14);
-  if(!x){h+=row({a:"even",t:"Share it out between your children",d:"The same for everybody. They'll still count."})+row({a:"cause",t:"Leave it to a home for old donkeys",d:"Your children get a bit. The donkeys won't know what to say."});m.even=set("even","Everybody gets the same.");m.cause=set("cause","The donkeys have been told.");}
+  if(!x){if(heirs(L).length||gks(L).length){m.split=homeSplit;h+=row({a:"split",t:"Custom percentages"})}h+=row({a:"even",t:"Share it out between your children",d:"The same for everybody. They'll still count."})+row({a:"cause",t:"Leave it to a home for old donkeys",d:"Your children get a bit. The donkeys won't know what to say."});m.even=set("even","Everybody gets the same.");m.cause=set("cause","The donkeys have been told.");}
   l.forEach(r=>{h+=row({a:r.id,t:r.name,d:r.role+", "+r.age,r:(x?w.to[x.k]:w.cash)===r.id?"Now":""});m[r.id]=set(r.id,first(r.name)+" gets "+(x?hlN(x):"nearly all of it")+". You haven't said anything.");});
   sheet(x?"Who gets "+hlN(x)+"?":"Who gets your money?",(l.length||!x?"":'<p class="note">There isn\'t anybody to leave it to yet.</p>')+h,openHeir);bind(m);
 }
@@ -8535,9 +8551,9 @@ const palOf=L=>L.rel.find(r=>r.id===teen(L).fr&&r.alive&&!r.gone);
 function findPal(L){
   if(palOf(L))return;const f=relOf(L,r=>/Friend|Classmate/.test(r.role)&&Math.abs(r.age-L.age)<=3).sort((a,b)=>b.close-a.close)[0]||mkRel(L,"Friend",{age:L.age,close:55});teen(L).fr=f.id;
 }
-function sneakOut(L,r,N,t,F){// out of the window: caught or not
+function sneakOut(L,r,N,t,F,won){// out of the window: caught or not
   const f=palOf(L);if(f)f.close=clamp(f.close+10);
-  if(ch(clamp(25+strictOf(L,r)*0.45)/100)){Q.unshift(teenEv(L,"y_caught"));return "You went out of the window with "+F+", and were back by two. You'd left your window open and your light off. The window was shut. The light was on.";}
+  if(won==null?ch(clamp(25+strictOf(L,r)*0.45)/100):!won){Q.unshift(teenEv(L,"y_caught"));return "You went out of the window with "+F+", and were back by two. You'd left your window open and your light off. The window was shut. The light was on.";}
   teen(L).out=1;add(L,"hap",10);return "You went out of the window with "+F+", and sat on the roof of the school until it got light. Nobody ever found out. It's the best secret you've got.";
 }
 function teenEv(L,id){
@@ -8600,7 +8616,11 @@ function teenStory(L,q){
 }
 function teenHtml(L,m){
   if(!isTeen(L))return "";const n=teen(L),r=boss(L),N=yourP(r),t=they(r),g=grounded(L),done=k=>L.done.includes(k),act=(k,f)=>m[k]=()=>{if(done(k)||g&&k==="tlate")return;L.done.push(k);const x=f();lg(L,x);after(x,openActs);};
-  m.tsneak=()=>{if(done("tsneak"))return;L.done.push("tsneak");findPal(L);const x=sneakOut(L,r,N,t,first(palOf(L).name));lg(L,x);if(Q.length){closeSheet();save();render();nextEv();}else after(x,openActs);};
+  m.tsneak=()=>{
+    if(done("tsneak"))return;
+    const finish=won=>{if(!L.done.includes("tsneak"))L.done.push("tsneak");findPal(L);const x=sneakOut(L,r,N,t,first(palOf(L).name),won);lg(L,x);if(Q.length){closeSheet();save();render();nextEv();}else after(x,openActs)};
+    offerNight({key:"tsneak",title:"Sneak out",back:openActs,odds:1-clamp(25+strictOf(L,r)*.45)/100,onAuto:()=>finish(null),onDone:finish});
+  };
   act("tlate",()=>{if(n.hr>=12)return "You asked "+N+" for longer. There isn't any longer. It's midnight.";if(ch(clamp(n.t*0.8+(100-strictOf(L,r))*0.2-(n.hr-8)*4,4,90)/100)){n.hr++;add(L,"hap",5);return "You asked "+N+" for an hour more, and got it. You're to be in by "+HOURS[n.hr]+".";}add(L,"hap",-2);return "You asked "+N+" for an hour more. 'Show me that I can trust you with the ones you've got,' "+t[0]+" said.";});
   act("tgood",()=>{trust(L,9);add(L,"hap",-3);return "You did everything that "+N+" told you to, for a whole year. "+cap1(t[0])+" keeps feeling your forehead.";});
   const c=n.t<30?"lo":n.t<60?"md":"hi",row_=(k,a,b,off)=>row({a:k,t:a,d:b,off:done(k)||off,r:done(k)?"Done":""});
@@ -8805,7 +8825,7 @@ function ageUp(L){
   // death
   if(L.il&&!L.jail)L.s.hea=Math.max(3,L.s.hea);else if(L.s.hea<=0||ch(deathP(L))){die(L,L.s.hea<=0&&L.ill?"complications from "+L.ill:causeOf(L));return [];}
   if(L.age>=100&&ch(0.4)){die(L,"old age, a full century of life");return [];}
-  return q;
+  familyYear(L,q);return q;
 }
 function retire(L){if(!L.job)return "You don't have a job to retire from.";L.pension=Math.round(L.job.pay*0.4);L.jobsHeld.push(L.job.t);L.job=null;L.retired=true;add(L,"hap",10);return "You retired with a pension of "+fmt(L,L.pension)+" a year.";}
 function quit(L){if(!L.job)return "";const t=L.job.t;L.jobsHeld.push(t);L.job=null;add(L,"hap",3);return "You quit your job as "+an(t)+".";}
@@ -8925,7 +8945,7 @@ function epitaph(L){
 function heirs(L){return kids(L).filter(k=>k.alive&&!k.gone);}
 function continueAs(L,k){
   const last=k.name.split(" ").slice(-1)[0];
-  const est=Math.max(0,netWorth(L)),tax=Math.round(Math.max(0,est-W(L).cost*10)*0.4),inheritance=Math.round((est-tax)*willCut(L,k));// the first ten years' worth is free
+  const plan=familyEstate(L),tax=plan.tax,inheritance=plan.amount(k);
   const gk=isGk(k),fam=gk?familyOf(L,k):passGrand(L,k);
   const p=!gk&&L.rel.find(r=>r.alive&&!r.gone&&r.role==="Spouse");
   if(p)fam.push({role:p.sex==="f"?"Mother":"Father",sex:p.sex,name:p.name,age:p.age,close:70,alive:true,gone:false});
@@ -9271,7 +9291,7 @@ function save(){if(S.cur&&S.cur.alive&&S.cur.ed.in)teachers(S.cur);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("air:")&&L.series)return homeEpisode(L,id);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -9343,7 +9363,7 @@ function render(){
   $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.il?'<p class="ill">'+esc(L.il.st?cap1(L.il.n)+". "+illWord(L.il.hp)+".":"Something isn't right.")+'</p>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
   const side=$("side");if(side){side.innerHTML=sideHtml(L);side.hidden=false;}
   $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("")+tipHtml(L);if($("tipX"))$("tipX").onclick=()=>{S.tips={off:1};save();render();};navDots(L);
-  const lg_=$("log");lg_.scrollTop=lg_.scrollHeight;
+  const lg_=$("log");lg_.scrollTop=L.age?lg_.scrollHeight:0;familyUI(L);
   $("bCareer").querySelector("span").textContent=schoolStatus(L)?"School":"Career";
   $("age").disabled=!L.alive;
 }
@@ -10020,7 +10040,7 @@ function bindTabs(L,page){
 const TIPS=[["age",0,"Tap <b>Age</b> to live another year. Things will happen, and you'll get to choose what you do."],["acts",4,"There's more to a year than getting older. Tap <b>Activities</b>. A dot means that there's something new."],["people",6,"Tap <b>People</b> to spend time with somebody. They remember how you've treated them."],["work",8,"Tap <b>School</b> to see how you're doing. When you've finished there, it's where you'll find a job."],["assets",18,"You're grown up. <b>Assets</b> is where the money is: somewhere to live, something to drive, and what you've saved."]];
 const tipDone=k=>{if(S.tips&&!S.tips[k]&&!S.tips.off){S.tips[k]=1;return true;}return false;};
 function tipNow(L){// one at a time, and only in your very first life
-  if(!S.tips)S.tips=S.graves.length||L.age>1||L.gen>1?{off:1}:{};if(S.tips.off||!L.alive||L.jail||S.graves.length)return null;if(L.age>=2)S.tips.age=1;
+  if(!S.tips)S.tips=S.graves.length||L.age>1||L.gen>1?{off:1}:{};if(S.tips.off||!L.alive||L.jail||S.graves.length)return null;if(L.age>=1)S.tips.age=1;
   return TIPS.find(t=>!S.tips[t[0]]&&L.age>=t[1])||null;
 }
 const tipHtml=L=>{const t=tipNow(L);return t?'<div class="tip"><p>'+(t[0]==="work"&&!schoolStatus(L)?t[2].replace("School","Career"):t[2])+'</p><button id="tipX">No more tips</button></div>':"";};
@@ -10090,6 +10110,7 @@ function openCareer(){
 function openAssets(){
   const L=S.cur;if(!L.alive)return;const w=W(L);const m={};
   let h='<div class="grid3"><div class="card"><small>Bank</small><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div><div class="card"><small>Loans</small><b>'+esc(fmt(L,L.loan))+'</b></div><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div></div>';
+  if(L.age>=18&&!L.jail){m.will=openHeir;h+=row({a:"will",t:"Will & inheritance",r:"Edit"})}
   if(L.fin){const f=L.fin;h+='<p class="note">Last year you took home '+esc(fmt(L,f.inc))+' and spent '+esc(fmt(L,f.liv))+' on living'+(x=>x.length?', including '+esc(x.join(" and ")):'')([[f.kids,"the children"],[f.keep,"keeping up what you own"],[f.care,"being looked after"]].filter(x=>x[0]).map(x=>fmt(L,x[0])+" on "+x[1]))+(f.rent?', '+esc(fmt(L,f.rent))+' on rent':'')+(f.lease?', '+esc(fmt(L,f.lease))+' on what you lease':'')+(f.subs?', '+esc(fmt(L,f.subs))+' on memberships':'')+(f.loan?', '+esc(fmt(L,f.loan))+' on loans':'')+(f.int?', '+esc(fmt(L,f.int))+' on interest':'')+'. The more you earn, the more you spend.'+(f.leak?' Big savings leak: fees, taxes and people you\'d forgotten were cousins took another '+esc(fmt(L,f.leak))+'.':'')+'</p>';}
   if(bankruptLeft(L))h+='<p class="note">You went bankrupt. No home loans for another '+bankruptLeft(L)+' year'+(bankruptLeft(L)>1?'s':'')+'.</p>';
   if(L.assets.length){h+='<h4>You own</h4>';L.assets.forEach((a,i)=>{h+=row({a:"s"+i,t:thingN(a),d:{home:"Where you live",let:a.ten?a.ten[0]+" lives here":"Empty, for now",ride:"Yours",boat:"Yours, and the sea's"}[a.k]||"",r:fmt(L,a.cost)});m["s"+i]=()=>openOwned(a);});}
@@ -10130,6 +10151,17 @@ function openLost(r){
 function openPerson(r){
   const L=S.cur;const acts=relActs(L,r);const m={};
   let h='<div class="card"><small>'+esc(r.role)+', age '+r.age+'</small><b>'+esc(r.name)+'</b><div class="st"><span>Closeness</span><i><em class="'+(r.close<30?"lo":r.close<60?"md":"hi")+'" style="width:'+r.close+'%"></em></i><b>'+r.close+'%</b></div></div>';
+  if(isPar(r)&&r.birthJob)h+='<div class="card"><small>Occupation</small><b>'+esc(r.jobTitle)+'</b><p>When you were born · Age '+r.birthAge+' · '+esc(r.birthJob)+'</p></div>';
+  if(r.familyStories)h+='<details><summary>Shared memories</summary>'+r.familyStories.map(([a,t])=>'<p>Age '+a+' · '+esc(t)+'</p>').join("")+'</details>';
+  if(kids(L).includes(r)&&r.age>0&&!L.jail){
+    const key="bday:"+r.id;
+    h+=row({a:"birthday",t:"Celebrate birthday",d:"Age "+r.age,off:L.done.includes(key)});
+    m.birthday=()=>homeBudget(L,"birthday","Birthday party",()=>openPerson(r),p=>{
+      if(L.done.includes(key))return;L.done.push(key);L.cash-=p.cost;r.close=clamp(r.close+6+p.i);add(L,"hap",4+p.i);
+      const t=r.name+" turned "+r.age+". "+p.name+" · "+fmt(L,p.cost)+".";
+      (r.familyStories??=[]).push([L.age,t]);lg(L,t);after(t,()=>openPerson(r));
+    });
+  }
   h+=nbHtml(L,r,m)+kidHtml(L,r,m)+grandHtml(L,r)+wedHtml(L,r,m)+acts.map(a=>row({a:a.k,t:a.l,off:L.done.includes("rel:"+r.id+":"+a.k),r:L.done.includes("rel:"+r.id+":"+a.k)?"Done":""})).join("");
   acts.forEach(a=>m[a.k]=()=>{const t=doRel(L,r,a);if(a.k==="propose"&&Q.length){closeSheet();save();render();nextEv();return;}after(t,()=>openPerson(r));});
   h+=wedLog(L,r)+chumLog(L,r);sheet(first(r.name),h,openPeople);bind(m);
@@ -10186,7 +10218,7 @@ function openCopy(back){
   $("cpF").onchange=async()=>{const f=$("cpF").files[0];if(!f)return;$("cpF").value="";let c=null;try{if(f.size<2e7)c=readCopy(await f.text());}catch(e){}if(c)openSwap(c,again);else toast("That isn't an Otherlives copy, or it's damaged. Nothing was changed.");};
 }
 
-function openRecords(){
+function baseRecords(){
   const g=S.graves.slice().reverse(),p=prefs();
   const prefSum=cap1(p.theme)+" · "+({md:"Normal",lg:"Large",xl:"Larger"}[p.size]||"Normal");
   let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Generations</small><b>'+(g.length?Math.max(...g.map(x=>x.gen||1)):0)+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"pass",t:"Passport",d:"A stamp for every Earth you've visited",r:mem().worlds.size+" of "+WORLDS.length})+row({a:"tree",t:"Family trees",d:"Everybody you've carried on as",r:(n=>n?n+(n>1?" families":" family"):"None yet")(families().filter(bigFam).length)})+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length})+row({a:"prefs",t:"Preferences",d:"Theme, text size, minigame stakes & shortcuts",r:prefSum})+copyRow();
@@ -10213,7 +10245,14 @@ function nextEv(){
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(undecided(L))openSubject();else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
   if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);else if(/^n_/.test(Q[0].id))Q[0]=starEv(L,Q[0].id);else if(/^j_/.test(Q[0].id))Q[0]=gangEv(L,Q[0].id);else if(/^o_/.test(Q[0].id))Q[0]=holEv(L,Q[0].id);else if(/^i_/.test(Q[0].id))Q[0]=invEv(L,Q[0].id);else if(/^e_/.test(Q[0].id))Q[0]=voteEv(L,Q[0].id);else if(/^z_/.test(Q[0].id))Q[0]=grandEv(L,Q[0].id);else if(/^r_/.test(Q[0].id))Q[0]=roomEv(L,Q[0].id);else if(/^rr_/.test(Q[0].id))Q[0]=leaseEv(L,Q[0].id);else if(/^fn_/.test(Q[0].id))Q[0]=funEv(L,Q[0].id);else if(/^ho_/.test(Q[0].id))Q[0]=hobEv(L,Q[0].id);else if(/^mv_/.test(Q[0].id))Q[0]=mvEv(L,Q[0].id);else if(/^nb_/.test(Q[0].id))Q[0]=nbEv(L,Q[0].id);else if(/^bd_/.test(Q[0].id))Q[0]=bdEv(L,Q[0].id);else if(/^il_/.test(Q[0].id))Q[0]=ilEv(L,Q[0].id);else if(/^sp_/.test(Q[0].id))Q[0]=spEv(L,Q[0].id);else if(SIXEV.test(Q[0].id))Q[0]=sixEv(L,Q[0].id)||Q[0];// built from how things stand now, just as it would be after a reload
-  const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);jing(e.id==="rift"||e.id.startsWith("home:")?"rift":"ev");
+  let e=Q[0];
+  if(e.id==="m_wed")e={...e,c:homeWedding(L,wedder(L),false)};
+  if(e.id==="v_day"&&spouse(L))e={...e,c:homeWedding(L,spouse(L),true)};
+  if((e.id==="r_fun"||e.id==="r_wake")&&L.age>=18&&L.pt&&L.pt.serviceAge!==L.age){
+    const pending=e;
+    e={id:"memorial",t:"Choose a memorial service.",c:homePlans(L,"funeral").filter(p=>!p.off).map(p=>({l:p.name+" · "+p.label,f:l=>{l.pt.serviceAge=l.age;l.cash-=p.cost;Q.unshift(pending);return "Your family chose "+p.name+"."}}))};
+  }
+  const t=tok(L,typeof e.t==="function"?e.t(L):e.t);jing(e.id==="rift"||e.id.startsWith("home:")?"rift":"ev");
   $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'"><span class="kbadge" aria-hidden="true">'+(i+1)+'</span>'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
   $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const said=typeof c.l==="function"?c.l(L):c.l,was=SNAP,won=(L.won||[]).length,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);weigh(L,e,r,was,won);if(L.alive)lg(L,r);else{const a=logLines(L),d=a.pop();lg(L,r);logLines(L).push(d);}
@@ -10239,8 +10278,9 @@ function deathScreen(){
   const m={unpark};
   const finG=Object.assign(grave(L),cardInfo(L));
   h=h.replace("<h4>Stamped",(dayHtml(L,m)+parkRow()+bucketDeathHtml(L)+compareHtml(finG)+obitHtml(L,m)).replace(/\$/g,"$$$$")+"<h4>Stamped");
-  if(hs.length){h+='<h4>Carry on as your child</h4>'+(L.shop?'<p class="dim">Whoever you choose gets the keys to '+esc(shopN(L))+(L.shop.y?", and a relative who remembers what you did":"")+'.</p>':'');hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}
-  {const gs=gks(L);if(gs.length){h+='<h4>Or as your grandchild</h4>';gs.forEach((k,i)=>{h+=row({a:"z"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["z"+i]=()=>{S.cur=continueAs(L,k);Q=[];closeSheet();save();render();};});}}
+  m.service=serviceDesk;h=homeEstatePanel(L)+row({a:"service",t:"Funeral wishes",r:"Edit"})+h;
+  if(hs.length){h+='<h4>Carry on as your child</h4>'+(L.shop?'<p class="dim">Whoever you choose gets the keys to '+esc(shopN(L))+(L.shop.y?", and a relative who remembers what you did":"")+'.</p>':'');hs.forEach((k,i)=>{h+=row({a:"k"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["k"+i]=()=>{homeSuccessor(L,k);};});}
+  {const gs=gks(L);if(gs.length){h+='<h4>Or as your grandchild</h4>';gs.forEach((k,i)=>{h+=row({a:"z"+i,t:k.name,d:k.role+", age "+k.age,r:"Continue"});m["z"+i]=()=>{homeSuccessor(L,k);};});}}
   if(L.gen>1||kids(L).length){h+=row({a:"tree",t:"Family tree",d:"Where this life fits"});m.tree=()=>{TREEBACK=deathScreen;openTree();};}
   h+='<button class="btn wide center" data-a="again">Live this birth again</button><button class="btn wide center" data-a="card">Share this life</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(finG,deathScreen);m.again=()=>openStart(startOf(finG),deathScreen,finG);
   sheet("Rest in peace",h);bind(m);
@@ -10476,7 +10516,7 @@ function cityFill(w){const cs=$("nCountry"),ci=$("nCity");if(!cs||!ci)return;con
 function bindCountry(w){const cs=$("nCountry");if(cs)cs.onchange=()=>cityFill(w);cityFill(w);}
 let pickF={g:"",nv:false},pickDraft={name:"",sex:"",country:"",city:""};// picker filters & draft preserved across sub-navigation
 function saveDraft(){if($("nName"))pickDraft.name=$("nName").value;if($("nSex"))pickDraft.sex=$("nSex").value;if($("nCountry"))pickDraft.country=$("nCountry").value;if($("nCity"))pickDraft.city=$("nCity").value;}
-function openNew(){
+function earthBrowse(){
   const been=mem().worlds,left=WORLDS.filter(w=>!been.has(w.id)).length,GR=[["mash","Mash-ups"],["wild","Strange worlds"],["hist","History turned"],["era","Live through an era"]];
   if(!been.size||!left)pickF.nv=false;
   const chip=(k,t,on)=>'<button class="fc" data-f="'+k+'" aria-pressed="'+on+'">'+t+'</button>';
@@ -10491,7 +10531,7 @@ function openNew(){
   h+='<div id="nPick">'+blurbHtml(WM[pickW])+'</div><div class="form"><label for="nName">Name <small>(blank for random)</small></label><input id="nName" maxlength="40" autocomplete="off" placeholder="Random" value="'+esc(pickDraft.name)+'">'+
      '<label for="nSex">Born as</label><select id="nSex"><option value="">Random</option><option value="f"'+(pickDraft.sex==="f"?' selected':'')+'>Girl</option><option value="m"'+(pickDraft.sex==="m"?' selected':'')+'>Boy</option></select><div id="nCw" class="form">'+countryHtml(WM[pickW])+'</div></div>';
   h+='<div class="pin">'+(S.cur&&S.cur.alive?'<p class="dim center">Starting a new life ends your current one without a record.</p>':'')+'<div style="display:flex;gap:8px"><button class="btn" id="nJump" type="button" style="flex:none;text-align:center">Customize &darr;</button><button class="btn pri" id="nGo" data-a="go" style="flex:1">'+esc(pinLabel(WM[pickW]))+'</button></div></div>';
-  sheet("New life",h);
+  sheet("Choose your Earth",h,openNew);
   $("shB").querySelectorAll(".wk").forEach(k=>k.onclick=()=>{const m=k.parentNode.nextElementSibling,open=m.hidden;if(open&&!m.innerHTML)m.innerHTML=storyHtml(WM[k.closest(".wc").dataset.w]);m.hidden=!open;k.textContent=open?"Show less":"Know more";k.setAttribute("aria-expanded",open);});
   const restoreCountry=w=>{bindCountry(w);if(w&&pickDraft.country&&w.countries.some(c=>c[0]===pickDraft.country)){$("nCountry").value=pickDraft.country;cityFill(w);if(pickDraft.city&&w.countries.find(c=>c[0]===pickDraft.country)[1].includes(pickDraft.city))$("nCity").value=pickDraft.city;}};
   const choose=id=>{const changed=pickW!==id;pickW=id;if(changed){pickDraft.country="";pickDraft.city="";}$("shB").querySelectorAll(".wc").forEach(x=>{const on=(x.dataset.w||null)===id;x.classList.toggle("on",on);x.querySelector(".wp").setAttribute("aria-pressed",on);});$("nPick").innerHTML=blurbHtml(WM[id]);$("nCw").innerHTML=countryHtml(WM[id]);restoreCountry(WM[id]);if($("nGo"))$("nGo").textContent=pinLabel(WM[id]);};
@@ -10583,6 +10623,254 @@ function start(data){
   save();// after Q is back, because save() stores the waiting events
   render();
   if(!invited())resume();
+}
+// Family events use stable relative IDs so pending decisions survive reloads.
+function sibEvent(L,id){
+ const [,kind,rid]=id.split(":");
+ const r=L.rel.find(v=>v.id===rid);
+ if(!r)return null;
+ const name=first(r.name),p=parents(L);
+ function option(l,result,bond,approval,joy){
+  return {l,f:()=>{
+   r.close=clamp(r.close+bond);trust(L,approval);add(L,"hap",joy);
+   p.forEach(a=>a.close=clamp(a.close+Math.round(approval/2)));
+   (r.familyStories??=[]).push([L.age,result]);
+   return result;
+  }};
+ }
+ const ev=(t,...c)=>({id,t,c,req:l=>r.alive&&!r.gone&&parents(l).length>0&&!l.jail});
+ if(kind==="arrival")return ev("You have a new baby "+r.role.toLowerCase()+"! "+name+" is home, and everyone wants you to say hello.",
+ option("Make a welcome sign",name+" tried to eat the sign. Your family kept it anyway.",9,4,4),
+ option("Give them your favorite toy","The toy stopped the crying. You made a tiny friend.",14,6,2),
+ option("Ask when the baby is leaving","Apparently this is a permanent arrangement.",-4,-3,-2));
+ if(kind==="room")return ev("The spare room has a leak. You and "+name+" have to share your bedroom.",
+ option("Build a blanket fort","You and "+name+" invented a secret knock. Two taps mean snacks.",12,4,6),
+ option("Negotiate quiet hours","You got the desk after dinner. "+name+" got Saturday mornings.",4,8,2),
+ option("Draw a line down the middle","The line went across the only door. Nobody was happy.",-8,-6,-3));
+ if(kind==="sit")return ev((p.length>1?"Your parents have a date night planned.":"Your parent has plans tonight.")+" Will you watch "+name+", age "+r.age+", until nine?",
+ option("Stay home and babysit","You read the same story five times. "+name+" fell asleep holding your sleeve.",12,12,5),
+ {l:"Ask for pocket money",f:()=>{const amount=Math.round(W(L).cost*.002);L.cash+=amount;return option("","You earned "+fmt(L,amount)+" for babysitting "+name+".",5,4,2).f()}},
+ option("Say no and keep your plans","Your family found another sitter. You kept your evening free.",0,-3,4),
+ {l:"Agree, then refuse at the door",f:()=>{teen(L).g=L.age;return option("","Date night was canceled. You were grounded for the year.",-5,-15,-6).f()}});
+ return ev(name+" stayed up late enough to hear you planning a midnight adventure.",
+ {l:"Trust them with your secret",f:()=>{const help=r.close>=55;if(help)L.sibAssist=L.age;return option("",help?name+" will warn you once if a parent spots you tonight.":name+" went straight to tell on you.",4,help?0:-6,help?3:-2).f()}},
+ option("Stay in and play cards","You taught "+name+" a card trick. They taught you how to spot it.",9,5,5));
+}
+function sibYear(L,q){
+ if(!L.alive||L.age>17||L.jail||!parents(L).length)return;
+ const sibs=L.rel.filter(r=>r.alive&&!r.gone&&/^(Brother|Sister)$/.test(r.role));
+ function ask(kind,r){
+  const id="sib:"+kind+":"+r.id;
+  if(!L.seen[id]){L.seen[id]=1;q.push(sibEvent(L,id));return true}
+ }
+ if(L.age>=2&&L.age<=15&&sibs.length<5&&parents(L).some(p=>p.age<=53)&&ch(.105)){
+  const sex=ch(.5)?"m":"f",last=L.name.split(" ").at(-1);
+  const r=mkRel(L,sex==="m"?"Brother":"Sister",{sex,name:first(newName(L,sex))+" "+last,age:0});
+  lg(L,"Your baby "+r.role.toLowerCase()+", "+r.name+", joined the family.");
+  ask("arrival",r);return;
+ }
+ const little=sibs.find(r=>r.age<6&&!L.seen["sib:sit:"+r.id]);
+ if(L.age>=13&&little&&(L.age===17||ch(.65)))return ask("sit",little);
+ const roommate=sibs.find(r=>r.age<18&&!L.seen["sib:room:"+r.id]);
+ if(L.age>=5&&roommate&&ch(.32))return ask("room",roommate);
+ const ally=sibs.find(r=>r.age>=6&&r.age<20&&!L.seen["sib:secret:"+r.id]);
+ if(L.age>=14&&ally&&ch(.48))ask("secret",ally);
+}
+// Night Shift: collect the gold tokens, read the patrols, then reach the door.
+function nightMap(prison){
+ const rows=prison?["..#...#..",".#..#...#","...###...","##.....#.","...#.#...","..##.###.","........."]:["...#...","##.#.#.",".......",".#.###.","...#...","##...#.","...#..."];
+ return prison?{rows,items:[3,26,55],routes:[[18,19,20,11,12,3,12,11,20,19],[56,57,58,59,60,61,62,61,60,59,58,57],[24,25,26,25]]}
+ :{rows,items:[6,28],routes:[[14,15,16,17,18,19,20,19,18,17,16,15],[46,39,32,33,34,33,32,39]]};
+}
+function nightStep(map,state,dir){
+ const {rows,items,routes}=map,w=rows[0].length;
+ const x=state.pos%w+dir[0],y=Math.floor(state.pos/w)+dir[1];
+ if(rows[y]?.[x]!==".")return state;
+ const pos=y*w+x,t=state.t+1;
+ const caught=routes.some(r=>r[state.t%r.length]===pos||r[t%r.length]===pos);
+ if(caught&&!state.shield)return {...state,lost:true};
+ const index=items.indexOf(pos),mask=index<0?state.mask:state.mask|(1<<index);
+ return {pos,t,mask,shield:state.shield&&!caught,won:pos===w*rows.length-1&&mask===(1<<items.length)-1};
+}
+function offerNight(o){
+ if(!prefs().stakes)return o.onAuto();
+ const prison=o.key==="escape";
+ sheet(o.title,'<div class="card"><b>Night Shift</b><p>Pick up every gold diamond and reach the green exit. Avoid '+(prison?'the guards':'your parents')+'. They move one step each time you move or wait. Red arrows show their next step.</p><p>One attempt per year. Quitting counts as getting caught.</p></div><button class="btn pri wide" data-a="run">Play the maze</button><button class="btn wide" data-a="roll">Leave it to chance · '+Math.round(o.odds*100)+'%</button>',o.back);
+ bind({run:()=>playNight(o,prison),roll:o.onAuto});
+}
+function playNight(o,prison){
+ const L=S.cur,map=nightMap(prison),w=map.rows[0].length;
+ if(L.done.includes(o.key))return;
+ L.done.push(o.key);save();closeSheet();
+ let state={pos:0,t:0,mask:0,shield:prison?cell(L).dig>=40:L.sibAssist===L.age},ended=false;
+ const moves=[[0,-1],[-1,0],[0,0],[1,0],[0,1]],keys=["ArrowUp","ArrowLeft"," ","ArrowRight","ArrowDown"];
+ const icons=["↑","←","Wait","→","↓"];
+ mgOpen(o.title,'<p id="nightInfo" role="status"></p><div id="nightBoard" style="margin:auto;display:grid;gap:2px;background:#111c32;border:6px solid #111c32;border-radius:14px;width:min(100%,44dvh);grid-template-columns:repeat('+w+',1fr)"></div><p class="mgd" style="text-align:center">● You　◆ Collect　↗ Patrol　▣ Exit</p><div id="nightPad" style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;max-width:260px;margin:auto">'+icons.map((i,k)=>'<button aria-label="'+(k===2?'Wait':keys[k])+'" class="btn center" style="grid-column:'+[2,1,2,3,2][k]+';grid-row:'+[1,2,2,2,3][k]+';text-align:center">'+i+'</button>').join("")+'</div>');
+ function draw(){
+  const {pos,t,mask,shield}=state;
+  $("nightInfo").textContent="Turn "+t+" · "+map.items.filter((_,i)=>mask&(1<<i)).length+"/"+map.items.length+" collected"+(shield?" · One rescue":"");
+  $("nightBoard").innerHTML=map.rows.join("").split("").map((c,i)=>{
+   const patrol=map.routes.find(r=>r[t%r.length]===i),j=map.items.indexOf(i);
+   let color=c==="#"?"#506382":"#192942",glyph="";
+   if(i===w*map.rows.length-1){color="#138065";glyph="▣"}
+   if(j>=0&&!(mask&(1<<j)))glyph='<span style="color:#ffd359">◆</span>';
+   if(patrol){color="#ba384f";glyph=icons[moves.findIndex(([x,y])=>x+w*y===patrol[(t+1)%patrol.length]-i)]}
+   if(i===pos){color="#2678ca";glyph="●"}
+   return '<span style="display:grid;place-items:center;aspect-ratio:1;background:'+color+';color:white;border-radius:5px;font-size:19px;font-weight:bold">'+glyph+'</span>'
+  }).join("");
+ }
+ function finish(won){if(ended)return;ended=true;mgClose();o.onDone(won)}
+ function move(i){state=nightStep(map,state,moves[i]);if(state.lost||state.won)return finish(!!state.won);draw()}
+ function key(e){const i=keys.indexOf(e.key);if(i<0)return;e.stopImmediatePropagation();e.preventDefault();if(!e.repeat)move(i)}
+ MG={quit:()=>finish(false),stop:()=>document.removeEventListener("keydown",key,true)};
+ document.addEventListener("keydown",key,true);
+ $("nightPad").querySelectorAll("button").forEach((b,i)=>b.onclick=()=>move(i));draw();
+}
+
+// Additional family milestones and estate planning
+function homeOrigin(L){
+ for(const r of L.rel.filter(isPar)){
+   r.birthAge??=r.age;r.birthJob??=pick(W(L).jobs)[0];r.jobTitle=r.birthJob;
+   lg(L,"Your "+r.role.toLowerCase()+", "+r.name+", was "+r.age+" and worked as "+an(r.birthJob)+".");
+ }
+ if(L.world==="gameshow"){
+   const slot=rr(0,31);
+   if(slot<2)L.series={lead:slot===0,proof:0};
+ }
+}
+function homeEpisode(L,id){
+ const show=L.series,i=[6,12,17,21].indexOf(+id.slice(4));
+ const scenes=show.lead?[
+ ["The same boy drops the same ice cream three times outside your window.","Catch it","Someone in the hedge asks for another cone.","Share yours","He finally forgets his lines."],
+ ["The library has your diary. Tomorrow’s entry is already written.","Copy it","Tomorrow you win a contest you never entered.","Rewrite it","You write in a picnic. School closes at noon."],
+ ["A broken speaker says, ‘Keep the lead here.’ You trace it to a screen showing your bedroom.","Save the footage","You find your entire life on tape. You’re the unwitting star of Ordinary Street.","Confront a neighbor","They break character. Your town is a set for Ordinary Street."],
+ ["The network offers you a contract after filming you since birth.","Expose the production","You tell the audience the truth.","Walk away","Your first private morning is wonderfully boring."]
+ ]:[
+ ["A producer hands you a script. You play Kit’s best friend on Ordinary Street. Kit doesn’t know.","Invent a secret signal","Two taps mean someone is listening.","Learn your lines","You rehearse sharing a sandwich twelve times."],
+ ["The winner of the school election is on your script before anyone has voted.","Show Kit","Kit keeps the page.","Play along","Applause starts before you finish."],
+ ["A director wants you to stage a fight with Kit.","Reveal the cameras","You have your first honest conversation.","Follow the script","Kit stops calling."],
+ ["Kit wants out. The network offers you the lead.","Help Kit leave","You leave together between commercials.","Accept the offer","The show continues with you in the spotlight."]
+ ];
+ const [t,a,b,c,d]=scenes[i];
+ return {id,t,c:[{l:a,f:l=>{show.proof++;add(l,"sma",4);return b+(i===3&&show.proof>=3?" Your evidence forces the network to open its archive.":"")}}, {l:c,f:l=>{add(l,"hap",3);return d}}]};
+}
+function familyYear(L,q){
+ sibYear(L,q);
+ if(L.series&&L.world==="gameshow"&&[6,12,17,21].includes(L.age))q.unshift(homeEpisode(L,"air:"+L.age));
+ for(const r of parents(L))if(r.birthJob&&r.age>=65)r.jobTitle="Retired";else if(r.birthJob&&ch(.06)){
+  const job=pick(W(L).jobs)[0];if(job!==r.jobTitle){r.jobTitle=job;lg(L,first(r.name)+" started work as "+an(job)+".")}
+ }
+}
+const occasionPlans={
+ birthday:["Homemade cake","Pizza with friends","Adventure park","Private carnival","Resort weekend"],
+ wedding:["Vows at home","Courthouse brunch","Garden ceremony","Grand ballroom","Private island"],
+ funeral:["Family remembrance","Small service","Chapel reception","Orchestra and procession","Monument and tribute"],
+ trip:["Essentials","Comfort","First class","Luxury suite","Private villa"]
+};
+function homePlans(L,type,base=0,count=1){
+ const rates={birthday:[0,.01,.05,.25,1],wedding:[0,.03,.2,.9,4],funeral:[0,.05,.25,1,3],trip:[0,.04,.15,.45,1.5]}[type];
+ return occasionPlans[type].map((name,i)=>{
+  const cost=base+Math.round(W(L).cost*rates[i]*count);
+  return {name,i,cost,off:cost>0&&cost>L.cash,label:(cost?fmt(L,cost):"Free")+" · Balance "+fmt(L,L.cash-cost)};
+ });
+}
+function homeBudget(L,type,title,back,commit,base,count){
+ const m={};
+ const html=homePlans(L,type,base,count).map(p=>{
+  const key="budget"+p.i;
+  m[key]=()=>{if(!p.off)commit(p)};
+  return row({a:key,t:p.name,d:p.label,off:p.off});
+ }).join("");
+ sheet(title,html,back);bind(m);
+}
+function homeWedding(L,r,own){
+ return homePlans(L,"wedding").filter(p=>!p.off).map(p=>({l:p.name+" · "+p.label,f:l=>{
+  l.cash-=p.cost;r.close=clamp(r.close+8);add(l,"hap",own?15:8);add(l,"rep",p.i*2);
+  const t=(own?"You married "+r.name:r.name+" got married")+". "+p.name+" · "+fmt(l,p.cost)+".";
+  if(own){mg(l,r).how=p.name;keep(l,r,t,1);Q.unshift(wedEv(l,"v_vow"))}else goWed(l,r,1);
+  return t;
+ }}));
+}
+function familyEstate(L,tier=L.serviceTier||0){
+ const net=Math.max(0,Math.round(netWorth(L)));
+ const service=homePlans(L,"funeral").filter(p=>p.i<=tier&&p.cost<=net).at(-1);
+ const tax=Math.round(.4*Math.max(0,net-service.cost-W(L).cost*10)),total=net-service.cost-tax;
+ const pool=heirs(L).length?heirs(L):gks(L),mode=L.will?.cash,primary=mode==="cause"?{id:"cause",name:"Donkey sanctuary"}:relI(L,mode);
+ let pairs=pool.map(r=>[r,mode==="custom"?Math.max(0,+L.will.parts?.[r.id]||0):1]);
+ if(primary){const rest=pool.filter(r=>r!==primary);pairs=[[primary,Math.max(1,rest.length)*(mode==="cause"?3:9)],...rest.map(r=>[r,1])]}
+ if(!pairs.some(x=>x[1]))pairs=pool.map(r=>[r,1]);
+ const sum=pairs.reduce((a,x)=>a+x[1],0);let n=0,paid=0;
+ const shares=pairs.map(([r,v])=>{n+=v;const end=Math.round(total*(n/sum)),cash=end-paid;paid=end;return {id:r.id,name:r.name,cash}});
+ return {tax,total,service,shares,amount:k=>shares.find(x=>x.id===k.id)?.cash||0};
+}
+function homeEstatePanel(L){
+ const e=familyEstate(L);
+ return '<div class="card"><small>Estate after funeral and tax</small><b>'+esc(fmt(L,e.total))+'</b><p>'+esc(e.service.name+" · "+fmt(L,e.service.cost)+" · Tax "+fmt(L,e.tax))+'</p>'+e.shares.map(x=>'<p>'+esc(x.name+" · "+fmt(L,x.cash))+'</p>').join("")+'</div>';
+}
+function serviceDesk(){
+ const L=S.cur,back=L.alive?openHeir:deathScreen,m={};
+ sheet("Funeral wishes",homePlans(L,"funeral").map(p=>{
+  m["f"+p.i]=()=>{L.serviceTier=p.i;save();back()};
+  return row({a:"f"+p.i,t:p.name,d:fmt(L,p.cost)+" · For heirs "+fmt(L,familyEstate(L,p.i).total),off:p.cost>Math.max(0,netWorth(L))});
+ }).join(""),back);bind(m);
+}
+function homeSplit(){
+ const L=S.cur,list=heirs(L).length?heirs(L):gks(L);
+ sheet("Custom inheritance",'<p>Assign 100% in whole numbers. New children receive zero until you revise the will. Remaining shares scale if someone becomes unavailable.</p>'+list.map((r,i)=>'<label>'+esc(r.name)+' (%)<input id="pct'+i+'" type="number" min="0" max="100" required value="'+clamp(L.will.parts?.[r.id]??Math.floor(100/list.length)+(i<100%list.length?1:0))+'"></label>').join("")+'<button class="btn pri wide" id="pctSign">Sign will</button>',()=>openWill(null));
+ $("pctSign").onclick=()=>{
+  const fields=list.map((_,i)=>$("pct"+i));
+  if(fields.some(x=>!x.validity.valid)||fields.reduce((a,x)=>a+Number(x.value),0)!==100)return toast("Assign exactly 100%.");
+  L.will.parts=Object.fromEntries(list.map((r,i)=>[r.id,+fields[i].value]));L.will.cash="custom";save();openHeir()
+ };
+}
+function homeSuccessor(L,k){
+ sheet("Next generation",'<div class="card"><b>'+esc(k.name)+'</b><p>'+esc(k.role+" · Age "+k.age+" · Inherits "+fmt(L,familyEstate(L).amount(k)))+'</p></div><button class="btn pri wide" id="familyNext">Continue as '+esc(k.name)+'</button><button class="btn wide" id="familyBack">Choose someone else</button>',deathScreen);
+ $("shX").hidden=true;$("familyBack").onclick=deathScreen;
+ $("familyNext").onclick=()=>{if(S.cur!==L)return;S.cur=continueAs(L,k);Q=[];closeSheet();save();render()};
+}
+
+function openNew(){
+ sheet("New life",'<div class="origin"><small>'+WORLDS.length+' EARTHS</small><strong>Who will you become?</strong><button class="btn wide" data-a="random">Start random life</button></div>'+
+ row({a:"pick",t:"Choose your Earth",r:"Explore"})+row({a:"personal",t:"Create a character",r:"Customize"})+row({a:"mixer",t:"Mash two Earths",r:"Blend"})+dayRow()+
+ (S.cur?.alive?row({a:"resume",t:"Continue life"}):"")+row({a:"records",t:"Records & save slots"})+row({a:"copy",t:"Import saved life"}));
+ bind({random:()=>{if(!replaceLife())return;S.cur=newLife({world:pick(WORLDS).id});Q=[];closeSheet();save();render();jing("born")},pick:()=>browseStart(false),personal:()=>browseStart(true),mixer:()=>openMixer(openNew),day:()=>openDay(null,openNew),resume:closeSheet,records:openRecords,copy:()=>openCopy(openNew),unpark});
+}
+function replaceLife(){return !S.cur?.alive||confirm("End this life without a record? You can save a snapshot in Records first.")}
+function browseStart(custom){
+ pickW=null;pickF={g:"",nv:false};earthBrowse();
+ const body=$("shB"),search=$("wSearch");
+ while(body.firstElementChild&&body.firstElementChild!==search)body.firstElementChild.remove();
+ const go=$("nGo").onclick;$("nGo").onclick=()=>{if(replaceLife())go()};
+ if(custom)$("nJump").click();
+}
+function familyUI(L){
+ const activate=(el,fn)=>{el.tabIndex=0;el.setAttribute("role","button");el.onclick=fn;el.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();e.stopPropagation();fn()}}};
+ $("log").querySelectorAll("h3").forEach(h=>activate(h,()=>h.parentNode.classList.toggle("fold")));
+ $("stats").querySelectorAll(".st").forEach((el,i)=>activate(el,()=>sheet(el.textContent,i===5?ruleHtml(L):"<p>"+["Spend time with friends and practice hobbies.","Rest or seek care when you feel ill.","Study and visit the library.","Try grooming or exercise.","Good deeds improve your reputation."][i]+"</p>")));
+ activate($("who"),()=>{
+ sheet("Life journal",bucketCardHtml(L)+'<button class="btn wide" id="jumpFive">Advance up to 5 years</button><input id="lifeFilter" type="search" aria-label="Search life" placeholder="Search your life"><div id="lifeHits"></div>');
+ const draw=()=>{$("lifeHits").innerHTML=L.log.slice().reverse().filter(e=>("age "+e.age+" "+e.lines.join(" ")).toLowerCase().includes($("lifeFilter").value.toLowerCase())).map(e=>"<h4>Age "+e.age+"</h4>"+e.lines.map(logLine).join("")).join("")};
+ $("lifeFilter").oninput=draw;draw();
+ $("jumpFive").onclick=()=>{closeSheet();for(let n=0;n<5&&L.alive&&!Q.length&&$("ev").hidden&&$("sh").hidden&&$("mg").hidden;n++)ageBtn()};
+ });
+}
+function openRecords(){
+ baseRecords();
+ if(!S.cur){$("shBack").hidden=false;$("shBack").onclick=openNew}
+ $("shB").insertAdjacentHTML("afterbegin",'<button id="familySlots" class="btn wide">Save slots</button>');
+ $("familySlots").onclick=familySlots;
+}
+function familySlots(){
+ try{
+ const m={};let h="<p>Restoring replaces the current game and records in this browser.</p>";
+ for(let i=0;i<3;i++){
+ const key=KEY+".snapshot."+i,raw=localStorage.getItem(key),l=JSON.parse(raw||"null")?.cur;
+ h+="<h4>Slot "+(i+1)+" · "+(l?esc(l.name)+" · Age "+l.age:"Empty")+"</h4>"+(S.cur?row({a:"save"+i,t:"Save here"}):"")+(l?row({a:"load"+i,t:"Restore"}):"");
+ m["save"+i]=()=>{if(l&&!confirm("Replace snapshot?"))return;try{save();localStorage.setItem(key,JSON.stringify(S));familySlots()}catch{toast("Storage unavailable.")}};
+ m["load"+i]=()=>{if(confirm("Replace your game and records?")){localStorage.setItem(KEY,raw);location.reload()}};
+ }
+ sheet("Save slots",h,openRecords);bind(m)
+ }catch{toast("Storage unavailable.")}
 }
 H&&H.ready?H.ready(start):start(H&&H.data||null);
 
