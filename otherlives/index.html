@@ -1709,7 +1709,7 @@ const GEN=[
     {l:"Fight back",f:L=>{if(ch(0.4+L.s.hea/400)){add(L,"rep",4);add(L,"hap",5);return "They ran off. Your heart is still pounding.";} add(L,"hea",-20);return "You took a beating.";}},
     {l:"Run",f:L=>ch(0.7)?"You outran them.":(add(L,"hea",-8),"They caught you and roughed you up.")}]},
   {id:"g_inherit",a:[18,90],p:0.02,f:L=>{const g=Math.round(W(L).cost*rr(2,30)/10)*10;L.cash+=g;return "A great-aunt you barely knew left you "+fmt(L,g)+" in her will.";}},
-  {id:"g_sick",a:[5,90],p:0.05,req:L=>!L.ill,f:L=>{L.ill=pickYr(L,W(L).ill,"the flu");add(L,"hea",-8);return "You came down with "+L.ill+". A doctor could help.";}},
+  {id:"g_sick",a:[5,90],p:0.05,req:L=>!L.ill&&!L.il,f:L=>{L.ill=pickYr(L,W(L).ill,"the flu");add(L,"hea",-8);return "You came down with "+L.ill+". A doctor could help.";}},
   {id:"g_invest",a:[22,75],p:0.05,req:L=>L.cash>W(L).cost*0.5,t:L=>"A friend swears a new venture is the next big thing and wants you to invest "+fmt(L,Math.round(L.cash*0.3))+".",c:[
     {l:"Invest",f:L=>{const b=Math.round(L.cash*0.3);if(ch(0.4)){const g=b*rr(2,5);L.cash+=g-b;add(L,"hap",10);return "It paid off! You made "+fmt(L,g-b)+".";} L.cash-=b;add(L,"hap",-8);return "It collapsed in months. You lost "+fmt(L,b)+".";}},
     {l:"Pass",f:L=>"You kept your money in the mattress."}]},
@@ -3391,8 +3391,9 @@ function genActs(L){
   return [
     {k:"gym",n:"Exercise",d:"Health up, maybe looks.",min:4,f:L=>{if(ch(0.04)){add(L,"hea",-6);return "You pulled something. Ouch.";} add(L,"hea",rr(2,6));add(L,"loo",rr(0,2));add(L,"hap",rr(0,3));return "You worked up a sweat and feel stronger.";}},
     {k:"read",n:"Read and study",d:"Smarts up.",min:4,f:L=>{add(L,"sma",rr(2,5));return "You read a pile of books from the library.";}},
+    {k:"ill",n:"Being ill",d:"How you are, and who's coming to sit with you.",req:L=>!!L.il,f:L=>{L.il.hp=clamp(L.il.hp+3);return "You had a proper rest. You counted the ceiling. It's one ceiling.";}},
     {k:"hob",n:"Hobbies",d:"Something of your own, to be bad at, and then good at.",min:5,f:L=>{add(L,"hap",rr(1,3));return "You spent the year on something that was just for you.";}},
-    {k:"doc",n:"See a doctor",d:"Costs "+fmt(L,c*0.04)+". Treats illness.",cost:0.04,f:L=>{if(L.ill){if(ch(0.75)){const i=L.ill;L.ill=null;add(L,"hea",rr(8,15));return "The doctor cured your "+i+".";}return "The treatment didn't take. Try again next year.";} add(L,"hea",rr(2,5));return "Clean bill of health.";}},
+    {k:"doc",n:"See a doctor",d:"Costs "+fmt(L,c*0.04)+". Treats illness.",cost:0.04,f:L=>{if(L.il){if(!L.il.st)L.il.hp=clamp(L.il.hp+6);else L.il.hp=Math.min(99,L.il.hp+3);return L.il.st?"The doctor had a look at how you're getting on with "+L.il.n+". She wrote something down, and then she smiled at it.":"The doctor listened to you for a long time. You've got to come back, and bring somebody.";}if(L.ill){if(ch(0.75)){const i=L.ill;L.ill=null;add(L,"hea",rr(8,15));return "The doctor cured your "+i+".";}return "The treatment didn't take. Try again next year.";} add(L,"hea",rr(2,5));return "Clean bill of health.";}},
     {k:"spa",n:w.lab.spa,d:"Costs "+fmt(L,c*0.03)+". Looks and mood.",cost:0.03,min:14,f:L=>{add(L,"loo",rr(3,7));add(L,"hap",rr(2,5));return "You emerged polished and glowing.";}},
     {k:"days",n:"Have a day out",d:"The rides, the circus, the fair, the zoo.",min:4,f:L=>{add(L,"hap",rr(3,6));return "You went out for the day, and came back with sticky hands and one shoe.";}},
     {k:"trip",n:"Go on vacation",d:"Somewhere near, somewhere far, or the big one.",cost:0.15,min:18,f:L=>{add(L,"hap",rr(8,15));add(L,"hea",rr(0,3));return "You came home rested, "+(w.lab.back||"sunburnt")+" and full of stories.";}},
@@ -4988,6 +4989,194 @@ function openGang(){
 function gangHtml(L,m){// on the Activities page
   if(!canTrouble(L))return "";m.yo=openGang;
   return '<h4>Trouble</h4>'+row({a:"yo",t:inGang(L)?cap1(GANGS[L.gg.w][0]):"Get into trouble",d:inGang(L)?rankOf(L.gg)+".":"Sweets, walls, and the wrong sort of friends."});
+}
+
+// ===== Getting ill =====
+// L.il = {n: what it is, sg: how it started, at: your age, st: 0 not seen anybody yet or 1 being treated, hp: how you're doing, 0 to 100, tr: which treatment, bed: [name, sex, age] of whoever's in the next bed, end: how you spent the last of it}. L.ilp = [[name, age, how old you were when it went]] for the ones you got over, L.ilr = what's going round
+const DIS={
+prime:["Harrow's disease","You've been tired since the spring. There's a bruise on your arm, and you don't know where you got it."],
+brass:["coal heart","There's a tick in your chest. You'd thought that it was the clock. You've stopped the clock."],
+reds:["grey lung","You've got a cough. You've had it for so long that people know you by it, in a queue."],
+rome:["marsh fever","You've been going hot every third day, at the same time. Somebody's started to set the sundial by it."],
+atomic:["the slow glow","You've been tired for a month. When you turned the lamp off last night, you could still see your hand."],
+drowned:["salt blood","You're thirsty all the time. Everything tastes of the sea, and your fingers have gone stiff."],
+mexica:["the pale sleep","You fell asleep standing up. It was only for a second. It's happened four times since the market."],
+saurian:["fern fever","You're cold in the sun, and hot in the shade. There's a green mark on your wrist that won't wash off."],
+tsar:["frost marrow","There's an ache in your legs. It's right in the middle of them, like cold in a pipe."],
+chrome:["nerve static","Your fingers keep going quiet. It's only for a moment, and then they come back on, a bit surprised."],
+arcane:["the thinning","You held your hand up to the window this morning, and you could see the window."],
+imperial:["crown fever","You've had a headache since the parade. It goes all the way round, like a hat."],
+union1812:["lake fever","You can't get warm. You've got two jumpers on, and you're sitting on the stove."],
+napoleon:["drummer's heart","Your heart's started putting in an extra beat. It does it on the stairs, and then it waits, as if somebody ought to clap."],
+nouvelle:["river fever","You've been shivering since the boats came in. You spilled your soup, and it was only half full."],
+many:["prairie lung","You had to stop on the way up the hill. You've been up that hill every day of your life."],
+kalmar:["winter blood","You've been tired since the dark came. The light's come back now, and you haven't."],
+quake:["the tremble","Your hand's shaking. You'd thought that it was the island."],
+byzantine:["purple fever","There are small purple marks, all the way up one arm. They're rather beautiful. You've been wearing long sleeves."],
+nixon:["Whitlow's disease","You've been tired since the summer. There's a lump under your arm, about as big as a pea."],
+soccer:["runner's heart","You ran for the bus, and your heart went on running after you'd sat down."],
+anglo:["white lung","You've got a cough. It was only a small one at Easter. It's learned to do more."],
+steamrome:["boiler lung","There's a whistle when you breathe out. The children in the road have started to answer it."],
+cats:["the long moult","There's some of you on every chair. You slept for nineteen hours, and that's quite usual, but you didn't enjoy it."],
+vinland:["ice bone","Your knee's been cold for a month. It's only the knee. Snow doesn't melt on it."],
+khanate:["steppe fever","You fell off your horse. You weren't going anywhere. The horse looked very worried."],
+disco:["the slow beat","You've been coming in late. It's only by half a beat. You can hear everything, and then you can hear it again."],
+spacewest:["red lung","You've been coughing up a bit of the planet. It's only dust. It's rather a lot of dust."],
+pharaoh:["sand blood","Your feet have gone to sleep, and they won't wake up. You've tried being firm with them."],
+pirates:["the pale tide","You're seasick. You've been on land since March."],
+knights:["the wan","You've gone the colour of a candle. The priest keeps looking at you, and then at his book."],
+deep:["lamp sickness","There's a ring round every lamp. It's quite pretty. It's getting closer to the lamp."],
+snowball:["the deep chill","You've stopped feeling the cold. Everybody else is in nine furs. You took your hat off, and somebody's gone to fetch your mother's sister."],
+britmars:["canal fever","You've been hot since Sunday. The tea's gone cold on you, twice, and you hadn't noticed that it was there."],
+bugs:["soft shell","You leaned on a door, and there's a dent in your arm. It was yesterday. It's still there."],
+samuraiwest:["paper lung","There's a rustle when you breathe in. You keep looking round to see who's got the newspaper."],
+ming:["glass bone","You put a cup down, and something in your wrist went 'tink'. It wasn't the cup."],
+prohibition:["cellar lung","You've got a cough, and it echoes. It sounds as though there's somebody else down there."],
+atlantis:["crystal lung","It catches when you breathe in, like something turning over in the light. It doesn't hurt. That's the odd part."],
+olympic:["the stitch","You've got a stitch. You got it in April."],
+deco:["cloud lung","You can't get to the top of a breath. It goes nearly all the way up, and then it looks at you."],
+robots:["the flicker","You keep stopping in the middle of a word. You don't know that you've done it. The robots all do. They wait for you."],
+fungal:["the white thread","There was a thread on your sleeve, and you pulled it. It wasn't the sleeve's."],
+dinorome:["scale fever","You've got a rough patch on your back. You've been hot at night. A lizard followed you home."],
+redmars:["dust lung","You've got a cough. It's pink. They've asked you to do it into a jar, for the committee."],
+pocket:["the big cold","There's a cold about. It's an ordinary-sized one. You're not."],
+gameshow:["the long pause","You were asked your name, and there was a pause. There was music in it. It was a very easy one."],
+winged:["hollow wing","You've been landing early. You've told everybody that you like the walk."],
+vienna:["porcelain heart","Your heart's rattling, like a cup on a saucer when a cart goes by. There isn't a cart."],
+abyss:["the pale gill","You've been swimming on one side. You hadn't noticed. A fish had."],
+lunarsoviet:["moon marrow","You weigh hardly anything up here, and your legs are tired. They've got nothing to be tired about."],
+tesla:["loose current","Your arm jumps when somebody turns a light on. It's started to jump when they turn it off."],
+lostfound:["the fade","You couldn't find your appetite, and then you couldn't find your breath. This morning you couldn't find your left hand. It was on the end of your arm."],
+reunion:["everybody's cough","You've got a cough. Nobody who was ever you has had it. You've asked them all."],
+thirteen:["the stairs","You're out of breath from the stairs. There aren't any stairs."],
+sunday:["the long yawn","You started a yawn after lunch. You're still in it."]
+},DIS2=[["a tired heart","You had to sit down, halfway along the road. You said that you were looking at the view. It was a wall."],["a shadow on the lung","You've had a cough for so long that people can tell it's you in the dark."],["thin blood","You've been cold since Tuesday. You wore your coat in the bath."]];
+const TREAT={hard:["The strong one","It works best. You'll feel dreadful.",0.3],soft:["The gentle one","It's slower. You'll still be you.",0.1],odd:["The new one","Nobody knows yet. They'd like to.",0.2]};
+const illKid=L=>L.age<18,illWord=h=>h>=70?"Getting better":h>=40?"Holding on":"Having a hard time",sick=(L,n)=>{L.s.hea=Math.max(Math.min(L.s.hea,6),L.s.hea-n);},mend=(L,n)=>{if(L.il)L.il.hp=Math.round(Math.max(0,Math.min(100,L.il.hp+n)));};
+function bySide(L){// who comes: [what they are to you, them]
+  const p=partner(L);if(p&&p.close>=25)return ["love",p];const k=relOf(L,r=>/^(Son|Daughter)$/.test(r.role)&&r.age>=12&&r.close>=35).sort((a,b)=>b.close-a.close)[0];if(k)return ["kid",k];
+  const m=parents(L).filter(r=>r.close>=25).sort((a,b)=>b.close-a.close)[0];if(m)return ["par",m];const f=relOf(L,r=>r.role==="Friend"&&r.age>=12).sort((a,b)=>b.close-a.close)[0];if(f)return ["pal",f];
+  const n=L.age>=6?nbs(L).sort((a,b)=>b.close-a.close)[0]:null;return n?["next",n]:["none",null];
+}
+function catchIt(L){
+  const d=(L.ilp||[]).length?DIS2[Math.floor(mix(L,"dis"+L.age)*DIS2.length)]:DIS[L.world]||DIS2[0];
+  L.il={n:d[0],sg:d[1],at:L.age,st:0,hp:clamp(Math.round((L.age<18?50:52)+(L.s.hea-60)/8)),tr:null};
+}
+const IL_ADULT={il_sit:L=>true,il_bed:L=>L.rel.length<45,il_pie:L=>true,il_road:L=>true,il_good:L=>L.il.hp>=30,il_wait:L=>true},IL_KID={il_kcards:L=>!!L.ed.in,il_kbed:L=>L.rel.length<45,il_kwall:L=>parents(L).length>0,il_knight:L=>true};
+function ilEv(L,id){
+  const I=L.il||{n:"something",sg:"You've been tired.",at:L.age,hp:50,st:0},n=I.n,T=plc(L.city),[sk,s0]=bySide(L),s1=s0||{name:"The nurse",sex:"f",age:40,close:50},N=s0?first(s1.name):"the nurse",NC=cap1(N),t=they(s1),E=cap1(t[0]),P=parents(L).sort((a,b)=>b.close-a.close)[0],PN=P?first(P.name):"the nurse",pt=they(P||{sex:"f"}),ev=(tx,c)=>({id,self:1,t:tx,c}),up=(...a)=>{for(let i=0;i<a.length;i+=2)add(L,a[i],a[i+1]);},cl=d=>{if(s0)s1.close=clamp(s1.close+d);},cp=d=>{if(P)P.close=clamp(P.close+d);},yrs=Math.max(1,L.age-I.at),yw=yrs+" year"+(yrs>1?"s":"");
+  const say=()=>Q.unshift(ilEv(L,illKid(L)?"il_ksay":"il_say"));
+  // grown up
+  if(id==="il_sign")return ev(I.sg+" You've told yourself that it's nothing. You've told yourself twice.",[
+    {l:"Go and see somebody about it",f:L=>{mend(L,8);say();return "You went to see somebody about it. You nearly didn't. You'd got as far as the door, and then you'd gone home, and then you'd gone back.";}},
+    {l:"Tell "+(s0?N:"somebody"),f:L=>{mend(L,7);cl(6);say();return s0?"You told "+N+" that you hadn't been feeling right. "+E+" already had "+t[2]+" coat on. 'I've been waiting for you to say,' "+t[0]+" said.":"You told somebody at the bus stop that you hadn't been feeling right. They missed their bus, and took you to the hospital on the next one.";}},
+    {l:"Give it until the spring",f:L=>{mend(L,-12);up("hap",-1);return "You didn't feel right, and you gave it until the spring. You got very good at sitting down in a natural way.";}}]);
+  if(id==="il_say"){const pay=k=>{const g=Math.min(Math.max(0,L.cash),Math.max(1,Math.round(W(L).cost*TREAT[k][2])));L.cash-=g;return g;},go=(k,tx)=>{const g=pay(k);I.tr=k;I.st=1;up("hap",-7);return "You've got "+n+". "+tx+(g>0?" It cost "+fmt(L,g)+".":" You couldn't pay, and they said that they hadn't asked.");};return ev("The doctor's moved her chair round to your side of the desk. That's how you know. 'It's called "+n+",' she says. She says it slowly, and lets you have a look at it. 'A lot of people get better. There are three ways that we can go.'",[
+    {l:TREAT.hard[0]+". "+TREAT.hard[1],f:L=>{sick(L,8);return go("hard","You asked for the strong one. You were given a bucket, and a leaflet about the bucket. The nurse said that you'd picked the one that she'd have picked.");}},
+    {l:TREAT.soft[0]+". "+TREAT.soft[1],f:L=>{sick(L,2);return go("soft","You asked for the gentle one. It's a small spoon of something, twice a day, and a lot of looking out of the window. You've got quite good at the window.");}},
+    {l:TREAT.odd[0]+". "+TREAT.odd[1],f:L=>{sick(L,5);return go("odd","You asked for the new one. Eleven people came to watch you take it. One of them clapped. They've asked if they can name something after you.");}}]);}
+  if(id==="il_sit"){const is={love:N+"'s in the chair by your bed. "+E+"'s been reading to you for an hour. It's the instructions for a kettle. It was all that "+t[0]+" could find. "+E+"'s doing the voices.",kid:N+"'s come to sit with you. "+E+"'s brought a cushion, and a flask, and a list. 'You did this for me when I had the spots,' "+t[0]+" says. "+E+"'s cut the crusts off.",par:N+"'s come to sit with you. "+E+"'s dusted the hospital. "+E+"'s told the doctor to stand up straight. Now "+t[0]+"'s got hold of your foot, through the blanket, and "+t[0]+"'s looking out of the window.",pal:N+"'s been here since two. "+E+" hasn't mentioned it. "+E+"'s told you all about "+t[2]+" gutters. "+E+"'s eaten your grapes, one at a time, and "+t[2]+" chin's not quite still.",next:N+"'s come, from next door. "+E+"'s been opening your curtains every morning, and shutting them every night, so that the house won't worry. "+E+"'s brought your post. "+E+"'s answered some of it.",none:"It's four in the morning, and the nurse has sat down on your bed. She isn't allowed to. She's got her shoes off. 'There's nobody in until ten,' she says. 'Budge up.'"}[sk];return ev(is,[
+      {l:"Tell "+(s0?t[1]:"her")+" what you're frightened of",f:L=>{cl(14);mend(L,6);up("hap",8);prize(L,"s_ilsit");return "When you were ill, you told "+N+" what you were frightened of. "+(s0?E:"She")+" didn't say that it'd be all right. "+(s0?E:"She")+" said, 'Yes,' and moved up closer, and you were both frightened of it for a while. It was a lot smaller with two.";}},
+      {l:"Fall asleep",f:L=>{cl(9);mend(L,9);up("hap",6);return "When you were ill, you fell asleep while "+N+" was there. You woke up, and it was dark, and "+(s0?t[0]:"she")+" hadn't moved, because you'd got hold of "+(s0?t[2]:"her")+" sleeve.";}},
+      {l:"Make "+(s0?t[1]:"her")+" laugh",f:L=>{cl(11);mend(L,5);up("hap",9);return "When you were ill, you made "+N+" laugh. It was about the bucket. "+(s0?E:"She")+" laughed until somebody came to see what was wrong, and then it turned into the other thing, and then it turned back.";}}]);}
+  if(id==="il_bed"){if(!I.bed){const x=mix(L,"bedsex")<0.5?"m":"f";let b,g=0;do b=rndName(W(L),L.country,x);while(g++<20&&L.rel.some(r=>first(r.name)===first(b)));I.bed=[b,x,Math.max(18,L.age+Math.floor(mix(L,"bedage")*30)-12)];}const [bn,bx,ba]=I.bed,B=first(bn),bt=they({sex:bx}),mk=c=>mkRel(L,"Friend",{name:bn,sex:bx,age:ba,close:c});return ev("There's somebody in the next bed. It's "+B+". "+cap1(bt[0])+"'s got what you've got. "+cap1(bt[0])+"'s got a chart on the wall, and it isn't the hospital's. It's the puddings, with marks out of ten. 'Never have the yellow one,' "+bt[0]+" says.",[
+    {l:"Have the yellow one",f:L=>{mk(66);up("hap",9);mend(L,3);prize(L,"s_ilbed");return "You were in the next bed to "+B+", who told you never to have the yellow pudding. You had it. You looked at each other. 'I did try to tell you,' "+bt[0]+" said. You've been friends ever since, and neither of you's ever said what was in it.";}},
+    {l:"Start your own chart, about the doctors",f:L=>{mk(62);up("hap",8,"rep",2);mend(L,3);prize(L,"s_ilbed");return "You and "+B+", in the next bed, kept a chart of the doctors, with marks out of ten. One of them found it. She'd got a six. She's been warming her hands up ever since. She's an eight now.";}},
+    {l:"Pull the curtain",f:L=>{up("hap",2);mend(L,4);return "You pulled the curtain, and had a rest from everybody. In the night "+B+" pushed a biscuit under it. You pushed back half.";}}]);}
+  if(id==="il_pie")return ev("Everybody's heard. There are fourteen pies on the step. There's a queue of dishes, all with names on the bottom. You can't eat any of it. Somebody's sent a card that says 'Congratulations', and they've crossed it out, and put 'Sorry'.",[
+    {l:"Have a party for the pies",f:L=>{up("hap",10,"rep",4);mend(L,2);L.rel.forEach(r=>{if(r.alive&&!r.gone)r.close=clamp(r.close+2);});prize(L,"s_ilpie");return "You were ill, and there were fourteen pies, so you asked everybody to come and eat them. You lay on the sofa, and they all sat round you, and ate each other's. Four of them have swapped recipes, and two have stopped speaking.";}},
+    {l:"Keep the card",f:L=>{up("hap",7);mend(L,2);return "Somebody sent you a card that said 'Congratulations', crossed out, with 'Sorry' on it. You've kept it up on the wall. It's the only one that sounded like a person.";}},
+    {l:"Eat one spoonful of each",f:L=>{up("hap",5);mend(L,5);return "You had one spoonful of each of the fourteen pies, so that you could say so. It took nine days. You wrote and told them all that theirs had been the best. They've compared.";}}]);
+  if(id==="il_road")return ev("You're out, on a good day, with a hat on. There's somebody who you've known for years coming along the road. They've seen you. They've crossed over. They're looking very hard into a window, and it's a shop that's been shut since the winter.",[
+    {l:"Cross over, too",f:L=>{up("hap",7,"rep",2);prize(L,"s_ilroad");return "Somebody who you knew crossed the road when you were ill, so you crossed it, too. 'I didn't know what to say,' they said. 'Nor do I,' you said. You both looked into the empty shop for a while. It was quite a nice one.";}},
+    {l:"Wave",f:L=>{up("hap",4);return "Somebody crossed the road when you were ill, and you waved at their back. You saw it in the glass, and so did they. They were at the door that evening, very red, with a plant.";}},
+    {l:"Let them",f:L=>{up("hap",1,"sma",1);return "Somebody crossed the road when you were ill, and you let them. You'd done it yourself, once, to somebody else. You went home and wrote them a letter. It was eleven years late.";}}]);
+  if(id==="il_good")return ev("You've woken up, and nothing hurts. You've checked. You've gone all the way down to your feet. It won't last, and nobody's said that it would. It's a Wednesday. It's eight in the morning, and it's all yours.",[
+    {l:"Do absolutely nothing with it",f:L=>{up("hap",10);mend(L,6);return "You had one good day, in the middle of being ill, and you did nothing with it at all. You sat on the step. You peeled an orange. It's one of the days that you'd have again.";}},
+    {l:"Do everything",f:L=>{up("hap",11);mend(L,-4);return "You had one good day, in the middle of being ill, and you did everything. You went dancing, in your slippers. You were in bed for a week afterwards, and you'd do it again.";}},
+    {l:"Spend it with "+(s0?N:"the nurse"),f:L=>{cl(12);up("hap",10);mend(L,4);return "You had one good day, in the middle of being ill, and you spent it with "+N+". You did the shopping. That was all. You took two hours to choose a melon, and neither of you'd have been anywhere else.";}}]);
+  if(id==="il_wait")return ev("They've done a test, and they'll ring you. They didn't say when. You're looking at the phone. You've never noticed before how much it looks as if it's about to say something.",[
+    {l:"Clean the whole house",f:L=>{up("hap",3);mend(L,2);return "You were waiting for a hospital to ring, so you cleaned the whole house. You'd got as far as the inside of the teapot. 'It's no worse,' they said. You sat down on the floor. It was a very clean floor.";}},
+    {l:"Go out, and leave it to ring",f:L=>{up("hap",6);mend(L,2);return "You were waiting for a hospital to ring, so you went out. You had an hour of not knowing, in the sun, and it was a good hour. It was no worse, when they rang. You'd have had the hour anyway.";}},
+    {l:"Ring them",f:L=>{up("hap",2,"rep",1);mend(L,3);return "You were waiting for a hospital to ring, so you rang them. They were looking at their phone, too. 'We were just working out how to put it,' they said. 'It's no worse.' You both breathed out, down the line.";}}]);
+  const well=(h,tx)=>{L.ilp=(L.ilp||[]).concat([[n,I.at,L.age]]);L.ilAt=L.age;L.il=null;up("hap",h,"hea",14);return tx;};
+  if(id==="il_clear")return ev("'It's gone,' the doctor says. You ask her to say it again. She says it again. You ask her if she'd mind saying it a bit louder, and she stands up, and opens the door, and shouts it down the corridor. Somebody drops a tray.",[
+    {l:"Ring everybody",f:L=>{L.rel.forEach(r=>{if(r.alive&&!r.gone)r.close=clamp(r.close+4);});prize(L,"s_ilclear");return well(20,"You got over "+n+". It took "+yw+". You rang everybody, and you couldn't say it. You just breathed at them, and they all knew. You could hear chairs going over.");}},
+    {l:"Walk home, the long way",f:L=>{prize(L,"s_ilclear");return well(19,"You got over "+n+". It took "+yw+". You walked home the long way, and you looked at everything. There was a man mending a drain, and you told him that he was doing it beautifully. He was.");}},
+    {l:"Give the bucket back",f:L=>{prize(L,"s_ilclear");return well(20,"You got over "+n+". It took "+yw+". You gave the bucket back, and you'd washed it, and there was a bow on it. They've put it on a shelf. It's got your name on, and the names of eleven other people.");}}]);
+  if(id==="il_last"){const end=(e,tx)=>{I.end=e;die(L,n);return tx;},by=s0?N:"the nurse";return ev("The doctor's shut the folder. She did it very gently. 'I think that we should stop,' she says, 'and let you have some nice days.' You look out of the window. It's quite ordinary, out there. It's marvellous.",[
+    {l:"Go home",f:L=>end("went home for the last of it","You went home. The bed was put where the light comes in. People came, and there was toast. On the last night you could hear them washing up, and trying not to laugh about something, and then laughing. You went to sleep to that.")},
+    {l:"Go round "+T+", one more time",f:L=>end("went round "+T+" one more time","You were taken round "+T+", slowly, with the window down. You told "+by+" what had happened on every corner. About half of it was true. You fell asleep on the way home, with your head on "+(s0?t[2]:"her")+" shoulder, in the middle of a good one.")},
+    {l:"Write some letters",f:L=>end("left a letter for everybody","You wrote a letter to everybody who you loved, and one to whoever got your bed next. It said that the yellow pudding was a mistake. You'd just put the lid on the pen. "+cap1(by)+" was there, and had hold of your other hand.")}]);}
+  // a child
+  if(id==="il_ksign")return ev(I.sg+" You haven't told anybody. It's nearly the holidays.",[
+    {l:"Tell "+(P?PN:"somebody"),f:L=>{mend(L,8);cp(5);say();return "You told "+(P?PN:"a grown-up")+" that you didn't feel right. "+(P?cap1(pt[0]):"They")+" put a hand on your forehead, and left it there for longer than you do for an ordinary one.";}},
+    {l:"Tell your bear",f:L=>{mend(L,2);say();return "You told your bear that you didn't feel right. You'd forgotten to whisper. There was somebody on the landing. They came in, and sat on the bed, and asked the bear to say it again.";}},
+    {l:"Keep on playing",f:L=>{mend(L,-10);up("hap",2);return "You didn't feel right, and you kept on playing. You were always the one who was hiding. It meant that you could lie down.";}}]);
+  if(id==="il_ksay"){const go=tx=>{I.tr="kid";I.st=1;sick(L,5);up("hap",-4);return "You've got "+n+". "+tx;};return ev("There's a doctor with frogs on her socks. She's talking to you, and not over your head. 'You've got something called "+n+",' she says. 'It isn't your fault, and you didn't catch it off anybody. We're going to try to make it go away. What would you like to know?'",[
+    {l:"'Does it hurt?'",f:L=>{mend(L,4);return go("You asked if it was going to hurt. 'Sometimes,' the doctor said. 'I'll always tell you first.' She always did. She let you put the first one in the bear.");}},
+    {l:"'Am I going to die?'",f:L=>{mend(L,3);up("sma",1);cp(8);return go("You asked if you were going to die. All the grown-ups looked at the floor, but the doctor looked at you. 'I don't think so,' she said, 'but I don't know. I'll tell you when I do.' You liked her the best, after that.");}},
+    {l:"'Can I have the socks?'",f:L=>{mend(L,4);up("hap",5);return go("You asked if you could have the doctor's socks. She took them off, there and then. She did the rest of the day in bare feet. You've worn them for every single test.");}}]);}
+  if(id==="il_kcards")return ev("Your whole class has made you a card each. There are thirty-one of them. They've all copied off the same person, so they all say 'Get Well Son'. One of them's got a drawing of you in it, in bed, being bitten by a shark.",[
+    {l:"Put the shark one up",f:L=>{up("hap",10);mend(L,4);return "Your class sent you thirty-one cards in hospital, and you put up the one with the shark. The nurses added to it. By the end there was a submarine, and you'd won.";}},
+    {l:"Send them all one back",f:L=>{up("hap",7,"rep",3);mend(L,3);return "Your class sent you thirty-one cards in hospital, and you sent thirty-one back. They all said 'I Am Trying'. The teacher's still got hers.";}},
+    {l:"Mark the spelling",f:L=>{up("hap",7,"sma",1);mend(L,3);return "Your class sent you thirty-one cards in hospital, and you marked the spelling, and sent them back. You gave them all three out of ten. They were delighted. They said that you must be getting better.";}}]);
+  if(id==="il_kbed"){if(!I.bed){const x=mix(L,"kbedsex")<0.5?"m":"f";let b,g=0;do b=rndName(W(L),L.country,x);while(g++<20&&L.rel.some(r=>first(r.name)===first(b)));I.bed=[b,x,Math.max(5,Math.min(17,L.age+Math.floor(mix(L,"kbedage")*5)-2))];}const [bn,bx,ba]=I.bed,B=first(bn),bt=they({sex:bx}),mk=c=>mkRel(L,"Friend",{name:bn,sex:bx,age:ba,close:c});return ev("There's another one, in the next bed. It's "+B+", who's "+ba+". "+cap1(bt[0])+"'s got a drip on wheels, and so have you. "+cap1(bt[0])+"'s looking at the corridor. It's very long, and it goes down a bit at the end. 'Have you ever raced one?' "+bt[0]+" says.",[
+    {l:"Race",f:L=>{mk(76);up("hap",13);mend(L,3);prize(L,"s_ilrace");return "You and "+B+" raced your drips down the hospital corridor. It goes downhill at the end. You went through the kitchens. There's a sign up there now, with both of your names on, and a picture.";}},
+    {l:"Say that you'll be the judge",f:L=>{mk(68);up("hap",9);mend(L,4);return "You were too tired to race, so you were the judge. "+B+" raced a doctor. The doctor won. You looked at it very carefully, and gave it to "+B+".";}},
+    {l:"Ask how long "+bt[0]+"'s been here",f:L=>{mk(72);up("hap",7);mend(L,3);return "You asked "+B+" how long "+bt[0]+"'d been in the hospital. 'Since I was small,' "+bt[0]+" said. "+cap1(bt[0])+" showed you where everything was. "+cap1(bt[0])+" knew which nurse would do the voices.";}}]);}
+  if(id==="il_kwall")return ev("It's late. You're home for the weekend. You can hear "+PN+" through the wall. "+cap1(pt[0])+"'s on the phone, and "+pt[0]+"'s using "+pt[2]+" ordinary voice, and then "+pt[0]+" stops, and there's no voice at all. You've got your feet on the cold bit of the floor.",[
+    {l:"Go in, and get into "+pt[2]+" bed",f:L=>{cp(16);up("hap",8);mend(L,5);return "You heard "+PN+" crying through the wall, so you went and got in next to "+pt[1]+". 'I had a bad dream,' you said. You hadn't. 'Me, too,' "+pt[0]+" said. You had to tell each other what it was, and you both made up the same one.";}},
+    {l:"Knock on the wall, twice",f:L=>{cp(12);up("hap",7);mend(L,4);return "You heard "+PN+" crying through the wall, so you knocked on it, twice. There was a bit of a wait. Then "+pt[0]+" knocked back, twice. You did it every night after that. You never talked about it.";}},
+    {l:"Leave "+pt[1]+" your bear",f:L=>{cp(14);up("hap",7);mend(L,3);return "You heard "+PN+" crying through the wall, so you left your bear outside "+pt[2]+" door. In the morning it was back in your bed. It had one of "+pt[2]+" jumpers on.";}}]);
+  if(id==="il_knight")return ev("You can't sleep. The hospital's got a night noise, and it's made of machines. The man who mops the floor's stopped at your door. He's got a big bunch of keys. 'I go up on the roof, about now,' he says. 'I couldn't possibly take anybody.' He's holding the door open.",[
+    {l:"Go up on the roof",f:L=>{up("hap",14);mend(L,4);return "The man who mops the hospital took you up on the roof, in the middle of the night, in a blanket. You could see your own house from there. Somebody had left the light on. He said that he'd noticed that one before. He said that it was on every night.";}},
+    {l:"Ask what's up there",f:L=>{up("hap",9);mend(L,5);return "You asked the man who mops the hospital what was up on the roof, and he sat down, and told you. It took until the morning. You've never been up. You could draw it for anybody.";}},
+    {l:"Ask for a go with the mop",f:L=>{up("hap",10);mend(L,3);return "You couldn't sleep in the hospital, so the man let you have a go with the mop. You did the whole corridor, sitting on the bucket, and he pushed. You got paid. It was a biscuit.";}}]);
+  if(id==="il_kclear")return ev("There's a bell by the door. You're only allowed to ring it once, and that's when you're better. You've been looking at it for "+yw+". This morning somebody's put a chair underneath it. All the nurses have found something to do in the corridor.",[
+    {l:"Ring it as hard as you can",f:L=>{prize(L,"s_ilbell");cp(8);return well(24,"You got better. It was "+n+", and it took "+yw+". There's a bell for it, and you rang it as hard as you could. It came off the wall. They've put up a stronger one. They said that it was the best that they'd ever had.");}},
+    {l:"Let the bear do it",f:L=>{prize(L,"s_ilbell");cp(8);return well(23,"You got better. It was "+n+", and it took "+yw+". There's a bell for it, and you let the bear ring it. He'd had all the same tests as you. The doctor with the frog socks shook his hand, and then she had to go and stand in a cupboard.");}},
+    {l:"Ring it for everybody who's still in bed",f:L=>{prize(L,"s_ilbell");cp(8);up("rep",5);return well(22,"You got better. It was "+n+", and it took "+yw+". There's a bell for it, and you rang it once for each bed, all the way down. You're not supposed to. Nobody stopped you. You could hear them counting.");}}]);
+  if(id==="il_klast"){const end=(e,tx)=>{I.end=e;die(L,n);return tx;};return ev("Everybody's here, and it isn't even visiting time. The doctor's sat down on your bed. She's got the frog socks on. 'I said that I'd never talk over your head,' she says. 'We've tried all the things.' You'd thought so. You're not very frightened. You're quite tired. Somebody's got hold of your hand.",[
+    {l:"Ask for the window open",f:L=>end("asked for the window to be left open","You asked for the window open. You could hear somebody calling their dog in. They all got on to the bed, even the ones who didn't fit, and somebody told the one about the goose. You were so warm. You went to sleep in the middle. You knew how it ended.")},
+    {l:"Say who's getting what",f:L=>end("gave everything away, very fairly","You said who was getting what. It took all afternoon, and you were very fair. The doctor got your second-best drawing. You kept the bear. Then you were tired, and there was somebody on each side, and you went to sleep, with everything sorted out.")},
+    {l:"Tell "+PN+" that it's all right",f:L=>{cp(20);return end("told "+PN+" that it was all right","You told "+PN+" that it was all right. You said it the way that people say it to you, after a bad dream. "+cap1(pt[0])+" got in next to you, with "+pt[2]+" shoes on. You put your ear where the thumping was. You went to sleep listening to it.");}}]);}
+  if(id==="il_after"){const p=(L.ilp||[])[(L.ilp||[]).length-1]||[n,L.age-3,L.age-2],y=Math.max(1,L.age-p[2]);return ev("It's the day again. It's "+(y>1?y+" years":"a year")+" since they told you that it had gone. Nobody else has remembered. There's no reason that they should. You've put your hand flat on your chest, and you're counting, just to see.",[
+    {l:"Have a cake, and don't say what it's for",f:L=>{up("hap",9);prize(L,"s_ilafter");return "You had a cake, on the day that you'd got over "+p[0]+", and you didn't say what it was for. Everybody had some. They sang anyway. You've had two birthdays a year ever since, and nobody's ever asked.";}},
+    {l:"Go back, and take the nurses something",f:L=>{up("hap",9,"rep",4);prize(L,"s_ilafter");return "You went back to the hospital, on the day that you'd got over "+p[0]+", with a cake for the nurses. There was somebody in your old bed. You sat with them for a bit. You told them about the puddings.";}},
+    {l:"Get on with the washing-up",f:L=>{up("hap",6);return "You remembered, in the middle of the washing-up, that it was the day you'd got over "+p[0]+". The water was hot. There was a plate, and then there was another plate. You did them all very slowly.";}}]);}
+  // il_round
+  {const w=L.ilr||"the flu",WC=cap1(w),got=p=>{if(!L.ill&&ch(p)){L.ill=w;sick(L,6);return true;}return false;};return ev("There's something going round. It's "+w+". Half the road's got it. There's a cough coming out of every window, and they've started to do it in time. You feel all right. Everybody felt all right on Monday.",[
+    {l:"Stay in, and shut the door",f:L=>{const g=got(0.12);up("hap",-2);return WC+" went round, and you stayed in for six weeks. "+(g?"You caught it anyway. You think that it was the post.":"You didn't catch it. You read every book in the house, and then the backs of all the tins.");}},
+    {l:"Leave soup on people's steps",f:L=>{const g=got(0.45);up("hap",7,"rep",7);nbs(L).forEach(r=>r.close=clamp(r.close+9));prize(L,"s_ilround");return WC+" went round, and you left soup on everybody's step, and rang, and ran. "+(g?"Then you caught it. There was soup on your step every day for a month. Some of it was your own.":"You never caught it. You've still got nine people's saucepans.");}},
+    {l:"Carry on as usual",f:L=>{const g=got(0.4);up("hap",g?-3:3);return WC+" went round, and you carried on as usual. "+(g?"You caught it on the Thursday. You'd told everybody that you never catch anything. They've all been to see you, to hear you say it again.":"You were the only person on the bus for three weeks. You sat in every seat.");}}]);}
+}
+function ilStory(L,q){// early every year, because some of this can't wait
+  if(L.jail||L.age<5)return;const I=L.il,kid=illKid(L);
+  if(I){
+    if(I.st===0){mend(L,-6);q.push(ilEv(L,kid?"il_ksay":"il_say"));return;}
+    if(I.hp>0&&I.hp<100){const o=I.tr==="odd"?rr(-26,34):I.tr==="soft"?3:I.tr==="hard"?10:0;mend(L,(kid?(ch(0.5)?rr(18,50):-rr(20,50)):(ch(0.5)?rr(22,54):-rr(13,45))+(L.s.hea-60)/8-Math.max(0,L.age-58)/4)+o);sick(L,I.tr==="hard"?rr(4,8):rr(2,5));add(L,"hap",kid?-2:-4);if(L.job)L.job.perf=clamp(L.job.perf-(I.tr==="hard"?8:3));}
+    if(I.hp<=0){q.push(ilEv(L,kid?"il_klast":"il_last"));return;}if(I.hp>=100){q.push(ilEv(L,kid?"il_kclear":"il_clear"));return;}
+    if(q.length>1)return;const set=kid?IL_KID:IL_ADULT,o=Object.keys(set).filter(e=>!L.seen[e]&&set[e](L));if(o.length&&ch(0.8)){const e=o.includes("il_sit")&&ch(0.4)?"il_sit":pick(o);L.seen[e]=1;q.push(ilEv(L,e));}return;
+  }
+  const a=L.age,had=(L.ilp||[]).length,p=a<6||a>78||a<18&&L.day||had>1||L.ill||a-(L.ilAt==null?-99:L.ilAt)<10?0:a<18?0.0075:a<40?0.005:a<58?0.011:0.014;
+  if(ch(p)){catchIt(L);q.push(ilEv(L,kid?"il_ksign":"il_sign"));return;}
+  if(q.length)return;
+  if(had&&!L.seen.il_after&&a>=16&&a-L.ilAt>=1&&ch(0.25)){L.seen.il_after=1;q.push(ilEv(L,"il_after"));}
+  else if(!L.seen.il_round&&a>=16&&!L.ill&&ch(0.018)){L.seen.il_round=1;L.ilr=pickYr(L,W(L).ill,"the flu");q.push(ilEv(L,"il_round"));}
+}
+function openIll(){
+  const L=S.cur,I=L.il,m={};if(!I)return openActs();const kid=illKid(L),[sk,s]=bySide(L),h0=Math.round(I.hp);
+  let h='<div class="card"><small>'+esc(I.st?illWord(h0):"You haven't seen anybody yet")+'</small><b>'+esc(I.st?cap1(I.n):"Something isn't right")+'</b><div class="st"><span>Strength</span><i><em class="'+(h0<40?"lo":h0<70?"md":"hi")+'" style="width:'+h0+'%"></em></i><b>'+h0+'%</b></div>'+(TREAT[I.tr]?'<p class="dim">'+esc(TREAT[I.tr][0]+". "+TREAT[I.tr][1])+'</p>':"")+'</div>';
+  const act=(k,l,d,f)=>{const dn=L.done.includes("il:"+k);m[k]=()=>{L.done.push("il:"+k);const x=f();lg(L,x);after(x,openIll);};h+=row({a:k,t:l,d,r:dn?"Done":"",off:dn});};
+  if(!I.st){h+=row({a:"see",t:"See somebody about it",d:"It's better to know."});m.see=()=>{mend(L,6);Q.push(ilEv(L,kid?"il_ksay":"il_say"));closeSheet();save();render();nextEv();};}
+  else{
+    act("rest","Have a proper rest","It's harder than it sounds.",()=>{mend(L,rr(3,6));return pick(["You had a proper rest. You counted the ceiling. It's one ceiling.","You had a proper rest, and slept through a whole Tuesday. You've been told that it wasn't a good one."]);});
+    act("sit",s?"Have "+first(s.name)+" sit with you":"Talk to the nurse",s?"Nobody has to say anything.":"She's got a minute.",()=>{mend(L,rr(1,4));add(L,"hap",2);if(s)s.close=clamp(s.close+rr(3,6));return s?first(s.name)+" sat with you. You did a jigsaw. There's a piece missing, and you've both decided that you like it better.":"The nurse sat with you for a minute. She told you about her cat. It's got what you've got, and it's doing very well.";});
+    act("ord",kid?"Do something silly":"Do one ordinary thing",kid?"With the bed that goes up and down.":"Something that's got nothing to do with it.",()=>{add(L,"hap",3);mend(L,1);return kid?"You found out how high the bed goes. It goes higher than they think. They had to get the man with the ladder.":pick(["You were ill, and you bought a lemon. That was all. You carried it home, and it was yours.","You were ill, and you cleaned your shoes. They've never been so clean. You haven't been anywhere in them yet."]);});
+    if(!kid&&!I.sw)["hard","soft","odd"].filter(k=>k!==I.tr).forEach(k=>act("t"+k,"Change to "+TREAT[k][0].toLowerCase(),TREAT[k][1]+" You can only change once.",()=>{I.tr=k;I.sw=1;return "You asked to change to "+TREAT[k][0].toLowerCase()+". The doctor wrote it down, and underlined it. 'It's you that's got to do it,' she said.";}));
+  }
+  sheet("Being ill",h,openActs);bind(m);
 }
 
 // ===== Big days =====
@@ -7594,7 +7783,7 @@ function ageUp(L){
     else if(L.ed.in==="uni"||L.ed.in==="trade"){studyYear(L);L.ed.yrs--;add(L,"sma",rr(2,4));if(L.ed.yrs<=0){const k=L.ed.in,sub=k==="uni"&&L.ed.sub?", in "+subName(L,L.ed.sub):"";if(k==="uni"){reference(L);finishSub(L);}L.ed.in=null;L.ed.lvl=Math.max(L.ed.lvl,k==="uni"?3:2);lg(L,"You graduated from "+(k==="uni"?(L.ed.college||w.sch[2]):w.sch[3])+sub+"!");add(L,"hap",8);}}
     if(inSchool(L)){newTeachers(L);add(L,"sma",rr(0,2));if(L.age>5)schoolYear(L,q);}
   }
-  oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);crimeStory(L,q);wedStory(L,q);petStory(L,q);kidStory(L,q);partyStory(L,q);grandStory(L,q);starStory(L,q);gangStory(L,q);holStory(L,q);invStory(L,q);postStory(L,q);leaseStory(L,q);funStory(L,q);mvStory(L,q);bdStory(L,q);nbStory(L,q);hobStory(L,q);
+  ilStory(L,q);oldSchool(L,q);homeYear(L,q);if(!q.length)teachStory(L,q);const chap=chumStory(L,q);shopStory(L,q);if(!q.length)workStory(L,q);if(q.length<(isTeen(L)&&!chap?2:1))teenStory(L,q);if(!q.length)boxStory(L,q);crimeStory(L,q);wedStory(L,q);petStory(L,q);kidStory(L,q);partyStory(L,q);grandStory(L,q);starStory(L,q);gangStory(L,q);holStory(L,q);invStory(L,q);postStory(L,q);leaseStory(L,q);funStory(L,q);mvStory(L,q);bdStory(L,q);nbStory(L,q);hobStory(L,q);
   // work and money
   let income=0;
   {const y=L.tl=L.tl||{wed:0,jail:0,job:0};if(spouse(L))y.wed++;if(L.jail)y.jail++;if(L.job&&!L.jail)y.job=Math.max(y.job,L.job.yrs+1);}// for the goals in Today's life
@@ -7626,7 +7815,7 @@ function ageUp(L){
   if(L.age>=10&&ch(0.012))q.push(riftEvent(L));
   cellStory(L,q);lull(L,q);// last, and only in an empty year: going through takes away things that other events count on
   // death
-  if(L.s.hea<=0||ch(deathP(L))){die(L,L.s.hea<=0&&L.ill?"complications from "+L.ill:causeOf(L));return [];}
+  if(L.il&&!L.jail)L.s.hea=Math.max(3,L.s.hea);else if(L.s.hea<=0||ch(deathP(L))){die(L,L.s.hea<=0&&L.ill?"complications from "+L.ill:causeOf(L));return [];}
   if(L.age>=100&&ch(0.4)){die(L,"old age, a full century of life");return [];}
   return q;
 }
@@ -7721,6 +7910,7 @@ function epitaph(L){
   if(L.shop)bits.push("kept "+shopN(L));
   if(g.kids)bits.push("raised "+g.kids+" child"+(g.kids>1?"ren":""));
   {const g=(L.subs||{}).gym;if(g&&L.age-g.at>=8)bits.push("belonged to a gym for "+(L.age-g.at)+" years, and went "+(g.w<1?"never":g.w===1?"once":g.w===2?"twice":g.w+" times"));}
+  if(L.il&&L.il.end)bits.push(L.il.end);else if((L.ilp||[]).length)bits.push("got over "+L.ilp.map(x=>x[0]).join(", and then "));
   if(L.bd&&L.bd.done)bits.push("remembered "+bdDay(L));
   if(L.nb){const n=L.nb;if(n.lad&&L.age-n.lad.at>=5)bits.push("still had "+n.lad.n+"'s ladder");else if(n.made)bits.push("made it up with the neighbours");}
   if(L.mv&&L.mv.w===L.world){const v=L.mv;if(v.been.length>=4)bits.push("lived in "+v.been.length+" countries");else if(v.hc!==L.country)bits.push("moved to "+plc(L.city)+" at "+v.at+", and never went back");}
@@ -8060,7 +8250,7 @@ function save(){if(S.cur&&S.cur.alive&&S.cur.ed.in)teachers(S.cur);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -8101,7 +8291,7 @@ function render(){
   $("app").hidden=false;const w=W(L);theme(w);
   $("banner").innerHTML=art(w)+'<div class="bt"><div class="bg">'+globe(w,46)+'</div><div><b>'+esc(eN(w))+' <small>'+esc(w.name)+'</small></b><span>'+esc(L.city)+", "+esc(L.country)+" · "+esc(yearStr(L))+'</span></div></div>';
   $("who").innerHTML='<div class="av">'+face(L)+'</div><div class="wn"><h2>'+esc(L.name)+'</h2><p>'+esc(statusLine(L))+'</p></div><div class="wm"><span>Age</span><b>'+L.age+'</b></div><div class="wm"><span>Bank</span><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div>';
-  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
+  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.il?'<p class="ill">'+esc(L.il.st?cap1(L.il.n)+". "+illWord(L.il.hp)+".":"Something isn't right.")+'</p>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
   $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("")+tipHtml(L);if($("tipX"))$("tipX").onclick=()=>{S.tips={off:1};save();render();};navDots(L);
   const lg_=$("log");lg_.scrollTop=lg_.scrollHeight;
   $("bCareer").querySelector("span").textContent=schoolStatus(L)?"School":"Career";
@@ -8252,6 +8442,15 @@ const ACH=[
   ["s_tin","The Wrong Wall","Home: find the tin."],
   ["s_door","The Kitchen Door","Home: take the pencil marks with you."],
   ["s_storm","Four Storms And A Whale","Boats: get through one."],
+  ["s_ilclear","Say It Again","Getting ill: get better."],
+  ["s_ilbell","A Stronger Bell","Getting ill: get better, and be small."],
+  ["s_ilsit","Smaller With Two","Getting ill: tell somebody what you're frightened of."],
+  ["s_ilbed","Never Have The Yellow One","Getting ill: make a friend in the next bed."],
+  ["s_ilrace","Downhill At The End","Getting ill: race your drip."],
+  ["s_ilpie","Fourteen Pies","Getting ill: ask everybody in to eat them."],
+  ["s_ilroad","A Very Nice Empty Shop","Getting ill: cross the road, too."],
+  ["s_ilafter","Two Birthdays","Getting ill: keep the day."],
+  ["s_ilround","Nine Saucepans","Getting ill: leave soup when something's going round."],
   ["s_bdday","You Were There","Big days: be there for one."],
   ["s_bdask","Everybody But You","Big days: ask six people where they were."],
   ["s_bdwhere","It Was Cheese","Big days: remember the sandwich."],
@@ -8524,7 +8723,7 @@ function dayHtml(L,m){// on the last screen of a daily life
 
 // ===== Obituary: one proud moment and one regret, from choices you really made =====
 // Every answer to an event is weighed as it happens, and the strongest few are kept in L.picks = {p: proud, r: regrets}, each {t, a: age, v: weight}.
-const BIG_STORY=/^(bd_(day|last|film|where)$|nb_(curt|peace|light|sale|dark)$|mv_(first|word|dream|ring|test|same|back|where|no)$|ho_(paint|gig|street|critic|marrow|book|door|only|hands|ask|child|wall)$|fn_(run|show|stay|night|suit|home|heir|wheel|stuck)$|rr_(sell|lord|wall|box|club)$|r_(wed|fun|wake|far|feud|chair|ex|mum|snow|pal)$|z_(born|tell|bag|far|take|wed|shoe|show|row)$|e_(night|doors|rain|brib|dark|vote|home|crowd|dirt|old|name|letter)$|i_(crash|rent|buy|man|wall|offer|drive|storm|marks)$|j_(test|shop|little|hurt|court|lead|grown|old|kid)$|o_(meet|lost|stay|prop|par|same|sulk|map)$|n_(first|big|fan|tour|old|press|prize|kid|quit|young|who|back)$|a_(last|wake|home|next)$|v_(line|caught|day|want|work|go|other|ill|gold|ex|night|sec)$|p_(door|case|visit)$|x_(deal|talk|back|insp|kid|gate)$|c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
+const BIG_STORY=/^(il_(say|clear|last|sit|ksay|kclear|klast|kbed|after)$|bd_(day|last|film|where)$|nb_(curt|peace|light|sale|dark)$|mv_(first|word|dream|ring|test|same|back|where|no)$|ho_(paint|gig|street|critic|marrow|book|door|only|hands|ask|child|wall)$|fn_(run|show|stay|night|suit|home|heir|wheel|stuck)$|rr_(sell|lord|wall|box|club)$|r_(wed|fun|wake|far|feud|chair|ex|mum|snow|pal)$|z_(born|tell|bag|far|take|wed|shoe|show|row)$|e_(night|doors|rain|brib|dark|vote|home|crowd|dirt|old|name|letter)$|i_(crash|rent|buy|man|wall|offer|drive|storm|marks)$|j_(test|shop|little|hurt|court|lead|grown|old|kid)$|o_(meet|lost|stay|prop|par|same|sulk|map)$|n_(first|big|fan|tour|old|press|prize|kid|quit|young|who|back)$|a_(last|wake|home|next)$|v_(line|caught|day|want|work|go|other|ill|gold|ex|night|sec)$|p_(door|case|visit)$|x_(deal|talk|back|insp|kid|gate)$|c_(play|door|bad|ring|leave|shove)$|t_(uni2|again)$|s_(exam|copy|study|told|reun|fund)|w_(big|echo|train|boss)|u_(ask|talk|pack|night|tea|flip)$|y_(caught|party|late|vase|own)$|f_(light|fall|quiet|hill|chair)$|b_(back|gone|dig|worth|clear)|k_|rm_|mz_|cf_)/;
 const NOBLE=["shield","shared","gave","cover","partner","asked","saved","half"],SHABBY=["blamed","denied","caught","silent","kept","sack","shut","served"];
 function weigh(L,e,t,was,won){
   if(!e.self||!was||was.id!==L.id||t.length>260||/^(rift|bankrupt|s_grad|s_meet|q_lull)$/.test(e.id))return;
@@ -8709,7 +8908,7 @@ function openActs(){
   acts.forEach(a=>m[a.k]=()=>{
     if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);if(a.k==="pet"||a.k==="crime"&&Q.length){closeSheet();save();render();if(a.k==="crime")toast(t,CHANGES);nextEv();return;}after(t,openActs);});bind(mm);return;}
     after(doAct(L,a),openActs);});
-  m.trip=openTrip;m.hob=openHobs;m.move=openMove;if(!grounded(L))m.days=openFun;
+  m.trip=openTrip;m.hob=openHobs;m.move=openMove;if(L.il)m.ill=openIll;if(!grounded(L))m.days=openFun;
   sheet("Activities",h);bind(m);bindTabs(L,"acts");
 }
 function checkRift(){
@@ -8862,12 +9061,12 @@ function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(undecided(L))openSubject();else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
-  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);else if(/^n_/.test(Q[0].id))Q[0]=starEv(L,Q[0].id);else if(/^j_/.test(Q[0].id))Q[0]=gangEv(L,Q[0].id);else if(/^o_/.test(Q[0].id))Q[0]=holEv(L,Q[0].id);else if(/^i_/.test(Q[0].id))Q[0]=invEv(L,Q[0].id);else if(/^e_/.test(Q[0].id))Q[0]=voteEv(L,Q[0].id);else if(/^z_/.test(Q[0].id))Q[0]=grandEv(L,Q[0].id);else if(/^r_/.test(Q[0].id))Q[0]=roomEv(L,Q[0].id);else if(/^rr_/.test(Q[0].id))Q[0]=leaseEv(L,Q[0].id);else if(/^fn_/.test(Q[0].id))Q[0]=funEv(L,Q[0].id);else if(/^ho_/.test(Q[0].id))Q[0]=hobEv(L,Q[0].id);else if(/^mv_/.test(Q[0].id))Q[0]=mvEv(L,Q[0].id);else if(/^nb_/.test(Q[0].id))Q[0]=nbEv(L,Q[0].id);else if(/^bd_/.test(Q[0].id))Q[0]=bdEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
+  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);else if(/^n_/.test(Q[0].id))Q[0]=starEv(L,Q[0].id);else if(/^j_/.test(Q[0].id))Q[0]=gangEv(L,Q[0].id);else if(/^o_/.test(Q[0].id))Q[0]=holEv(L,Q[0].id);else if(/^i_/.test(Q[0].id))Q[0]=invEv(L,Q[0].id);else if(/^e_/.test(Q[0].id))Q[0]=voteEv(L,Q[0].id);else if(/^z_/.test(Q[0].id))Q[0]=grandEv(L,Q[0].id);else if(/^r_/.test(Q[0].id))Q[0]=roomEv(L,Q[0].id);else if(/^rr_/.test(Q[0].id))Q[0]=leaseEv(L,Q[0].id);else if(/^fn_/.test(Q[0].id))Q[0]=funEv(L,Q[0].id);else if(/^ho_/.test(Q[0].id))Q[0]=hobEv(L,Q[0].id);else if(/^mv_/.test(Q[0].id))Q[0]=mvEv(L,Q[0].id);else if(/^nb_/.test(Q[0].id))Q[0]=nbEv(L,Q[0].id);else if(/^bd_/.test(Q[0].id))Q[0]=bdEv(L,Q[0].id);else if(/^il_/.test(Q[0].id))Q[0]=ilEv(L,Q[0].id);// built from how things stand now, just as it would be after a reload
   const e=Q[0];const t=tok(L,typeof e.t==="function"?e.t(L):e.t);
   $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" data-i="'+i+'">'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
-  $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const said=b.textContent,was=SNAP,won=(L.won||[]).length,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);weigh(L,e,r,was,won);lg(L,r);
-    $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").innerHTML=esc(r)+chips(CHANGES);$("evR").hidden=false;save();render();
+  $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const said=b.textContent,was=SNAP,won=(L.won||[]).length,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);weigh(L,e,r,was,won);if(L.alive)lg(L,r);else{const a=logLines(L),d=a.pop();lg(L,r);logLines(L).push(d);}
+    $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").innerHTML=esc(r)+(L.alive?chips(CHANGES):"");$("evR").hidden=false;save();render();
     if(e.id==="rift")$("evW").textContent=eN(W(L));
     $("evN").onclick=nextEv;$("evN").focus();});
 }
