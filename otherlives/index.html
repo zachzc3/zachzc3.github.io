@@ -7577,12 +7577,63 @@ function openPerson(r){
   h+=wedLog(L,r)+chumLog(L,r);sheet(first(r.name),h,openPeople);bind(m);
 }
 
+// ===== Keeping a copy =====
+// Everything's in this browser and nowhere else, so this puts it in a file and takes it back out. S.bk is the day a copy was last kept.
+// The file is {game: "otherlives", v: 1, at: day, save: S}. Loading one keeps what was here before under KEY+".before", so it can be undone.
+let BEFORE=null;
+const agoOf=k=>{if(!k)return "Never";const n=Math.round((dayUtc(dayKey())-dayUtc(k))/864e5);return n<1?"Today":n===1?"Yesterday":n+" days ago";};
+const copyRow=()=>row({a:"copy",t:"Keep a copy",d:"Everything here is only in this browser. Put it in a file, or load one.",r:agoOf(S.bk)});
+function copyText_(){S.bk=dayKey();save();return JSON.stringify({game:"otherlives",v:1,at:S.bk,save:S});}
+// A file could've been written by anybody, and what's in it ends up on the page. Nothing the game saves needs these characters.
+function tame(x,d){
+  if(d>40)throw new Error("too deep");
+  if(typeof x==="string")return x.replace(/[<>=]/g,"");
+  if(Array.isArray(x))return x.map(y=>tame(y,d+1));
+  if(x&&typeof x==="object"){const o={};Object.keys(x).forEach(k=>{if(k!=="__proto__"&&k!=="constructor"&&k!=="prototype")o[k.replace(/[<>=]/g,"")]=tame(x[k],d+1);});return o;}
+  return x;
+}
+const oneLife=L=>!L||typeof L==="object"&&typeof L.name==="string"&&typeof L.age==="number"&&!!L.s&&Array.isArray(L.rel)&&Array.isArray(L.log)&&Array.isArray(L.assets);
+function readCopy(t){// what's in the file, or null if it isn't one of ours
+  try{
+    const f=JSON.parse(t),x=f&&f.game==="otherlives"&&f.save;if(!x||!Array.isArray(x.graves)||!oneLife(x.cur)||!oneLife(x.park)||!x.graves.every(g=>g&&typeof g.name==="string"&&typeof g.age==="number"))return null;
+    const o=tame(x,0);if(o.cur&&!WM[o.cur.world])o.cur=null;if(o.park&&!WM[o.park.world])o.park=null;return {at:/^\d{4}-\d\d-\d\d$/.test(f.at)?f.at:null,s:o};
+  }catch(e){return null;}
+}
+function putIn(x){// swaps everything for what's in x. If it won't run, everything goes back.
+  const was=S,wq=Q;if(S.cur)S.cur.pend=Q.map(e=>e.id);const old=JSON.stringify(S),clean=JSON.stringify(x);// looking at the pages can change things, so what's kept is a second, untouched one
+  try{
+    S=x;Q=S.cur?(S.cur.pend||[]).map(id=>findEv(S.cur,id)).filter(Boolean):[];
+    mem();daily();if(S.cur){teachers(S.cur);statusLine(S.cur);netWorth(S.cur);render();openPeople();if(S.cur.alive){openCareer();openAssets();}}openRecords();
+    S=JSON.parse(clean);Q=S.cur?(S.cur.pend||[]).map(id=>findEv(S.cur,id)).filter(Boolean):[];
+  }catch(e){S=was;Q=wq;render();return false;}
+  BEFORE=old;try{localStorage.setItem(KEY+".before",old);}catch(e){}
+  onLeave=null;$("ev").hidden=true;save();render();$("sh").hidden=true;return true;
+}
+const beforeThis=()=>{try{return BEFORE||localStorage.getItem(KEY+".before");}catch(e){return BEFORE;}};
+const inIt=x=>{const L=x.cur&&x.cur.alive?x.cur:null;return '<b>'+(L?esc(L.name):'Nobody alive')+'</b>'+(L?'<p>Age '+L.age+', '+esc(WM[L.world].name)+'</p>':'')+(x.park?'<p>'+esc(x.park.name)+' is waiting</p>':'')+'<p class="dim">'+x.graves.length+' finished li'+(x.graves.length===1?'fe':'ves')+', '+ACHS.filter(a=>(x.ach||{})[a[0]]).length+' achievements, '+WORLDS.filter(w=>x.mem&&(x.mem.worlds||[]).includes(w.id)).length+' Earths visited</p>';};
+function openSwap(f,back){// what you'd get, and what you'd lose
+  const m={};
+  sheet(f.undo?"Go back?":"Load this copy?",'<h4>'+(f.undo?"What was here before":"In the file"+(f.at?", from "+esc(f.at):""))+'</h4><div class="card">'+inIt(f.s)+'</div><h4>Here now</h4><div class="card">'+inIt(S)+'</div><p class="note">This replaces everything that\'s here now. If it\'s the wrong one, you can go back.</p><div class="pin"><button class="btn pri wide" data-a="go">'+(f.undo?"Go back to it":"Load it")+'</button></div>',back);
+  m.go=()=>{if(putIn(f.s)){toast(f.undo?"That's how it was before.":"Loaded. Everybody's here.");resume();}else{back();toast("That copy is damaged, so nothing was changed.");}};bind(m);
+}
+function openCopy(back){
+  if(typeof back!=="function")back=openRecords;const again=()=>openCopy(back),m={},old=beforeThis(),any=!!S.cur||S.graves.length>0,name="otherlives-"+dayKey()+".txt";
+  let can=false;const mk=t=>new File([t],name,{type:"text/plain"});try{can=!!(navigator.canShare&&navigator.canShare({files:[mk("x")]}));}catch(e){}
+  sheet("Keep a copy",'<p class="lead">Your lives, family trees and achievements are only in this browser. If it\'s cleared, or you get a new phone, they\'re gone, unless you\'ve got a copy.</p>'+
+    (any?'<div class="card">'+inIt(S)+'<p class="dim">Last copy: '+agoOf(S.bk).toLowerCase()+'</p></div>'+row({a:"save",t:"Save a copy to a file",d:"Goes in your downloads."})+(can?row({a:"send",t:"Send the copy somewhere",d:"To yourself, or to your other phone."}):""):"")+
+    row({a:"load",t:"Load a copy",d:"You'll see what's in it first."})+(old?row({a:"undo",t:"Go back to before the last load",d:"In case it was the wrong one."}):"")+'<input type="file" id="cpF" hidden aria-label="Choose a copy to load">',back);
+  m.save=()=>{const u=URL.createObjectURL(new Blob([copyText_()],{type:"text/plain"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);again();toast("Saved as "+name+".");};
+  m.send=()=>{const was=S.bk;navigator.share({files:[mk(copyText_())]}).then(again).catch(e=>{S.bk=was;save();if(e.name!=="AbortError")toast("Sending didn't work here. Try saving it to a file instead.");});};
+  m.load=()=>$("cpF").click();m.undo=()=>{const f=readCopy('{"game":"otherlives","save":'+old+'}');if(f)openSwap({s:f.s,undo:1},again);else toast("There's nothing left to go back to.");};bind(m);
+  $("cpF").onchange=async()=>{const f=$("cpF").files[0];if(!f)return;$("cpF").value="";let c=null;try{if(f.size<2e7)c=readCopy(await f.text());}catch(e){}if(c)openSwap(c,again);else toast("That isn't an Otherlives copy, or it's damaged. Nothing was changed.");};
+}
+
 function openRecords(){
   const g=S.graves.slice().reverse();
-  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Generations</small><b>'+(g.length?Math.max(...g.map(x=>x.gen||1)):0)+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"pass",t:"Passport",d:"A stamp for every Earth you've visited",r:mem().worlds.size+" of "+WORLDS.length})+row({a:"tree",t:"Family trees",d:"Everybody you've carried on as",r:(n=>n?n+(n>1?" families":" family"):"None yet")(families().filter(bigFam).length)})+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length});
+  let h='<div class="grid3"><div class="card"><small>Lives lived</small><b>'+S.graves.length+'</b></div><div class="card"><small>Generations</small><b>'+(g.length?Math.max(...g.map(x=>x.gen||1)):0)+'</b></div><div class="card"><small>Oldest</small><b>'+(g.length?Math.max(...g.map(x=>x.age)):0)+'</b></div></div>'+row({a:"pass",t:"Passport",d:"A stamp for every Earth you've visited",r:mem().worlds.size+" of "+WORLDS.length})+row({a:"tree",t:"Family trees",d:"Everybody you've carried on as",r:(n=>n?n+(n>1?" families":" family"):"None yet")(families().filter(bigFam).length)})+row({a:"ach",t:"Achievements",d:"Things to do across all your lives",r:ACHS.filter(a=>(S.ach||{})[a[0]]).length+" of "+ACHS.length})+copyRow();
   h+=g.length?g.map((x,i)=>'<div class="grave"><b>'+esc(x.name)+'</b><small>'+esc(x.wname)+' · '+esc(x.country)+' · gen '+x.gen+'</small><p>Died at '+x.age+' in '+esc(x.yr)+', from '+esc(x.cause)+'.</p><p class="dim">'+esc(x.ep||"")+(x.netS?' · Left '+esc(x.netS):'')+'</p><button class="btn gc" data-a="g'+i+'">Life card</button></div>').join(""):'<p class="note">No finished lives yet. Every life you finish is kept here.</p>';
   const lives=[...(S.cur && S.cur.alive ? [{name:S.cur.name,age:S.cur.age,wname:W(S.cur).name,country:S.cur.country}] : []),...g];
-  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);const gm={tree:openTrees,ach:openAch,pass:openPassport};g.forEach((x,i)=>gm["g"+i]=()=>openCard(x,openRecords));bind(gm);
+  sheet("Multiverse records", (lives.length&&window.shareProject?'<button class="btn" id="shareLife">Share '+(S.cur?.alive?'current':'last')+' life</button>':'')+h);const gm={copy:()=>openCopy(),tree:openTrees,ach:openAch,pass:openPassport};g.forEach((x,i)=>gm["g"+i]=()=>openCard(x,openRecords));bind(gm);
   if(lives.length&&window.shareProject)$("shareLife").onclick=()=>{
     const x=lives[0];
     window.shareProject("Otherlives",x.name+" · "+x.country+" · "+x.wname+" — "+(x.cause?"Died at "+x.age+" from "+x.cause+". "+(x.ep||""):"Age "+x.age+" in Otherlives."));
@@ -7708,7 +7759,7 @@ function openNew(){
   const chip=(k,t,on)=>'<button class="fc" data-f="'+k+'" aria-pressed="'+on+'">'+t+'</button>';
   const card=w=>'<div class="wc'+(pickW===w.id?' on':'')+'" data-w="'+w.id+'" data-q="'+esc((eN(w)+" "+w.name+" "+w.short+" "+w.blurb).toLowerCase())+'"><button class="wp" aria-pressed="'+(pickW===w.id)+'"><span class="sky" aria-hidden="true">'+art(w)+'</span><span class="wl">'+globe(w,44)+'<span><b>'+esc(w.name)+'</b><small>'+esc(w.short)+'</small></span></span></button><div class="wf"><button class="wk" aria-expanded="false" aria-label="Know more about '+esc(w.name)+'">Know more</button><small>'+(been.has(w.id)||mem().sec.has(w.id)?'Visited · ':'')+esc(eN(w))+'</small></div><div class="wst" hidden></div></div>';
   const found=SECRET.filter(w=>known(w.id));
-  let h=dayRow()+'<p class="lead">'+WORLDS.length+' Earths on the list. Pick one to be born on, or let the multiverse decide.</p><input id="wSearch" type="search" placeholder="Search Earths: Rome, Mars, pirates..." autocomplete="off" aria-label="Search Earths">'+
+  let h=dayRow()+(!S.cur&&!S.graves.length?row({a:"copy",t:"Played before?",d:"Load a copy from another phone or browser."}):"")+'<p class="lead">'+WORLDS.length+' Earths on the list. Pick one to be born on, or let the multiverse decide.</p><input id="wSearch" type="search" placeholder="Search Earths: Rome, Mars, pirates..." autocomplete="off" aria-label="Search Earths">'+
     '<div class="fcs" role="group" aria-label="Filter Earths">'+chip("","All",!pickF.g)+GR.map(([g,n])=>chip(g,g==="hist"?"History":g==="era"?"Eras":g==="wild"?"Strange":n,pickF.g===g)).join("")+(been.size&&left?chip("nv","Not visited ("+left+")",pickF.nv):"")+'</div>'+
     '<div class="worlds"><div class="wc rnd'+(pickW===null?' on':'')+'" data-w=""><button class="wp" aria-pressed="'+(pickW===null)+'"><span class="wl"><span class="q">?</span><span><b>Surprise me</b><small id="wAny"></small></span></span></button></div></div><p class="note" id="wNone" role="status" hidden>No Earths match. Try another word or filter.</p>'+
     (found.length?'<section class="wg"><h4>Not on the list</h4><div class="worlds">'+found.map(card).join("")+'</div></section>':'')+
@@ -7734,7 +7785,7 @@ function openNew(){
   };
   $("wSearch").oninput=sift;$("shB").querySelectorAll(".fc").forEach(b=>b.onclick=()=>{if(b.dataset.f==="nv")pickF.nv=!pickF.nv;else pickF.g=b.dataset.f;sift();});
   sift();
-  bind({day:()=>openDay(null,openNew),unpark,go:()=>{const nm=$("nName").value.trim();const o={world:pickW||pick(pool.length?pool:WORLDS).id,sex:$("nSex").value||null,country:$("nCountry")?$("nCountry").value:null,city:$("nCity")?$("nCity").value:null};
+  bind({day:()=>openDay(null,openNew),copy:()=>openCopy(openNew),unpark,go:()=>{const nm=$("nName").value.trim();const o={world:pickW||pick(pool.length?pool:WORLDS).id,sex:$("nSex").value||null,country:$("nCountry")?$("nCountry").value:null,city:$("nCity")?$("nCity").value:null};
     const L=newLife(o);if(nm){L.name=nm.slice(0,40);L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+". Your name is "+L.name+".":t);}
     S.cur=L;Q=[];closeSheet();save();render();}});
 }
