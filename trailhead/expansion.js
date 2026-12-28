@@ -381,23 +381,25 @@ const shocks = [
     "Demand new rules",
     "Wait for the inquiry",
   ],
+  ["A ransomware outage shuts down county courts", 8, "Fund diversion programs to ease the backlog", "Seek tougher sentences for cybercrime"],
+  ["Factories warn of a shortage of skilled workers", 2, "Expand legal immigration", "Tighten hiring checks"],
+  ["Heat wave pushes the power grid to its limit", 5, "Fast-track solar and storage", "Expand natural gas production"],
+  ["Insurers pull out of rural counties", 1, "Open a public insurance plan", "Offer incentives to private insurers"],
+  ["An ally requests military support", 6, "Offer mediation", "Send military advisers"],
 ];
 function newsRound() {
-  let rival = general()
-    ? g.rival
-    : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0]
-        .name;
   let q = states.map((s) => surveyEstimate(s, 1)),
     share = nationwide()?.q ?? sum(q, (r) => r.y) / sum(q, (r) => r.n);
-  let change = share - (g.trend.at(-1)?.q ?? share);
+  const previous = g.trend.at(-1);
+  const change = previous?.gen === general() ? share - previous.q : 0;
   g.trend.push({ date: dates[g.t], q: share, gen: general() });
   let outlet = outlets[(g.t + Math.abs(g.worldSeed)) % 4];
-  let headline =
-    change > 0.012
-      ? g.name + " gains ground against " + rival
-      : change < -0.012
-        ? rival + " seizes the initiative"
-        : g.name + " holds steady at " + pct(share);
+  const changeLabel = (Math.abs(change) * 100).toFixed(1);
+  const headline = !previous || previous.gen !== general()
+    ? g.name + " opens at " + pct(share) + " in the national " + (general() ? "matchup" : "primary")
+    : Math.abs(change) < 0.005
+      ? g.name + " holds steady at " + pct(share)
+      : g.name + (change > 0 ? " gains " : " loses ") + changeLabel + " points, reaching " + pct(share);
   g.clips.unshift([dates[g.t], outlet, headline]);
   if ([0, 3, 6, 10, 13, 16].includes(g.t)) {
     const id = Math.abs(g.worldSeed + g.year + g.t) % shocks.length;
@@ -411,14 +413,15 @@ function newsroom() {
   let x = shocks[g.crisis],
     asked = g.interview === g.t || !g.ap || g.watch || g.done;
   modal(
-    "Newsroom",
-    `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2><p>Respond before the next vote. Matching your platform earns two momentum points. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
+    "Campaign Wire · Newsroom",
+    `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2><p>Respond before the next vote. Matching your platform earns two momentum points. A neutral platform earns one. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
  <h3>Interview invitations</h3><p>One action per appearance. Pick one outlet per turn.</p>
  ${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(portrait(v)+v, "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}
  <hr>${join(g.clips.slice(0, 24).map(([d, o, h]) => "<small>" + d + " · " + o + "</small><h3>" + h + "</h3>")) || "<p>Headlines arrive after your first turn.</p>"}`,
   );
 }
 function respond(i) {
+  if (g.watch || g.done || !shocks[g.crisis] || ![0, 1].includes(i)) return;
   let x = shocks[g.crisis],
     p = g.platform[x[1]],
     gain = p === 0 ? 1 : p === i * 2 - 1 ? 2 : -1;
@@ -426,7 +429,7 @@ function respond(i) {
   g.clips.unshift([
     dates[g.t],
     outlets[0],
-    g.name + " · " + x[2 + i] + " (" + gain + " momentum)",
+    g.name + " on “" + x[0] + "” · " + x[2 + i] + " (" + (gain > 0 ? "+" : "") + gain + " momentum)",
   ]);
   g.crisis = null;
   render();
@@ -596,6 +599,7 @@ function recordBook(k) {
 function historicRecord() {
   let a = states.map((s) => g.final[s.code]);
   g.library.push({
+    challenge:g.scenario?.year===g.year ? g.scenario.title : null,
     year: g.year,
     ev: score(),
     vp: g.mate,
@@ -661,6 +665,7 @@ function moreTools() {
     hqItem("World atlas", "Compare regions, cities & world shifts", "atlas()"),
   ].join("");
   const coalitionItems = [
+    hqItem("Political relationships","Shared history & surrogate visits","relationsDesk()"),
     hqItem("Elected officials", "Meet governors, senators & House members", "officials()"),
     hqItem(
       `Promises · ${deals}`,
@@ -679,6 +684,7 @@ function moreTools() {
     hqItem("Debates", "Debate schedule, rehearsal & scorecard", "debateDesk()"),
   ].join("");
   const archiveItems = [
+    hqItem("Presidential library","Election returns, approval & achievements","careerLibrary()"),
     hqItem("Campaign history", "Timeline, past maps & vote export", "historyBook()"),
     hqItem("Encyclopedia", "1788–2024 presidential election archive", "encyclopedia()"),
   ].join("");
@@ -1920,7 +1926,7 @@ function quickStart() {
     );
   modal(
     "Quick start",
-    `<p>Pick a candidate and start in the 2028 primaries.${g.people ? " This replaces your saved campaign." : ""}</p><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
+    `<p>Pick a candidate and start in the 2028 primaries.${g.people ? " This replaces your saved campaign." : ""}</p><button class=gold onclick="timeMachine()">Historical challenges · 1960–2024 →</button><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
   );
 }
 function quickLaunch(i) {

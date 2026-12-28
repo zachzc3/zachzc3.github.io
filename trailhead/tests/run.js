@@ -15,6 +15,7 @@ const scripts = [
   "season.js",
   "issues.js",
   "portraits.js",
+  "campaign.js",
   "app.js",
 ];
 
@@ -159,8 +160,83 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 6, "Expected 6 versioned assets in index.html");
+  assert.equal(matches.length, 7, "Expected 7 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
+});
+
+test("Campaign Wire prioritizes crises and records each response once", () => {
+  const c = loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false); g.crisis=10; g.platform[5]=-1; g.m=0");
+  assert.ok(c.eval("toolbar().includes(shocks[10][0])"));
+  c.eval("respond(0); respond(1)");
+  assert.equal(c.eval("g.m"), 2);
+  assert.equal(c.eval("g.crisis"), null);
+  assert.ok(c.eval("toolbar().includes(shocks[10][2])"));
+});
+
+test("Retail and firebrand tactics target different state sizes", () => {
+  const c = loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false)");
+  for (const [character, target] of [["Retail campaigner", "NH"], ["Firebrand", "CA"]]) {
+    c.eval(`Object.assign(g.people[0], {character:"${character}", home:"IA", trust:100, warChest:900});
+      trailReport(g.people[0], ["NH","CA"])`);
+    assert.equal(c.eval("g.people[0].target"), target);
+  }
+});
+
+test("Every archive photo appears once with portraits separated", () => {
+  const c = loadGame();
+  for (let n = 0; n < 50; n++) {
+    assert.ok(c.eval(`(() => {
+      const reel = newReel();
+      return reel.length === catalog.length && reel.length >= 38 &&
+        new Set(reel.map(a => a[0])).size === reel.length &&
+        reel.every((a,i) => !portraits.includes(a) || !portraits.includes(reel[i-1]));
+    })()`));
+  }
+});
+
+test("All ten historical challenges launch, preserve choices and prevent repeat bonuses", () => {
+  const c=loadGame();
+  for (let i=0;i<10;i++) {
+    c.eval(`challengeStart(${i},${i%2}); eraDecision(true); eraDecision(false)`);
+    assert.equal(c.eval("g.t"),12);
+    assert.equal(c.eval("g.ap"),3);
+    assert.equal(c.eval("g.boost[g.scenario.code]"),0.035);
+    assert.ok(c.eval("challengeBar().includes(g.scenario.title)"));
+  }
+  const restored=loadGame(c.eval("localStorage.trail"));
+  assert.ok(restored.eval("g.scenario.choice"));
+  assert.equal(restored.eval("g.year"),2024);
+});
+
+test("Closing statements, nomination benefits and allies respect campaign limits", () => {
+  const c=loadGame();
+  c.eval("start();g.t=1;g.fatigue=2;answerDebate(1);closingDesk(2);debate(1,2,2)");
+  assert.equal(c.eval("g.debateLog.length"),1);
+  assert.ok(c.eval("g.debateLog[0].includes('Yield the last word')"));
+  c.eval(`g.t=11;g.convention=true;g.floorPlan=1;
+    g.primary={CA:{a:[3200,566,0,0,0,0,0],v:[3200,566,0,0,0,0,0],n:3766,y:3200,q:0.85,won:3200,rows:[]}};
+    g.cash=500;nominate(0)`);
+  assert.equal(c.eval("g.cash"),6200);
+  assert.ok(c.eval("g.medals.nominee"));
+  c.eval("g.people[0].relation=3;g.ap=4;sendAlly(0);sendAlly(0)");
+  assert.equal(c.eval("g.ap"),3);
+  assert.ok(c.eval("g.medals.coalition"));
+  c.eval("cycle()");
+  assert.equal(c.eval("g.floorPlan"),null);
+  assert.ok(c.eval("g.medals.nominee"));
+});
+
+test("Live returns do not change votes and the library saves a certified challenge", () => {
+  const c=loadGame();
+  c.eval("challengeStart(4,1);beginNight();g.night=10;render()");
+  assert.ok(c.eval('document.querySelector("main").innerHTML.includes("Live returns")'));
+  const before=c.eval("sum(states,s=>g.final[s.code].n)");
+  c.eval("g.night=20;render();certify();careerLibrary()");
+  assert.equal(c.eval("sum(states,s=>g.final[s.code].n)"),before);
+  assert.equal(c.eval("g.library.length"),1);
+  assert.ok(c.eval("g.library[0].challenge.includes('independent surge')"));
 });
 
 test("career ages, appearance and retiring opponents persist across elections", () => {

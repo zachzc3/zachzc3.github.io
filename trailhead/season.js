@@ -130,13 +130,18 @@ function fieldStart(slot=null) {
 }
 function trailReport(p, next) {
   const calendar = next.map((code) => states[codes.indexOf(code)]);
-  const ambitious = p.ambition >= 8 || p.character === "Firebrand",
-    cost = ambitious ? 600 : 360;
-  const target =
-    calendar.find((s) => s.code === p.home) ||
-    (ambitious
-      ? calendar.reduce((a, b) => (a.del > b.del ? a : b))
-      : calendar[Math.floor(Math.random() * calendar.length)]);
+  // Each style trades reach for the number of weeks the campaign can afford.
+  const [cost, tactic, preference] = {
+    "Retail campaigner": [240, "a diner and town hall tour", "small"],
+    "Party elder": [400, "a meeting with party chairs", "large"],
+    "Firebrand": [600, "a statewide ad blitz", "large"],
+    "Wonky reformer": [320, "a policy forum on " + issues[p.signature ?? 0][0], "small"],
+    "Dealmaker": [450, "an endorsement drive", "large"],
+    "Pragmatist": [360, "a town hall tour", p.ambition >= 8 ? "large" : "open"],
+  }[p.character] || [360, "a town hall tour", "open"];
+  const target = calendar.find(s => s.code === p.home) ||
+    (preference === "open" ? calendar[Math.floor(Math.random() * calendar.length)]
+      : calendar.reduce((a, b) => (preference === "large" ? a.del > b.del : a.del < b.del) ? a : b));
   const scandal = !p.exposed && Math.random() < (100 - p.trust) / 600;
   let story;
   if (scandal) {
@@ -157,9 +162,10 @@ function trailReport(p, next) {
       " heads to " +
       target.name +
       " for " +
-      (ambitious ? "a statewide ad campaign" : "a town hall tour");
+      tactic;
   }
-  if (scandal || p.target == null || p === g.people.find((x) => x.active))
+  const active = g.people.filter(x => x.active);
+  if (scandal || p.target == null || p === active[g.t % active.length])
     g.clips.unshift([dates[g.t], "Trail report", story]);
 }
 function dossier(p) {
@@ -173,7 +179,7 @@ function dossier(p) {
     campaignTypes[g.p][p.ideology][0] +
     " wing · " +
     pay(p.warChest) +
-    " available</p><p>Running to " +
+    " available</p><p>" + p.character + " · Running to " +
     p.reason +
     ". Close to " +
     g.people[p.backer].name +

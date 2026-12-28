@@ -457,7 +457,7 @@ function render() {
   let projected = sum(ps, (r) => r.won);
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div></div>
-${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
@@ -1643,7 +1643,7 @@ function atlas() {
     f = format(s);
   modal(
     "United States · Seed " + g.worldSeed,
-    `<p>${["2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · ${g.partyLabel} · ${s.name}</p>
+    `<p>${[[2008,2016].includes(g.startYear)?g.startYear+" baseline":"2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · ${g.partyLabel} · ${s.name}</p>
  <div class=tools>${[3, 4, 5, 2].map((v, i) => button(["Population", "Formats", "EV", "Party vote"][i], "dialog.close();layer=" + v + ";home()")).join("")}</div>
  <p>${fmt(s.pop)} people · ${s.ev} EV (${s.ev - votes[stateIndex] >= 0 ? "+" : ""}${s.ev - votes[stateIndex]} vs. current map) · ${s.del} delegates</p>
  <h3>${f.access} ${f.caucus ? "caucus" : "primary"} · ${f.rule}</h3><p>Open contests add 18% turnout. Closed contests reduce it by 13%. Mixed contests use the base. Caucuses draw 52% of that pool and double field organizing. Open allows voters from outside the party. Closed models party members only. Mixed approximates unaffiliated access. A caucus models a smaller organizing meeting. A primary models a ballot election. These are simplified game rules inspired by U.S. contests. Ranked transfers are estimated by ideology.</p>
@@ -2249,7 +2249,15 @@ function visitStop(i, index = 0) {
   );
 }
 function toolbar() {
-  return `<div class=dispatch><span><b>${["2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · </b>${g.news.at(-1) || g.partyLabel + " · " + (g.watch ? "Observer mode" : "Choose a state to plan your first moves.")}</span>${g.lastRecap ? '<button class=link onclick="showTurnRecap()">Last turn recap →</button>' : ""}</div>`;
+  const crisis = !g.done && shocks[g.crisis];
+  const [date, desk, headline] = g.clips?.[0] || [g.year, "Campaign launch", g.name + " enters the presidential race"];
+  const lead = crisis ? crisis[0] : headline;
+  return `<button class="wireLead ${crisis ? "breaking" : ""}" onclick="newsroom()">
+    <strong>Campaign Wire</strong>
+    <span><small>${crisis ? "Breaking · " + issues[crisis[1]][0] : date + " · " + desk}</small>
+    ${String(lead).replaceAll("&","&amp;").replaceAll("<","&lt;")}</span>
+    <b>${crisis && !g.watch ? "Respond" : "Newsroom"} →</b>
+  </button><div class=dispatch><span><b>${[[2008,2016].includes(g.startYear)?g.startYear+" baseline":"2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · </b>${g.news.at(-1) || g.partyLabel + " · " + (g.watch ? "Observer mode" : "Choose a state to plan your first moves.")}</span>${g.lastRecap ? '<button class=link onclick="showTurnRecap()">Last turn recap →</button>' : ""}</div>`;
 }
 function field() {
   profiles(0);
@@ -2775,7 +2783,7 @@ function openDebate() {
      ["Offer a compromise", "+1 and improve rapport"],
    ].map(
      ([title, note], i) =>
-       `<button onclick="debate(${choice},${i})"><b>${title}</b><p>${note}</p></button>`,
+       `<button onclick="closingDesk(${i})"><b>${title}</b><p>${note}</p></button>`,
    ),
  )}</div>`,
   );
@@ -2785,7 +2793,8 @@ function answerDebate(i) {
   localStorage.trail = JSON.stringify(g);
   openDebate();
 }
-function debate(choice, tactic = 0) {
+function debate(choice, tactic = 0, closing = null) {
+  if (g.debated===g.t || !debateSlots.includes(g.t)) return;
   const [topic, , k] = debateTopic(g.t),
     rival = general()
       ? null
@@ -2796,11 +2805,14 @@ function debate(choice, tactic = 0) {
     Math.min(3, Math.floor(g.fatigue / 3));
   score += skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
   score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
+  score += closingEffect(closing,rival,choice,k);
+  if (score >= 5) award("stage");
   if (choice === 3) g.cash += 250;
   else g.platform[k] = choice - 1;
   checkPledges();
   if (rival) {
     rival.relation += [0, -1, 1][tactic];
+    if (tactic) rival.record.push(g.year+" · "+(tactic===1?"Attacked by ":"Reached a compromise with ")+g.name+" on "+topic);
     rival.power *= 1 - score * 0.012;
   }
   g.m += score;
@@ -2825,7 +2837,9 @@ function debate(choice, tactic = 0) {
     (score >= 0 ? "+" : "") +
     score +
     " momentum";
+  if (closing!=null) record += " · "+(closing===1 && !rival?"Stand by your platform":closings[closing][0]);
   (g.debateLog ??= []).push(record);
+  g.clips.unshift([dates[g.t],"Debate desk",record]);
   g.history.push(record);
   g.debateScore = score;
   dialog.close();
@@ -3032,7 +3046,7 @@ function convention() {
     settled = Math.max(...a) >= majority(),
     rivalWon = settled && leaderIndex(a) !== 0;
   $("main").innerHTML =
-    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><p>First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises.</p><h2>${settled ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : "Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands."}</p>${!settled ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)") : join(g.people.map((p, i) => button(portrait(p.name,p.age) + p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div></article>`;
+    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><p>First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises.</p><h2>${settled ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : "Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands."}</p>${!rivalWon && !g.watch ? floorPanel(a) : ""}${!settled ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)") : join(g.people.map((p, i) => button(portrait(p.name,p.age) + p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div></article>`;
 }
 // A rival who won more delegates than you won't hand them over.
 const leadsYou = (i) => totals()[i + 1] > totals()[0];
@@ -3159,6 +3173,10 @@ function nominate(i, auto = false) {
               : 0.02);
     });
     g.m = clamp(g.m, -5, 6);
+    if (!auto && !g.watch) {
+      conventionBenefit();
+      award("nominee");
+    }
     g.dealAttack = null;
     attackDeal();
     for (let k in g.field) g.field[k] *= 0.5;
@@ -3304,7 +3322,7 @@ function night() {
   let needed = Math.ceil((r.left - margin(r) + 1) / 2);
   $("main").innerHTML =
     `<div class="hero row"><div><div class=label>${g.year} · Election desk · ET</div><h1>${(18 + Math.floor(g.night / 2)) % 24}:${g.night % 2 ? "30" : "00"} · ${pct(total / (total + left))} counted</h1></div><div class=tools>${finished ? button("Certify results", "certify()") : button(timer ? "Pause" : "Play", "toggleNight()") + button("+30 min", "tick()") + button("Path to 270", "pathDesk()") + button("Finish count", "g.night=20;render()")}</div></div>
- ${deskReport(ps)}<article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>${names()
+ ${liveBoard(ps,totals)}${deskReport(ps)}<article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>${names()
    .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])))
    .join(
      " · ",
@@ -3362,10 +3380,19 @@ function certify() {
       close.length +
       (close.length === 1 ? " recount" : " recounts"),
   );
-  g.news.push(g.history.at(-1));
+  g.certifiedResult = g.history.at(-1);
+  g.news.push(g.certifiedResult);
   g.won = g.settings[7] === 1 ? nationalWinner() : ev >= 270;
   downBallot();
   historicRecord();
+  if (g.won) award("victory");
+  if (ev>=400) award("sweep");
+  if (g.scenario?.year===g.year) {
+    const r=g.final[g.scenario.code];
+    g.scenario.complete=g.won && r.v[0]>Math.max(...r.v.slice(1));
+    if (g.scenario.complete) award("challenge");
+    g.library.at(-1).challenge+=g.scenario.complete?" · Completed":" · Missed";
+  }
   render();
   nextChapter();
 }
@@ -3377,8 +3404,10 @@ function nextChapter() {
         ? "Presidential race lost"
         : "Nomination lost",
     "<p>" +
-      (general() ? g.history.slice(-2).join("<br>") : g.history.at(-1)) +
+      (general() ? (g.certifiedResult || g.history.slice(-2).join("<br>")) : g.history.at(-1)) +
       "</p>" +
+      (g.scenario?.year===g.year ? "<p>"+g.scenario.title+" · "+(g.scenario.complete?"Challenge complete":"Challenge missed")+"</p>" : "") +
+      button("Presidential library","careerLibrary()") +
       (g.won
         ? button("Take office", "inaugurate()")
         : interimChoices()+button("Plan a comeback", "cycle()") +
@@ -3404,6 +3433,7 @@ function inaugurate() {
     }
   g.terms++;
   g.termYear = 1;
+  if (g.terms===2) award("encore");
   g.approval = 52 + (g.settings[2] - 1) * 5;
   g.growth = 2;
   g.laws ??= [];
@@ -3445,7 +3475,7 @@ function government() {
   ];
   $("main").innerHTML =
     `<div class=hero><div class=label>Term ${g.terms} · ${g.year + g.termYear}</div>${playerPortrait()}<h1>President ${g.name}</h1></div><article class=pad><div class=tools><b>Approval ${g.approval}%</b><b>Growth ${g.growth}%</b><b>House ${g.house}/435</b><b>Senate ${g.senators}/100</b>${button("Congress", "legislature()")}${button("Promises", "dealBook()")}${button("History", "historyBook()")}</div><hr>
- ${g.termYear > 4 ? "<h2>Legacy score · " + (g.approval + g.laws.length * 8 + g.judges * 5) + "</h2>" + (g.terms < 2 ? button("Run for reelection", "cycle(Math.round((g.approval-50)/3))") : g.role === 5 ? button("Pass the torch", "successor()") : button("Retire and review", "historyBook()")) : `<h2>${events[g.termYear - 1]}</h2><p>Choose an annual priority. A compromise wins more votes but costs two approval points. Midterms follow year two.</p><div class=tools><select id=bill>${join(issues.map((x) => "<option>" + x[0] + "</option>"))}</select>${button("Push party bill", "legislate(0)")}${button("Negotiate compromise", "legislate(1)")}${button(["Cut spending", "Stimulus package", "Negotiate ceasefire", "Appoint justice"][g.termYear - 1], "legislate(2)")}</div>`}</article><article class="pad hero"><h2>Presidential record</h2>${join(
+ ${g.termYear > 4 ? "<h2>Legacy score · " + (g.approval + g.laws.length * 8 + g.judges * 5) + "</h2>" + (g.terms < 2 ? button("Run for reelection", "cycle(Math.round((g.approval-50)/3))") : g.role === 5 ? button("Pass the torch", "successor()") : button("Retire and review", "careerLibrary()")) : `<h2>${events[g.termYear - 1]}</h2><p>Choose an annual priority. A compromise wins more votes but costs two approval points. Midterms follow year two.</p><div class=tools><select id=bill>${join(issues.map((x) => "<option>" + x[0] + "</option>"))}</select>${button("Push party bill", "legislate(0)")}${button("Negotiate compromise", "legislate(1)")}${button(["Cut spending", "Stimulus package", "Negotiate ceasefire", "Appoint justice"][g.termYear - 1], "legislate(2)")}</div>`}</article><article class="pad hero"><h2>Presidential record</h2>${join(
    g.history
      .slice(-7)
      .reverse()
@@ -3483,6 +3513,7 @@ function legislate(choice) {
       (yes[0] ? " voted yes" : " voted no");
     if (pass) {
       g.laws.push(policy);
+      award("law");
       for (const d of commitments())
         if (!d.broken && d.kind === "policy" && d.issue === i && !d.fulfilled) {
           d.fulfilled = true;
@@ -3525,10 +3556,14 @@ function legislate(choice) {
         g.approval = Math.max(0, g.approval - 2);
         logDeal("Unfulfilled pledge · " + d.label + " · −2 approval");
       }
+  (g.termLog??=[]).push({year:g.year+y,rating:g.approval,note:text});
   g.termYear++;
   render();
 }
 function cycle(bonus = 0) {
+  g.certifiedResult=null;
+  g.floorPlan=null;
+  if (g.scenario) { g.scenario=null; g.third=0; }
   g.matchups = null;
   g.opponentShift = 0;
   renewSignatures();
@@ -3602,6 +3637,7 @@ function cycle(bonus = 0) {
   for(const p of g.people)if(p.reason){p.warChest=1600+Math.floor(Math.random()*2200);p.exposed=false}
   g.legacyPool = false;
   g.trend = [];
+  g.clips.unshift([g.year, "Campaign launch", g.name + " begins a new campaign"]);
   g.plans = [];
   g.crisis = null;
   g.filed = {};
@@ -3635,7 +3671,8 @@ function archivedMap(i) {
 function historyBook() {
   modal(
     "Political history",
-    button("Encyclopedia", "encyclopedia()") +
+    button("Presidential library", "careerLibrary()") +
+      button("Encyclopedia", "encyclopedia()") +
       button("Download county CSV", "exportVotes()") +
       (g.challenge===4?"":button("Export universe", 'download(JSON.stringify(g),"universe.json")')) +
       join(g.history.map((h) => "<p>" + h + "</p>")) +
@@ -3867,6 +3904,11 @@ const archives = [
   ],
 ];
 const trailScenes = [
+  ["bain1.webp", "1912", "Speaker's stand, Convention Hall, Baltimore", "Baltimore, Maryland", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690524/", "Bain News Service \u00b7 Library of Congress"],
+  ["bain7.webp", "1912", "Chicago police at convention", "Chicago, Illinois", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690543/", "Bain News Service \u00b7 Library of Congress"],
+  ["bain8.webp", "1912", "Convention in session, Chicago", "Chicago, Illinois", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690544/", "Bain News Service \u00b7 Library of Congress"],
+  ["bain12.webp", "1912", "Crowd in front of Convention Hall, Baltimore, Md.", "Baltimore, Maryland", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690555/", "Bain News Service \u00b7 Library of Congress"],
+  ["bain16.webp", "1912", "Entrance Dem. Convention - Baltimore, Md.", "Baltimore, Maryland", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690564/", "Bain News Service \u00b7 Library of Congress"],
   [
     "turkey-leg.webp",
     "2019",
@@ -4121,7 +4163,7 @@ function mainMenu() {
  <div class=startChoices>
  ${saved ? `<button class=gold onclick="openingQuote(resumeRun)">Continue Career →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
  <button class="${saved ? "" : "gold"}" onclick="setup()">Create a Politician →<span>Choose your look and build a résumé</span></button>
- <button onclick="quickStart()">Quick Election →<span>Run with a ready-made candidate</span></button>
+ <button onclick="quickStart()">Quick Election →<span>Quick start or historical challenge</span></button>
  <button onclick="setup(true)">Settings</button>
  <button onclick="menuHelp()">How to play <b>?</b></button>
  </div></div>
