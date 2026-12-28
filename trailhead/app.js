@@ -715,7 +715,7 @@ function setup() {
  <label>Home county<select id=town></select></label></div>
  <p id=typeHelp></p><div class=row><button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Presidential support gets a home-state boost and an extra 6 points in your home county before vote adjustments. You can launch anywhere.</p></div>
  <h3>Professional background</h3><select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select><p id=perk></p>
- <p id=description></p><div class=launch><button class=gold id=announce onclick="launch()">Launch campaign →</button><p>Replaces your saved campaign</p></div>`,
+ <p id=description></p><div class=launch><button class=gold id=announce onclick="launch()">Launch campaign →</button><p>${g.people ? "Replaces your saved campaign" : "Saves in this browser"}</p></div>`,
   );
   launchCounties();
   dialog.onchange = previewCandidate;
@@ -756,6 +756,11 @@ function route(i) {
 function launch() {
   let career = +!$("#branch").hidden;
   if (!career && $("#resume").value === "") return;
+  if (
+    g.people &&
+    !window.confirm("Replace your saved campaign with this new campaign?")
+  )
+    return;
   start(
     $("#party").selectedIndex,
     $("#base").selectedIndex,
@@ -3096,6 +3101,71 @@ function exportVotes() {
     }
   download(lines.join("\n"), "county-results.csv");
 }
+function mainMenu() {
+  pause();
+  dialog.close();
+  $("#tip").style.display = "none";
+  const saved = !!g.people;
+  const stage = g.gov
+    ? "Presidency"
+    : g.stage
+      ? "Political career"
+      : g.night != null
+        ? "Election night"
+        : g.done
+          ? "Results"
+          : g.convention
+            ? "Convention"
+            : general()
+              ? "General election"
+              : launchWindow()
+                ? "Launch"
+                : "Primaries";
+  const stops = ["CA", "CO", "IA", "NH", "DC"].map(
+    (code) => states[codes.indexOf(code)].pos,
+  );
+  const route = stops
+    .slice(1)
+    .map(([x, y], i) => {
+      const [a, b] = stops[i];
+      return (
+        "Q" + (x + a) / 2 + " " + (Math.min(b, y) - 85) + " " + x + " " + y
+      );
+    })
+    .join(" ");
+  $("main").innerHTML = `<section class="startScreen">
+ <div class="startBrand"><span>★ ★ ★</span> Presidential campaign simulator</div>
+ <div class="startBody"><div><h1>Trailhead</h1>
+ <p>Start in local office or jump into the presidential primaries. Build a coalition, win the nomination and take your campaign to November.</p>
+ <div class="startChoices">
+ ${saved ? `<button class="gold" onclick="resumeRun()">Continue campaign →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
+ <button class="${saved ? "" : "gold"}" onclick="setup()">New campaign <b>→</b></button>
+ <button onclick="menuHelp()">How to play <b>?</b></button>
+ </div></div>
+ <svg aria-hidden="true" viewBox="-15 -20 1010 650">
+ ${states.map((s) => `<path d="${s.path}" fill="${["#2c6074", "#326d7d", "#427e8a", "#559294"][codes.indexOf(s.code) % 4]}" stroke="#142738" stroke-width="2"/>`).join("")}
+ <path d="M${stops[0].join(" ")} ${route}" stroke="#ffce76" stroke-width="5" stroke-dasharray="9 9" fill="none"/>
+ ${stops.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="12" fill="#ffbd54" stroke="#142738" stroke-width="5"/>`).join("")}
+ </svg></div>
+ <div class="startFoot">50 states + D.C. &nbsp; / &nbsp; 3,142 counties and equivalents <span>Autosaves in this browser</span></div></section>`;
+  window.scrollTo(0, 0);
+}
+function resumeRun() {
+  if (!g.people) return;
+  render();
+  if (g.opening) campaignCalendar();
+}
+function menuHelp() {
+  modal(
+    "How to play",
+    `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
+ <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
+ <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. All polling is simulated.</p>
+ <h3>Win the nomination</h3><p>Aim for 1,884 delegates. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
+ ${button("Back to menu", "dialog.close()")}`,
+  );
+}
+
 if (g) {
   if (!g.people) {
     g.history ??= [];
@@ -3118,13 +3188,5 @@ if (g) {
     );
   }
   world();
-  render();
-  if (g.opening) campaignCalendar();
-} else {
-  g = { origin: 15 };
-  setup();
-  dialog.oncancel = (e) => {
-    if (!g.people) e.preventDefault();
-  };
-  dialog.querySelector("button").hidden = true;
-}
+} else g = { origin: 15 };
+mainMenu();
