@@ -10,7 +10,7 @@ const skillsList = [
 ];
 const traits = [
   "All-rounder",
-  "Outsider",
+  "Local roots",
   "Political dynasty",
   "Broadcast veteran",
 ];
@@ -32,7 +32,7 @@ const options = (items, pick = 0) =>
     .join("");
 function expandedForm() {
   return `<details><summary>Candidate skills, role & personality</summary><div class=options><label>Role<select id=role>${options(roles)}</select></label><label>Trait<select id=trait>${options(traits)}</select></label></div>
-<p>Outsiders gain local support. Dynasties gain connections. Broadcast veterans gain press coverage. Managers receive a free organizer, party chairs start with stronger relationships, independents enter November as a third candidate and political families can pass the campaign to an heir.</p>
+<p>Local roots boost local county support. Dynasties gain connections. Broadcast veterans gain press coverage. Managers receive a free organizer, party chairs start with stronger relationships, independents enter November as a third candidate and political families can pass the campaign to an heir.</p>
 <h3 id=points>8 points assigned · 8 available</h3><div class=options>${skillsList.map((x, i) => `<label>${x}<select class=rating onchange="rateSkills(this)">${options(["40 · Rookie", "60 · Skilled", "80 · Expert", "95 · Elite"], 1)}</select></label>`).join("")}</div></details>
 <details><summary>Political landscape</summary><div class=options>${[
     ["Polarization", "Competitive", "Standard", "Polarized"],
@@ -941,7 +941,7 @@ function planPreview(career) {
   if (hint) {
     hint.className = missingResume ? "launchHint warn" : "launchHint";
     hint.innerHTML = missingResume
-      ? '<button type=button class=link onclick="focusResume()">Choose an office or background to launch ↑</button>'
+      ? 'Pick a role above—or borrow a president’s path—to launch. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
       : g.people
         ? r[1] + " Launching replaces your saved campaign."
         : r[1];
@@ -2027,17 +2027,25 @@ function traitRows(t, cash) {
       "Experience",
       t.experience,
       `${plusMinus(careerSupport(t, true) * 100, 1)} pts in the general election · ${debateEdge(t) ? plusMinus(debateEdge(t)) : "No change"} in debates`,
+      "Grows with years in high public office; boosts general-election appeal and debate scores.",
     ],
     [
-      "Authenticity",
+      "Freshness",
       t.authenticity,
       `${plusMinus(careerSupport(t, false) * 100, 1)} pts in primaries`,
+      "Higher for newcomers, activists, and shorter Washington tenures; boosts primary appeal.",
     ],
-    ["Money", clamp(Math.round(cash / 70), 3, 100), money(cash) + " to start"],
+    [
+      "Money",
+      clamp(Math.round(cash / 70), 3, 100),
+      money(cash) + " to start",
+      "Starting campaign cash shaped by your style, career fundraising, business years, and launch timing.",
+    ],
     [
       "Baggage",
       t.baggage,
       `${Math.round(badNews(t) * 100)}% chance each turn’s news is bad`,
+      "Rises with longer time in public office or extended business fortunes; increases negative-press risk.",
     ],
   ];
 }
@@ -2138,10 +2146,15 @@ function careerBox(funds) {
     ),
     rows = careerPath.map((stop, i) => {
       const [job, years] = stop,
-        name = resumes[job][0];
-      return `<div class=careerRow><img src="card-${pathCards[job][0]}.webp" alt=""><div class=careerName><b>${name}</b><small>${job === newcomer ? "First run for office" : years + (years === 1 ? " year" : " years")}${i === last ? " · latest" : ""}</small></div><div class=careerTrack>${job === newcomer ? "" : careerBar(stop, range, `title="Drag to move. Drag an end to change the years." onpointerdown="careerDrag(event,${i})"`)}</div><div class=careerDates>${job === newcomer ? "" : `<span>${isOffice(job) ? "Took office" : "Started"}</span>${yearSelect(i, "from")}<span>Left</span>${yearSelect(i, "to")}`}</div><div class=stopTools>${i && job !== newcomer ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i})">↑</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
+        name = resumes[job][0],
+        canUp = i > 0 && job !== newcomer,
+        canDown =
+          i < last &&
+          job !== newcomer &&
+          careerPath[i + 1][0] !== newcomer;
+      return `<div class=careerRow><img src="card-${pathCards[job][0]}.webp" alt=""><div class=careerName><b>${name}</b><small>${job === newcomer ? "First run for office" : years + (years === 1 ? " year" : " years")}${i === last ? ' <span class=perkTag>Active perk</span>' : ""}</small></div><div class=careerTrack>${job === newcomer ? "" : careerBar(stop, range, `title="Drag bar to shift years, or drag either edge to resize." onpointerdown="careerDrag(event,${i})"`)}</div><div class=careerDates>${job === newcomer ? "" : `<span>${isOffice(job) ? "Took office" : "Started"}</span>${yearSelect(i, "from")}<span>Left</span>${yearSelect(i, "to")}`}</div><div class=stopTools>${canUp ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i},-1)">↑</button>` : ""}${canDown ? `<button type=button aria-label="Move ${name} later" title="Move later" onclick="careerMove(${i},1)">↓</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
     });
-  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar or pick years. Your latest role gives its card’s bonus. You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), funds))}${presidentPaths()}`;
+  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][3]}). You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), funds))}${presidentPaths()}`;
 }
 // Real careers before each president's first win: [job, years, first year].
 const presidents = [
@@ -2171,14 +2184,14 @@ function borrowPath(i) {
   pathsOpen = null;
   previewCandidate();
   $("#careerNote").textContent =
-    `You’re following ${name}’s path. Change any years you like.`;
+    `You’re following ${name}’s path (${configuration().age} at launch). Change any years you like.`;
   $("#careerBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 function traitMeters(rows) {
   return `<div class=traitMeters>${join(
     rows.map(
-      ([name, value, effect]) =>
-        `<div class="meter ${name.toLowerCase()}"><b>${name}</b><span class=bar><i style="width:${value}%"></i></span><small>${effect}</small></div>`,
+      ([name, value, effect, why]) =>
+        `<div class="meter ${name.toLowerCase()}"${why ? ` title="${why}"` : ""}><b>${name}${why ? '<span class=meterHelp aria-hidden="true">?</span>' : ""}</b><span class=bar><i style="width:${value}%"></i></span><small>${effect}</small>${why ? `<span class=meterWhy>${why}</span>` : ""}</div>`,
     ),
   )}</div>`;
 }
@@ -2205,14 +2218,19 @@ function careerPick(i, edge, year) {
   careerRedraw(label);
   if (!fits) careerNote("That would start your career too early. Try fewer years.");
 }
-// Swaps a stop with the one before it.
-function careerMove(i) {
-  const [a, b] = [careerPath[i - 1], careerPath[i]];
+// Swaps a stop earlier (dir = -1) or later (dir = 1).
+function careerMove(i, dir = -1) {
+  const idx = dir < 0 ? i - 1 : i;
+  if (idx < 0 || idx + 1 >= careerPath.length) return;
+  const [a, b] = [careerPath[idx], careerPath[idx + 1]];
   b[2] = a[2];
   a[2] = b[2] + b[1];
-  careerPath.splice(i - 1, 2, b, a);
+  careerPath.splice(idx, 2, b, a);
   packCareer(careerPath);
-  careerRedraw("Move " + resumes[b[0]][0] + " earlier");
+  const moved = dir < 0 ? b : a;
+  careerRedraw(
+    "Move " + resumes[moved[0]][0] + (dir < 0 ? " earlier" : " later"),
+  );
 }
 // Drag a bar to move it, or either end to change its years. The scale holds still until release.
 function careerDrag(event, i) {
@@ -2364,28 +2382,108 @@ function pickStyle(i) {
   $("#standing").selectedIndex = i;
   previewCandidate();
 }
+function branchGrid() {
+  return `<select id=local hidden><option>Local council</option><option>State legislature</option></select>
+<select id=office hidden><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select>
+<div class=careerLadder>
+  <div class=ladderStep>
+    <h3>1 · First office</h3>
+    <div class=ladderCards>
+      <button type=button class=ladderCard data-local=0 aria-pressed=true onclick="pickBranch('local',0)"><b>Local council</b><span>Win your hometown first to build local name ID.</span></button>
+      <button type=button class=ladderCard data-local=1 aria-pressed=false onclick="pickBranch('local',1)"><b>State legislature</b><span>+$300K carryover and broader district footing.</span></button>
+    </div>
+  </div>
+  <div class=ladderArrow aria-hidden="true">→</div>
+  <div class=ladderStep>
+    <h3>2 · Statewide office</h3>
+    <div class=ladderCards>
+      <button type=button class=ladderCard data-office=0 aria-pressed=true onclick="pickBranch('office',0)"><b id=execOfficeTitle>Governor</b><span>+$1M launch cash and +5.5 pts at home.</span></button>
+      <button type=button class=ladderCard data-office=1 id=senateCard aria-pressed=false onclick="pickBranch('office',1)"><b>U.S. Senate</b><span>+$500K launch cash, +4 momentum, +3 pts at home.</span></button>
+    </div>
+  </div>
+</div>
+<div id=ladderPreview class=ladderPreview></div>`;
+}
+function pickBranch(kind, i) {
+  const sel = $("#" + kind);
+  if (!sel || sel.options[i]?.disabled) return;
+  sel.selectedIndex = i;
+  previewCandidate();
+}
+function syncBranchCards(dc) {
+  const execTitle = $("#execOfficeTitle"),
+    senCard = $("#senateCard");
+  if (execTitle) execTitle.textContent = dc ? "Mayor" : "Governor";
+  if (senCard) senCard.disabled = dc;
+}
 // Keeps the cards and launch bar in step with the form.
 function showPicks(career, funds) {
   const picked = career ? "" : $("#resume").value,
-    style = $("#standing").selectedIndex;
+    style = $("#standing").selectedIndex,
+    full = careerPath.length >= careerLimit;
   document.querySelectorAll(".pathCard:not(.pathRandom)").forEach((b, i) => {
     const at = careerPath.findIndex(([job]) => job === i);
     b.setAttribute("aria-pressed", at >= 0);
     b.dataset.stop = at + 1;
+    b.disabled = full && at < 0;
+    b.title =
+      at >= 0
+        ? `Click to remove ${resumes[i][0]} from your timeline`
+        : full
+          ? "Five roles is the limit. Remove one first."
+          : `Add ${resumes[i][0]}`;
   });
   if (!career) {
     $("#careerBox").innerHTML = careerBox(funds);
     $("#careerQuestion").textContent = careerQuestion();
+  } else {
+    const localIdx = $("#local").selectedIndex,
+      officeIdx = $("#office").selectedIndex,
+      dc = states[$("#origin").value].code === "DC";
+    syncBranchCards(dc);
+    document
+      .querySelectorAll("[data-local]")
+      .forEach((b) =>
+        b.setAttribute("aria-pressed", +b.dataset.local === localIdx),
+      );
+    document
+      .querySelectorAll("[data-office]")
+      .forEach((b) =>
+        b.setAttribute("aria-pressed", +b.dataset.office === officeIdx),
+      );
+    const preview = $("#ladderPreview");
+    if (preview) {
+      const step1 = localIdx ? "State legislature" : "Local council",
+        step2 = officeIdx ? "U.S. Senate" : dc ? "Mayor" : "Governor";
+      preview.innerHTML = `<span><b>Your path:</b> ${step1} → ${step2} → Presidential primaries</span><small>Win both races to launch with ${money(funds)}</small>`;
+    }
   }
   document
     .querySelectorAll(".styleCard")
     .forEach((b, i) => b.setAttribute("aria-pressed", i === style));
   const photo = $("#launchPhoto");
-  photo.hidden = picked === "";
-  if (picked !== "") photo.src = `card-${pathCards[picked][0]}.webp`;
+  if (career) {
+    const dc = states[$("#origin").value].code === "DC",
+      careerFile = $("#office").selectedIndex
+        ? "senator"
+        : dc
+          ? "mayor"
+          : "governor";
+    photo.hidden = false;
+    photo.src = `card-${careerFile}.webp`;
+  } else {
+    photo.hidden = picked === "";
+    if (picked !== "") photo.src = `card-${pathCards[picked][0]}.webp`;
+  }
+  const dc = states[$("#origin").value].code === "DC",
+    careerLabel = $("#office").selectedIndex
+      ? "Senate path"
+      : dc
+        ? "Mayor path"
+        : "Governor path";
   $("#launchSummary").textContent = [
     $("#who").value.trim() || "Alex Carter",
-    career ? "Political career" : picked === "" ? "" : resumes[picked][0],
+    career ? careerLabel : picked === "" ? "" : resumes[picked][0],
     styleCards[style][1],
     money(funds) + " to start",
   ]

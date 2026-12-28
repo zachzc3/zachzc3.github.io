@@ -728,19 +728,20 @@ function setup(settings = false) {
  <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Build your candidate</h1><div class=tools><button id=pickCandidate onclick="setupPage(false)">Candidate</button><button id=pickRules onclick="setupPage(true)">Campaign settings</button></div></div>
  <div id=candidatePage>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
- <div id=resumeCards><h2 id=careerQuestion aria-live=polite></h2>${resumeGrid()}</div>
- <div id=branch class=options hidden><label>First office<select id=local><option>Local council</option><option>State legislature</option></select></label><label>Second office<select id=office><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select></label></div>
+ <div id=resumeCards><h2 id=careerQuestion aria-live=polite></h2><p class=careerSub>Stack up to 5 roles to shape your record. Your <b>latest role</b> grants its card perk.</p>${resumeGrid()}</div>
+ <div id=branch hidden>${branchGrid()}</div>
  <div class=setupSplit><div><h2>Pick your style</h2>${styleGrid()}</div>
  <div><h2>Make it yours</h2><div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
  <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
  <label>Political lane<select id=ideology><option></option><option selected></option></select></label>
  <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label></div>
  <p id=typeHelp></p>
- <details class=moreSetup><summary>More options · launch plan, hometown, skills</summary>
+ <details class=moreSetup><summary>More options · launch plan, hometown, background</summary>
  ${launchPanel()}
  <div class=options><label>Home county<select id=town></select></label><label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label></div>
  <button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Your home state gets a polling boost. Your home county gets 6 more points before vote adjustments.</p>
- <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label><p id=perk></p></details></div></div></div>
+ <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label><p id=perk></p>
+ <p><button type=button class=link onclick="setupPage(true)">Edit skills, role &amp; rules in Campaign settings →</button></p></details></div></div></div>
  <div id=rulesPage hidden><h2>Campaign settings</h2>${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div>
  <div class=launch><img id=launchPhoto alt="" hidden><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button class=gold id=announce onclick="launch()">Launch campaign →</button></div></div></section>`;
   launchCounties();
@@ -783,6 +784,7 @@ function towns() {
     (dc ? "Mayor" : "Governor") + " · +$1M and stronger home support";
   $("#office").options[1].disabled = dc;
   if (dc) $("#office").selectedIndex = 0;
+  syncBranchCards(dc);
   $("#town").innerHTML = states[$("#origin").value].cs
     .map((c, i) => ({ name: c.name, i }))
     .sort((a, b) => a.name.localeCompare(b.name))
