@@ -495,6 +495,26 @@ header .hb{padding:6px;font-size:12px}
 .birthScene{display:block;border-radius:16px;overflow:hidden;margin:20px 0 0}
 .birthScene svg{display:block;width:100%;max-height:210px}
 }
+#realBar{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#123551;color:#fff;border:0;border-radius:13px;padding:10px 13px;width:100%;font:600 14px Nunito,sans-serif;cursor:pointer}
+#realBar b{color:#ffd575;white-space:nowrap}
+#realBar span{font-size:12px;text-align:right}
+.realTimeline>.card{border-left:4px solid #178275;margin-left:6px;position:relative}
+.realTimeline>.card::before{content:"";position:absolute;top:17px;left:-8px;width:12px;height:12px;border-radius:50%;background:#ffba26;box-shadow:0 0 0 2px #216b68}
+.earthSky{overflow:hidden;border-radius:16px;margin-bottom:12px}
+.earthSky svg{display:block;width:100%;height:108px}
+.earthForm,.earthPlan,.earthFamily{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.earthForm label{min-width:0}
+.earthForm input,.earthForm select{display:block;width:100%;min-width:0;margin-top:6px}
+.earthPlan{background:#154565;padding:9px;gap:4px;border-radius:12px;margin-bottom:14px}
+.earthPlan span{background:#e4f5ee;color:#153c56;padding:18px 5px;text-align:center;border-radius:3px}
+.earthMap{background:#164465;border-radius:16px;width:100%}
+.earthFamily{grid-template-columns:repeat(3,minmax(0,1fr));margin:12px auto}
+.earthFamily span{text-align:center;overflow-wrap:anywhere}
+.earthFamily svg{display:block;margin:auto}
+#shB.realGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start;grid-auto-rows:max-content}
+.realGrid>.card,.realGrid>.earthSky{grid-column:1/-1;margin:0}
+.realGrid>.row{margin:0;min-width:0;overflow-wrap:anywhere;padding:12px}
+@media(max-width:350px){#shB.realGrid{grid-template-columns:1fr}}
 </style></head>
 <body>
 <div id="app" hidden>
@@ -519,9 +539,9 @@ header .hb{padding:6px;font-size:12px}
 // jobs: [title, pay per year, education needed (0 none,1 secondary,2 trade,3 degree), smarts needed, danger (1=normal)]
 const WORLDS = [
 {
-  id:"prime", grp:"wild", name:"Prime Line", short:"Our world, more or less.",
+  id:"prime", grp:"wild", name:"Main Earth", short:"Our world, from the industrial age to the near future.",
   blurb:"The timeline you already know. Nothing strange happened, which is its own kind of strange.",
-  born:[1995,2012], yr:y=>String(y), cur:["$",""], cost:14000, danger:1,
+  born:[1900,2030], yr:y=>String(y), cur:["$",""], cost:14000, danger:1,
   pal:{sky:["#7cc4f2","#e8f4fb"],far:"#9bb3c9",near:"#3d5a73",ground:"#1f4e79",acc:"#ffb703"},
   art:"prime",
   countries:[
@@ -535,9 +555,9 @@ const WORLDS = [
     ["Australia",["Perth","Brisbane","Adelaide","Hobart"],["Jack","Oliver","Cooper","Lachlan"],["Isla","Matilda","Ruby","Zoe"],["Smith","Wilson","Taylor","Kelly"]]
   ],
   sch:["Elementary School","High School","State University","Community College"],
-  jobs:[["Barista",24000,0,0],["Warehouse picker",31000,0,0],["Delivery driver",34000,0,0,1.3],["Electrician",58000,2,30],["Paramedic",52000,2,40,1.2],["Accountant",72000,3,55],["Software engineer",118000,3,70],["Nurse",76000,3,55],["Lawyer",135000,3,78],["Surgeon",310000,3,88],["Pro athlete",400000,1,20,1.4],["Pop star",650000,0,15]],
+  jobs:[["Barista",24000,0,0],["Warehouse picker",31000,0,0],["Delivery driver",34000,0,0,1.3],["Electrician",58000,2,30],["Paramedic",52000,2,40,1.2],["Accountant",72000,3,55],["Software engineer",118000,3,70,1,[1960,9999]],["Nurse",76000,3,55],["Lawyer",135000,3,78],["Surgeon",310000,3,88],["Pro athlete",400000,1,20,1.4],["Pop star",650000,0,15]],
   homes:[["Studio apartment",90000],["Starter house",280000],["Lake house",900000],["Penthouse",3200000]],
-  rides:[["Used hatchback",6000],["Pickup truck",42000],["Electric sedan",58000],["Sports car",190000]],
+  rides:[["Bicycle",180],["Used hatchback",6000,1965],["Pickup truck",42000,1925],["Electric sedan",58000,2010],["Sports car",190000,1930]],
   lab:{spa:"Spa day",trip:"Beach vacation",ride:"car"},
   acts:[
     {n:"Scroll your phone for hours",d:"Pure, empty comfort.",f:L=>{add(L,"hap",rr(1,5));add(L,"sma",-2);return line(L,"scroll");}},
@@ -1872,7 +1892,7 @@ function admitChance(L,c){
 function oddsLabel(p){return p>=0.75?"Safety":p>=0.4?"Target":p>=0.12?"Reach":"Long shot";}
 function collegeCost(L,c){
   // USD to this world's money: Earth-1 uses dollars; others scale by living cost
-  const scale=W(L).cost/14000;return Math.round(c[3]*scale);
+  const scale=W(L).cost/14000;return Math.round(c[3]*scale*(L.world==="prime"?region(L)[4]/100:1));
 }
 function attendCollege(L,c,aid){
   const yrs=4;let fee=collegeCost(L,c)*yrs;if(aid)fee=Math.round(fee*(1-aid));
@@ -2058,7 +2078,7 @@ function castAtBirth(L){
 function birthFamily(L){
   const w=W(L);
   for(const r of L.rel.filter(isPar)){
-    r.birthJob??=pick(w.jobs)[0];
+    r.birthJob??=pick(realJobPool(L))[0];
     r.birthAge??=r.age;
   }
   refreshBirthFamily(L);
@@ -4709,7 +4729,7 @@ function runTest(L,r,k){
 }
 const keep=(L,r,t,good)=>{const m=mg(L,r).mem;m.push([L.age,t,good?1:0]);if(m.length>9)m.shift();};
 const wedWord=c=>c<22?"Hanging by a thread":c<40?"Going through a rough patch":c<62?"Getting along":c<82?"Happy":"Still holding hands";
-function wedNow(L,r){r.role="Spouse";L.flags.married=(L.flags.married||0)+1;const g=mg(L,r);g.at=L.age;delete g.old;g.seen=g.seen.v_chance?{v_chance:1}:{};g.t=L.age;Q.unshift(wedEv(L,"v_day"));}
+function wedNow(L,r){if(L.world==="prime"&&L.real?.venue){lg(L,"You exchanged vows at "+L.real.venue+".");delete L.real.venue}r.role="Spouse";L.flags.married=(L.flags.married||0)+1;const g=mg(L,r);g.at=L.age;delete g.old;g.seen=g.seen.v_chance?{v_chance:1}:{};g.t=L.age;Q.unshift(wedEv(L,"v_day"));}
 function splitUp(L,r,share){
   if(r.mg&&r.role==="Spouse")r.mg.end=L.age;if(r.mg)r.mg.aff=0;r.role="Ex";r.close=clamp(r.close-10);kids(L).filter(k=>k.alive&&!k.gone&&k.age<18).forEach(k=>{k.close=clamp(k.close-6);});
   const c=Math.round((Math.max(L.cash,0)+invSum(L))*share);L.cash-=c;if(L.cash<0&&invSum(L)>=1)takeInv(L,Math.min(c,-L.cash));return c;
@@ -6390,6 +6410,12 @@ function mvOf(L){
 const abroad=L=>mvOf(L).hc!==L.country;
 function landed(L,was){// you've just turned up in another country, however it happened
   const m=mvOf(L);m.at=L.age;m.cit=0;if(!m.been.includes(L.country))m.been.push(L.country);if(L.country===m.hc){m.lang=100;m.sick=0;}else{m.lang=sameTalk(L.country,m.hc)?80:L.age<14?20:6;m.sick=35;if(m.been.length>=4)prize(L,"s_mvfour");}
+  if(L.world==="prime"){
+    const d=realState(L);
+    if(d.languages.includes(region(L)[0]))m.lang=Math.max(85,m.lang);
+    if(d.citizens.includes(L.country))m.cit=1;
+    if(d.visas?.includes(L.country))m.sick=Math.max(0,m.sick-15);
+  }
 }
 const nearFolk=L=>[partner(L)].concat(young(L)).filter(Boolean),mvCost=(L,c,n)=>Math.max(1,Math.round(W(L).cost*(c===L.country?0.07:0.3)*(1+0.2*n)));
 const wontGo=(L,p,c)=>mix(L,"go"+p.id+c+L.age)*100>p.close*0.85+15;
@@ -7354,7 +7380,7 @@ function bills(L,income){
 }
 // a year's income and spending. Earning more means spending more; being broke means getting by on less.
 function yearMoney(L,income){
-  const w=W(L);let base=w.cost*localYear(L).base;
+  const w=W(L);let base=w.cost*localYear(L).base*(L.world==="prime"?realEconomy(L).cost:1);
   if(hasA(L,"home")||L.ten||L.wealth?.assets.some(x=>x.residence))base*=0.45;else if(hm(L).in&&parents(L).length)base*=0.25;else if(L.sh)base*=0.7;
   const studying=L.ed.in==="uni"||L.ed.in==="trade";if(studying)base*=0.5;
   const own=base,b=bills(L,income);base+=b.kids+b.keep+b.care;
@@ -9446,7 +9472,7 @@ function simulateYear(L){
   let income=0;
   {const y=L.tl=L.tl||{wed:0,jail:0,job:0};if(spouse(L))y.wed++;if(L.jail)y.jail++;if(L.job&&!L.jail)y.job=Math.max(y.job,L.job.yrs+1);}// for the goals in Today's life
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
-  else if(L.job){income=Math.round(L.job.pay*0.8*(1+localYear(L).wages/100));L.job.yrs++;L.job.perf=clamp(L.job.perf+rr(-6,6));
+  else if(L.job){income=Math.round(L.job.pay*0.8*(L.world==="prime"?realEconomy(L).pay:1)*(1+localYear(L).wages/100));L.job.yrs++;L.job.perf=clamp(L.job.perf+rr(-6,6));
     if(!L.job.uniform&&L.job.perf>80&&L.job.pay<payCap(L)&&ch(0.35)){raisePay(L,1.1);L.job.perf=65;lg(L,"You were promoted. Your pay is now "+fmt(L,L.job.pay)+".");}
     else if(!L.job.uniform&&L.job.perf<20&&ch(0.5)){lg(L,"You were fired from your job as "+an(L.job.t)+".");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-10);}}
   else if(L.retired&&L.pension){income=L.pension;}
@@ -9503,7 +9529,7 @@ function buy(L,kind,it){
 }
 function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+(owed?", and "+fmt(L,owed)+" of that went to your loans":"")+".";}
 
-function netWorth(L){return expandedWorth(L)+extraWorth(L)+L.cash-L.loan+invSum(L)+L.assets.reduce((t,a)=>t+a.cost,0);}
+function netWorth(L){return (L.real?.retirement||0)+expandedWorth(L)+extraWorth(L)+L.cash-L.loan+invSum(L)+L.assets.reduce((t,a)=>t+a.cost,0);}
 // ===== Family tree =====
 // What a life leaves for the tree. ks: [id, name, sex, age, what they do or what became of them, 1 if they're not there any more]
 function branch(L){
@@ -9942,6 +9968,7 @@ const H=window.claude&&window.claude.hot;
 function save(){if(S.cur?.alive)novel(S.cur);if(S.cur?.novel){const l=S.cur,d=l.novel;if(d.balance!=null&&d.balance!==l.cash)chapterKeep(d.ledger??=[],[l.age,l.cash-d.balance,l.cash],18);d.balance=l.cash}if(S.cur&&S.cur.alive&&S.cur.ed.in)teachers(S.cur);
   if(S.cur&&S.cur.alive&&typeof checkBucket==="function")checkBucket(S.cur);
   checkAch();
+  if(S.cur?.alive&&S.cur.world==="prime"&&S.cur.real)realGoal(S.cur);
   if(S.cur)S.cur.pend=Q.map(e=>e.id);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
@@ -10001,6 +10028,13 @@ function renderPreferences(){
 }
 function sideHtml(L){
   const parts=[];
+  if(L.world==="prime"){
+    const d=realState(L),flow=L.wealth?.flow;
+    const latest=novel(L).feed.at(-1);
+    const headline=realNow(L)[0]===L.year||!latest?realNow(L).join(" · "):latest;
+    parts.push('<div class="scard"><small>'+esc(L.city)+' · Headlines</small><b>'+esc(headline)+'</b><p>'+esc(d.won?"Challenge complete":realModes[d.mode][1])+'</p></div>');
+    if(flow)parts.push('<div class="scard"><small>Monthly average</small><b>'+esc(fmt(L,flow[0]/12))+' in · '+esc(fmt(L,flow[1]/12))+' out</b></div>');
+  }
   if(favor(L)!=null){const h=W(L).rule.html(L);parts.push('<div class="scard"><small>'+esc(h[0])+'</small><b>'+esc(h[1])+'</b><p>'+esc(h[2])+'</p></div>');}
   if(L.day){const g=dayGoal(L.day),n=g[3](L),m=medalOf(g,n);parts.push('<div class="scard"><small>Today\'s life #'+dayNo(L.day)+'</small><b>'+esc(g[0])+'</b><p>Now: '+esc(count(g,n))+' · '+MEDAL[m]+'</p></div>');}
   if(typeof bucketSideHtml==="function"){const b=bucketSideHtml(L);if(b)parts.push(b);}
@@ -10020,7 +10054,7 @@ function render(){
   $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.il?'<p class="ill">'+esc(L.il.st?cap1(L.il.n)+". "+illWord(L.il.hp)+".":"Something isn't right.")+'</p>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
   const side=$("side");if(side){side.innerHTML=sideHtml(L);side.hidden=false;}
   $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("")+tipHtml(L);if($("tipX"))$("tipX").onclick=()=>{S.tips={off:1};save();render();};navDots(L);
-  enhanceLife(L);
+  enhanceLife(L);realHUD(L);
   if(prev?.id===L.id&&!prefs().quiet)STATS.forEach(([key],i)=>{
     const d=L.s[key]-prev.s[key];
     if(!d)return;
@@ -10660,7 +10694,7 @@ async function openCard(g,back){
 }
 
 // ----- sheets -----
-function sheet(title,html,back){
+function sheet(title,html,back){$("shB").classList.remove("realGrid","realTimeline");
   $("shT").textContent=title;$("shB").innerHTML=html;$("sh").hidden=false;$("shBack").hidden=!back;$("shBack").onclick=back||null;$("shX").hidden=!S.cur;
   $("shB").scrollTop=0;
 }
@@ -10927,6 +10961,28 @@ function nextEv(){
 }
 function advanceOneYear(){
   const L=S.cur;if(!L||!L.alive||Q.length)return;if(undecided(L))return openSubject();closeSheet();
+  if(L.world==="prime"){
+    const d=realState(L);
+    if(d.month+d.step<12){
+      d.month+=d.step;
+      const month=d.month+1;
+      const companion=pick(closeCircle(L));
+      const moments=[
+       ["You found a quiet moment in "+L.city+".","hap",1],
+       ["A long walk cleared your head.","hea",1],
+       ["A noisy night kept you awake.","hap",-1],
+       ["The neighborhood held a street fair.","hap",2],
+       ["You learned something at the library.","sma",1]
+      ];
+      if(companion&&ch(.35)){
+       companion.close=clamp(companion.close+1);
+       lg(L,"Month "+month+" · You caught up with "+companion.name+".");
+      }else{
+       const [text,key,amount]=pick(moments);add(L,key,amount);lg(L,"Month "+month+" · "+text);
+      }
+      save();render();return;
+    }
+  }
   const q=ageUp(L);Q=q.slice();if(L.alive&&L.age===2&&!L.day&&!L.altOf)Q.unshift(firstMemory(L));save();render();
   const ab=$("age");ab.classList.remove("pop");void ab.offsetWidth;ab.classList.add("pop");jing("age");
   if(!L.alive){deathScreen();return;}
@@ -10952,6 +11008,10 @@ function deathScreen(){
     lg(next,"You remember being "+L.name+". A little of your old "+best[1].toLowerCase()+" came with you.");
     S.cur=next;Q=[];closeSheet();save();render();jing("born");
   };
+  if(L.world==="prime"){
+    const d=realState(L);
+    h+=novelCard(realModes[d.mode][0]+" · "+(d.won?"Completed":"Final record"),"Dynasty score "+realScore(L)+" · "+d.places.length+" cities · "+d.wins+" sports titles");
+  }
   const afterSummary=h.indexOf('<div class="grid3">');
   h=h.slice(0,afterSummary)+row({a:"card",t:"Share this life",d:"Save a portrait or challenge a friend",r:"→"})+successorMenu(L,plan,m)+row({a:"reborn",t:"Reincarnate",d:"Start on another Earth with up to +8 "+best[1],r:"→"})+h.slice(afterSummary);
   if(L.gen>1||kids(L).length){h+=row({a:"tree",t:"Family tree",d:"Where this life fits"});m.tree=()=>{TREEBACK=deathScreen;openTree();};}
@@ -11115,7 +11175,7 @@ function renderMixer(back){
 let pickW=null,pickSex=null;
 // What each card says, kept short: only what happened. The rest of the story is the world's blurb, shown under "Know more".
 const HAPPENED={
- "prime": "Nothing changed.",
+ "prime": "Live through history and shape your family’s future.",
  "brass": "Oil was never found.",
  "reds": "America had a communist revolution.",
  "rome": "Julius Caesar was never assassinated.",
@@ -11353,7 +11413,7 @@ function openNew() {
   <p>Live year by year in an alternate world. Every choice shapes your story.</p>
   <button id="spot">${art(featured)}<span><b>${esc(featured.name)}</b>${esc(featured.short)}</span><i>→</i></button>
   <button class="btn" id="quickLife">Start random life</button></div>
-  <div class="ol-list">${row({ a: "choose", t: "Choose your Earth", r: "Explore →" })}
+  <div class="ol-list">${row({a:"real",t:"Main Earth",d:"1900–2030 · Careers, family and 10 modes",r:"Play →"})}${row({ a: "choose", t: "Choose your Earth", r: "Explore →" })}
   ${row({ a: "custom", t: "Create a character", r: "Customize" })}
   ${row({ a: "mixer", t: "Mash two Earths", r: "Blend" })}</div>
   ${row({a:"route",t:"Weekly expedition",d:"Turn 18 on three featured Earths.",r:done.length+"/3"})}
@@ -11362,7 +11422,7 @@ function openNew() {
   <div class="ol-tools">${live ? olButton("olResume", "Continue life") : ""}${olButton("olMuseum", "Records")}${olButton("olImport", "Import saved life")}</div>`,
   );
   bind({
-    route:showExpedition,
+    real:realSetup,route:showExpedition,
     choose: () => browse(),
     custom: () => browse(null, true),
     mixer: () => openMixer(openNew),
@@ -11871,6 +11931,7 @@ function journal(L) {
           e.lines.join("\n").replace(/[\u0001\u0002]/g, " "),
       ),
     ]);
+  if(L.world==="prime"&&realState(L).step<12)$("fast").textContent="Advance up to 5 turns";
   $("fast").disabled = !L.alive;
   $("fast").onclick = () => {
     closeSheet();
@@ -12147,6 +12208,7 @@ function ageUp(L) {
   const initialCash=L.cash,priorWorth=netWorth(L);
   chapter(L).years++;
   const events = simulateYear(L);
+  if(L.alive&&L.world==="prime")realYear(L);
   if(L.alive)checkExpedition(L);
   if(L.alive&&L.age===12&&!L.day&&townProjects[L.world])events.unshift(townChoice(L));
   if(L.alive&&L.age===18&&L.townProject){
@@ -12318,7 +12380,7 @@ function nextSocialYear(L) {
     }
     switch (rr(0, 6)) {
       case 0:
-        s.job = pick(W(L).jobs)[0];
+        s.job = pick(realJobPool(L))[0];
         story = "started work as " + an(s.job) + ".";
         break;
       case 1:
@@ -13628,15 +13690,15 @@ function novelYear(L,q){
  if(d.farewell&&!d.attended){d.attended=true;ask("farewell")}
  if(a%5===0)snapMoment(L,"Age "+a+" · "+(L.job?.t||L.city));
  for(const r of alive){
- const s=socialRecord(r);if(s.release===a)s.job=pick(W(L).jobs)[0];
+ const s=socialRecord(r);if(s.release===a)s.job=pick(realJobPool(L))[0];
  if(r.plot&&r.plot!=="mT"&&a>18&&ch(.075)){s.wed=!s.wed;const msg=s.wed?"got married":"got divorced";chapterKeep(s.life,[a,msg],10);chapterKeep(d.feed,r.name+" "+msg+".",14)}
- if(r.plot&&r.plot!=="mT"&&a===18){s.job=pick(W(L).jobs)[0];s.classOf=L.year}
+ if(r.plot&&r.plot!=="mT"&&a===18){s.job=pick(realJobPool(L))[0];s.classOf=L.year}
  if(r.age>=18&&ch(.12)&&!partnerIs(r)){
  const news=pick(["earned a promotion","moved abroad","made headlines","was convicted of fraud","changed careers"]);
- s.update=news;if(news==="earned a promotion"){s.level=(s.level||0)+1;s.rich=true}if(news==="was convicted of fraud"){s.job="Serving a sentence";s.rich=false;s.release=a+2}if(news==="changed careers")s.job=pick(W(L).jobs)[0];if(news==="moved abroad")s.city=pick(pick(W(L).countries)[1]);if(news==="made headlines")s.fame=true;
+ s.update=news;if(news==="earned a promotion"){s.level=(s.level||0)+1;s.rich=true}if(news==="was convicted of fraud"){s.job="Serving a sentence";s.rich=false;s.release=a+2}if(news==="changed careers")s.job=pick(realJobPool(L))[0];if(news==="moved abroad")s.city=pick(pick(W(L).countries)[1]);if(news==="made headlines")s.fame=true;
  chapterKeep(s.life,[a,news],10);chapterKeep(d.feed,r.name+" "+news+".",14);
  }
- if(kids(L).includes(r)&&r.age>=6&&!r.ambition){r.ambition=pick(W(L).jobs)[0];lg(L,r.name+" wants to be "+an(r.ambition)+".")}
+ if(kids(L).includes(r)&&r.age>=6&&!r.ambition){r.ambition=pick(realJobPool(L))[0];lg(L,r.name+" wants to be "+an(r.ambition)+".")}
  if(r.ambition&&r.age===18){s.job=r.ambition;lg(L,r.name+" pursued a childhood dream and started work as "+an(r.ambition)+".")}
  if(r.owed&&ch(.28)){r.owed=false;L.cash+=money;lg(L,r.name+" remembered your kindness and gave you "+fmt(L,money)+".")}
  if(s.history.length&&r.close>=70&&ch(.035)){let [then,what]=pick(s.history);if(a>then+3){lg(L,r.name+" brought up a memory from age "+then+". "+what);add(L,"hap",2)}}
@@ -13685,19 +13747,33 @@ function onceNovel(key,title,desc,fn,back,cost=0){
 function phoneDesk(){
  const L=S.cur;if(!L?.alive||L.jail||Q.length)return toast("Finish the current event or leave custody first.");
  const d=novel(L);if(L.age<5||d.lock===L.age)return toast(L.age<5?"Your phone unlocks at age 5.":"Your parents took your phone.");
- const names=["Messages","Social","Bank","Dating","Shop","Photos","News","Calendar"],icons=["✉","◎","$","♥","▣","▧","☷","◷"];
- sheet("Phone",'<div style="padding:21px 14px;background:linear-gradient(145deg,#261049,#50248b 60%,#147579);border-radius:23px;color:white;text-align:center"><small>'+esc(L.city)+" · "+esc(String(yearStr(L)))+'</small><h2 style="color:white;margin:12px 0 20px">'+esc(first(L.name))+'</h2><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 2px">'+names.map((n,i)=>'<button data-a="app'+i+'" style="background:none;border:0;color:white;min-width:0;padding:0;font-size:clamp(10px,3vw,15px)"><strong style="display:grid;place-items:center;background:'+["#10765c","#1067b8","#5136bb","#c72d70","#ab5010","#087785","#3f4a67","#994292"][i]+';font-size:25px;border-radius:15px;margin:0 auto 5px;width:46px;height:46px">'+icons[i]+'</strong>'+n+(i===0&&d.inbox.length?" ("+d.inbox.length+")":"")+'</button>').join("")+'</div></div>');
+ const real=L.world==="prime",early=real&&L.year<2007;
+ const names=real?[early?(L.year<1930?"Letters":"Calls"):"Messenger","Chatter","Vault","Spark",early?"Shop":"Marketplace","Photos","Headlines","Calendar","Nest","CareerLink","Passport","Streamly"]:["Messages","Social","Bank","Dating","Shop","Photos","News","Calendar"],icons=["✉","◎","$","♥","▣","▧","☷","◷","⌂","▤","✈","▶"];
+ if(real)$("phoneBtn").title=early?"Communications":"Phone";
+ sheet(early?(L.year<1930?"Post office":"Landline & mail"):"Phone",'<div style="padding:21px 14px;background:linear-gradient(145deg,#261049,#50248b 60%,#147579);border-radius:23px;color:white;text-align:center"><small>'+esc(L.city)+" · "+esc(String(yearStr(L)))+'</small><h2 style="color:white;margin:12px 0 20px">'+esc(first(L.name))+'</h2><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 2px">'+names.map((n,i)=>real&&L.year<([0,2004,0,1995,0,0,0,0,0,0,0,2005][i])?"":'<button data-a="app'+i+'" style="background:none;border:0;color:white;min-width:0;padding:0;font-size:clamp(10px,3vw,15px)"><strong style="display:grid;place-items:center;background:'+["#10765c","#1067b8","#5136bb","#c72d70","#ab5010","#087785","#3f4a67","#994292"][i%8]+';font-size:25px;border-radius:15px;margin:0 auto 5px;width:46px;height:46px">'+icons[i]+'</strong>'+n+(i===0&&d.inbox.length?" ("+d.inbox.length+")":"")+'</button>').join("")+'</div></div>');
  bind(Object.fromEntries(names.map((n,i)=>["app"+i,()=>app(i)])));
  function app(i){
+ if(real&&i===11){
+  const videos=d.videos??=[];
+  return menuPages("Streamly",novelCard(d.fans+" subscribers",videos.length+(videos.length===1?" video":" videos"))+videos.slice(-5).reverse().map(x=>novelCard(x[0],x[1]+" views · "+x[2])).join(""),["City tour","Live Q&A","Behind the scenes"].map(t=>onceNovel("video",t,"Publish a video",()=>{
+   const views=Math.round((d.fans+100)*(.2+Math.random()*3));
+   d.fans+=Math.ceil(views*.07);
+   videos.push([t+" · "+L.year,views,pick(["Please make a sequel!","The ending got me.","Greetings from "+L.city+"!"])]);
+   if(L.age>=18)L.cash+=Math.floor(views*.004);
+   const scores=realState(L).fame;scores[3]=clamp(scores[3]+5);
+   return views+" views on your new video.";
+  },()=>app(11))),phoneDesk);
+ }
+ if(real&&i>=8)return realDesk(["Home","Careers","Travel","Fame"][i-8]);
  const back=()=>app(i),list=[],friends=L.rel.filter(r=>r.alive&&!r.gone),amt=Math.round(W(L).cost*.008);let h="";
  if(i===0){
  d.inbox=d.inbox.filter(msg=>friends.some(r=>r.id===msg[0]));
  h=(d.thread||[]).slice(-4).reverse().map(([age,who,t])=>novelCard(who+" · Age "+age,t)).join("");
  for(const msg of d.inbox){const r=friends.find(x=>x.id===msg[0]);if(!r)continue;
  list.push([r.name,msg[1],()=>menuPages("Reply",novelCard(r.name,msg[1]),["Count me in","Sorry, I can’t"].map((t,j)=>[t,"",()=>{d.inbox.splice(d.inbox.indexOf(msg),1);r.close=clamp(r.close+(j?-2:6));rememberDay(L,r,t,j?-1:4);chapterKeep(d.thread??=[],[L.age,r.name,msg[1]+" — You: "+t],24);publishAction(L,"You replied to "+r.name+" · "+t,back)}]),back)])}
- list.push(...friends.map(r=>onceNovel("text"+r.id,"Text "+r.name,r.role,()=>{rememberDay(L,r,"You checked in.",3);r.close=clamp(r.close+3);const reply=r.grudge?"I still need some time.":r.close>55?"I was hoping you’d call!":"Thanks for the message.";chapterKeep(d.thread??=[],[L.age,r.name,"You: How are you? — "+reply],24);return r.name+" replied, “"+reply+"”"},back)))
+ list.push(...friends.map(r=>onceNovel("text"+r.id,(early?(L.year<1930?"Write to ":"Call "):"Text ")+r.name,r.role,()=>{rememberDay(L,r,"You checked in.",3);r.close=clamp(r.close+3);const reply=r.grudge?"I still need some time.":r.close>55?"I was hoping you’d call!":"Thanks for the message.";chapterKeep(d.thread??=[],[L.age,r.name,"You: How are you? — "+reply],24);return r.name+" replied, “"+reply+"”"},back)))
  }
- if(i===1){h=novelCard(d.fans+" followers",d.posts+" posts");["Post a short film","Share a rumor"].forEach((t,j)=>list.push(onceNovel("post",t,j?"Risk a scandal":"Chance to go viral",()=>{d.posts++;let f=ch(.15)?5000:rr(3,80);if(j&&ch(.5)){d.fans=Math.floor(d.fans/2);add(L,"rep",-12);return "A scandal cost half your followers."}d.fans+=f;add(L,"rep",3);return (f>100?"You went viral! ":"")+"You gained "+f+" followers."},back)))}
+ if(i===1){h=novelCard(d.fans+" followers",d.posts+" posts");["Post a short film","Share a rumor"].forEach((t,j)=>list.push(onceNovel("post",t,j?"Risk a scandal":"Chance to go viral",()=>{d.posts++;if(real){const stats=realState(L).fame;stats[j?6:3]=clamp(stats[j?6:3]+5)}let f=ch(.15)?5000:rr(3,80);if(j&&ch(.5)){d.fans=Math.floor(d.fans/2);add(L,"rep",-12);return "A scandal cost half your followers."}d.fans+=f;add(L,"rep",3);return (f>100?"You went viral! ":"")+"You gained "+f+" followers."},back)))}
  if(i===2){h=novelCard(fmt(L,L.cash),"Debt · "+fmt(L,L.loan));if(L.age>=18)list.push(["Invest","Shares, funds and dividends",exchangeDesk]);h+=(d.ledger||[]).slice(-5).reverse().map(([age,delta,b])=>novelCard("Age "+age+" · "+(delta>0?"+":"")+fmt(L,delta),"Balance "+fmt(L,b))).join("");list.push(["Banking & credit","Loans, savings and balances",wealthBank],["Money dashboard","Investments and transactions",finances],["Manage assets","Loans and property",openAssets]);if(L.age>=18)list.push(onceNovel("credit","Borrow "+fmt(L,amt*10),"Repaid through annual bills",()=>{L.loan+=amt*10;L.loanPay+=amt;L.cash+=amt*10;return "Your loan was deposited."},back));h+=chapter(L).wealth.slice(-6).reverse().map(([a,v])=>novelCard("Age "+a,fmt(L,v))).join("")}
  if(i===3){if(L.age<18||partner(L))h=novelCard("Dating","Available to single adults.");else{
  if(d.matchYear!==L.age){d.matchYear=L.age;d.matches=Array.from({length:3},()=>{let sex=pick(["f","m"]);return {sex,name:newName(L,sex),age:Math.max(18,L.age+rr(-5,5)),bio:pick(["Sunday baker","Long-distance runner","Art student","Quiz night regular"])}});save()}
@@ -13706,6 +13782,8 @@ function phoneDesk(){
  if(i===5){h=d.album.slice().reverse().map(([a,t,c])=>'<div class="card" style="display:flex;align-items:center;gap:12px">'+face({...L,age:a})+'<span><b>'+esc(t)+'</b><small>'+esc(c)+" · Age "+a+'</small></span></div>').join("");list.push(onceNovel("pic","Take a photo",L.city,()=>{snapMoment(L,"A day in "+L.city);return "Photo added."},back))}
  if(i===6){list.push(["Conflict report","Alliances, territory and casualties",serviceDesk]);h=novelCard(W(L).name,W(L).short)+d.feed.slice().reverse().map(x=>novelCard("Around town",x)).join("");list.push(["World news","Politics and economy",worldDesk])}
  if(i===7){h=novelCard("Coming up",d.tradition||"Choose a tradition in the family album.")+(L.age<68?novelCard("Upcoming milestones",[18,28,43,68].filter(n=>n>L.age).map(n=>(n===18?"Graduation":"Class reunion")+" · Age "+n).join(" / ")):"")+friends.map(r=>novelCard(r.name,"Next birthday · "+(r.age+1)+(r.role==="Spouse"?" · Wedding anniversary":""))).join("");if(inSchool(L))h+=novelCard("End of term","Exams and class trip");list.push(["Family plans","Reunions and celebrations",legacyDesk])}
+ if(real&&i===4&&L.age>=18)list.push(["Buy & sell","Vehicles and property",openAssets]);
+ if(real&&i===6)list.unshift(["History",realNow(L)[1],()=>realDesk("History")]);
  menuPages(names[i],h,list,phoneDesk)
  }
 }
@@ -13816,6 +13894,12 @@ function familyPaper(L){
  return '<article class="card" style="font-family:Georgia,serif;border-top:4px double currentColor"><small>'+esc(L.city.toUpperCase())+' · IN MEMORIAM</small><h2>'+esc(L.name)+', '+L.age+'</h2><p>'+esc(L.cause+" · Estate "+fmt(L,netWorth(L)))+'</p><p>'+esc("Survived by "+(family.map(x=>x.name).join(", ")||"no known relatives")+".")+'</p><p>'+esc("Remembered for "+(d.office?"leading the student council":L.job?.t||L.jobsHeld.at(-1)||epitaph(L))+". "+(regret?"One regret was drifting apart from "+regret.name+".":"No lasting feuds were recorded."))+'</p><blockquote>'+esc(r?"“"+(r.close>70?"I could always count on them.":"I wish we’d had more time.")+"” — "+r.name:"“One of a kind.” — Local editor")+'</blockquote><small>'+attend+' mourners · '+(L.s.rep>=65?"A local legend":"A private legacy")+'</small></article>'
 }
 function passLegacy(L,N,k,plan){
+ if(L.world==="prime"&&N.world==="prime"){
+  const prev=realState(L),child=realState(N);
+  child.legacy=realScore(L);child.policy=prev.policy;child.risk=prev.risk;child.step=prev.step;
+  if(prev.mode===2)child.mode=2;
+  if(ch(.5))N.hair=L.hair;
+ }
  const d=novel(L),nd=novel(N);nd.tradition=d.tradition;nd.farewell=L.name;nd.archive=d.archive.slice(-29);nd.archive.push({name:L.name,age:L.age,rep:L.s.rep,net:plan.net,story:d.album.at(-1)?.[1]||epitaph(L),job:L.job?.t||L.jobsHeld.at(-1),wins:L.got?.length||0});
  N.s.rep=clamp((N.s.rep+L.s.rep)/2);
  const home=L.assets.find(a=>a.k==="home"&&a.to===k.id);
@@ -14133,6 +14217,10 @@ function wealthGroup(k){
  let h=novelCard("Local market",L.city+" · "+L.year+" · Select a listing for costs and financing.");
  if(L.age>=18&&!L.jail){
  offers.forEach((spec,i)=>{
+ if(L.world==="prime"){
+  const since={1:[1950,1940,1970,1955,1920,2010,1965],2:[1973,1900,1900,1910,1950,1920,1960,1990],3:[1970,1914,1920,1950,1960,1950,1965,1970,1958],5:[1900,1900,1914,1900,1950,1900,1900,1900,1900,2021]};
+  if(L.year<(since[k]?.[i]||1900))return;
+ }
  const x=wealthListing(L,k,spec,i,false);rows.push([x.name,moneyW(x.price)+" · "+x.tag,()=>wealthOffer(x)]);
  if(k===1||k===0&&i===Math.abs(L.year)%offers.length){const y=wealthListing(L,k,spec,i,true);rows.push([y.name,moneyW(y.price)+" · "+y.tag,()=>wealthOffer(y)])}
  })
@@ -14315,7 +14403,7 @@ function landingTest(type){
 function exchangeDesk(){
  const L=S.cur,p=portfolio(L),rows=[["Original funds","Savings, diversified and speculative funds",openInv]];
  if(L.age>=18)rows.push(wAction(p.adviser?"Dismiss adviser":"Hire adviser","Annual market watchlist · annual fee "+moneyW(Math.round(W(L).cost*.02)),()=>{p.adviser=!p.adviser;return p.adviser?"Adviser hired.":"Adviser dismissed."},exchangeDesk));
- p.quotes.forEach(q=>{let last=q.h.at(-2)||q.p,delta=last?Math.round((q.p/last-1)*100):0;rows.push([q.code+" · "+q.name,q.p?moneyW(q.p)+" · "+(delta>=0?"+":"")+delta+"% · "+q.n+" owned":"Delisted",()=>stockDesk(q)])});
+ p.quotes.forEach(q=>{if(L.world==="prime"&&!q.n&&L.year<({ORB:2009,NVA:1975,SKY:1914,VLTR:2003}[q.code]||0))return;let last=q.h.at(-2)||q.p,delta=last?Math.round((q.p/last-1)*100):0;rows.push([q.code+" · "+q.name,q.p?moneyW(q.p)+" · "+(delta>=0?"+":"")+delta+"% · "+q.n+" owned":"Delisted",()=>stockDesk(q)])});
  menuPages("Exchange",novelCard("Portfolio · "+moneyW(balanceParts(p)[1]),p.reports.at(-1)||"Prices update on your birthday."),rows,openAssets)
 }
 function tradeWealth(L,q,n){
@@ -14362,11 +14450,11 @@ function marketYear(L,p){
  const war=!!localFront(L).war,e=localYear(L),events={
  "War declared":{AER:24,SKY:-30,OCN:12},"Peace agreement":{SKY:32,HME:18,AER:-12},"Recession":{IDX:-18,HME:-24,VLTR:-19},"Health emergency":{MED:25,SKY:-22},"Oil discovery":{OCN:32},"Computing breakthrough":{NVA:36,VLTR:15},"Storm losses":{SHD:-30,HME:-12},"Population boom":{HME:30},"Steady trading":{}
  };
- const label=war&&!p.war?"War declared":!war&&p.war?"Peace agreement":e.storm?"Storm losses":pick(Object.keys(events).slice(2).concat(Array(8).fill("Steady trading")));
+ const label=L.world==="prime"&&realEconomy(L).slump?"Recession":war&&!p.war?"War declared":!war&&p.war?"Peace agreement":e.storm?"Storm losses":pick(Object.keys(events).slice(2).concat(Array(8).fill("Steady trading")));
  p.war=war;p.housing=events[label].HME||0;
  let dividend=0;const messages=[];
  for(const q of p.quotes){
- if(!q.p)continue;
+ if(!q.p||(L.world==="prime"&&!q.n&&L.year<({ORB:2009,NVA:1975,SKY:1914,VLTR:2003}[q.code]||0)))continue;
  const volatility={IDX:9,GOV:2,ORB:53,GLD:11,AG:15}[q.code]||21;
  const move=rr(-volatility,volatility)+(q.code==="GOV"?0:3)+(events[label][q.code]||0)+(war&&q.code==="SKY"?-6:0);
  if(!["IDX","GOV","GLD","AG"].includes(q.code)&&!q.code.startsWith("IPO")&&ch(.005)){
@@ -14459,6 +14547,438 @@ function wealthEvent(L,id){
  const msg={teen:"Your teenager crashed the car.",storm:"Your boat struck a reef in a storm.",fire:"A fire broke out aboard your boat.",rotor:"The helicopter needs a replacement engine.",engine:"An engine warning forced an emergency landing.",repair:"The transmission failed."}[kind];
  const bill=Math.round(x.v*.22),cover=x.insured?Math.round(bill*.8):0;
  return ev(x.name+" · "+msg+" Repairs cost "+fmt(L,bill)+".",[[ "storm","fire"].includes(kind)?"Call rescue and repair":"Repair now",()=>{L.cash-=bill-cover;p.claims+=cover;x.accidents++;return "Back in service. Insurance paid "+fmt(L,cover)+"."}],["Accept the damage",()=>{x.v-=bill;x.condition=clamp(x.condition-32);x.accidents++;x.charter=false;return "You kept the damaged asset."}])
+}
+
+// Main Earth. Keep saves additive, with constant-dollar prices across eras.
+const realModes=[
+ ["Free play","Follow your own path."],
+ ["Rags to Riches","Leave home at 18 with no cash. Reach $1 million."],
+ ["Generational Wealth","Reach $1 billion in a second or later generation."],
+ ["The American Dream","Move to the United States, get a job and raise a child."],
+ ["Perfect Life","Get all five stats to 100 together."],
+ ["Century Challenge","Celebrate your 100th birthday."],
+ ["Celebrity Challenge","Reach 100 fame in one field."],
+ ["Hardcore","Higher bills and tougher job reviews. Survive to 65."],
+ ["Historical Mode","Follow a changing century. Witness five turning points."],
+ ["Sandbox","Choose starting cash and abilities."],
+ ["Butterfly Effect","Save a birthday, try another path and compare outcomes."]
+];
+// Game balance values: language, wages, costs, medical fees, tuition, map x and y.
+const realCountries={
+ "Canada":["English", 95, 99, 25, 63, 19, 23],
+ "United Kingdom":["English", 92, 103, 19, 72, 47, 28],
+ "Ireland":["English", 96, 101, 40, 45, 45, 28],
+ "France":["French", 92, 96, 27, 22, 49, 33],
+ "Spain":["Spanish", 80, 82, 28, 31, 47, 36],
+ "Italy":["Italian", 81, 87, 29, 35, 53, 36],
+ "Portugal":["Portuguese", 72, 76, 27, 32, 45, 37],
+ "Netherlands":["Dutch", 97, 101, 43, 38, 50, 29],
+ "Belgium":["Dutch", 95, 97, 32, 35, 50, 30],
+ "Denmark":["Danish", 105, 110, 22, 11, 53, 26],
+ "Sweden":["Swedish", 99, 102, 23, 13, 54, 22],
+ "Norway":["Norwegian", 112, 115, 20, 14, 51, 22],
+ "Poland":["Polish", 74, 70, 36, 26, 55, 30],
+ "Greece":["Greek", 72, 78, 38, 26, 56, 38],
+ "Switzerland":["German", 125, 128, 58, 34, 51, 33],
+ "Ukraine":["Ukrainian", 58, 57, 49, 35, 58, 31],
+ "Russia":["Russian", 68, 66, 42, 34, 69, 24],
+ "Turkey":["Turkish", 66, 64, 42, 32, 59, 38],
+ "Lebanon":["Arabic", 61, 69, 60, 51, 60, 40],
+ "Israel":["Hebrew", 94, 105, 33, 45, 60, 42],
+ "Saudi Arabia":["Arabic", 88, 84, 40, 38, 62, 46],
+ "United Arab Emirates":["Arabic", 107, 106, 57, 64, 65, 46],
+ "Egypt":["Arabic", 54, 53, 62, 38, 57, 47],
+ "Morocco":["Arabic", 58, 59, 55, 39, 46, 43],
+ "Ghana":["English", 49, 54, 53, 42, 49, 55],
+ "Kenya":["Swahili", 53, 56, 58, 48, 59, 59],
+ "Ethiopia":["Amharic", 44, 49, 62, 45, 59, 53],
+ "South Africa":["English", 65, 67, 55, 57, 56, 78],
+ "Pakistan":["Urdu", 47, 48, 60, 41, 68, 43],
+ "Bangladesh":["Bengali", 46, 49, 64, 45, 76, 47],
+ "China":["Mandarin", 75, 74, 46, 42, 77, 39],
+ "South Korea":["Korean", 90, 94, 38, 56, 84, 38],
+ "Philippines":["Filipino", 56, 58, 61, 46, 83, 53],
+ "Vietnam":["Vietnamese", 52, 53, 49, 39, 79, 49],
+ "Thailand":["Thai", 63, 66, 31, 40, 77, 51],
+ "Indonesia":["Indonesian", 55, 56, 45, 41, 81, 60],
+ "Singapore":["English", 108, 121, 46, 64, 78, 57],
+ "New Zealand":["English", 94, 104, 35, 57, 94, 84],
+ "Cuba":["Spanish", 46, 49, 16, 12, 27, 45],
+ "Jamaica":["English", 56, 64, 45, 49, 28, 48],
+ "Colombia":["Spanish", 57, 59, 43, 41, 29, 54],
+ "Argentina":["Spanish", 65, 66, 33, 18, 33, 79],
+ "Chile":["Spanish", 71, 74, 48, 55, 30, 75],
+ "Peru":["Spanish", 57, 58, 48, 42, 29, 65],
+ "United States":["English",100,100,95,100,20,35],
+ Japan:["Japanese",91,93,42,50,87,37],
+ Brazil:["Portuguese",60,64,32,40,37,65],
+ Nigeria:["English",48,55,64,52,52,49],
+ Germany:["German",98,95,24,12,53,29],
+ India:["Hindi",52,50,59,42,72,45],
+ Mexico:["Spanish",61,60,45,39,24,45],
+ Australia:["English",106,109,38,62,86,75]
+};
+const realHistory=[
+ [1900,"Railways connect growing industrial cities."],[1903,"The Wright brothers fly at Kitty Hawk."],
+ [1914,"World War I begins. International trade falters."],[1918,"An influenza pandemic spreads across the world."],
+ [1920,"Commercial radio begins reaching homes."],[1929,"Wall Street crashes. The Great Depression begins."],
+ [1933,"Mass unemployment strains household budgets."],[1939,"World War II begins in Europe."],
+ [1945,"World War II ends. Reconstruction begins."],[1950,"Television enters millions of homes."],
+ [1957,"Sputnik opens the space age."],[1969,"Humans land on the Moon."],[1973,"An oil crisis pushes up prices."],
+ [1981,"Personal computers move into offices."],[1989,"The Berlin Wall falls."],[1991,"The World Wide Web opens to the public."],
+ [2000,"The dot-com bubble bursts."],[2004,"Social networks spread across campuses."],[2007,"Touchscreen smartphones arrive."],
+ [2008,"Financial crisis. Housing markets tumble."],[2020,"COVID-19 closes borders and changes work."],
+ [2022,"Generative AI enters everyday life."],[2030,"Forecast · Cities test autonomous transit."],
+ [2040,"Forecast · Coastal engineering becomes a major industry."],[2050,"Forecast · Home robots assist older adults."],
+ [2070,"Forecast · Orbital research towns welcome residents."],[2100,"Forecast · Cities open floating neighborhoods."]
+];
+const realFields=["Sports","Music","Politics","Internet","Academic","Business","Notoriety"];
+const realJobs=[
+ ["Doctor",180000,3,80,"Choose a specialty","Diagnose a rare illness","A missed diagnosis brings a malpractice claim.",4],
+ ["Lawyer",135000,3,78,"Interview a client","Argue an appeal","The court rejects your case.",5],
+ ["Politician",74000,1,45,"Meet voters","Debate the incumbent","A rival exposes a broken promise.",2],
+ ["Pro athlete",400000,1,20,"Study your rival","Play the final","You strain a hamstring.",0],
+ ["Actor",52000,0,20,"Audition for a role","Lead a feature film","The studio cancels the release.",3],
+ ["Musician",44000,0,20,"Release an album","Book a tour","The promoter cancels.",1],
+ ["Entrepreneur",60000,1,45,"Pitch investors","Launch a company","Your biggest client walks away.",5],
+ ["Scientist",95000,3,75,"Review evidence","Submit a discovery","Peer reviewers demand revisions.",4],
+ ["Pilot",125000,2,64,"Take a licence exam","Fly a new route","Bad weather forces a diversion.",5,1914],
+ ["Teacher",57000,3,50,"Mentor a student","Apply for principal","The school board rejects your plan.",4],
+ ["Journalist",49000,1,48,"Check a source","Expose corruption","A source withdraws testimony.",3],
+ ["Content creator",38000,0,25,"Edit a video","Pitch a sponsor","Your sponsor drops you.",3,2005]
+];
+const primeWorld=WM.prime;
+for(const [title,pay,level,skill,,,,,since] of realJobs)
+ if(!primeWorld.jobs.some(j=>j[0]===title))primeWorld.jobs.push([title,pay,level,skill,1,[since||1900,9999]]);
+const realNow=L=>realHistory.filter(x=>x[0]<=L.year).at(-1)||realHistory[0];
+function realState(L){
+ return L.real??={mode:0,step:12,month:0,used:{},places:[],health:[60,65,35,70],medical:[],fame:realFields.map(()=>0),languages:[region(L)[0]],citizens:[L.country],skills:{},timeline:[],policy:"",approval:40,level:0,events:0,retirement:0,season:0,wins:0,rating:20,legacy:0};
+}
+function realSetup(){
+ const opts=a=>a.map((v,i)=>'<option value="'+i+'">'+esc(v)+'</option>').join("");
+ sheet("Main Earth",'<div class="earthSky">'+art(primeWorld)+'</div><h4>Choose a life</h4><div class="earthForm"><label>Mode<select id="rm">'+opts(realModes.map(m=>m[0]))+'</select></label><label>Birth year<input id="ry" type="number" required min="1900" max="2030" value="2005"></label><label>Birth country<select id="rc">'+opts(primeWorld.countries.map(c=>c[0]))+'</select></label><label>Age each turn<select id="rs"><option value="12">Year</option><option value="3">Quarter</option><option value="1">Month</option></select></label></div><p id="rgoal" class="card"></p><div id="rsand" hidden><label>Cash<input type="number" id="rcash" min="0" max="1000000000" required value="50000"></label>'+STATS.map(([k,n])=>'<label>'+n+'<input type="range" id="r'+k+'" min="1" max="100" value="75"></label>').join("")+'</div><p class="note">Prices use constant dollars. Regional differences and historical effects are simplified for play. Years from 2030 are speculative.</p><button class="btn pri wide" id="rgo">Start on Main Earth</button>',openNew);
+ $("rm").onchange=()=>{
+  const m=+$("rm").value;
+  $("rgoal").textContent=realModes[m][1];$("rsand").hidden=m!==9;
+  $("rc").options[0].disabled=m===3;
+  if(m===3&&+$("rc").value===0)$("rc").value="1";
+  if(m===8)$("ry").value=1900;
+ };
+ $("rm").onchange();
+ $("rgo").onclick=()=>{
+  const mode=+$("rm").value;
+  if(!$("ry").reportValidity()||(mode===9&&!$("rcash").reportValidity())||!olSafe())return;
+  const L=newLife({world:"prime",country:primeWorld.countries[+$("rc").value][0],year:+$("ry").value});
+  const d=realState(L);d.mode=mode;d.step=+$("rs").value;
+  if(mode===9){L.cash=+$("rcash").value;for(const [k] of STATS)L.s[k]=+$("r"+k).value}
+  S.cur=L;Q=[];lg(L,realModes[mode][0]+" · "+realNow(L)[1]);closeSheet();save();render();jing("born");
+ };
+}
+function region(L){return realCountries[L.country]||realCountries["United States"]}
+function realJobPool(L){
+ return L.world==="prime"?W(L).jobs.filter(j=>jobOk(L,j)):W(L).jobs;
+}
+function realEconomy(L){
+ const d=realState(L),r=region(L),y=L.year;
+ const slump=(y>=1929&&y<=1934)||[1973,2000,2008,2009,2020].includes(y);
+ const inflation=slump?7:2+(y%3);
+ const city=primeWorld.countries.find(c=>c[0]===L.country)?.[1].indexOf(L.city)||0;
+ return {slump,inflation,pay:r[1]/100*(slump?.8:1)*(d.policy==="Tax relief"?1.08:1),cost:(r[2]+city*4+inflation-7)/100*(d.mode===7?1.35:1)};
+}
+function realScore(L){
+ const d=realState(L);
+ return Math.round(d.legacy+L.s.rep+L.ed.lvl*25+d.wins*10+Math.max(...d.fame)+Math.log10(1+Math.max(0,netWorth(L)))*20);
+}
+function realGoal(L){
+ const d=realState(L);
+ if(d.won)return;
+ const done=[false,netWorth(L)>=1e6,L.gen>1&&netWorth(L)>=1e9,L.country==="United States"&&!!L.job&&kids(L).length>0,STATS.every(([k])=>L.s[k]>=100),L.age>=100,Math.max(...d.fame)>=100,L.age>=65,d.events>=5,false,!!d.comparison&&L.age>=d.comparison.age][d.mode];
+ if(done){d.won=true;lg(L,"Challenge complete · "+realModes[d.mode][0]+".");}
+}
+function realYear(L){
+ const d=realState(L),y=L.year,a=L.age,e=realEconomy(L);
+ d.used={};d.month=0;
+ if(realNow(L)[0]===y){d.events++;lg(L,"History: "+realNow(L)[1]);if(y===1918||y===2020)add(L,"hea",-6)}
+ if(e.slump)lg(L,"News: Recession reduces salaries and property values.");
+ if(d.mode===1&&a===18){L.cash=0;if(hm(L).in)leaveHome(L,"good");lg(L,"You left home with no savings. Your challenge begins.")}
+ if(d.mode===7&&L.job)L.job.perf=clamp(L.job.perf-6);
+ const dwelling=L.assets.find(x=>x.k==="home"&&x.grade);
+ if(dwelling){
+  if(ch((100-dwelling.safety)/300)){add(L,"hap",-3);lg(L,"A burglary on your street unsettled the neighborhood.")}
+  for(const child of kids(L))if(child.age<18&&dwelling.grade>80)child.close=clamp(child.close+2);
+ }
+ if(d.policy==="Education")add(L,"sma",2);
+ if(d.policy==="Healthcare")add(L,"hea",2);
+ if(d.retirement){d.retirement=Math.round(d.retirement*(e.slump?.93:1.05));if(a>=65){const draw=Math.ceil(d.retirement*.06);L.cash+=draw;d.retirement-=draw}}
+ if(d.insured&&a>=18)L.cash-=region(L)[3]*10;
+ const h=d.health;
+ h[0]=clamp(h[0]-3);h[1]=clamp(h[1]-2);h[2]=clamp(h[2]+(L.job?4:1)-2);h[3]=clamp(h[3]-1);
+ const risk=d.risk??=rr(0,1);
+ if(a>=18){
+  if(h[2]>70)add(L,"hap",-4);
+  if(h[0]+h[1]+h[3]-h[2]>160)add(L,"hea",3);
+  if(ch((a>55?.09:.02)+(h[2]>75?.08:0)+risk*.02)){
+   const bill=region(L)[3]*(d.insured||d.policy==="Healthcare"?4:30);
+   L.cash-=bill;add(L,"hea",-5);d.medical.push([a,"Treatment · "+fmt(L,bill)]);lg(L,"You needed treatment for "+(risk?"high blood pressure":"joint pain")+". "+fmt(L,bill));
+  }
+ }
+ if(d.level&&a>=d.term){d.level=0;d.office=null;lg(L,"Your term ended. You can stand for office again.")}
+ if(d.level&&ch(.18)){d.scandal=true;d.approval=clamp(d.approval-14);lg(L,"A spending investigation has opened. Visit Government.")}
+ if(d.sport&&!d.retired&&a>=7&&!L.jail){
+  if(a===14||a===18)lg(L,d.sport+" · "+(a===14?"The school coach calls you up.":d.rating>=60?"Scouts invite you to the draft.":"You can try out as a free agent."));
+  if(d.contract&&a===d.expiry){d.team=null;d.contract=0;lg(L,"Your contract expired. Enter free agency in Sports.")}
+  d.season++;
+  const injury=ch(h[0]<40?.17:.06);
+  if(injury){add(L,"hea",-5);d.rating=clamp(d.rating-6);lg(L,d.sport+" · An injury cost you the season.")}
+  else{
+   const win=ch(d.rating/120);
+   d.rating=clamp(d.rating+(a>34?-4:1));
+   if(win){d.wins++;d.fame[0]=clamp(d.fame[0]+7);lg(L,d.sport+" · You beat "+d.rival+" for the title.")}
+   if(d.team&&a>=18&&!L.jail)L.cash+=d.contract;
+  }
+  if(a===18&&d.rating>=60){L.cash+=8000;lg(L,"Your "+d.sport+" scholarship covers $8,000.")}
+  if(a>=45){d.retired=true;lg(L,"You retired from "+d.sport+".")}
+ }
+ if(d.coach&&!L.jail)L.cash+=d.coach==="Owner"?(ch(.6)?150000:-70000):35000;
+ for(const r of closeCircle(L)){
+  const s=socialRecord(r);
+  if(d.venture===r.id&&s.project){
+   const profit=r.close>60?rr(400,1900):-600;L.cash+=profit;
+   lg(L,"Your venture with "+r.name+" returned "+fmt(L,profit)+".");
+   if(r.close<40){s.project=false;lg(L,"You dissolved the partnership.")}
+  }
+  if(s.last!=null&&a-s.last>2&&s.trait!=="Loyal")r.close=clamp(r.close-2);
+  if(r.age>=18&&ch(.1)){
+   const item=pick(["changed careers","moved","married","had a child"]);
+   if(item==="changed careers")s.job=pick(primeWorld.jobs.filter(j=>jobOk(L,j)))[0];
+   if(item==="moved")s.city=pick(pick(primeWorld.countries)[1]);
+   if(item==="married"||item==="had a child"){
+    if(r===partner(L)||/Mother|Father/.test(r.role))continue;
+    if(item==="married"){if(s.wed)continue;s.wed=true}
+    else s.children=(s.children||0)+1;
+   }
+   chapterKeep(s.life,[a,item],12);
+   if(r.close>=65)lg(L,r.name+" "+item+".");
+  }
+ }
+ if(d.sat&&a===18&&d.sat>=1300){L.cash+=12000;lg(L,"Your exam score earned a $12,000 scholarship.")}
+ if(d.team&&d.wins>=5)d.hall=true;
+ if(d.level)d.fame[2]=clamp(d.fame[2]+4);
+ if(d.fame.some(v=>v>=60)&&ch(.25)){lg(L,"Photographers followed you home.");h[2]=clamp(h[2]+9)}
+ chapterKeep(d.timeline,[a,y,L.city,L.job?.t||statusLine(L),netWorth(L)],150);
+ realGoal(L);
+}
+function realHUD(L){
+ $("realBar")?.remove();
+ const step=L.world==="prime"?realState(L).step:12;
+ $("age").lastChild.textContent=step===1?"Month":step===3?"Quarter":"Age";
+ $("age").setAttribute("aria-label","Advance "+step+" months");
+ $("phoneBtn").setAttribute("aria-label",L.world==="prime"&&L.year<2007?"Communications":"Phone");
+ if(L.world!=="prime"||!L.alive)return;
+ const d=realState(L);
+ if(L.mv?.cit&&!d.citizens.includes(L.country))d.citizens.push(L.country);
+ if(!d.places.some(x=>x[0]===L.city))d.places.push([L.city,L.country,L.age]);
+ const bar=document.createElement("button");
+ bar.id="realBar";
+ bar.innerHTML="<b>Main Earth ›</b><span>"+esc((d.month?"Month "+(d.month+1)+" · ":"")+(d.won?"✓ ":"")+realModes[d.mode][0])+"</span>";
+ bar.onclick=()=>{if(!Q.length&&!L.jail)realDesk();else toast("Resolve your event or finish custody first.")};
+ $("who").after(bar);
+}
+const realSections=["Money","Careers","School","Relationships","History","Home","Sports","Government","Health","Travel","Fame","Everyday life","Dynasty","Timeline"];
+function realDesk(page="Main Earth"){
+ const L=S.cur,d=realState(L),a=L.age,y=L.year,r=region(L),e=realEconomy(L),back=()=>realDesk(),again=()=>realDesk(page);
+ let html="",rows=[];
+ const cash=n=>fmt(L,Math.round(n)),card=(t,v)=>html+=novelCard(t,v),go=(t,v,f)=>rows.push([t,v,f]),link=(p,v)=>go(p,v,()=>realDesk(p));
+ function act(key,title,desc,f,cost=0,allowed=true){
+  const used=d.used[key],low=cost>L.cash&&cost>0;
+  go(title,(cost?cash(cost)+" · ":"")+desc+(used?" · Done this year":low?" · Need funds":""),used||low||!allowed?null:()=>{
+   L.cash-=cost;d.used[key]=true;
+   const msg=f()||title;lg(L,msg);realGoal(L);save();render();again();toast(msg);
+  });
+ }
+ const fame=(i,n)=>d.fame[i]=clamp(d.fame[i]+n);
+ const people=closeCircle(L),nd=novel(L);
+ const home=L.assets.find(x=>x.k==="home")||portfolio(L).assets.find(x=>x.k===0&&x.residence);
+ if(page==="Main Earth"){
+  const flow=portfolio(L).flow;
+  html='<div class="earthSky">'+art(primeWorld)+'</div>';
+  card(L.city+" · "+y+" · "+realModes[d.mode][0],d.won?"✓ Challenge complete":realModes[d.mode][1]);
+  card("Headlines · "+realNow(L)[0],realNow(L)[1]+" "+(e.slump?"Recession · ":"")+"Inflation "+e.inflation+"%");
+  if(flow)card("Monthly average",cash(flow[0]/12)+" in · "+cash(flow[1]/12)+" out");
+  const details=[cash(netWorth(L)),L.job?.t||"Find work",schoolStatus(L)||"Yearbook",people.length+" contacts",String(y),home?.name||home?.t||"Build a house",d.sport||"10 sports",d.office||"Elections","Medical record",L.country,Math.max(...d.fame)+" / 100","Milestones","Score "+realScore(L),d.places.length+" cities"];
+  realSections.forEach((p,i)=>link(p,details[i]));
+  go(y<2007?"Communications":"Smartphone","Messages, apps and news",phoneDesk);
+  go("Turn length · "+d.step+" months","Switch between yearly, quarterly and monthly turns. Bills and events settle on birthdays.",()=>{d.step=d.step===12?3:d.step===3?1:12;save();again()});
+ }else if(page==="Money"){
+  card("Local costs · "+Math.round(e.cost*100)+"%","Wage index "+Math.round(e.pay*100)+" · Retirement "+cash(d.retirement));
+  go("Assets & cash flow","Credit, debt, rentals and insurance",openAssets);
+  if(a>=18){
+   go("Exchange","Shares, funds and advisers",exchangeDesk);
+   act("ret","Retirement contribution","5% growth or −7% in recessions. Draws begin at 65.",()=>{d.retirement+=1000},1000,a<65);
+   act("lot","Lottery","One chance in 500 of $50,000",()=>{if(!ch(.002))return "No winning numbers.";L.cash+=50000;return "You won $50,000!"},10);
+  }
+ }else if(page==="Careers"){
+  go("Job board","Apply, change jobs or negotiate a raise",openCareer);
+  const j=L.job,track=realJobs.find(x=>x[0]===j?.t)||(j&&realJobs.find(x=>x[0]===({Surgeon:"Doctor",Nurse:"Doctor","Pop star":"Musician"})[j.t]));
+  if(j){
+   const [title,,,min,prep,task,loss,i]=track||[j.t,0,0,30,"Shadow a colleague","Lead a project","The project misses its deadline.",5];
+   const skill=d.skills[title]||0;
+   card(title+" · "+cash(j.pay),"Performance "+j.perf+"% · Expertise "+skill+"%");
+   const promotion={Doctor:"Chief of medicine",Lawyer:"Judge",Politician:"Party leader","Pro athlete":"Captain",Actor:"Award-winning actor",Musician:"Platinum artist",Entrepreneur:"Chief executive",Scientist:"Research director",Pilot:"Captain",Teacher:"Principal",Journalist:"Editor","Content creator":"Executive producer"}[title];
+   if(promotion&&skill>=60&&!j.realRank)act("rank","Apply for "+promotion,"Requires a performance score of 70",()=>{j.realRank=promotion;raisePay(L,1.25);fame(i,12);return "You became "+promotion+"."},0,j.perf>=70);
+   if(j.realRank)card(j.realRank,"Senior role · "+j.yrs+" years in this profession");
+   if(title==="Doctor"&&!j.specialty)for(const name of ["Pediatrics","Cardiology","Emergency care"])act("spec",name,"Choose your specialty",()=>{j.specialty=name;d.skills[title]=clamp(skill+10)});
+   if(j.specialty)card("Specialty",j.specialty);
+   if(title==="Entrepreneur")go("Businesses","Buy or sell a company",()=>wealthGroup(5));
+   if(title==="Pilot")go("Pilot training","Licensing and flight hours",flightSchool);
+   if(title==="Politician")link("Government","Run for office");
+   if(title==="Pro athlete")link("Sports","Choose a team");
+   if(title==="Content creator")go("Publish videos","Open Streamly through your phone",phoneDesk);
+   act("prep",prep,"Improve expertise and meet a coworker",()=>{d.skills[title]=clamp(skill+15);j.perf=clamp(j.perf+5);if(!people.some(p=>p.office===j.t))mkRel(L,"Friend",{office:j.t,age:Math.max(18,a+2)});return prep+" · Your boss notices the effort."});
+   act("work",task,"A successful review brings a raise and recognition.",()=>{
+    if(!ch(Math.min(.97,(skill+j.perf+L.s.sma/2-min/3)/145))){j.perf=clamp(j.perf-16);if(title==="Doctor")L.cash-=5000;return loss}
+    fame(i,14);raisePay(L,1.12);j.perf=clamp(j.perf+12);return task+" · Your peers nominate you for an award.";
+   });
+  }
+  for(const v of realJobs)if(y>=(v[8]||1900))card(v[0],v[4]+" → "+v[5]+" · "+cash(v[1]));
+ }else if(page==="School"){
+  go("Campus","Classmates, clubs, prom and yearbook",campus);
+  go("Education","Courses, college applications and loans",openCareer);
+  if(a>=5&&a<=24){
+   const g=school(L);card(a<11?"Elementary":a<14?"Middle school":a<18?"High school":"Further education","GPA "+((g.g??L.s.sma)/25).toFixed(2)+" · Exam "+(d.sat||"Pending"));
+   act("tutor","Study group","Improve grades and intelligence",()=>{g.g=clamp((g.g??L.s.sma)+7);add(L,"sma",4)});
+   if(a>=15&&a<18&&!d.sat){
+    const n=11+Math.floor(mix(L,"exam"+a)*14),m=3+Math.floor(mix(L,"exam2"+a)*10);
+    for(const k of [0,-1,1].sort(()=>Math.random()-.5))act("sat","Answer "+(n*m+k),"Entrance exam · "+n+" × "+m+"? Score 1300 for a scholarship.",()=>{d.sat=Math.min(1600,400+L.s.sma*8+(k?0:400));return "Entrance score "+d.sat});
+   }
+   if(a>=16)act("intern","Summer internship","Earn a stipend and meet a mentor",()=>{L.cash+=1500;mkRel(L,"Friend",{age:34,office:"Mentor"})});
+   if(a>=18)act("roommate","Meet your roommate","Share a semester abroad",()=>{mkRel(L,"Friend",{age:a});add(L,"sma",5)},Math.round(r[4]*18));
+  }
+ }else if(page==="Relationships"){
+  go("Social circles","History, trust and relationships",circles);
+  for(const p of people){
+   const s=socialRecord(p);
+   s.trait??=pickBySeed(p,"trait",["Loyal","Ambitious","Generous","Funny","Honest","Jealous"]);
+   if(a>=18&&p.age>=18&&s.children&&kids(L).includes(p)&&!s.grandchild)act("grand"+p.id,"Meet your grandchild","Add "+p.name+"’s child to the family",()=>{const g=mkRel(L,"Grandchild",{age:0});s.grandchild=g.id;g.parentId=p.id;return "You met "+g.name+"."});
+   if(p.role==="Friend"&&a>=18&&p.age>=18&&p.close>75&&!s.project)act("collab"+p.id,"Partner with "+p.name,"Start a small venture together",()=>{s.project=true;d.venture=p.id;return "You started a side business together."},1500);
+   act("call"+p.id,"Visit "+p.name,[p.role,s.trait,s.job,s.city,s.children?s.children+" children":"",p.close+"% close"].filter(Boolean).join(" · "),()=>{
+    s.last=a;p.close=clamp(p.close+(s.trait==="Jealous"?3:8));rememberDay(L,p,"Spent a day together.",5);
+    if(s.trait==="Funny")add(L,"hap",6);
+    if(s.trait==="Generous"&&p.age>=18&&L.cash<0)L.cash+=100;
+    if(s.trait==="Ambitious"&&L.job)L.job.perf=clamp(L.job.perf+3);
+    return p.name+" made time for you.";
+   });
+  }
+  if(a>=18&&people.some(p=>p.role==="Friend")&&!partner(L))act("intro","Ask for an introduction","Meet a friend’s single acquaintance",()=>{const p=mkRel(L,"Partner",{age:Math.max(18,a+rr(-3,3))});return "You started dating "+p.name+"."});
+ }else if(page==="History"){
+  card("Living history","Regional indices and economic shocks are game approximations. Forecasts are fictional.");
+  for(const [year,t] of realHistory.filter(x=>x[0]<=y).reverse())card(year,t);
+ }else if(page==="Home"){
+  go("Nest · Browse homes","View listings, loans and rentals",wealthMarket);
+  if(!home&&a>=18)for(const [area,price,safety,grade] of [["Riverside",95000,61,70],["Hilltop",175000,85,93],["Downtown",240000,72,88]])
+   act("build","Build in "+area,"Safety "+safety+" · Schools "+grade,()=>{L.assets.push({k:"home",t:area+" cottage",cost:price,was:price,at:L.age,safety,grade,rooms:["Kitchen","Bedroom"],area});return "You built a home in "+area+"."},price);
+  if(home){
+   const rooms=home.rooms??=[];
+   html+='<div class="earthPlan">'+["Living room","Bath",...rooms].map(x=>"<span>"+esc(x)+"</span>").join("")+"</div>";
+   go("Decorate and entertain","Furniture, pool, parties and bedrooms",()=>houseDesk(home));
+   for(const part of ["Garage","Garden","Second bathroom"])if(!rooms.includes(part))act("build",part,"Add to your floor plan",()=>{rooms.push(part);home[home.k===0?"v":"cost"]+=3500;add(L,"hap",5)},5000);
+  }
+ }else if(page==="Sports"){
+  go("School teams & matches","Play the existing match simulation",openSport);
+  if(!d.sport)for(const t of ["Football","Basketball","Baseball","Soccer","Hockey","Tennis","Golf","Boxing","Motorsports","Track"])act("sport",t,"Begin at age 6",()=>{d.sport=t;d.rival=pick(["Lions","Eagles","Comets"])},0,a>=6);
+  else{
+   card(d.sport+" · "+(d.team|| (a<14?"Youth":a<18?"School":"Free agent")),"Rating "+d.rating+" · "+d.wins+" titles in "+d.season+" seasons · Rival "+d.rival+(d.hall?" · Hall of Fame":""));
+   if(d.team&&!d.retired)card("Contract · "+cash(d.contract), "Expires at age "+d.expiry);
+   if(!d.retired){
+    act("practice","Train","Improve fitness and rating",()=>{d.rating=clamp(d.rating+9);d.health[0]=clamp(d.health[0]+5)});
+    if(a>=18)for(const [team,salary] of [["Falcons",60000],["Wolves",190000]])if(d.team!==team)act("draft",(d.team?"Transfer to ":"Draft · ")+team,cash(salary)+" per season for four years · Rating "+(salary>60000?85:60),()=>{d.team=team;d.contract=salary;d.expiry=a+4},0,d.rating>=(salary>60000?85:60));
+    if(d.team)act("endorse","Endorse equipment","Earn $12,000",()=>{L.cash+=12000;fame(0,5)});
+    if(a>=18)act("end","Retire","Unlock off-field careers",()=>{d.retired=true});
+   }else for(const t of ["Coach","Commentator","Owner"])act("coach",t,t==="Owner"?"Team profits vary":"$35,000 per year",()=>{d.coach=t},t==="Owner"?500000:0);
+  }
+ }else if(page==="Government"){
+  card(d.level?d.office+" · through "+(y+d.term-a):"Campaign","Approval "+d.approval+"% · "+(d.policy||"No reform")+" · Fund "+cash(d.fund||0));
+  if(a<18)go("School elections","Run for class president",campus);
+  else{
+   act("rally","Raise funds","Build a campaign treasury",()=>{d.fund=(d.fund||0)+L.s.rep*50});
+   act("debate","Debate","Smarts determine the outcome",()=>{d.approval=clamp(d.approval+(ch(L.s.sma/100)?15:-7))});
+   const i=Math.min(2,d.highest||0),office=["Mayor","Governor","President"][i];
+   act("vote","Run for "+office,"Four-year term · Minimum age "+[18,25,35][i],()=>{
+    const ok=ch((d.approval+L.s.rep/2+Math.min(20,(d.fund||0)/400))/ (115+i*20));d.fund=0;
+    if(!ok)return "Your rival won the election.";
+    d.level=i+1;d.highest=i+1;d.office=office;d.term=a+4;fame(2,20);return "You won the election for "+office+".";
+   },0,a>=[18,25,35][i]&&!d.level);
+   if(d.level){
+    for(const law of ["Education","Healthcare","Tax relief"])act("law",law,"Pass a policy that your heirs can inherit",()=>{d.policy=law;d.approval=clamp(d.approval+4)});
+    for(const p of people.filter(p=>p.age>=18).slice(0,3))act("cabinet","Appoint "+p.name,"Cabinet · Trust shapes approval",()=>{d.cabinet=p.name;d.approval=clamp(d.approval+(p.close>=65?7:-6))});
+    if(localYear(L).storm||e.slump)act("crisis","Emergency relief","Redirect campaign funds and coordinate shelters",()=>{d.fund=0;d.approval=clamp(d.approval+12);add(L,"rep",5)});
+    if(d.scandal)act("hear","Public hearing","Release the accounts",()=>{d.scandal=false;d.approval=clamp(d.approval+10)});
+   }
+  }
+  go("World affairs","Disasters, policies and public projects",worldDesk);
+ }else if(page==="Health"){
+  const names=["Fitness","Nutrition","Stress","Sleep"];
+  card("Lifestyle",names.map((x,i)=>x+" "+d.health[i]).join(" · "));
+  for(const [i,t] of ["Exercise","Cook a balanced meal","Talk to a counselor","Keep a sleep routine"].entries())act("care"+i,t,names[i],()=>{d.health[i]=clamp(d.health[i]+(i===2?-15:10));add(L,i===2?"hap":"hea",3)});
+  act("check","Medical checkup","Review your family history",()=>{d.risk??=rr(0,1);const result=d.risk?"Watch blood pressure":"Watch joint health";d.medical.push([a,result]);add(L,"hea",3);return result},a>=18?r[3]:0);
+  if(a>=18){
+   act("insurance",d.insured?"Cancel insurance":"Buy insurance",cash(r[3]*10)+" yearly",()=>{d.insured=!d.insured});
+   act("cosmetic","Cosmetic consultation","Change appearance",()=>{add(L,"loo",6)},1200);
+  }
+  for(const [age,t] of d.medical.slice().reverse())card("Age "+age,t);
+ }else if(page==="Travel"){
+  card("Citizenship · "+d.citizens.join(", "),r[0]+" · Health cost index "+r[3]+" · Education "+r[4]);
+  if(a>=18){go("Move home","Immigration and relocation",openMove);go("Holidays","Book a trip and collect souvenirs",openTrip)}
+  const offered=new Set();
+  for(const [country,[language,pay,cost]] of Object.entries(realCountries)){
+   if(!d.languages.includes(language)&&offered.has(language))continue;
+   offered.add(language);
+   if(!d.languages.includes(language))act("language","Study "+language,Object.keys(realCountries).filter(k=>realCountries[k][0]===language).join(", "),()=>{d.languages.push(language);if(r[0]===language)mvOf(L).lang=90;add(L,"sma",3)});
+   else if(!d.citizens.includes(country)&&a>=18){
+    if(!d.visas?.includes(country))act("visa","Work visa · "+country,"Wages "+pay+" · Costs "+cost+" · Apply with your language skills",()=>{(d.visas??=[]).push(country)},240);
+    else if(L.country===country)act("citizen","Dual citizenship · "+country,"Retain your original passport",()=>{d.citizens.push(country);mvOf(L).cit=1},800);
+    else act("abroad","Overseas placement · "+country,"One contract, paid on completion",()=>{L.cash+=pay*30;add(L,"sma",2)});
+   }
+  }
+ }else if(page==="Fame"){
+  card("Public standing "+L.s.rep+"%",nd.fans+" followers · Recognition is separate from reputation.");
+  for(const [i,t] of realFields.entries())if(i!==3||y>=1991)act("press",t+" · "+d.fame[i]+"% ",["Give a sports interview","Record a single","Speak at a rally","Publish a video","Publish a paper","Pitch a brand","Start a public feud"][i],()=>{fame(i,8);if(i===6)add(L,"rep",-9);if(i===3)nd.fans+=rr(30,800);return "Your "+t.toLowerCase()+" profile grew."},0,a>=12);
+  if(Math.max(...d.fame)>=50){act("sponsor","Brand sponsorship","Earn $10,000",()=>{L.cash+=10000});act("doc","Film a documentary","Improve your reputation",()=>{add(L,"rep",6);snapMoment(L,"Documentary premiere")})}
+ }else if(page==="Everyday life"){
+  const items=[[1,"Birthday party","hap"],[5,"Ride a bike","hea"],[10,"Start a souvenir collection","hap"],[15,"Try a new hairstyle","loo"],[16,"Driver’s licence","sma"],[18,"Get a tattoo","loo"],[20,"Trace family ancestry","sma"],[30,"Rediscover a childhood toy","hap"],[50,"Write an autobiography","rep"]];
+  for(const [age,t,k] of items)if(a>=age&&!d.moments?.includes(t))act("moment",t,"Save a memory",()=>{if(age===15)L.hair=(L.hair+1)%6;if(age!==1)(d.moments??=[]).push(t);add(L,k,5);snapMoment(L,t);return t+" · A photo went into your album."});
+  if(a>=18&&partner(L)&&!spouse(L))for(const place of ["City hall","Beach","Garden"])act("venue","Tour "+place,"Plan the wedding with your partner",()=>{d.venue=place;partner(L).close=clamp(partner(L).close+6);return "You chose "+place+" as your wedding venue."},100);
+  if(L.pet)go("Pet care",L.pet.n,openPet);
+  go("Family and friends","Relationships and celebrations",openPeople);
+ }else if(page==="Dynasty"){
+  card("Generation "+L.gen+" · Score "+realScore(L),"Wealth "+cash(netWorth(L))+" · "+(nd.tradition||"No tradition yet")+" · "+(d.policy||"No inherited reforms"));
+  go("Family tree","Explore past generations",()=>{TREEBACK=again;openTree()});
+  html+='<div class="earthFamily">'+[L,...familyCircle(L).slice(0,9)].map(p=>'<span>'+face({...L,...p,skin:p.skin??L.skin,hair:p.hair??L.hair,s:L.s})+esc(first(p.name))+"</span>").join("")+"</div>";
+  card("Family legacy", "Education level "+L.ed.lvl+" · "+(L.shop?"Family business":"No family shop")+" · "+kids(L).length+" children");
+  for(const g of nd.archive.slice().reverse())card(g.name,(g.job||"Ancestor")+" · "+cash(g.net||0)+" · "+g.story);
+ }else if(page==="Timeline"){
+  html+='<svg viewBox="0 0 320 155" class="earthMap" aria-label="Places lived"><path fill="#92c9ac" d="M10 32L80 13 110 37 79 60 88 75 53 63ZM92 76L137 88 107 145ZM143 35L176 17 300 31 261 76 221 88 197 51 165 56 191 86 166 128 139 75 154 57ZM251 105L285 97 303 126 263 132Z"/>'+d.places.map(([,c])=>{const v=realCountries[c];return v?'<circle cx="'+(v[5]*3.2)+'" cy="'+(v[6]*1.55)+'" r="5" fill="#ed754a" stroke="white"/>':""}).join("")+'</svg>';
+  card("Places lived",d.places.map(([city,,age])=>city+" ("+age+")").join(" → "));
+  go("Biography","Search and download your life story",()=>journal(L));
+  if(d.mode===10){
+   if(!d.fork&&!d.comparison)go("Save this birthday","Create a branching point",()=>{d.fork=JSON.stringify(L);save();again()});
+   else if(d.fork)go("Rewind to age "+JSON.parse(d.fork).age,"Replace the current path and keep its final stats",()=>{
+    const n=JSON.parse(d.fork);n.real.comparison={age:a,worth:netWorth(L),hap:L.s.hap,job:L.job?.t||"No job"};S.cur=n;Q=[];closeSheet();save();render();
+   });
+   if(d.comparison)card("Current path at "+a,(L.job?.t||"No job")+" · "+cash(netWorth(L))+" · Happiness "+L.s.hap+"%");
+   if(d.comparison)card("Other path at "+d.comparison.age,d.comparison.job+" · "+cash(d.comparison.worth)+" · Happiness "+d.comparison.hap+"%");
+  }
+  for(const [age,year,city,job,worth] of d.timeline.slice().reverse())card(year+" · Age "+age,city+" · "+job+" · "+cash(worth));
+ }
+ menuPages(page,html,rows,page==="Main Earth"?undefined:back);
+ if(page==="Main Earth")$("shB").classList.add("realGrid");
+ if(page==="Timeline")$("shB").classList.add("realTimeline");
+ if(page==="Travel"){
+  const search=document.createElement("input");
+  search.type="search";search.placeholder="Find a country or language";search.setAttribute("aria-label",search.placeholder);
+  $("shB").prepend(search);
+  search.oninput=()=>{for(const b of $("shB").querySelectorAll(".row"))b.hidden=!b.textContent.toLowerCase().includes(search.value.trim().toLowerCase())};
+ }
 }
 
 H&&H.ready?H.ready(start):start(H&&H.data||null);
