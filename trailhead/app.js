@@ -700,6 +700,7 @@ function previewCandidate() {
   );
 }
 function setup(settings = false) {
+  stopReel();
   pause();
   dialog.close();
   $("main").innerHTML = `<section class=setupScreen>
@@ -3164,12 +3165,46 @@ function archivePhoto(i) {
   const [file, year, title, place] = archives[i];
   return `<figure class=archivePhoto><img src="${file}" alt="${title}"><figcaption><small>${place} &nbsp; / &nbsp; ${year}</small>${title}</figcaption></figure>`;
 }
+let reelTimer = null,
+  frame = 0;
+function stopReel() {
+  clearInterval(reelTimer);
+  reelTimer = null;
+}
+function playReel() {
+  stopReel();
+  if (typeof window.setInterval !== "function") return;
+  reelTimer = window.setInterval(() => {
+    if (!document.hidden && !dialog.open)
+      photoAt((frame + 1) % archives.length);
+  }, 8000);
+}
+function toggleReel() {
+  if (reelTimer) stopReel();
+  else playReel();
+  $("#pauseReel").textContent = reelTimer ? "Pause" : "Play";
+}
 function photoAt(i) {
+  if ($("#reel")) {
+    frame = i;
+    document
+      .querySelectorAll("#reel img")
+      .forEach((img, k) => img.classList.toggle("lit", i === k));
+    document
+      .querySelectorAll(".reelDot")
+      .forEach((el, k) => el.setAttribute("aria-pressed", String(k === i)));
+    $("#reelCaption").innerHTML = captionFor(i);
+    return;
+  }
   const box = $("#archive");
   if (box && box.dataset.slide !== String(i)) {
     box.innerHTML = archivePhoto(i);
     box.dataset.slide = i;
   }
+}
+function captionFor(i) {
+  const [, year, title, place] = archives[i];
+  return `<small>${place} &nbsp; / &nbsp; ${year}</small>${title}`;
 }
 function mainMenu() {
   pause();
@@ -3191,18 +3226,26 @@ function mainMenu() {
               : launchWindow()
                 ? "Launch"
                 : "Primaries";
-  $("main").innerHTML = `<section class=startScreen>
- <div class=startBrand><span>★ ★ ★</span> Presidential campaign simulator</div>
- <div class=startBody><div><h1>Trailhead</h1>
- <p>Start in local office or jump into the presidential primaries. Build a coalition, win the nomination and take your campaign to November.</p>
+  frame = 0;
+  const reduced = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  $("main").innerHTML = `<section class="startScreen driveMenu">
+ <div id=reel aria-hidden="true">${archives.map(([file], i) => '<img class="' + (i ? "" : "lit") + '" src="' + file + '" alt="">').join("")}</div>
+ <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
+ <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
+ <h1><span>The Drive to</span>1600</h1>
  <div class=startChoices>
  ${saved ? `<button class=gold onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="openingQuote(resumeRun)">Continue campaign →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
  <button class="${saved ? "" : "gold"}" onmouseenter="photoAt(3)" onfocus="photoAt(3)" onclick="setup()">Single Player <b>→</b><span>New campaign</span></button>
  <button onmouseenter="photoAt(2)" onfocus="photoAt(2)" onclick="setup(true)">Campaign settings <b>→</b></button>
  <button onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="photoAt(2);menuHelp()">How to play <b>?</b></button>
  </div></div>
- <div><div id=archive data-slide=0>${archivePhoto(0)}</div><div class=photoNav>${archives.map((a, i) => `<button aria-label="View ${a[2]}" onclick="photoAt(${i})">${a[1]} · ${a[3]}</button>`).join("")}</div></div></div>
- <div class=startFoot><button class=link onclick="photoCredits()">Photographs & sources ↗</button><span>Autosaves in this browser</span></div></section>`;
+ <div class=driveBottom><button class=link onclick="photoCredits()">Photographs & sources ↗</button>
+ <div><div id=reelCaption>${captionFor(0)}</div>
+ <div class=reelButtons>${archives.map((a, i) => `<button class=reelDot aria-pressed="${i === 0}" aria-label="View ${a[2]}" onclick="photoAt(${i});if(reelTimer)playReel()"></button>`).join("")}<button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
+  stopReel();
+  if (!reduced) playReel();
   window.scrollTo(0, 0);
 }
 function photoCredits() {
@@ -3227,11 +3270,12 @@ function setupPage(settings) {
   window.scrollTo(0, 0);
 }
 function openingQuote(next) {
+  stopReel();
   const i = Number(localStorage.trailQuote || 0) % lines.length;
   localStorage.trailQuote = (i + 1) % lines.length;
   const [quote, by] = lines[i];
   $("main").innerHTML =
-    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> Trailhead</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div>${archivePhoto([1, 2, 0, 1, 3][i])}</div><div class=startFoot>Preparing your campaign…</div></section>`;
+    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div>${archivePhoto([1, 2, 0, 1, 3][i])}</div><div class=startFoot>Preparing your campaign…</div></section>`;
   window.scrollTo(0, 0);
   let done = false;
   function finish() {
@@ -3245,6 +3289,7 @@ function openingQuote(next) {
   $("#skipQuote").focus({ preventScroll: true });
 }
 function resumeRun() {
+  stopReel();
   if (!g.people) return;
   render();
   if (g.opening) campaignCalendar();
