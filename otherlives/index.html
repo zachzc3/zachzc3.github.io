@@ -4004,7 +4004,7 @@ function cross(L,wid){
   (L.homes=L.homes||{})[from.id]={country:L.country,city:L.city};const was=L.homes[w.id],back=L.visited.includes(w.id);
   Object.assign(hm(L),{in:0,neg:null,deal:null});L.job=null;L.retired=false;L.assets=[];if(L.pet){if(L.pet.close>=60)lg(L,L.pet.n+" came through after you, and sat on your foot.");else petEnd(L,"left behind");}L.ten=L.lease=null;L.subs={};L.shop=null;L.cr=null;L.pr=null;if(inGang(L))L.gg.st=2;if(L.po){L.po.lv=0;L.po.go=0;}if(L.fm){const c=L.fm,o=(c.past=c.past||{})[w.id];c.past[from.id]=c.f;c.f=Math.round((o||0)*0.7);c.love=50;}L.loan=0;L.loanPay=0;L.fin=null;L.bankruptY=null;L.askedY=null;
   if(L.inv){L.cash+=L.inv.safe+L.inv.fund+L.inv.risk;L.inv=null;}
-  const kept=Math.max(0,Math.round(L.cash*0.3)),pocket=pocketBox(L);
+  if(L.wealth){const p=portfolio(L);L.cash+=expandedWorth(L);p.assets=[];p.accounts={};p.debts=[];p.quotes=exchangeList.map(([code,name,p,div])=>({code,name,p,div,n:0,basis:0,h:[p]}));lg(L,"Your market holdings were liquidated before crossing the rift.")}const kept=Math.max(0,Math.round(L.cash*0.3)),pocket=pocketBox(L);
   const d=chapter(L);d.goods=[];d.staff=[];d.projects=[];d.floods=0;d.headlines=[];d.years=0;
   if(L.broadcast&&!L.broadcast.ending)L.broadcast.ending="Left the broadcast through a rift";
   L.world=w.id;const c=(was&&w.countries.find(x=>x[0]===was.country))||pick(w.countries);L.country=c[0];L.city=was&&c[1].includes(was.city)?was.city:pick(c[1]);
@@ -7321,7 +7321,7 @@ function bills(L,income){
 // a year's income and spending. Earning more means spending more; being broke means getting by on less.
 function yearMoney(L,income){
   const w=W(L);let base=w.cost*localYear(L).base;
-  if(hasA(L,"home")||L.ten)base*=0.45;else if(hm(L).in&&parents(L).length)base*=0.25;else if(L.sh)base*=0.7;
+  if(hasA(L,"home")||L.ten||L.wealth?.assets.some(x=>x.residence))base*=0.45;else if(hm(L).in&&parents(L).length)base*=0.25;else if(L.sh)base*=0.7;
   const studying=L.ed.in==="uni"||L.ed.in==="trade";if(studying)base*=0.5;
   const own=base,b=bills(L,income);base+=b.kids+b.keep+b.care;
   const fix=fixedCosts(L);if(L.cash+income<base+fix)base=Math.min(base,Math.max(w.cost*POOR,income*0.9));
@@ -7344,7 +7344,7 @@ function debtTrouble(L,q){
 function bankruptEvent(L){
   const forced=L.cash<-W(L).cost*8; // too deep: no more putting it off
   const c=[{l:forced?"Accept the ruling":"Declare bankruptcy",f:L=>{
-    const lost=L.assets.length+(L.shop?1:0)+(invSum(L)>=1?1:0);L.cash=0;L.loan=0;L.loanPay=0;L.assets=[];L.lease=null;L.subs={};L.inv=null;L.shop=null;L.bankruptY=L.year;L.flags.bankrupt=(L.flags.bankrupt||0)+1;add(L,"rep",-20);add(L,"hap",-8);
+    const lost=L.assets.length+(L.shop?1:0)+(invSum(L)>=1?1:0);L.cash=0;L.loan=0;L.loanPay=0;L.assets=[];L.lease=null;L.subs={};L.inv=null;L.shop=null;L.bankruptY=L.year;chapter(L).goods=[];delete L.wealth;portfolio(L).score=300;L.flags.bankrupt=(L.flags.bankrupt||0)+1;add(L,"rep",-20);add(L,"hap",-8);
     return (forced?"The court declared you bankrupt":"You declared bankruptcy")+". Your debts are gone"+(lost?", and so is everything you owned":"")+". Nobody will give you a home loan for "+BANKRUPT_YRS+" years.";}}];
   const pa=relOf(L,r=>(r.role==="Mother"||r.role==="Father")&&r.close>35).sort((a,b)=>b.close-a.close)[0];
   if(pa&&!forced)c.push({l:"Ask "+first(pa.name)+" for help",f:L=>{
@@ -8103,7 +8103,7 @@ const NO1={id:"",name:"Alex Moss",sex:"f",age:40,close:50,role:"Friend"},evOf=(i
 function heirNew(L,k,nm){const x={k,n:0,by:[],you:""};if(nm)x.nm=nm;(L.hl=L.hl||[]).push(x);L.hlnew=1;add(L,"hap",5);prize(L,"s_hlstart");return x;}
 // Settle once per estate, independently of which descendant the player chooses.
 function estatePlan(L,requested) {
-  const net = Math.round(netWorth(L)),
+  const net = Math.round(netWorth(L))+(L.wealth?.cover&&L.age>L.wealth.coverAge?Math.round(W(L).cost*2):0),
     funeral=funeralPlan(L,requested), taxable = Math.max(0, net - funeral.cost - W(L).cost * 10);
   const tax = Math.round(taxable * 0.4),
     total = Math.max(0, net - funeral.cost - tax);
@@ -9469,7 +9469,7 @@ function buy(L,kind,it){
 }
 function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+(owed?", and "+fmt(L,owed)+" of that went to your loans":"")+".";}
 
-function netWorth(L){return extraWorth(L)+L.cash-L.loan+invSum(L)+L.assets.reduce((t,a)=>t+a.cost,0);}
+function netWorth(L){return expandedWorth(L)+extraWorth(L)+L.cash-L.loan+invSum(L)+L.assets.reduce((t,a)=>t+a.cost,0);}
 // ===== Family tree =====
 // What a life leaves for the tree. ks: [id, name, sex, age, what they do or what became of them, 1 if they're not there any more]
 function branch(L){
@@ -9583,7 +9583,7 @@ function continueAs(L,k,plan=estatePlan(L)){
   if(gk){takeAfter2(L,N,k);prize(N,"s_gskip");}else takeAfter(L,N,k);N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<11)N.ed.in="pri";else if(k.age>=11&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=Math.max(1,N.ed.lvl);
   N.fam=L.fam||L.id;face(L);N.skin=clamp(L.skin+rr(-1,1),0,4);N.hair=ch(0.65)?L.hair:rr(0,5);{const g=S.graves.find(x=>x.lid===L.id);if(g&&g.tree)g.tree.h=k.id;}{const n=kids(N).filter(x=>x.age<18).length;if(n&&!gk)lg(N,"You've got "+(n>1?n+" children":"a "+kids(N).find(x=>x.age<18).role.toLowerCase())+" of your own at home.");}lg(N,"Your "+(gk?youAre(L):"parent")+" "+L.name+" died. You inherited "+fmt(N,inheritance)+(tax?", after tax":"")+".");passShop(L,N);passBox(L,N);passHeir(L,N,k);if(plan.funeral)lg(N,"The family honored "+L.name+". "+plan.funeral.name+" · "+fmt(N,plan.funeral.cost)+" from the estate.");
-  passLegacy(L,N,k,plan);serviceLegacy(L,N);return N;
+  passLegacy(L,N,k,plan);passWealth(L,N,k);serviceLegacy(L,N);return N;
 }
 
 // ===== Banner art: one illustrated scene per world =====
@@ -9912,7 +9912,7 @@ function save(){if(S.cur?.alive)novel(S.cur);if(S.cur?.novel){const l=S.cur,d=l.
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -10729,7 +10729,7 @@ function openCareer(){
   m.serviceDesk=serviceDesk;m.campus=campus;h=row({a:"serviceDesk",t:"Military & world affairs",d:localFront(L).war?"At war · "+localFront(L).war.enemy:"Branches, training and world news"})+row({a:"campus",t:sc?"Campus life":"Yearbook",d:"Classmates and school memories"})+h;sheet(sc?"School":"Career",h);bind(m);showNew(L,"work","");
 }
 
-function openAssets(){
+function classicAssets(){
   const L=S.cur;if(!L.alive)return;const w=W(L);const m={};
   let h='<div class="grid3"><div class="card"><small>Bank</small><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div><div class="card"><small>Loans</small><b>'+esc(fmt(L,L.loan))+'</b></div><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div></div>';
   m.house=houseDesk;if(hasA(L,"home"))h=row({a:"house",t:"Customize home",d:"Rooms, gatherings and inheritance"})+h;if(L.fin){const f=L.fin;h+='<p class="note">Last year you took home '+esc(fmt(L,f.inc))+' and spent '+esc(fmt(L,f.liv))+' on living'+(x=>x.length?', including '+esc(x.join(" and ")):'')([[f.kids,"the children"],[f.keep,"keeping up what you own"],[f.care,"being looked after"]].filter(x=>x[0]).map(x=>fmt(L,x[0])+" on "+x[1]))+(f.rent?', '+esc(fmt(L,f.rent))+' on rent':'')+(f.lease?', '+esc(fmt(L,f.lease))+' on what you lease':'')+(f.subs?', '+esc(fmt(L,f.subs))+' on memberships':'')+(f.loan?', '+esc(fmt(L,f.loan))+' on loans':'')+(f.int?', '+esc(fmt(L,f.int))+' on interest':'')+'. The more you earn, the more you spend.'+(f.leak?' Big savings leak: fees, taxes and people you\'d forgotten were cousins took another '+esc(fmt(L,f.leak))+'.':'')+'</p>';}
@@ -10741,7 +10741,7 @@ function openAssets(){
   const shop=(kind,list,label)=>{h+='<h4>'+label+'</h4>';list.forEach((it,i)=>{if(!itemOk(L,it))return;const own=L.assets.some(a=>a.t===it[0]);const down=kind==="home"?Math.round(it[1]*0.2):it[1];h+=row({a:kind+i,t:it[0],d:kind==="home"?"Buy with "+fmt(L,down)+" down, or rent for "+fmt(L,rentFor(L,it))+" a year":"Or lease for "+fmt(L,leaseFor(L,it))+" a year",r:own?"Owned":fmt(L,it[1]),off:own||L.age<18});m[kind+i]=()=>openWant(kind,it);});};
   const part=f=>{const was=h;h="";f();const x=h;h=was;return x;},top=h.slice(0,h.indexOf("</div></div>")+12),rest=h.slice(top.length);
   h=top+tabbed("assets",[["cash","Money",rest+homeHtml(L,m)+payHtml(L,m)+wealthHtml(L,m)],["home","Homes",shareHtml(L,m)+part(()=>shop("home",w.homes.map(([name,price,...rest])=>[name,Math.round(price*(1+localYear(L).homes/100)),...rest]),"Buy or rent"))],["ride","Rides",part(()=>shop("ride",w.rides,"Buy or lease"))+boatHtml(L,m)],["box","Things",over(L)?"":boxHtml(L,m)]]);
-  sheet("Assets",front+h);bind(m);bindTabs(L,"assets");
+  sheet("Existing assets",front+h,openAssets);bind(m);bindTabs(L,"assets");
 }
 
 function openPeople(){
@@ -12008,9 +12008,10 @@ function ageBtn() {
 }
 
 function ageUp(L) {
+  const initialCash=L.cash,priorWorth=netWorth(L);
   chapter(L).years++;
   const events = simulateYear(L);
-  if(L.alive){livingYear(L,events);sibYear(L,events);novelYear(L,events);if(L.alive)serviceYear(L,events)}
+  if(L.alive){livingYear(L,events);sibYear(L,events);novelYear(L,events);if(L.alive)serviceYear(L,events);if(L.alive)wealthYear(L,events,initialCash,priorWorth)}
   if(L.alive&&L.broadcast&&!L.broadcast.ending&&L.world==="gameshow"&&[6,12,17,21].includes(L.age)){
     events.unshift(broadcastEvent(L,"air"+L.age));
   }
@@ -12851,14 +12852,14 @@ function finances() {
     ["Homes & vehicles", L.assets.reduce((t, a) => t + a.cost, 0)],
     ["Investments", invSum(L)],
     ["Luxury & auction items", extraWorth(L)],
-    ["Loans", -L.loan],
+    ["Marketplace assets",balanceParts(portfolio(L))[0]],["Shares",balanceParts(portfolio(L))[1]],["Savings & trusts",balanceParts(portfolio(L))[2]],["Loans",-L.loan-balanceParts(portfolio(L))[3]],
     ["Net worth", netWorth(L)],
   ];
   if (f)
     figures.push(
-      ["Take-home income", f.inc],
-      ["Living costs & repayments", expenses],
-      ["Budget surplus", f.inc - expenses],
+      ["Annual income",L.wealth?.flow?.[0]??f.inc],
+      ["Annual outgoings",L.wealth?.flow?.[1]??expenses],
+      ["Cash flow",L.wealth?.flow?L.wealth.flow[0]-L.wealth.flow[1]:f.inc-expenses],
     );
   const data = d.wealth.filter((x) => x[2] === L.world).slice(-10),
     max = Math.max(1, ...data.map((x) => Math.abs(x[1])));
@@ -13550,7 +13551,7 @@ function phoneDesk(){
  list.push(...friends.map(r=>onceNovel("text"+r.id,"Text "+r.name,r.role,()=>{rememberDay(L,r,"You checked in.",3);r.close=clamp(r.close+3);const reply=r.grudge?"I still need some time.":r.close>55?"I was hoping you’d call!":"Thanks for the message.";chapterKeep(d.thread??=[],[L.age,r.name,"You: How are you? — "+reply],24);return r.name+" replied, “"+reply+"”"},back)))
  }
  if(i===1){h=novelCard(d.fans+" followers",d.posts+" posts");["Post a short film","Share a rumor"].forEach((t,j)=>list.push(onceNovel("post",t,j?"Risk a scandal":"Chance to go viral",()=>{d.posts++;let f=ch(.15)?5000:rr(3,80);if(j&&ch(.5)){d.fans=Math.floor(d.fans/2);add(L,"rep",-12);return "A scandal cost half your followers."}d.fans+=f;add(L,"rep",3);return (f>100?"You went viral! ":"")+"You gained "+f+" followers."},back)))}
- if(i===2){h=novelCard(fmt(L,L.cash),"Debt · "+fmt(L,L.loan));if(L.age>=18)list.push(["Invest","Buy and sell investments",openInv]);h+=(d.ledger||[]).slice(-5).reverse().map(([age,delta,b])=>novelCard("Age "+age+" · "+(delta>0?"+":"")+fmt(L,delta),"Balance "+fmt(L,b))).join("");list.push(["Money dashboard","Investments and transactions",finances],["Manage assets","Loans and property",openAssets]);if(L.age>=18)list.push(onceNovel("credit","Borrow "+fmt(L,amt*10),"Repaid through annual bills",()=>{L.loan+=amt*10;L.loanPay+=amt;L.cash+=amt*10;return "Your loan was deposited."},back));h+=chapter(L).wealth.slice(-6).reverse().map(([a,v])=>novelCard("Age "+a,fmt(L,v))).join("")}
+ if(i===2){h=novelCard(fmt(L,L.cash),"Debt · "+fmt(L,L.loan));if(L.age>=18)list.push(["Invest","Shares, funds and dividends",exchangeDesk]);h+=(d.ledger||[]).slice(-5).reverse().map(([age,delta,b])=>novelCard("Age "+age+" · "+(delta>0?"+":"")+fmt(L,delta),"Balance "+fmt(L,b))).join("");list.push(["Banking & credit","Loans, savings and balances",wealthBank],["Money dashboard","Investments and transactions",finances],["Manage assets","Loans and property",openAssets]);if(L.age>=18)list.push(onceNovel("credit","Borrow "+fmt(L,amt*10),"Repaid through annual bills",()=>{L.loan+=amt*10;L.loanPay+=amt;L.cash+=amt*10;return "Your loan was deposited."},back));h+=chapter(L).wealth.slice(-6).reverse().map(([a,v])=>novelCard("Age "+a,fmt(L,v))).join("")}
  if(i===3){if(L.age<18||partner(L))h=novelCard("Dating","Available to single adults.");else{
  if(d.matchYear!==L.age){d.matchYear=L.age;d.matches=Array.from({length:3},()=>{let sex=pick(["f","m"]);return {sex,name:newName(L,sex),age:Math.max(18,L.age+rr(-5,5)),bio:pick(["Sunday baker","Long-distance runner","Art student","Quiz night regular"])}});save()}
  d.matches.forEach(x=>list.push(onceNovel("date",x.name+" · "+x.age,x.bio+" · Send hello",()=>{if(!ch(.68))return "No reply this time.";let r=mkRel(L,"Partner",{...x,close:62});rememberDay(L,r,"We matched online.",6);return "You matched with "+x.name+" and started dating."},back)))}}
@@ -13647,19 +13648,20 @@ function quest(i,back,exam){
 }
 
 
-function houseDesk(){
- const L=S.cur,d=novel(L),home=L.assets.find(a=>a.k==="home");if(!home)return openAssets();
- const cash=Math.round(W(L).cost*.06),rooms=home.rooms??=[],items=[],act=(key,t,sub,f,c=0)=>items.push(onceNovel(key,t,sub,f,houseDesk,c));
- let h=novelCard(home.t,rooms.join(" · ")||"Unfurnished");
+function houseDesk(selected){
+ const target=selected?.k===0?selected:null,again=()=>houseDesk(target);
+ const L=S.cur,d=novel(L),home=target||L.assets.find(a=>a.k==="home");if(!home)return openAssets();
+ const cash=Math.round(W(L).cost*.06),rooms=home.rooms??=[],items=[],act=(key,t,sub,f,c=0)=>items.push(onceNovel(key,t,sub,f,again,c));
+ let h=novelCard(target?target.name:home.t,rooms.join(" · ")||"Unfurnished");
  if(home.damage)act("repair","Repair storm damage","Restore comfort",()=>{home.damage=false;add(L,"hap",6);return "The roof is dry again."},cash);
  for(const [i,t] of ["Chef’s kitchen","Garden bedroom","Velvet sofa","Gallery wall","Swimming pool","Home theater"].entries())if(!rooms.includes(t)){
- let price=cash*[3,4,1,1,10,6][i];act("room"+i,t,"Install permanently",()=>{rooms.push(t);home.cost+=Math.round(price*.6);add(L,"hap",5);return "You added a "+t.toLowerCase()+"."},price)}
+ let price=cash*[3,4,1,1,10,6][i];act("room"+i,t,"Install permanently",()=>{rooms.push(t);home[target?'v':'cost']+=Math.round(price*.6);add(L,"hap",5);return "You added a "+t.toLowerCase()+"."},price)}
  kids(L).forEach(r=>{act("bed"+r.id,"Assign a room to "+r.name,r.room||"Choose an available bedroom",()=>{const free=["Front bedroom","Back bedroom",...(rooms.includes("Garden bedroom")?["Garden bedroom"]:[])].find(v=>!kids(L).some(x=>x.room===v));r.room=free||"Shared bedroom";r.close=clamp(r.close+4);return r.name+" got the "+r.room+"."});
- items.push(["Leave home to "+r.name,home.to===r.id?"Selected":"Counts against their share. Any shortfall becomes a mortgage.",()=>{home.to=r.id;publishAction(L,"The house is earmarked for "+r.name+".",houseDesk)}])});
- if(home.to)items.push(["Sell upon death","Distribute the proceeds",()=>{delete home.to;save();houseDesk()}]);
+ items.push(["Leave home to "+r.name,home.to===r.id?"Selected":"Counts against their share. Check Insurance & inheritance for transfer rules.",()=>{home.to=r.id;publishAction(L,"The house is earmarked for "+r.name+".",again)}])});
+ if(home.to)items.push(["Sell upon death","Distribute the proceeds",()=>{delete home.to;save();again()}]);
  act("party","Host a party","Neighbors may complain",()=>{add(L,"hap",rooms.includes("Home theater")?12:6);snapMoment(L,"House party");if(ch(.4)){add(L,"rep",-7);return "A neighbor complained about the music."}return "Everyone stayed until sunrise."},cash);
  if(!home.secret)act("hidden","Inspect the floorboards","Search for a hidden room",()=>{if(!ch(.32))return "Only dust this time.";home.secret=true;rooms.push("Secret library");add(L,"sma",9);return "You found a library behind the pantry."});
- menuPages("At home",h,items,openAssets)
+ menuPages("At home",h,items,target?()=>wealthItem(target):openAssets)
 }
 function familyPaper(L){
  const d=novel(L),family=L.rel.filter(x=>x.alive&&!x.gone&&/Son|Daughter|Spouse|Brother|Sister|Mother|Father|Grand|Step|Half/.test(x.role)),people=L.rel.filter(r=>r.alive&&!r.gone).sort((x,y)=>y.close-x.close),r=people[0],regret=L.rel.find(x=>x.grudge||x.close<15);
@@ -13911,6 +13913,405 @@ function servicePlay(i){
  }else{
  let a=rr(25,42),b=75-a,turn=5;function talks(){paint("Approval "+a+" / "+b+". Reach 55 on both sides. "+turn+" rounds.",["Offer aid (+16 / −5)","Open trade (−5 / +16)","Exchange prisoners (+4 / +4)"],k=>{a+=[16,-5,4][k];b+=[-5,16,4][k];if(a>=55&&b>=55)return finish(true);if(!--turn)return finish(false);talks()})}talks()
  }
+}
+
+
+// Wealth · all monetary balances use whole units of the local currency.
+const exchangeList=[
+ ["VLTR","Voltra Motors",184,1],["NVA","Nova Computing",312,1],["OCN","Oceanic Energy",72,3],["MED","Meridian Health",144,2],["AER","Aerion Aerospace",228,2],["HME","Hearthstone Realty",46,4],["SKY","Skylark Travel",86,2],["SHD","Shield Insurance",59,3],["IDX","World index",100,2],["GOV","Treasury bonds",100,4],["ORB","Orbit coin",32,0],["GLD","Gold",2040,0],["AG","Silver",26,0]
+];
+const wealthNames=["Real estate","Cars","Watercraft","Aircraft","Collectibles","Businesses","Earth exclusives"];
+const wealthCatalog=[
+ [["Trailer",25000],["Studio apartment",95000],["Starter home",185000],["Suburban home",350000],["Farmhouse",550000],["Waterfront villa",1800000],["Penthouse",4000000],["Mansion",8000000],["Castle",25000000],["Private island",50000000],["Historic palace",150000000],["Apartment building",1250000],["Commercial plaza",2300000]],
+ [["Calder City",16000,120,94],["Ironwood Ridge",42000,350,86],["Vellaro Tempesta",285000,720,79],["Kronberg Atlas",93000,480,90],["Sovereign Regent",390000,580,85],["Voltra Nova",52000,410,92],["Kestrel GT",79000,525,81]],
+ [["Jet ski",12000],["Fishing boat",35000],["Sailboat",85000],["Speedboat",140000],["Cabin cruiser",450000],["Luxury yacht",3000000],["Superyacht",45000000],["Megayacht",250000000]],
+ [["Ultralight",25000],["Single-engine plane",180000],["Twin-engine plane",750000],["Personal helicopter",450000],["Luxury helicopter",5000000],["Turboprop",4000000],["Light private jet",8000000],["Long-range private jet",65000000],["Private airliner",350000000]],
+ [["Vintage watch",1500],["Sapphire necklace",4100],["Engagement ring",2100],["Designer jacket",900],["Garage sale painting",15],["Ancient tablet",9200],["Rare coin",350],["Signed jersey",540],["Vintage roadster",27000],["Dinosaur fossil",3200],["Meteorite",8000],["Rift artifact",26000]],
+ [["Restaurant",45000],["Hotel",1500000],["Airline",3500000],["Car manufacturer",5200000],["Technology company",120000],["Construction company",90000],["Record label",65000],["Movie studio",2600000],["Sports franchise",34000000],["Space tourism company",85000000]]
+];
+const earthGoods={dinorome:["Dinosaur ranch","Imperial chariot"],gameshow:["Television studio","Broadcast rights"],steamrome:["Steam automobile","Private train"],horizon11:["Floating mansion","Personal submarine"],horizon6:["Matchbox house","Beetle carriage"],horizon7:["Virtual estate","Premium avatar"],horizon0:["Centennial estate","Eternal vineyard"],horizon1:["Time vault","Minute reserve"],horizon8:["Haunted estate","Spirit ferry"],horizon3:["Revival clinic","Three-life policy"]};
+const sumWealth=(xs,fn)=>xs.reduce((n,x)=>n+fn(x),0);
+function portfolio(L){
+ return L.wealth??={assets:[],debts:[],score:660,accounts:{},quotes:exchangeList.map(([code,name,p,div])=>({code,name,p,div,n:0,basis:0,h:[p]})),seq:0,track:[],licenses:{},hours:{},reports:[],flows:[],claims:0}
+}
+function balanceParts(p){
+ return [sumWealth(p.assets,x=>x.v),sumWealth(p.quotes,x=>x.p*x.n),sumWealth(Object.values(p.accounts),x=>x),sumWealth(p.debts,x=>x.left)]
+}
+function expandedWorth(L){if(!L.wealth)return 0;const [a,b,c,d]=balanceParts(L.wealth);return a+b+c-d}
+const moneyW=v=>fmt(S.cur,Math.round(v));
+function wAction(title,sub,fn,back,cost=0,key=""){
+ const L=S.cur,used=key&&L.done.includes("wallet:"+key),blocked=cost>0&&L.cash<cost;
+ return [title,used?"Done this year":sub+(cost?" · "+moneyW(cost):"")+(blocked?" · Insufficient cash":""),used||blocked?null:()=>{
+ if(key&&L.done.includes("wallet:"+key)||cost>0&&L.cash<cost)return;
+ if(key)L.done.push("wallet:"+key);L.cash-=cost;publishAction(L,fn()||title,back)
+ }]
+}
+function wealthPlot(points,id){
+ const vals=points.map(x=>x[1]),lo=Math.min(...vals),hi=Math.max(...vals);
+ const coords=vals.map((v,i)=>[6+288*i/Math.max(1,vals.length-1),71-63*(v-lo)/(hi-lo||1)]);
+ return '<div style="padding:16px;border-radius:18px;background:linear-gradient(125deg,#152342,#124b50);color:white;margin-bottom:12px"><small style="color:#b9ebe2" id="'+id+'">'+esc(points.at(-1)[0])+'</small><strong style="display:block;font-size:26px" id="'+id+'amt">'+esc(moneyW(vals.at(-1)))+'</strong><svg viewBox="0 0 300 80" width="100%" aria-hidden="true"><path d="M6 70H294 M6 40H294 M6 10H294" stroke="#ffffff24"/><polyline fill="none" stroke="#80e7bc" stroke-width="2.6" stroke-linejoin="round" points="'+coords.join(" ")+'"/><circle id="'+id+'dot" cx="'+coords.at(-1)[0]+'" cy="'+coords.at(-1)[1]+'" r="4" fill="#ffda73"/></svg>'+(vals.length>1?'<input style="width:100%;accent-color:#80e7bc" aria-label="Explore history" type="range" min="0" max="'+(vals.length-1)+'" value="'+(vals.length-1)+'" id="'+id+'bar">':'<small style="color:#cfe6ed">Age up to see annual changes</small>')+'</div>'
+}
+function bindWealth(points,id){
+ const slider=$(id+"bar");if(!slider)return;
+ slider.oninput=()=>{const i=+slider.value,vals=points.map(x=>x[1]),lo=Math.min(...vals);
+ $(id).textContent=points[i][0];$(id+"amt").textContent=moneyW(points[i][1]);$(id+"dot").setAttribute("cx",6+288*i/(vals.length-1));$(id+"dot").setAttribute("cy",71-63*(vals[i]-lo)/(Math.max(...vals)-lo||1))}
+}
+function openAssets(){
+ const L=S.cur;if(!L?.alive)return;
+ const p=portfolio(L),[a,b,c,d]=balanceParts(p),points=p.track.concat([["Net worth · "+first(L.name)+" · Age "+L.age,netWorth(L)]]),rows=[];
+ let h=wealthPlot(points,"worthX");
+ if(p.flow)h+='<div class="grid3">'+["Income","Outgoings","Cash flow"].map((v,i)=>'<div class="card" style="min-width:0;padding:9px;overflow-wrap:anywhere"><small>'+v+'</small><b style="font-size:clamp(12px,3.3vw,18px)">'+esc(moneyW(i===2?p.flow[0]-p.flow[1]:p.flow[i]))+'</b></div>').join("")+'</div><p class="note">Annual simulation through your last birthday. Direct purchases are separate.</p>';
+ rows.push(["Banking & credit",moneyW(L.cash+c)+" · Score "+p.score+" · Debt "+moneyW(d+L.loan),wealthBank],["Marketplace","New listings, auctions and dealer offers",wealthMarket],["Stock exchange",moneyW(b+invSum(L))+" · Shares, funds and dividends",exchangeDesk]);
+ wealthNames.forEach((label,k)=>{
+ const old=L.assets.filter(x=>({home:0,let:0,ride:1,boat:2})[x.k]===k),owned=p.assets.filter(x=>x.k===k);
+ rows.push([label,moneyW(sumWealth(owned,x=>x.v)+sumWealth(old,x=>x.cost)+(k===4?extraWorth(L):0))+" · "+(owned.length+old.length+(k===4?chapter(L).goods.length:0))+" owned",()=>wealthGroup(k)])
+ });
+ rows.push(["Insurance & inheritance","Policies, beneficiaries and will",wealthWill],["Financial history","Annual flows, reports and budget",wealthHistory],["Existing assets & services","Homes, leases, rides, subscriptions, auctions and funds",classicAssets]);
+ menuPages("My wealth",h,rows);bindWealth(points,"worthX")
+}
+function wealthHistory(){
+ const L=S.cur,p=portfolio(L);menuPages("Financial history",p.flows.slice().reverse().map(([label,i,e])=>novelCard(label,"In "+moneyW(i)+" · Out "+moneyW(e)+" · Net "+moneyW(i-e))).join("")+p.reports.slice().reverse().map(t=>novelCard("Market bulletin",t)).join(""),[["Budget & spending","Detailed breakdown",finances]],openAssets)
+}
+function wealthMarket(){
+ menuPages("Marketplace",novelCard(S.cur.city,"Annual local listings · prices shown in "+W(S.cur).name),wealthNames.map((n,k)=>[n,"Browse offers",()=>wealthGroup(k)]).concat([["Exchange","Trade securities",exchangeDesk],["Flight & boating school","Hours, licenses and landing test",flightSchool],["Luxury auctions","Bid on rare items",auctionDesk]]),openAssets)
+}
+function wealthGroup(k){
+ const L=S.cur,p=portfolio(L),rows=p.assets.filter(x=>x.k===k).map(x=>[x.name,moneyW(x.v)+" · "+x.condition+"% condition",()=>wealthItem(x)]);
+ if(k===2||k===3)rows.push(["Licenses & training","Learn to operate your own craft",flightSchool]);
+ if(k===4&&L.age>=18&&!L.jail)rows.push(["Auction room","Bid on collectibles",auctionDesk]);
+ for(const a of L.assets.filter(a=>({home:0,let:0,ride:1,boat:2})[a.k]===k))rows.push([thingN(a),moneyW(a.cost)+" · Existing asset",()=>openOwned(a)]);
+ if(k===1&&L.age>=18)rows.push(["Lease a vehicle","Three-year terms in Existing assets → Rides",classicAssets]);if(k===0&&hasA(L,"home"))rows.push(["Customize original home","Decor and bedrooms",houseDesk]);
+ if(k===0||k===1||k===2||k===4)rows.push(["Existing holdings","Original homes, vehicles, rentals and collections",classicAssets]);
+ const offers=k===6?(earthGoods[L.world]||[W(L).name+" heritage estate",L.city+" commemorative sculpture"]).map((n,i)=>[n,i?25000:250000]):wealthCatalog[k];
+ let h=novelCard("Local market",L.city+" · "+L.year+" · Select a listing for costs and financing.");
+ if(L.age>=18&&!L.jail){
+ offers.forEach((spec,i)=>{
+ const x=wealthListing(L,k,spec,i,false);rows.push([x.name,moneyW(x.price)+" · "+x.tag,()=>wealthOffer(x)]);
+ if(k===1||k===0&&i===Math.abs(L.year)%offers.length){const y=wealthListing(L,k,spec,i,true);rows.push([y.name,moneyW(y.price)+" · "+y.tag,()=>wealthOffer(y)])}
+ })
+ }else h+=novelCard("Market closed","Purchases unlock at 18 outside custody.");
+ menuPages(wealthNames[k],h,rows,openAssets)
+}
+function wealthListing(L,k,spec,i,used){
+ const [title,base,hp,reliable]=spec,seed={id:L.world+L.country+L.year+":"+k+":"+i+":"+used},r=(key,n)=>Math.floor(mix(seed,key)*n),age=used?2+r("age",14):0;
+ const factor=Math.max(.1,Math.min(30,W(L).cost/14000))*(.85+mix({id:L.country},"prices")*.3)*(1+localYear(L).prices/100)*(1+r("price",12)/100);
+ const value=Math.max(1,Math.round(base*factor*(used?(k===1?Math.max(.22,1-age*.06):.82):1)));
+ const x={k,name:title,price:Math.round(value*(used&&k===0?.78:1)),v:value,condition:used?55+r("cond",34):100,tag:used?(k?"Used":"Foreclosure"):"New",origin:L.world,owners:used?["Previous owner in "+L.city]:[],built:L.year-age,token:k+"."+i+"."+used,level:1,accidents:0};
+ if(k===0){x.area=["Central","Lakeside","Old Town","Hillcrest"][r("area",4)]+" · "+L.city;x.crime=r("crime",60);x.beds=i===1?0:1+i+r("beds",3);x.baths=1+Math.floor(x.beds/2);x.size=390+x.beds*378+r("area2",300);x.acres=(x.size/8000+(i===4||i===9?15:0)).toFixed(2);if(used)x.built-=r("vintage",65);x.rent=Math.round(value*(i>10?.085:.055));x.tag+=" · "+x.area;x.commercial=i>10}
+ if(k===1){Object.assign(x,{hp,reliable,color:["Midnight blue","Pearl white","Graphite","Crimson"][r("color",4)],miles:age*(6500+r("miles",8500)),accidents:used?r("hits",3):0});x.name=x.built+" "+title}
+ if(k===4){x.rare=["Common","Uncommon","Rare","Museum grade"][r("rare",4)];x.condition=50+r("wear",51);x.tag=x.rare+" · Unverified"}
+ if(k===3)x.rotor=/helicopter/i.test(title);
+ if(k===5)x.locations=1;
+ return x
+}
+function annualOwner(x){
+ return Math.round(x.v*([.021,.028,.049,.073,.001,.025,.018][x.k]+(x.insured?.014:0)+(x.crew?.026:0)+(x.manager?.004:0)+(x.hangar?.009:0)))
+}
+function wealthInfo(x){
+ const a=[x.tag,x.condition+"% condition","Est. value "+moneyW(x.v),"Annual costs "+moneyW(annualOwner(x))];
+ if(x.k===0)a.push(x.beds+" beds",x.baths+" baths",x.size+" sq ft",x.acres+" acres","Built "+x.built,"Crime "+x.crime+"%","Property tax "+moneyW(x.v*.012),"Rent target "+moneyW(x.rent)+"/yr",x.tenant?"Tenant "+x.tenant:x.residence?"Primary residence":"Vacant");
+ if(x.k===1)a.push(x.color,x.hp+" hp",x.miles+" miles",x.reliable+"% reliability",x.accidents+" accidents",x.plate||"Standard plates",x.trim||"Factory trim");
+ if(x.k===2||x.k===3)a.push(x.k===2?"Marina & maintenance":"Fuel & maintenance",x.crew?"Crew hired":"Owner operated",x.hangar?"Hangar leased":"");
+ if(x.k===4)a.push(x.verified?(x.real?"Authentic":"Replica"):"Awaiting appraisal");
+ if(x.k===5)a.push(x.locations+" sites","Level "+x.level,x.exec?"Executive team":"Owner managed",x.public?"Listed · 60% retained":"Private","Last profit "+moneyW(x.profit||0));
+ if(x.paid)a.push("Paid "+moneyW(x.paid),"Insurance "+(x.insured?moneyW(Math.round(x.v*.014))+"/yr":"off"));
+ if(x.owners.length)a.push("History · "+x.owners.join(" → "));
+ if(x.last!=null)a.push("Last year after costs "+moneyW(x.last));
+ return novelCard(x.name,a.filter(Boolean).join(" · "))
+}
+function wealthOffer(x){
+ const L=S.cur,p=portfolio(L),rows=[],back=()=>wealthGroup(x.k),again=()=>wealthOffer(x),auction=x.tag.startsWith("Foreclosure");
+ function buyNow(loan){
+ x.id=++p.seq;x.paid=x.price;x.owners.push(L.name);x.real=ch(.78);p.assets.push(x);
+ if(loan){loan.asset=x.id;p.debts.push(loan)}
+ publishAction(L,"You bought "+x.name+" for "+moneyW(x.price)+".",()=>wealthItem(x))
+ }
+ const key="offer"+x.token;
+ if(p.offersAge!==L.age||p.offersWorld!==L.world){p.offers={};p.offersAge=L.age;p.offersWorld=L.world}
+ const record=p.offers[x.token]??={};
+ if(record.discount)x.price=record.discount;
+ if(record.won)x.won=true;
+ if(!L.done.includes(key)){
+ if(auction)rows.push(wAction("Place bid","Chance of a competing bid",()=>{if(ch(.33)){x.closed=true;return "Another bidder won."}record.won=x.won=true;return "Winning bid. Complete the purchase."},again,0,"bid"+key));
+ else rows.push(wAction("Negotiate","Ask for a discount",()=>{if(ch(.58)){record.discount=x.price=Math.round(x.price*.92);return "The seller accepted an 8% reduction."}return "The seller held firm."},again,0,"haggle"+key));
+ if(!auction||x.won){
+ const pay=(down,loan)=>()=>{if(L.done.includes(key)||down>L.cash)return;L.done.push(key);L.cash-=down;buyNow(loan)};
+ rows.push(["Pay in full",moneyW(x.price),L.cash>=x.price?pay(x.price):null]);
+ if(x.k!==4&&x.price>=1000){const down=Math.round(x.price*.2);for(const years of x.k===0?(L.world==="horizon0"?[15,30,100]:[15,30]):[3,5,10]){
+ const loan=wealthLoan(p,x.name,x.price-down,years);
+ rows.push([years+" years · "+moneyW(down)+" down",loanCaption(loan),!bankruptLeft(L)&&p.score>=520&&L.cash>=down?pay(down,loan):null])
+ }}
+ }
+ }else rows.push(["Sold","New inventory next year",null]);
+ menuPages("Listing",wealthInfo(x)+novelCard("Asking price",moneyW(x.price)+" · Insurance "+moneyW(x.v*.014)+"/yr extra"),rows,back)
+}
+
+
+function wealthLoan(p,name,left,years,rate=Math.max(3,Math.round(14-(p.score-300)/50))){
+ const m=rate/1200;
+ return {name,left,years,rate,monthly:Math.ceil(left*m/(1-(1+m)**(-years*12))),miss:0}
+}
+function loanCaption(o){return moneyW(o.monthly)+"/month · "+o.rate+"% APR · "+o.years+" yr"}
+function wealthBank(){
+ const L=S.cur,p=portfolio(L),rows=[],back=wealthBank;
+ let h=novelCard("Checking · "+moneyW(L.cash),"Credit "+p.score+" / 850 · Outstanding "+moneyW(balanceParts(p)[3]+L.loan));
+ for(const a of new Set(["Savings","Retirement",...(partner(L)?["Joint account"]:[]),...(kids(L).length?["Children’s trust","College fund"]:[]),...(L.world==="horizon1"?["Time savings"]:[]),...Object.keys(p.accounts)])){
+ const amount=p.accounts[a]||0;
+ rows.push([a,moneyW(amount)+" · "+accountYield(a)+"% yearly",()=>{
+ const opts=[.1,.5,1].flatMap(f=>{
+ const deposit=Math.floor(Math.max(0,L.cash)*f),out=Math.floor(amount*f);
+ return [["Deposit "+Math.round(100*f)+"%",moneyW(deposit),deposit?()=>{p.accounts[a]=amount+deposit;L.cash-=deposit;publishAction(L,"You deposited "+moneyW(deposit)+".",back)}:null],["Withdraw "+Math.round(f*100)+"%",moneyW(out)+(a==="Retirement"&&L.age<60?" · 10% early fee":""),out?()=>{p.accounts[a]-=out;L.cash+=Math.round(out*(a==="Retirement"&&L.age<60?.9:1));publishAction(L,"You withdrew from "+a+".",back)}:null]]
+ });menuPages(a,novelCard("Balance",moneyW(amount)),opts,back)
+ }])
+ }
+ if(L.age>=18&&!L.jail&&p.score<500)rows.push(wAction("Credit rebuilding plan","Make a small secured payment · +35 points",()=>{p.score=clamp(p.score+35,300,850);return "Payment reported."},back,100,"credit"));
+ if(L.age>=18&&!L.jail&&!bankruptLeft(L)&&p.score>=500)for(const [name,mult,term,rate] of [["Credit card",.15,1,22],["Personal loan",.7,5],["Personal loan",2,10]]){
+ const o=wealthLoan(p,name,Math.round(W(L).cost*mult),term,rate);
+ rows.push(wAction(name+" · "+moneyW(o.left),loanCaption(o),()=>{p.debts.push(o);L.cash+=o.left;return name+" proceeds deposited."},back,0,"borrow"))
+ }
+ p.debts.forEach(o=>{
+ rows.push([o.name+" · "+moneyW(o.left),loanCaption(o)+(o.overdue?" · Overdue":""),()=>{
+ const neo=wealthLoan(p,o.name,o.left,Math.max(3,o.years+2));neo.asset=o.asset;
+ menuPages(o.name,novelCard("Balance",moneyW(o.left)),[wAction("Pay off","Close loan",()=>{p.debts.splice(p.debts.indexOf(o),1);p.score=clamp(p.score+10,300,850);return "Debt repaid."},back,o.left),wAction("Refinance",loanCaption(neo),()=>{Object.assign(o,neo);return "New terms signed."},back,Math.ceil(o.left*.015),"refinance")],back)
+ }])
+ });
+ if(L.age>=18&&(L.cash<0||p.debts.length||L.loan))rows.push(["Bankruptcy court","Review consequences",()=>menuPages("Bankruptcy",novelCard("Liquidation","You lose all holdings, cash and businesses. Credit falls to 300 and borrowing is restricted."),[["Confirm liquidation","This cannot be undone",()=>{const t=bankruptEvent(L).c[0].f(L);publishAction(L,t,back)}]],back)]);
+ rows.push(["Original loans & bills","Housing, regular loans and rent",classicAssets]);menuPages("Banking",h,rows,openAssets)
+}
+function accountYield(a){return a==="Retirement"?5:a==="Time savings"?7:a==="Joint account"?1:3}
+function removeHolding(L,x,price){
+ const p=portfolio(L),o=p.debts.find(y=>y.asset===x.id);if(!p.assets.includes(x))return;
+ p.assets.splice(p.assets.indexOf(x),1);L.cash+=price;
+ if(o){let paid=Math.min(price,o.left);o.left-=paid;L.cash-=paid;delete o.asset;if(!o.left)p.debts.splice(p.debts.indexOf(o),1)}
+}
+function wealthItem(x){
+ const L=S.cur,p=portfolio(L),k=x.k,rows=[],back=()=>wealthItem(x),group=()=>wealthGroup(k),fee=r=>Math.max(1,Math.round(x.v*r));
+ if(!p.assets.includes(x))return group();
+ if(L.age<18||L.jail)return menuPages(x.name,wealthInfo(x)+novelCard("Managed holding","Full control at 18 and outside custody."),[],group);
+ const doIt=(id,title,desc,fn,cost=0)=>rows.push(wAction(title,desc,fn,back,cost,id?x.id+":"+id:""));
+ const toggle=(field,title,desc)=>doIt("",(x[field]?"Cancel ":"Add ")+title,desc,()=>{x[field]=!x[field];return title+(x[field]?" active.":" ended.")});
+ toggle("insured","insurance",moneyW(fee(.014))+"/year · Covers 80% of event damage");
+ if(x.condition<100)doIt("repair",k===1?"Restore vehicle":"Repair & restore","Return to full condition",()=>{x.v+=fee((100-x.condition)*.0015);x.condition=100;return "Restored to excellent condition."},fee((100-x.condition)*.002));
+ if(k===0){
+ if(x.residence)rows.push(["Customize your home","Rooms, upgrades and family",()=>houseDesk(x)]);
+ if(!x.tenant&&!x.commercial)doIt("",x.residence?"Move out":"Move in","Living here saves rent and ends any current lease",()=>{const on=!x.residence;p.assets.forEach(a=>a.residence=false);x.residence=on;if(on){L.ten=null;x.short=false;x.manager=false;}return on?"You moved into "+x.name+".":"You moved out."});
+ if(!x.residence){
+ toggle("manager","property manager","Automatic letting · "+moneyW(fee(.004))+"/year");
+ doIt("rent","Set rent","Cycle between 4%, 6% and 8% of value",()=>{x.rate=x.rate===4?6:x.rate===6?8:4;x.rent=fee(x.rate/100);return "Annual rent set to "+moneyW(x.rent)+"."});
+ if(x.tenant)doIt("evict","Evict "+x.tenant,"Legal fees apply",()=>{delete x.tenant;return "The unit is vacant."},fee(.004));
+ else if(!x.short)rows.push(["Interview tenants","Screen three applicants",()=>{
+ x.applicants??=Array.from({length:3},()=>[newName(L,pick(["m","f"])),rr(45,98)]);save();
+ menuPages("Applicants",wealthInfo(x),x.applicants.map(([n,r])=>[n,"References "+r+"/100",()=>{x.tenant=n;x.references=r;delete x.applicants;publishAction(L,n+" signed a lease.",back)}]),back)
+ }]);
+ if(!x.tenant&&!x.commercial)toggle("short","vacation rentals","Seasonal occupancy · up to 10% gross");
+ }
+ doIt("reno","Renovate","Improve condition and resale value",()=>{x.v+=fee(.08);x.condition=100;return "The renovation is complete."},fee(.055));
+ if(x.residence)doIt("host","Host the family","Make a memory at home",()=>{snapMoment(L,"Dinner at "+x.name);add(L,"hap",6);kids(L).forEach(r=>r.close=clamp(r.close+5));return "Everyone stayed for dessert."})
+ }
+ if(k===1){
+ doIt("paint","Repaint","Choose a fresh finish",()=>{x.color=pick(["Ocean blue","Rose gold","Racing green","Saffron"]);return "Painted "+x.color+"."},fee(.012));
+ doIt("trim","Upgrade wheels & interior","Alloy wheels and custom leather",()=>{x.trim="Alloys & leather";x.v+=fee(.015);return "Custom trim installed."},fee(.03));
+ doIt("tune","Tune performance","Gain 35 hp",()=>{x.hp+=35;return "Your car now makes "+x.hp+" hp."},fee(.04));
+ rows.push(["Personalized plates",x.plate||"Up to 8 letters or digits",()=>{sheet("Plates",'<input class="btn wide" id="plateW" maxlength="8" aria-label="Plate"><button id="plateOK" class="btn pri wide">Register</button>',back);$("plateOK").onclick=()=>{const t=$("plateW").value.toUpperCase().replace(/[^A-Z0-9]/g,"");if(t){x.plate=t;publishAction(L,"Registered "+t+".",back)}}}]);
+ doIt("show","Enter a car show","Rare and restored cars do best",()=>{const win=ch((x.condition+(x.trim?30:0))/230);if(win)add(L,"rep",7);return win?"You won best in class.":"A classic coupe took the trophy."});
+ if(dvO(L).ok)doIt("drive","Take a road trip","Drive with a friend",()=>{x.miles+=450;x.condition=clamp(x.condition-1);snapMoment(L,"Road trip in "+x.name);add(L,"hap",5);return "You took the scenic route."},60);if(dvO(L).ok)doIt("race","Track day","Race for prize money",()=>{x.miles+=180;x.condition=clamp(x.condition-5);if(ch(Math.min(.75,x.hp/1050))){L.cash+=fee(.02);return "You won the race."}return "You finished outside the podium."});else rows.push(["Driving school","Pass your test to race",openDrive]);
+ for(const r of kids(L).filter(r=>r.age>=16))if(!r.giftCar&&!p.debts.some(o=>o.asset===x.id))rows.push(["Give car to "+r.name,"Transfer ownership",()=>{r.giftCar=JSON.parse(JSON.stringify(x));removeHolding(L,x,0);rememberDay(L,r,"You gave me a car.",18);r.close=clamp(r.close+14);publishAction(L,r.name+" got the keys.",group)}])
+ }
+ if(k===2||k===3){
+ const type=k===2?"Boat":x.rotor?"Helicopter":"Airplane";
+ toggle("crew",k===2?"captain & crew":"professional pilot","Annual salary "+moneyW(fee(.026)));
+ if(k===2)rows.push(["Name your vessel","Personalize the hull",()=>{sheet("Vessel name",'<input class="btn wide" id="shipW" maxlength="28" aria-label="Boat name"><button id="shipOK" class="btn pri wide">Save name</button>',back);$("shipOK").onclick=()=>{const t=$("shipW").value.trim();if(t){x.model??=x.name;x.name=x.model+" · "+t;save();back()}}}]);if(k===3)toggle("hangar","hangar","Reduces wear · "+moneyW(fee(.009))+"/year");
+ if(x.crew||p.licenses[type]){
+ toggle("charter","charter service","Earn 6–19% of value per year · extra wear");
+ doIt("trip",k===2?"Family cruise":"Fly the family on vacation","Travel together",()=>{snapMoment(L,"A trip aboard "+x.name);add(L,"hap",10);kids(L).forEach(r=>r.close=clamp(r.close+8));if(k===2&&ch(.2)){add(L,"rep",6);return "You discovered an abandoned island!"}return "You took your family away for a week."},fee(.003));
+ if(k===2){
+ doIt("fish","Fishing tournament","Compete for a prize",()=>{if(ch(.36)){L.cash+=500;return "First place! You won "+moneyW(500)+"."}return "The big one got away."});
+ doIt("party","Host a boat party","Invite your friends",()=>{add(L,"rep",4);add(L,"hap",6);return "Your friends watched the sunset from the deck."},fee(.005))}
+ }else rows.push(["Training required","Earn a "+type+" license or hire a crew",flightSchool])
+ }
+ if(k===4){
+ if(!x.verified)doIt("verify","Professional appraisal","Verify provenance",()=>{x.verified=true;x.v=x.real?(x.name==="Garage sale painting"&&ch(.035)?12000000:fee(x.rare==="Museum grade"?4:1.2)):fee(.12);return (x.real?"Authentic":"Replica")+" · "+moneyW(x.v)},Math.min(200,fee(.025)));
+ rows.push(["Auction it","Accept the highest bid · 65–155%",()=>{const price=fee(rr(65,155)/100);removeHolding(L,x,price);publishAction(L,"Sold for "+moneyW(price)+".",group)}])
+ }
+ if(k===5){
+ if(x.name==="Airline"&&p.assets.some(a=>a.k===3))doIt("fleet","Schedule a passenger route","Fly your own aircraft",()=>{const profit=fee(.04);L.cash+=profit;return "Route receipts · "+moneyW(profit)});
+ toggle("exec","executive team","Raise expected returns · 2% salary");
+ doIt("develop","Develop a product","Chance to increase company value",()=>{if(ch(.7)){x.level++;x.v+=fee(.14);return "The launch was successful."}return "The prototype failed."},fee(.05));
+ doIt("site","Open another location","Expand your footprint",()=>{x.locations++;x.v+=fee(.19);return "New site opened."},fee(.2));
+ doIt("rival","Acquire a competitor","Add two locations and a product line",()=>{x.locations+=2;x.level++;x.v+=fee(.34);return "Acquisition complete."},fee(.38));
+ if(!x.public&&x.level<2)rows.push(["Launch IPO","Develop a successful product or acquire a competitor first",null]);if(!x.public&&x.level>=2)doIt("ipo","Launch IPO","Sell 40% · retain 60%",()=>{const amt=fee(.4);L.cash+=amt;x.v-=amt;x.public=true;x.symbol="IPO"+x.id;p.quotes.push({code:x.symbol,name:x.name,p:100,h:[100],n:0,div:2,basis:0});return "Now trading as "+x.symbol+"."});
+ }
+ if(k===6)doIt("use","Use "+x.name,"Exclusive to "+WM[x.origin].name,()=>{add(L,"hap",6);add(L,"rep",4);snapMoment(L,x.name);return "You opened "+x.name+" to visitors."});
+ const sale=fee(.9);
+ rows.push(["Sell for "+moneyW(sale),"Secured debt is paid first",()=>{removeHolding(L,x,sale);publishAction(L,"Sold "+x.name+".",group)}]);
+ menuPages(x.name,wealthInfo(x),rows,group)
+}
+function flightSchool(){
+ const L=S.cur,p=portfolio(L),rows=[];
+ for(const type of ["Boat","Airplane","Helicopter"]){
+ const hours=p.hours[type]||0,need=type==="Boat"?5:20;
+ rows.push(onceNovel("training"+type,type+" lessons",hours+" hours · Add "+(need===5?5:10),()=>{p.hours[type]=hours+(need===5?5:10);return "You logged "+p.hours[type]+" hours."},flightSchool,Math.round(W(L).cost*(need===5?.012:.066))));
+ if(!p.licenses[type])rows.push([type+" test",need+" hours required",hours>=need?()=>landingTest(type):null]);else rows.push([type+" license","Qualified",null])
+ }
+ if(p.licenses.Airplane&&p.hours.Airplane>=50&&!L.service?.active&&!L.ed.in&&!L.retired)rows.push(["Commercial pilot","Replace current job · "+moneyW(W(L).cost*6)+"/yr",()=>{if(L.job)L.jobsHeld.push(L.job.t);L.job={t:"Commercial pilot",pay:W(L).cost*6,perf:65,yrs:0,dg:1.35};publishAction(L,"Your first route starts tomorrow.",openCareer)}]);
+ menuPages("Flight & boating school",novelCard("Training log","Commercial aviation requires a plane license and 50 hours."),L.age>=18&&!L.jail?rows:[],openAssets)
+}
+function landingTest(type){
+ const L=S.cur,p=portfolio(L),boat=type==="Boat";let hits=0,tries=0,x=0;
+ closeSheet();mgOpen(type+" test",'<p>Stop in the green twice in three tries.</p><div style="background:linear-gradient(90deg,#d4d7db 34%,#087f68 34% 66%,#d4d7db 66%);height:28px"><div id="landingMarker" style="position:relative;width:5px;height:28px;background:#281546"></div></div><button id="landW" class="btn pri wide">'+(boat?"Dock":"Land")+'</button>');
+ const timer=setInterval(()=>{x=48+48*Math.sin(performance.now()/350);$("landingMarker").style.left=x+"%"},25);
+ MG={stop:()=>clearInterval(timer),quit:()=>{mgClose();flightSchool()}};
+ $("landW").onclick=()=>{if(x>=34&&x<=66)hits++;tries++;if(tries===3||hits===2){mgClose();if(hits===2)p.licenses[type]=true;publishAction(L,hits===2?type+" license earned.":"Try again.",flightSchool)}else $("landW").textContent=hits+" hits · "+(3-tries)+" tries left"}
+}
+
+
+function exchangeDesk(){
+ const L=S.cur,p=portfolio(L),rows=[["Original funds","Savings, diversified and speculative funds",openInv]];
+ if(L.age>=18)rows.push(wAction(p.adviser?"Dismiss adviser":"Hire adviser","Annual market watchlist · annual fee "+moneyW(Math.round(W(L).cost*.02)),()=>{p.adviser=!p.adviser;return p.adviser?"Adviser hired.":"Adviser dismissed."},exchangeDesk));
+ p.quotes.forEach(q=>{let last=q.h.at(-2)||q.p,delta=last?Math.round((q.p/last-1)*100):0;rows.push([q.code+" · "+q.name,q.p?moneyW(q.p)+" · "+(delta>=0?"+":"")+delta+"% · "+q.n+" owned":"Delisted",()=>stockDesk(q)])});
+ menuPages("Exchange",novelCard("Portfolio · "+moneyW(balanceParts(p)[1]),p.reports.at(-1)||"Prices update on your birthday."),rows,openAssets)
+}
+function tradeWealth(L,q,n){
+ if(!q.p||!Number.isSafeInteger(n)||!n||n< -q.n||n>0&&L.cash<q.p*n)return "Order declined.";
+ let tax=0;
+ if(n<0){const cost=Math.round(-n*q.basis/q.n);tax=Math.max(0,Math.round((-n*q.p-cost)*.15));q.basis-=cost}
+ else q.basis+=q.p*n;
+ q.n+=n;L.cash-=n*q.p+tax;
+ return (n>0?"Bought ":"Sold ")+Math.abs(n)+" "+q.code+(tax?" · Gains tax "+fmt(L,tax):"")+"."
+}
+function stockDesk(q){
+ const L=S.cur,p=portfolio(L),back=()=>stockDesk(q),rows=[],points=q.h.map((v,i)=>[q.code+" · "+(q.h.length-1-i)+" years ago",v]);
+ const h=wealthPlot(points,"stockX")+novelCard(q.name,q.n+" shares · Value "+moneyW(q.n*q.p)+" · Cost "+moneyW(q.basis)+" · Dividend "+q.div+"% · 15% tax on realized gains");
+ if(q.p&&L.age>=18&&!L.jail){
+ for(const n of [...new Set([1,10,100,Math.max(0,Math.floor(L.cash/q.p)),-1,-Math.floor(q.n/2),-q.n])].filter(n=>n&&n>=-q.n)){
+ rows.push([(n>0?"Buy ":"Sell ")+Math.abs(n),moneyW(Math.abs(n)*q.p),n<0||L.cash>=q.p*n?()=>publishAction(L,tradeWealth(L,q,n),back):null])}
+ rows.push(wAction("",q.auto?"Stop annual purchase":"Auto-invest 5% of available cash each year",()=>{q.auto=!q.auto;return "Annual instructions updated."},back));rows.at(-1)[0]="Recurring order";
+ }
+ menuPages(q.code,h,rows,exchangeDesk);bindWealth(points,"stockX")
+}
+function wealthWill(){
+ const L=S.cur,p=portfolio(L),rows=[["Will & estate","Cash shares, funeral and heirlooms",openHeir]];
+ if(L.age>=18&&!L.jail){
+ rows.push(wAction(p.cover?"Cancel life insurance":"Buy life insurance","Annual premium "+moneyW(W(L).cost*.03)+" · Adds "+moneyW(W(L).cost*2)+" to estate after one year",()=>{p.cover=!p.cover;p.coverAge=L.age;return "Life cover updated."},wealthWill));
+ for(const x of [...p.assets,...p.quotes.filter(q=>q.n)])rows.push([x.name,(x.insured?"Insured · ":"")+(heirs(L).find(y=>y.id===x.to)?.name||"Liquidate"),()=>menuPages("Beneficiary",novelCard(x.name,"Transfers count toward the inherited share. Holdings too large for that share are sold."),[["Liquidate","Distribute cash",()=>{delete x.to;save();wealthWill()}],...heirs(L).map(r=>[r.name,"Leave in kind",()=>{x.to=r.id;save();wealthWill()}]),...(x.k!=null?[["Manage coverage","Asset details",()=>wealthItem(x)]]:[])],wealthWill)])
+ }
+ menuPages("Insurance & inheritance",novelCard("Claims paid",moneyW(p.claims)),rows,openAssets)
+}
+function passWealth(L,N,k){
+ const p=L.wealth;if(!p)return;const n=portfolio(N);
+ n.track=p.track.concat([[L.name+" · Final",netWorth(L)]]).slice(-90);n.quotes=p.quotes.map(q=>({...q,h:q.h.slice(),n:0,basis:0,to:null,auto:false}));n.seq=p.seq;n.war=p.war;
+ for(const x of [...p.assets,...p.quotes]){
+ if(x.to!==k.id)continue;
+ const value=x.k==null?x.n*x.p:x.v;
+ if(!value||N.cash<value){lg(N,x.name+" was liquidated to settle the estate.");continue}
+ N.cash-=value;
+ if(x.k==null){let q=n.quotes.find(q=>q.code===x.code);q.n=x.n;q.basis=x.basis}
+ else n.assets.push({...x,owners:x.owners.concat(N.name),to:null,applicants:null,tenant:x.tenant,manager:x.manager,charter:x.crew&&x.charter});
+ lg(N,"You received "+x.name+" worth "+fmt(N,value)+" as part of your inheritance.")
+ }
+ if(k.giftCar)n.assets.push({...k.giftCar,id:++n.seq,to:null,owners:k.giftCar.owners.concat(N.name)});
+}
+function marketYear(L,p){
+ const war=!!localFront(L).war,e=localYear(L),events={
+ "War declared":{AER:24,SKY:-30,OCN:12},"Peace agreement":{SKY:32,HME:18,AER:-12},"Recession":{IDX:-18,HME:-24,VLTR:-19},"Health emergency":{MED:25,SKY:-22},"Oil discovery":{OCN:32},"Computing breakthrough":{NVA:36,VLTR:15},"Storm losses":{SHD:-30,HME:-12},"Population boom":{HME:30},"Steady trading":{}
+ };
+ const label=war&&!p.war?"War declared":!war&&p.war?"Peace agreement":e.storm?"Storm losses":pick(Object.keys(events).slice(2).concat(Array(8).fill("Steady trading")));
+ p.war=war;p.housing=events[label].HME||0;
+ let dividend=0;const messages=[];
+ for(const q of p.quotes){
+ if(!q.p)continue;
+ const volatility={IDX:9,GOV:2,ORB:53,GLD:11,AG:15}[q.code]||21;
+ const move=rr(-volatility,volatility)+(q.code==="GOV"?0:3)+(events[label][q.code]||0)+(war&&q.code==="SKY"?-6:0);
+ if(!["IDX","GOV","GLD","AG"].includes(q.code)&&!q.code.startsWith("IPO")&&ch(.005)){
+ q.p=0;q.n=0;q.basis=0;q.auto=false;messages.push(q.code+" went bankrupt.")
+ }else{
+ q.p=Math.max(1,Math.round(q.p*(1+move/100)));dividend+=Math.round(q.n*q.p*q.div/100);
+ if(move>=30)messages.push(q.code+" surged "+move+"%.");
+ if(q.auto&&L.cash>0){const n=Math.floor(L.cash*.05/q.p);if(n)tradeWealth(L,q,n)}
+ }
+ chapterKeep(q.h,q.p,40)
+ }
+ L.cash+=dividend;
+ if(p.adviser){L.cash-=Math.round(W(L).cost*.02);const best=p.quotes.filter(x=>x.p&&x.h.length>=2).sort((a,b)=>b.p/b.h.at(-2)-a.p/a.h.at(-2))[0];if(best)messages.push("Adviser watchlist · "+best.code+" led the market.")}
+ const line=L.year+" · "+label+". "+messages.join(" ")+(dividend?" Dividends "+fmt(L,dividend):"");
+ chapterKeep(p.reports,line,18);chapterKeep(novel(L).feed,line,18);
+ if(dividend||messages.length&&p.quotes.some(q=>q.n))lg(L,line);
+ return dividend
+}
+function wealthYear(L,q,before,previous){
+ const p=portfolio(L),inc=L.fin?.inc||0;
+ let receipts=Math.max(0,inc)+marketYear(L,p),paid=0;
+ for(const a of Object.keys(p.accounts))p.accounts[a]+=Math.floor(p.accounts[a]*accountYield(a)/100);
+ if(p.cover)L.cash-=Math.round(W(L).cost*.03);
+ for(const x of p.assets){
+ const operating=annualOwner(x);L.cash-=operating;
+ let gain=0;
+ if(x.k===0){
+ x.v=Math.max(100,Math.round(x.v*(1+(localYear(L).homes+p.housing/2+rr(-4,6))/100)));
+ if(x.manager&&!x.residence&&!x.tenant&&!x.short&&ch(.8)){x.tenant=newName(L,pick(["m","f"]));x.references=78}
+ if(x.tenant){gain=x.rent+(x.arrears||0);x.arrears=0;if(ch(.085)){lg(L,x.tenant+" moved out of "+x.name+".");delete x.tenant}}
+ if(x.short)gain=Math.round(x.v*rr(1,10)/100);
+ if(x.residence){if(x.beds>=kids(L).length+1)add(L,"hap",3)}
+ }else if(x.k===5){
+ const ratio=rr(-7,14)+Math.min(10,x.level+x.locations)+(x.exec?4:0);
+ gain=Math.round(x.v*(ratio-(x.exec?2:0))/100);x.profit=gain;
+ const listed=p.quotes.find(q=>q.code===x.symbol);if(listed){listed.p=Math.round(listed.p*(1+ratio/200));listed.h[listed.h.length-1]=listed.p}
+ x.v=Math.max(1,Math.round(x.v*(1+ratio/200)))
+ }else if([1,2,3].includes(x.k)){
+ if(x.k===1){x.miles+=rr(2500,14000);if(L.year-x.built===25&&x.owners.length>1)lg(L,"Your inherited "+x.name+" is now a classic. Keep it restored for appreciation.")}
+ x.condition=clamp(x.condition-rr(1,x.hangar?3:6)-(x.charter?6:0));
+ x.v=Math.round(Math.max(x.paid*.12,x.v*(x.k===1&&L.year-x.built>=25&&x.condition>=80?1.08:.95)));
+ if(x.charter&&x.condition>30)gain=Math.round(x.v*rr(6,19)/100)
+ }else if(x.k===4&&x.real)x.v=Math.round(x.v*1.04);
+ if(x.k===6&&x.origin==="horizon3"&&x.name==="Three-life policy"&&L.novel?.revived>(x.payouts||0)){x.payouts=L.novel.revived;gain=Math.round(x.paid*.5);lg(L,"Your revival policy paid "+fmt(L,gain)+".")}
+ if(x.k===6&&x.origin==="horizon1")gain=Math.round(x.v*.05);
+ x.last=gain-operating;L.cash+=gain;receipts+=Math.max(0,gain)
+ }
+ for(const o of p.debts.slice()){
+ for(let m=0;m<12&&o.left>0;m++){const due=o.left+Math.round(o.left*o.rate/1200),payment=Math.min(due,o.monthly);if(L.cash>=payment){L.cash-=payment;o.left=due-payment;paid+=payment}else{o.left=due;o.miss++}}
+ o.years=Math.max(0,o.years-1);
+ if(o.miss){p.score=clamp(p.score-55,300,850);lg(L,"Collections called about "+o.name+".");const asset=p.assets.find(x=>x.id===o.asset);
+ if(asset&&o.miss>=6){removeHolding(L,asset,Math.round(asset.v*.7));lg(L,asset.name+" was repossessed.")}
+ }else if(paid)p.score=clamp(p.score+8,300,850);
+ if(o.left<=0)p.debts=p.debts.filter(x=>x!==o);else if(o.miss){o.overdue=o.miss;o.miss=0}else o.overdue=0
+ }
+ if(L.cash<0)p.score=clamp(p.score-16,300,850);
+ if(!L.jail&&L.age>=18)wealthIncident(L,q);
+ const diff=L.cash-before;receipts=Math.max(receipts,diff+paid);p.flow=[receipts,receipts-diff];chapterKeep(p.flows,[first(L.name)+" · Age "+L.age,...p.flow],25);
+ chapterKeep(p.track,[first(L.name)+" · Age "+(L.age-1),previous],90)
+}
+
+
+function wealthIncident(L,q){
+ const p=L.wealth,options=[];
+ if(p.adviser&&ch(.04))options.push("adviser");
+ if(partner(L)&&ch(.04))options.push("card");
+ for(const x of p.assets){
+ const addCase=k=>options.push(k+":"+x.id);
+ if(x.k===0){if(x.tenant&&ch((105-x.references)/150))addCase("rent");if(ch(.045))addCase("offer");if(x.tenant&&ch(.025))addCase("treasure");if(!x.tenant&&!x.residence&&!x.short&&ch(.06))addCase("squat");if(kids(L).length>1&&x.beds>=5&&ch(.04))addCase("fight")}
+ if(x.k===1){if(kids(L).some(r=>r.age>=16&&r.age<20)&&ch(.1))addCase("teen");else if(ch((100-x.reliable)/200))addCase("repair")}
+ if(x.k===2&&ch(.09))addCase(pick(["storm","fire"]));
+ if(x.k===3&&ch(.09))addCase(x.rotor?"rotor":"engine")
+ }
+ if(options.length)q.push(wealthEvent(L,"wealth:"+pick(options)))
+}
+function wealthEvent(L,id){
+ const [,kind,key]=id.split(":"),p=portfolio(L),x=p.assets.find(a=>a.id===+key);
+ if(key&&!x)return null;
+ const ev=(t,...choices)=>({id,t,req:()=>!x||p.assets.includes(x),c:choices.map(([l,f])=>({l,f}))});
+ if(kind==="adviser")return ev("Your adviser disappeared with the client expense account.",["Report it",()=>{p.adviser=false;L.cash-=500;return "Investigators recovered most deposits. Legal costs came to "+fmt(L,500)+"."}],["Write it off",()=>{p.adviser=false;L.cash-=Math.max(0,Math.floor(L.cash*.08));return "You lost 8% of your cash."}]);
+ if(kind==="card")return ev("A hidden credit card statement arrived in your spouse’s name.",["Arrange a joint repayment plan",()=>{p.debts.push(wealthLoan(p,"Household card",Math.round(W(L).cost*.4),3,12));return "You agreed to pay it down together."}],["Demand separate accounts",()=>{if(partner(L))partner(L).close=clamp(partner(L).close-15);return "The debt stayed separate."}]);
+ if(kind==="offer"){const price=Math.round(x.v*1.12);return ev("A neighbor offered "+fmt(L,price)+" for "+x.name+".",["Accept",()=>{removeHolding(L,x,price);return "The sale closed."}],["Decline",()=>"You kept the property."])}
+ if(kind==="rent"){
+ const missed=Math.floor(x.rent/4);
+ return ev(x.tenant+" lost their job and owes "+fmt(L,missed)+" on "+x.name+".",["Forgive the rent",()=>{L.cash-=missed;add(L,"rep",6);return "You gave them a fresh start."}],["Payment plan",()=>{L.cash-=missed;x.arrears=missed;return "Repayment begins next year."}],["Evict",()=>{L.cash-=missed;delete x.tenant;return "The property is vacant."}],...(p.assets.some(a=>a.k===5)||L.shop?[["Offer work",()=>{x.references=95;return "Their first paycheck covered the rent."}]]:[]))
+ }
+ if(kind==="squat")return ev("A family moved into your vacant "+x.name+" without permission.",["Offer a lease",()=>{x.tenant="Local family";x.references=65;return "You signed a new lease."}],["Start proceedings",()=>{L.cash-=750;return "The court returned the keys."}]);
+ if(kind==="treasure")return ev("A tenant uncovered a cache of coins under the stairs.",["Split the proceeds",()=>{L.cash+=3000;add(L,"rep",4);return "You each took half."}],["Keep the coins",()=>{L.cash+=6000;delete x.tenant;return "Your tenant moved out."}]);
+ if(kind==="fight")return ev("Your children are arguing over who will inherit "+x.name+".",["Sell through the estate",()=>{delete x.to;return "The proceeds will follow your will."}],["Keep your plans private",()=>{add(L,"hap",-5);return "Nobody left dinner happy."}]);
+ const msg={teen:"Your teenager crashed the car.",storm:"Your boat struck a reef in a storm.",fire:"A fire broke out aboard your boat.",rotor:"The helicopter needs a replacement engine.",engine:"An engine warning forced an emergency landing.",repair:"The transmission failed."}[kind];
+ const bill=Math.round(x.v*.22),cover=x.insured?Math.round(bill*.8):0;
+ return ev(x.name+" · "+msg+" Repairs cost "+fmt(L,bill)+".",[[ "storm","fire"].includes(kind)?"Call rescue and repair":"Repair now",()=>{L.cash-=bill-cover;p.claims+=cover;x.accidents++;return "Back in service. Insurance paid "+fmt(L,cover)+"."}],["Accept the damage",()=>{x.v-=bill;x.condition=clamp(x.condition-32);x.accidents++;x.charter=false;return "You kept the damaged asset."}])
 }
 
 H&&H.ready?H.ready(start):start(H&&H.data||null);
