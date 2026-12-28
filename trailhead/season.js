@@ -24,7 +24,7 @@ function broadWinner(s) {
 // Republican winner-take-all states need this share of the vote. Otherwise they split delegates.
 const sweepShare = () => (g.season ? 0.5 : 0);
 // Offsets the Republican district and winner-take-all rules, which punish a crowded field.
-const partyEdge = () => (g.season && g.p && !g.rules && !general() ? 0.01 : 0);
+const partyEdge = () => (g.season && g.p && !g.rules && !general() ? 0.005 : 0);
 const levels = [
   "Political Fantasy",
   "Casual",
@@ -32,16 +32,39 @@ const levels = [
   "Political Junkie",
   "Ironman",
 ];
+const difficultyMeta = [
+  ["Political Fantasy", "+4.2 pts · +$550K/turn"],
+  ["Casual", "+1.8 pts · +$430K/turn"],
+  ["Realistic", "Standard · +$350K/turn"],
+  ["Political Junkie", "−1.2 pts · +$300K/turn"],
+  ["Ironman", "−1.9 pts · +$270K/turn · No export"],
+];
+function pickChallenge(i) {
+  const sel = $("#challenge");
+  if (!sel) return;
+  sel.selectedIndex = i;
+  document.querySelectorAll("[data-challenge]").forEach((b) =>
+    b.setAttribute("aria-pressed", +b.dataset.challenge === i),
+  );
+  previewCandidate();
+}
 function fieldSetup() {
   return (
-    '<label>Difficulty<select id="challenge">' +
+    '<select id="challenge" hidden>' +
     levels
       .map(
         (l, i) =>
           "<option " + (i === 2 ? "selected" : "") + ">" + l + "</option>",
       )
       .join("") +
-    "</select></label><p>Higher levels reduce support and weekly income. Realistic uses the standard campaign budget. Every level saves after each move. Ironman is the toughest and turns off universe export.</p>"
+    '</select><h3>Difficulty</h3><div class="moneyOptions difficultyGrid">' +
+    difficultyMeta
+      .map(
+        ([name, note], i) =>
+          `<button type=button class=ladderCard data-challenge="${i}" aria-pressed="${i === 2}" onclick="pickChallenge(${i})"><b>${name}</b><span>${note}</span></button>`,
+      )
+      .join("") +
+    "</div><p>Higher levels reduce support and turn income. Realistic uses the standard campaign budget. Every level saves after each move.</p>"
   );
 }
 function fieldStart() {

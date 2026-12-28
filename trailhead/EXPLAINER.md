@@ -62,7 +62,7 @@ Support is a share from 0 to 1, so 0.01 is one point.
 - `issueLean()` moves each county by up to 1 point per pick, using its vote and census figures.
 - Picks lead up to three of the five debates.
 - `signatureAttack()` runs on turns 4 and 15 and costs 2 momentum. Standing firm costs 1 action and returns 3.
-- Reversing a pick sets `broken`, which costs 1 point everywhere until the next campaign.
+- Reversing a pick sets `broken`, which costs 1.8 points everywhere until the next campaign.
 
 **Rivals, midterms and election desk.** These are in `season.js`.
 
@@ -77,11 +77,20 @@ Results came from a simple automated player on the default difficulty, using one
 | Mixed | about 72% | about 71% |
 | All against the party | 57% | 57% |
 
-Republicans get 1 extra point in primaries through `partyEdge()`. It offsets their delegate rules, which made the nomination much harder. In the last checks without signature issues, Democrats were nominated 66% to 73% of the time and Republicans 60% to 63%.
+Republicans get 0.5 extra points in primaries through `partyEdge()`. It offsets their delegate rules, which made the nomination harder. In `campaign17` checks without signature issues, Democrats were nominated ~70% of the time and Republicans ~73% of the time on Realistic.
+
+## Automated tests
+
+Run the zero-dependency regression suite from the repository root:
+
+```bash
+node trailhead/tests/run.js
+```
+
+GitHub Actions (`.github/workflows/trailhead-tests.yml`) runs syntax checks and this suite on pushes and pull requests affecting `trailhead/`.
 
 ## Known limits
 
-- The repository has no automated tests for this game. Testing so far used separate browser scripts.
 - The issue leanings in `issueRoots` and the party sides in `democraticSide` are estimates, not polling.
 - Positions that are not signature issues still use the older `c.preferences` formulas. Immigration, guns, trade and justice share almost the same map there, because all four depend only on how urban a county is.
 - Breaking news in `respond()` treats a signature issue like any other position.

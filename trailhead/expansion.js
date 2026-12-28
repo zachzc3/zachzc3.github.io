@@ -77,8 +77,13 @@ function configureMore() {
   };
 }
 function initMore() {
-  g.settings ??= [1, 1, 1, 1, 1, 1, 1, 0];
-  g.skills ??= Array(8).fill(1);
+  const defaultSettings = [1, 1, 1, 1, 1, 1, 1, 0];
+  g.settings = defaultSettings.map((v, i) =>
+    Number.isInteger(g.settings?.[i]) ? g.settings[i] : v,
+  );
+  g.skills = Array.from({ length: 8 }, (_, i) =>
+    Number.isInteger(g.skills?.[i]) ? clamp(g.skills[i], 0, 3) : 1,
+  );
   g.trait ??= 0;
   g.role ??= 0;
   g.startYear ??= g.year;
@@ -111,7 +116,7 @@ function initMore() {
     if (g.role === 2) g.people.forEach((p) => p.relation++);
     if (g.role === 3) {
       g.t = 12;
-      g.third = 1;
+      g.third = g.third || 1;
       g.cash += 3000;
       g.rival = g.p ? "Democratic nominee" : "Republican nominee";
     }
@@ -239,10 +244,11 @@ function planner(slot = 0) {
          stateIndex,
        )}</select></label></div>${button("Book slot", "bookSlot(" + slot + ")", !g.ap || g.done || g.watch)}`
  }
- <div id=conflict></div><p>Rallies cost $100K, town halls $50K, interviews $75K, canvassing $60K and policy speeches $90K. Flights cost $120K. Rest and fundraising are free. Leave an open slot for long trips or fly to the next stop. The itinerary runs before ballots close.</p>`,
+ <div id=conflict></div><p>Rallies cost $100K, town halls $50K, interviews $75K, canvassing $60K and policy speeches $90K. Flights cost $120K. Rest and local fundraisers (+$550K and +0.5 pts in that state) are free. Leave an open slot for long trips or fly to avoid travel fatigue. The itinerary runs before ballots close.</p>`,
   );
 }
 function bookSlot(slot) {
+  if (!g.ap || g.done || g.watch || g.plans.some((x) => x.slot === slot)) return;
   let job = $("#task").selectedIndex,
     i = $("#where").selectedIndex,
     cost = [100, 50, 75, 0, 0, 60, 120, 90][job];
@@ -256,7 +262,7 @@ function bookSlot(slot) {
   if (
     conflict ||
     cost > g.cash ||
-    (!general() && g.primary[codes[i]] && [0, 1, 5, 7].includes(job))
+    (!general() && g.primary[codes[i]] && [0, 1, 3, 5, 7].includes(job))
   ) {
     $("#conflict").textContent = conflict
       ? "Travel conflict. Leave a slot open or schedule a flight."
@@ -274,7 +280,9 @@ function bookSlot(slot) {
 const distance = (i, j) =>
   Math.hypot(...states[i].pos.map((x, k) => x - states[j].pos[k]));
 function unschedule(slot) {
+  if (g.done || g.watch) return;
   let p = g.plans.find((x) => x.slot === slot);
+  if (!p) return;
   g.cash += p.cost;
   g.ap++;
   g.plans = g.plans.filter((x) => x !== p);
@@ -282,19 +290,26 @@ function unschedule(slot) {
   planner(slot);
 }
 function runWeek() {
-  let last = g.lastStop ?? g.origin;
+  let last = g.lastStop ?? g.origin,
+    prevSlot = null;
   for (let p of g.plans.sort((a, b) => a.slot - b.slot)) {
     let key = codes[p.i],
       job = p.job,
       far = distance(last, p.i) > 230;
-    if (far && job !== 6) g.fatigue += 2;
+    // Leaving an open slot between distant stops avoids travel fatigue.
+    if (far && job !== 6 && prevSlot != null && p.slot - prevSlot === 1)
+      g.fatigue += 2;
     last = p.i;
+    prevSlot = p.slot;
     if (job === 6) continue;
     if (job === 4) {
       g.fatigue = Math.max(0, g.fatigue - 6);
       continue;
     }
-    if (job === 3) g.cash += 400 + 100 * skill(3);
+    if (job === 3) {
+      g.cash += 550 + 100 * skill(3);
+      g.boost[key] = (g.boost[key] || 0) + 0.005;
+    }
     if (job === 2) g.m += skill(5) + g.settings[3] + (g.trait === 3 ? 1 : 0);
     if ([0, 1, 5, 7].includes(job)) {
       let gain =
@@ -418,7 +433,7 @@ function respond(i) {
   newsroom();
 }
 function interview(i) {
-  if (!g.ap || g.interview === g.t) return;
+  if (!g.ap || g.done || g.watch || g.interview === g.t) return;
   g.ap--;
   g.interview = g.t;
   let gain =
@@ -500,17 +515,32 @@ function forecasts(i = stateIndex) {
     )}`,
   );
 }
-function profiles() {
-  modal(
-    "Political network",
-    `<h3>${g.name} · ${roles[g.role]}</h3><p>${traits[g.trait]} · ${g.age} years old · ${g.partyLabel}</p>
+function profiles(tab = 0) {
+  const a = totals();
+  const fieldHtml = `${general() ? "" : "<p>When rivals quit, they back whoever is winning delegates, shares their politics and has built rapport with them. Their delegates follow at a contested convention.</p>"}
  <div class=options>${join(skillsList.map((n, i) => '<div class="row line">' + n + "<b>" + [40, 60, 80, 95][skill(i)] + "</b></div>"))}</div>
- ${join(g.people.map((p, i) => `<hr><h3>${p.name} · ${p.home}</h3>${dossier(p)}<p>${p.character} · ${p.job} · ${p.age} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")}</p>${button("Joint appearance · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`,
+ ${join(g.people.map((p, i) => `<hr><h3>${p.name} · ${p.home}${general() ? "" : " · " + fmt(a[i + 1]) + " delegates"}</h3>${dossier(p)}<p>${p.character} · ${p.job} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}${p.record.length ? " · " + p.record.join(" · ") : ""}</p>${button("Joint appearance · +1 rapport, +" + (p.charm > 70 ? 2 : 1) + " mom · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`;
+  const wireHtml =
+    join(
+      g.news
+        .slice()
+        .reverse()
+        .map((n) => "<p>" + n + "</p>"),
+    ) || "<p>No campaign wire updates yet.</p>";
+  modal(
+    "Field & rivals",
+    `<h3>${g.name} · ${roles[g.role]}${general() ? "" : " · " + fmt(a[0]) + " delegates"}</h3><p>${traits[g.trait]} · ${g.age} years old · ${g.partyLabel}</p>
+ <div class=tabBar>
+   <button class="${tab === 0 ? "active" : ""}" onclick="profiles(0)">Rivals &amp; alliances</button>
+   <button class="${tab === 1 ? "active" : ""}" onclick="profiles(1)">Campaign wire (${g.news.length})</button>
+ </div>
+ ${tab === 0 ? fieldHtml : wireHtml}`,
   );
 }
 function networkMove(i, n) {
   const p = g.people[i];
-  if (!g.ap) return;
+  if (!p || !g.ap || g.done || g.watch || (n < 0 && (general() || !p.active)))
+    return;
   g.ap--;
   p.relation += n;
   if (n === 1) {
@@ -525,7 +555,7 @@ function networkMove(i, n) {
     g.year + (n > 0 ? " · Joint event" : " · Public feud") + " with " + g.name,
   );
   render();
-  profiles();
+  profiles(0);
 }
 function encyclopedia() {
   modal(
@@ -599,7 +629,6 @@ function moreTools() {
   const hasCrisis = g.crisis != null && !g.done;
   const campaignItems = [
     hqItem("Candidate dossier","Biography, finances & record","profile()"),
-    hqItem("Meet the field","Rival histories, budgets & alliances","profiles()"),
     !g.done
       ? hqItem(
           invDone ? "✓ Campaign events" : `Campaign events · ${invCount}`,
@@ -638,8 +667,7 @@ function moreTools() {
       "Track endorsements, policy pledges & Cabinet offers",
       "dealBook()",
     ),
-    hqItem("Field & news", "Primary rivals, rapport & campaign wire", "field()"),
-    hqItem("Political network", "Allies, influencers & coalition reach", "profiles()"),
+    hqItem("Field & rivals", "Rival dossiers, alliances, rapport & wire", "profiles(0)"),
   ].join("");
   const mediaItems = [
     hqItem(
@@ -668,15 +696,25 @@ function moreTools() {
     </div>
   </div>`;
 }
-function proportional(n, v, limit = 0) {
-  const max = leaderIndex(v),
+function proportional(n, v, limit = 0, salt = 0) {
+  const top = Math.max(...v),
     total = sum(v, (x) => x);
   if (!total) return v.map((_, i) => (i === 0 ? n : 0));
-  let eligible = v.map((x, i) => (i === max || x >= total * limit ? x : 0));
+  let eligible = v.map((x) => (x === top || x >= total * limit ? x : 0));
   const scale = n / sum(eligible, (x) => x),
     raw = eligible.map((x) => x * scale),
     a = raw.map(Math.floor);
-  while (sum(a, (x) => x) < n) a[leaderIndex(raw.map((x, i) => x - a[i]))]++;
+  let step = 0;
+  while (sum(a, (x) => x) < n) {
+    const rem = raw.map((x, i) => x - a[i]),
+      high = Math.max(...rem),
+      tied = rem.flatMap((x, i) => (Math.abs(x - high) < 1e-12 ? [i] : [])),
+      pick =
+        tied.length > 1
+          ? tied[Math.floor((noise(salt + 911 + step++ * 19) + 0.5) * tied.length) % tied.length]
+          : tied[0];
+    a[pick]++;
+  }
   return a;
 }
 function districtSeats(s, rows, v) {
@@ -706,9 +744,12 @@ function districtSeats(s, rows, v) {
     award(s.del - sum(seats, x => x), v, salt);
     return awards
   }
-  let a = proportional(s.del - sum(seats, (x) => x), v, 0.15);
+  const salt = codes.indexOf(s.code);
+  let a = proportional(s.del - sum(seats, (x) => x), v, 0.15, salt);
   districts.forEach((d, i) =>
-    proportional(seats[i], d, 0.15).forEach((x, j) => (a[j] += x)),
+    proportional(seats[i], d, 0.15, salt + 51 * (i + 1)).forEach(
+      (x, j) => (a[j] += x),
+    ),
   );
   return a;
 }
@@ -750,20 +791,24 @@ function ballotDesk() {
     `<p>Advanced district rules use simulated groups of counties and a 15% threshold. Caucus voters below viability realign by ideology. File by the contest turn or miss the ballot. One organizing action files every state on that date.</p>` +
       join(
         rounds.map((r, i) =>
-          button(
-            dates[i] +
-              " · " +
-              r.join(" ") +
-              " · " +
-              (g.filed?.[i] ? "Filed" : i < g.t ? "Missed" : "File"),
-            "fileRound(" + i + ")",
-            g.watch || !g.ap || i < g.t || g.filed?.[i],
-          ),
+          !r.length
+            ? ""
+            : button(
+                dates[i] +
+                  " · " +
+                  (r.length > 8 ? r.length + " contests" : r.join(" ")) +
+                  " · " +
+                  (g.filed?.[i] ? "Filed" : i < g.t ? "Missed" : "File"),
+                "fileRound(" + i + ")",
+                g.watch || !g.ap || g.done || i < g.t || g.filed?.[i],
+              ),
         ),
       ),
   );
 }
 function fileRound(i) {
+  if (g.watch || !g.ap || g.done || i < g.t || g.filed?.[i] || !rounds[i]?.length)
+    return;
   g.ap--;
   (g.filed ??= {})[i] = true;
   render();
@@ -771,7 +816,14 @@ function fileRound(i) {
 }
 function mandate() {
   let pick = +$("#pledge").value;
-  if (g.pledge != null || !g.cash || g.cash < 500 || leadsYou(pick)) return;
+  if (
+    g.pledge != null ||
+    !g.cash ||
+    g.cash < 500 ||
+    !g.people[pick]?.active ||
+    leadsYou(pick)
+  )
+    return;
   g.pledge = pick;
   commitments().push({
     kind: "role",
@@ -788,8 +840,10 @@ function mandate() {
   render();
 }
 function cabinetTalk() {
-  const open = g.people.map((_, i) => i).filter((i) => !leadsYou(i));
-  return `<hr><h3>Convention negotiations</h3><p>Before picking your running mate, pledge the Labor nomination. A $500K organizing push brings that candidate’s delegates on a contested ballot. Rivals who won more delegates than you won’t take the offer.</p>${g.pledge != null ? "<b>Agreement with " + g.people[g.pledge].name + "</b>" : open.length ? "<select id=pledge>" + join(open.map((i) => '<option value="' + i + '">' + g.people[i].name + "</option>")) + "</select>" + button("Offer Labor nomination", "mandate()", g.cash < 500 || g.watch) : "<b>No rival is open to an offer.</b>"}`;
+  const open = g.people
+    .map((p, i) => (p.active && !leadsYou(i) ? i : -1))
+    .filter((i) => i >= 0);
+  return `<hr><h3>Convention negotiations</h3><p>Before picking your running mate, pledge the Labor nomination. A $500K organizing push brings an active rival’s delegates (and any delegates endorsed to them) on a contested ballot. Rivals who won more delegates than you won’t take the offer.</p>${g.pledge != null ? "<b>Agreement with " + g.people[g.pledge].name + "</b>" : open.length ? "<select id=pledge>" + join(open.map((i) => '<option value="' + i + '">' + g.people[i].name + "</option>")) + "</select>" + button("Offer Labor nomination", "mandate()", g.cash < 500 || g.watch) : "<b>No active rival is open to an offer.</b>"}`;
 }
 function extraCalendar() {
   if (g.calendarMode === 3)
@@ -949,11 +1003,12 @@ function planPreview(career) {
   $("#timingNote").textContent = t[1];
   const missingResume = !career && $("#resume").value === "";
   $("#announce").disabled = missingResume;
-  $("#announce").textContent = !setupStep
-    ? "Next: Money & policies →"
-    : career
-      ? "Begin political career →"
-      : "Launch campaign →";
+  $("#announce").textContent =
+    setupStep !== 2
+      ? "Next: Money & policies →"
+      : career
+        ? "Begin political career →"
+        : "Launch campaign →";
   const hint = $("#launchHint");
   if (hint) {
     hint.className = missingResume ? "launchHint warn" : "launchHint";
@@ -1420,13 +1475,16 @@ function canTalk(x) {
     !g.gov &&
     !x.backing &&
     !x.walked &&
-    (general() || !g.primary[x.code])
+    (general() || (allied(x) && !g.primary[x.code]))
   );
 }
+const dealTrust = (x) =>
+  allied(x) ? Math.max(1, threshold(x) - 1) : threshold(x);
 function offerPanel(i, j) {
   const x = g.offices[i][j],
     t = termsFor(i, j),
-    needed = threshold(x) + 1;
+    needed = threshold(x) + 1,
+    minDeal = dealTrust(x);
   const promised = commitments().find(
     (d) => d.kind === "role" && d.role === t.role && !d.broken,
   );
@@ -1438,16 +1496,17 @@ function offerPanel(i, j) {
       d.issue === t.issue &&
       d.side !== t.side,
   );
-  const locked = !canTalk(x) || !x.contact;
+  const locked = !canTalk(x) || !x.contact,
+    needTrust = (x.contact || 0) < minDeal;
   const boost = endorsementGain(x) * 100;
   modal(
     "Endorsement talks · " + x.code,
     `<small>Fictional negotiation</small><h2>${x.name} · ${x.role}</h2>
- <p>Backing adds ${boost} points statewide${general() ? "" : ", with half carried into November"}. Relationship ${x.contact || 0}/${needed} for unconditional support. You can close a deal now or keep talking.</p>
- <hr><h3>Private offer · ${t.role}</h3><p>${promised ? "Reserved for " + promised.name + "." : "Promise to nominate this official if elected. A leak could cost three momentum and make other officials harder to win over."}</p>
- ${button("Promise the nomination", "signDeal(" + i + "," + j + ",1)", locked || !!promised)}
+ <p>Backing adds ${boost} points statewide${general() ? "" : ", with half carried into November"}. Relationship ${x.contact || 0}/${needed} for unconditional support (${minDeal} trust required before deal offers).${needTrust ? " Build more trust to negotiate a commitment." : " You can close a deal now or keep talking."}</p>
+ <hr><h3>Private offer · ${t.role}</h3><p>${promised ? "Reserved for " + promised.name + "." : "Promise to nominate this official if elected. A leak could cost three momentum and make other officials harder to win over." + (allied(x) ? "" : " Crossing party lines for a Cabinet offer costs 2 momentum immediately.")}</p>
+ ${button(needTrust ? "Promise the nomination · needs " + minDeal + " trust" : "Promise the nomination", "signDeal(" + i + "," + j + ",1)", locked || needTrust || !!promised)}
  <hr><h3>Public pledge · ${issues[t.issue][0]}</h3><p>${t.policy} · ${change ? "Changes your platform immediately. −1 momentum." : "Matches your current platform."} Officials who agree become easier to recruit. Opponents on this issue require more trust. Opponents can use this pledge in attack ads. ${conflict.length ? "Breaks agreements with " + conflict.map((d) => d.name).join(", ") + "." : ""}</p>
- ${button("Commit to " + t.policy, "signDeal(" + i + "," + j + ",2)", locked)}
+ ${button(needTrust ? "Commit to " + t.policy + " · needs " + minDeal + " trust" : "Commit to " + t.policy, "signDeal(" + i + "," + j + ",2)", locked || needTrust)}
  <hr><div class=tools>${x.contact >= needed ? button("Accept unconditional support", "signDeal(" + i + "," + j + ",0)", locked) : button("Build trust · 1 action", "meet(" + i + "," + j + ")", locked || !g.ap)}${button("Leave talks", "officials(" + i + ")")}</div>`,
   );
 }
@@ -1461,7 +1520,12 @@ function endorsementGain(x) {
 function signDeal(i, j, type) {
   const x = g.offices[i][j],
     t = termsFor(i, j);
-  if (!canTalk(x) || !x.contact || (!type && x.contact < threshold(x) + 1))
+  if (
+    !canTalk(x) ||
+    !x.contact ||
+    (!type && x.contact < threshold(x) + 1) ||
+    (type && x.contact < dealTrust(x))
+  )
     return;
   if (
     type === 1 &&
@@ -1470,6 +1534,7 @@ function signDeal(i, j, type) {
     )
   )
     return;
+  if (type === 1 && !allied(x)) g.m -= 2;
   if (type === 2 && g.platform[t.issue] !== t.side) {
     g.platform[t.issue] = t.side;
     g.m--;
@@ -1644,9 +1709,8 @@ function typeNote(t) {
     }[t[4]]
   );
 }
-function typeEffect(c, base) {
-  const t = archetype(),
-    d = c.demo;
+function typeEffect(c, base, t = archetype(), gen = general()) {
+  const d = c.demo;
   const local = {
     swing: 1 - 5 * Math.abs(base - 0.5),
     broad: 0,
@@ -1655,7 +1719,7 @@ function typeEffect(c, base) {
     rural: 1 - 2 * d.u,
     faith: 4 * (d.faith - 0.42),
   }[t[4]];
-  return (t[general() ? 3 : 2] + 2 * clamp(local, -1, 1)) / 100;
+  return (t[gen ? 3 : 2] + 2 * clamp(local, -1, 1)) / 100;
 }
 function opponents() {
   return (
@@ -1869,14 +1933,20 @@ function homeLayer() {
   return !general() && launchWindow() ? 2 : 1;
 }
 function firstRace() {
-  return codes.indexOf(nextRaces()[0].s.code);
+  const first = nextRaces()[0];
+  return first ? codes.indexOf(first.s.code) : 38;
 }
 function openingBrief() {
-  const { s, t } = nextRaces()[0];
+  const first = nextRaces()[0],
+    step1 = first
+      ? `<b>Win ${fmt(majority())} delegates.</b> States vote in rounds. ${first.s.name} is first, on ${dates[first.t]}.`
+      : g.settings[7] === 1
+        ? `<b>Win the national popular vote</b> on November 7 across all 50 states and D.C.`
+        : `<b>Win 270 electoral votes</b> on November 7 across all 50 states and D.C.`;
   modal(
     "Campaign launched",
     `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p></div>
-<ol class=briefSteps><li><b>Win ${fmt(majority())} delegates.</b> States vote in rounds. ${s.name} is first, on ${dates[t]}.</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li></ol>
+<ol class=briefSteps><li>${step1}</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li></ol>
 <div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
   );
   dialog.onclose = () => {
@@ -2015,9 +2085,9 @@ const moneyPolicies = [
     title: "Super PACs",
     about: "Outside groups can raise unlimited money, but they can’t coordinate their ads with you.",
     options: [
-      ["Reject them", "Rejects super PACs", { primary: 1, turn: -200 }, "Also rules out PAC receptions in the war room."],
+      ["Reject them", "Rejects super PACs", { primary: 0.7, turn: -200 }, "Also rules out PAC receptions in the war room."],
       ["Keep your distance", "Keeps its distance from super PACs", {}, "They stay out of your race."],
-      ["Welcome them", "Welcomes super PACs", { primary: -1, risk: 6, ads: 1 }, "Their ads add 4 points in a key state every turn."],
+      ["Welcome them", "Welcomes super PACs", { primary: -1, general: -0.5, risk: 6, ads: 1 }, "Their ads add 2.5 points in a key state every turn."],
     ],
   },
   {
@@ -2069,26 +2139,34 @@ const planCash = (plan) =>
 const newsRisk = (t, picks) =>
   clamp(badNews(t) + moneyEffect("risk", picks) / 100, 0.25, 0.85);
 // Super PAC ads run in the biggest state voting next, or the closest one in November.
+// Evaluates each state once and ranks by vote-margin closeness (works in 2-way and 3-way races).
+function closestStates(count = 1) {
+  const scored = states.map((state) => ({
+    state,
+    gap: Math.abs(mapShare(poll(state)) - 0.5),
+  }));
+  scored.sort((a, b) => a.gap - b.gap);
+  return scored.slice(0, count).map((x) => x.state);
+}
 function closestState() {
-  let best, distance = Infinity;
-  for (const state of states) {
-    const gap = Math.abs(poll(state).q - 0.5);
-    if (gap < distance) {
-      best = state;
-      distance = gap;
-    }
-  }
-  return best;
+  return closestStates(1)[0];
 }
 function outsideAds() {
   if (!moneyEffect("ads")) return "";
-  const next = general()
-    ? [closestState()]
-    : (rounds[g.t + 1] || [])
-        .map((code) => states[codes.indexOf(code)])
-        .sort((a, b) => b.del - a.del);
+  let next;
+  if (general()) next = [closestState()];
+  else {
+    const upcoming = (rounds[g.t + 1] || []).map(
+      (code) => states[codes.indexOf(code)],
+    );
+    next = (
+      upcoming.length
+        ? upcoming
+        : states.filter((s) => !g.primary[s.code])
+    ).sort((a, b) => b.del - a.del);
+  }
   if (!next.length) return "";
-  g.boost[next[0].code] = (g.boost[next[0].code] || 0) + 0.04;
+  g.boost[next[0].code] = (g.boost[next[0].code] || 0) + 0.025;
   return "A super PAC backing you runs ads in " + next[0].name + ".";
 }
 // How the money policies moved this turn's cash.
@@ -2124,6 +2202,7 @@ const effectTags = (f, savings) =>
     f.turn && [(f.turn > 0 ? "+" : "−") + pay(Math.abs(f.turn)) + " each turn", f.turn > 0],
     f.ads && ["Free outside ads", true],
     f.primary && [plusMinus(f.primary, f.primary % 1 ? 1 : 0) + (Math.abs(f.primary) === 1 ? " pt" : " pts") + " in primaries", f.primary > 0],
+    f.general && [plusMinus(f.general, f.general % 1 ? 1 : 0) + (Math.abs(f.general) === 1 ? " pt" : " pts") + " in November", f.general > 0],
     f.momentum && [plusMinus(f.momentum) + " momentum", f.momentum > 0],
     f.risk && [plusMinus(f.risk) + "% bad news chance", f.risk < 0],
   ].filter(Boolean);
@@ -2165,9 +2244,11 @@ function showMoney(plan, funds) {
       ),
     );
   });
-  const primary = moneyEffect("primary", moneyChoice);
+  const primary = moneyEffect("primary", moneyChoice),
+    baseTurn = [550, 430, 350, 300, 270][$("#challenge")?.selectedIndex ?? 2],
+    netTurn = baseTurn + moneyEffect("turn", moneyChoice);
   $("#moneySummary").innerHTML =
-    `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>+${pay(350 + moneyEffect("turn", moneyChoice))}</b> each turn</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(newsRisk(careerTraits(plan.career), moneyChoice) * 100)}%</b> chance of bad news</span>`;
+    `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>${netTurn >= 0 ? "+" + pay(netTurn) : "−" + pay(Math.abs(netTurn))}</b> each turn</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(newsRisk(careerTraits(plan.career), moneyChoice) * 100)}%</b> chance of bad news</span>`;
 }
 // Experience, authenticity and baggage from 0 to 100. Null for careers played out in the game and older saves.
 function careerTraits(path) {
