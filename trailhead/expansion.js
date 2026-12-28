@@ -412,9 +412,17 @@ function newsRound() {
 function newsroom() {
   let x = shocks[g.crisis],
     asked = g.interview === g.t || !g.ap || g.watch || g.done;
+  const stanceHtml = x
+    ? (() => {
+        const pos = g.platform[x[1]];
+        const label = pos < 0 ? issues[x[1]][1] : pos > 0 ? issues[x[1]][2] : "Balanced / neutral";
+        const isSig = activeSignature(x[1]);
+        return `<p class=stanceCue>Your stance: <b>${label}</b>${isSig ? ' <span class=sigBadge>Signature issue</span>' : ""}</p>`;
+      })()
+    : "";
   modal(
     "Campaign Wire · Newsroom",
-    `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2><p>Respond before the next vote. Matching your platform earns two momentum points. A neutral platform earns one. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
+    `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2>${stanceHtml}<p>Respond before the next vote. Matching your platform earns two momentum points. A neutral platform earns one. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
  <h3>Interview invitations</h3><p>One action per appearance. Pick one outlet per turn.</p>
  ${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(portrait(v)+v, "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}
  <hr>${join(g.clips.slice(0, 24).map(([d, o, h]) => "<small>" + d + " · " + o + "</small><h3>" + h + "</h3>")) || "<p>Headlines arrive after your first turn.</p>"}`,
@@ -619,6 +627,9 @@ document.addEventListener("click", (e) => {
   const grp = e.target.closest?.(".hqGroup");
   if (!grp) closeMenus();
 });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeMenus();
+});
 function hqItem(label, note, fn, cls = "") {
   return `<button class="${cls}" onclick="closeMenus();${fn}">${label}<span>${note}</span></button>`;
 }
@@ -685,6 +696,7 @@ function moreTools() {
   ].join("");
   const archiveItems = [
     hqItem("Presidential library","Election returns, approval & achievements","careerLibrary()"),
+    hqItem("Save slots","Keep up to 3 separate careers locally","savesDesk()"),
     hqItem("Campaign history", "Timeline, past maps & vote export", "historyBook()"),
     hqItem("Encyclopedia", "1788–2024 presidential election archive", "encyclopedia()"),
   ].join("");
@@ -694,7 +706,7 @@ function moreTools() {
     ${needBallot ? `<button class=hqAlert onclick="ballotDesk()">File for ballot</button>` : ""}
     ${g.watch && !g.done ? `<button onclick="simulate()">Simulate race</button>` : ""}
     <div class=hqGroups>
-      ${hqMenu("Campaign", !g.done && !invDone && invCount ? `<span class=hqPill>${invCount}</span>` : "", campaignItems)}
+      ${hqMenu("Campaign", !g.done && !invDone && invCount ? `<span class=hqPill title="${invCount} invitations available">1</span>` : "", campaignItems)}
       ${hqMenu("Polls & Data", "", pollsItems)}
       ${hqMenu("Coalition", deals ? `<span class=hqPill>${deals}</span>` : "", coalitionItems)}
       ${hqMenu("Media", hasCrisis ? `<span class="hqPill alert">!</span>` : "", mediaItems)}

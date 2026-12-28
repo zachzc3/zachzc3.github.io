@@ -686,6 +686,38 @@ test("Career age limits and launch preview preserve an active campaign", () => {
   assert.ok(c.eval("projection.cash===g.cash && projection.poll===nationwide().q"));
 });
 
+test("TV markets tooltip, yard sign suffixes, Breaking News stance cue, persistent honors, and action undo", () => {
+  const c = loadGame();
+  // TV markets tooltip (layer 7) must never return undefined
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); layer = 7;");
+  const tvTip = c.eval("tooltipInfo(states[0], states[0].cs[0], states[0].cs[0], false)");
+  assert.ok(tvTip && !tvTip.includes("undefined"), "TV markets tooltip returned: " + tvTip);
+  const calloutTip = c.eval("tooltipInfo(states[codes.indexOf('NH')], null, surveyEstimate(states[codes.indexOf('NH')]), false)");
+  assert.ok(calloutTip && !calloutTip.includes("undefined"), "Callout tooltip returned: " + calloutTip);
+
+  // Yard sign strips trailing suffixes
+  assert.equal(c.eval("signName('Alex Carter Jr.')"), "Carter");
+  assert.equal(c.eval("signName('Jordan Reyes III')"), "Reyes");
+
+  // Breaking News shows current stance & Signature issue badge
+  c.eval("g.crisis = 10; g.platform[5] = -1; g.signatures = [{ issue: 5, side: -1 }]; newsroom();");
+  const newsHtml = c.eval("dialog.innerHTML");
+  assert.ok(newsHtml.includes("Your stance:"), "Newsroom breaking card should show current stance");
+  assert.ok(newsHtml.includes("Signature issue"), "Newsroom breaking card should flag signature issues");
+
+  // Persistent honors & historical era medals survive a new campaign
+  c.eval("award('stage'); recordEraWin(2000, 'The Florida margin', 'Alex Carter', 291);");
+  c.eval("start(1, 0, 0, 15, 0, 0, 1, 1, false, {});");
+  assert.equal(c.eval("loadHonors().medals.stage"), 2028);
+  assert.equal(c.eval("loadHonors().eras[2000].ev"), 291);
+
+  // Action undo restores cash/AP on Realistic, blocked on Ironman
+  c.eval("g.challenge = 2; const cash0 = g.cash, ap0 = g.ap; action(3); undoLastAction(); globalThis._undoOk = (g.cash === cash0 && g.ap === ap0);");
+  assert.equal(c.eval("globalThis._undoOk"), true, "Undo should restore cash and AP on Realistic");
+  c.eval("g.challenge = 4; const cash1 = g.cash; action(3); undoLastAction(); globalThis._ironBlocked = (g.cash > cash1);");
+  assert.equal(c.eval("globalThis._ironBlocked"), true, "Undo must remain disabled on Ironman");
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {

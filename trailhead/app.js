@@ -211,6 +211,7 @@ let g = loadCampaign(),
   layer = 1;
 function start(...args) {
   pause();
+  clearToast(true);
   saveWarning = "";
   initializeCampaign(...args);
   if (!g.opening) dialog.close();
@@ -354,20 +355,74 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
   let clamped = Math.min(0.97, Math.max(0.03, share));
   return { n: n + extra, y: n * clamped + extra, baseN: n, baseShare: clamped, extra };
 }
+let lastActionUndo = null,
+  toastTimer = null;
+function clearToast(dropUndo = false) {
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  if (dropUndo) lastActionUndo = null;
+  const el = document.querySelector("#toast");
+  if (el && el.classList) el.classList.remove("show");
+}
+function showToast(msg, canUndo = false) {
+  if (!document.body?.appendChild) return;
+  let el = document.querySelector("#toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    document.body.appendChild(el);
+  }
+  el.innerHTML =
+    `<span>${msg}</span>` +
+    (canUndo && lastActionUndo
+      ? `<button type=button class=toastUndo onclick="undoLastAction()">Undo</button>`
+      : "");
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => clearToast(false), 4500);
+}
+function undoLastAction() {
+  if (!lastActionUndo || g.challenge === 4) return;
+  try {
+    const snap = JSON.parse(lastActionUndo.state);
+    const label = lastActionUndo.label;
+    lastActionUndo = null;
+    g = snap;
+    localStorage.trail = JSON.stringify(g);
+    render();
+    showToast("Undid: " + label, false);
+  } catch {
+    lastActionUndo = null;
+  }
+}
 function action(i) {
   let s = states[stateIndex],
     c = s.cs[county],
     k = c?.id || s.code;
   if (!g.ap || g.done || g.cash < cost(i)) return;
+  const spent = cost(i);
+  const raised = (g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100;
+  const label = [
+    `Held rally in ${c ? c.name + ", " + s.code : s.name} · −${money(spent)}`,
+    `Ran TV ads in ${s.name} · −${money(spent)}`,
+    `Opened field office in ${c ? c.name + ", " + s.code : s.name} · −${money(spent)}`,
+    `Fundraised +${money(raised)}`,
+  ][i];
+  lastActionUndo =
+    g.challenge === 4 ? null : { state: JSON.stringify(g), label };
   if (i === 0) g.fatigue += 2;
-  g.cash -= cost(i);
+  g.cash -= spent;
   g.ap--;
-  if (i === 3) g.cash += (g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100;
+  if (i === 3) g.cash += raised;
   else if (i === 2) g.field[k] = (g.field[k] || 0) + (g.bg === 0 ? 0.11 : 0.08);
   else {
     if (i === 1) {
       tvBuy(s, null);
-      return render();
+      render();
+      showToast(label, g.challenge !== 4);
+      return;
     }
     g.boost[k] =
       (g.boost[k] || 0) +
@@ -377,6 +432,7 @@ function action(i) {
           (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0)));
   }
   render();
+  showToast(label, g.challenge !== 4);
 }
 function cost(i) {
   return [g.bg === 3 ? 50 : 100, 200 + states[stateIndex].ev * 20, 150, 0][i];
@@ -459,16 +515,20 @@ function render() {
     national = nationwide()?.q ?? sum(ps, (r) => r.y) / sum(ps, (r) => r.n);
   let next = gen ? "Election Day" : roundTitle(g.t);
   let projected = sum(ps, (r) => r.won);
+  const rivalsHere =
+    !gen && !locked
+      ? g.people.filter((p) => p.active && p.target === s.code)
+      : [];
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div></div>
-${g.dossier?`<div class=brandLine style="--brand:${g.dossier.brand.color}">${g.dossier.brand.mark} &nbsp; ${g.dossier.brand.slogan}</div>`:""}${mayorStatus()}${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${g.dossier?`<div class=brandLine style="--brand:${g.dossier.brand.color}">${g.dossier.brand.mark} &nbsp; ${g.dossier.brand.slogan}${g.dossier.brand.hq?` <span class=brandHq>· HQ: ${g.dossier.brand.hq}</span>`:""}</div>`:""}${mayorStatus()}${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
-${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
+${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
 <article><aside class=pad><div class=row><small>Campaign focus</small><span class=badge>${gen ? s.ev + " EV" : s.del + " delegates"}</span></div>
 <select id=stateSelect style="font-size:17px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
 <select id=countySelect onchange="choose(stateIndex,+this.value)"><option value=-1>All counties (${s.cs.length})</option>${s.cs.map((x, i) => "<option value=" + i + " " + (i === county ? "selected" : "") + ">" + x.name + "</option>").join("")}</select>
-${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
+${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}${rivalsHere.length ? `<p class=rivalHere>Also campaigning here: <b>${rivalsHere.map((p) => p.name).join(", ")}</b></p>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
 ${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.ap} / ${g.staff.includes(0) ? 5 : 4} left${g.plans.length ? " · " + g.plans.length + " planned" : ""}</span></div><div class=actions>
 ${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { const rallyPts = ((c ? 9 : 1.3) * (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0))).toFixed(1); return `<button onclick="action(${i})" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${[c ? "+" + rallyPts + " pts in county" : "+" + rallyPts + " pts statewide", tvInfo(s, null), c ? "Mobilize " + (g.bg === 0 ? 11 : 8) + "% more voters" : "Pick a county above ↑", "National donor call"][i]}</p></div><b>${i === 3 ? "+" + money((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100) : money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · $200K · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < 200) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div></aside></article></section>
 <footer class=row><b>${ps.some((r) => r.missing) ? "Projection using national support in unpolled states" : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
@@ -566,6 +626,56 @@ function delegateLayout() {
   cachedDelegateKey = key;
   return (cachedDelegateLayout = nodes);
 }
+const northeastCallouts = ["VT", "NH", "MA", "RI", "CT", "NJ", "DE", "MD", "DC"];
+function calloutFill(s, r) {
+  if (layer === 2) {
+    const share = sum(s.cs, (c) => c.n * c.d) / sum(s.cs, (c) => c.n);
+    return shade(g.p ? 1 - share : share);
+  }
+  if (layer === 3) {
+    const topPop = Math.max(...s.cs.map((c) => c.pop));
+    return geographicColors[
+      [10000, 40000, 100000, 400000, 1000000].filter((v) => topPop >= v).length
+    ];
+  }
+  if (layer === 4 || layer === 5 || layer === 7) return paint(s, s.cs[0], r);
+  return paint(s, null, r);
+}
+function tooltipInfo(s, c, r, statewide) {
+  const f = format(s);
+  if (statewide || !c) {
+    if (layer === 2) {
+      const share = sum(s.cs, (x) => x.n * x.d) / sum(s.cs, (x) => x.n);
+      return pct(g.p ? 1 - share : share) + " party share";
+    }
+    if (layer === 3) return fmt(s.pop) + " residents";
+    if (layer === 4)
+      return f.access + " " + (f.caucus ? "caucus" : "primary") + " · " + f.rule;
+    if (layer === 5) return s.ev + " EV";
+    if (layer === 7) return s.cs[0].tv + " · Approximate TV market";
+    return (
+      (r.missing || r.masked
+        ? "No state poll"
+        : pct(r.q) + (layer === 0 ? " vote" : " statewide")) +
+      " · " +
+      (general() ? s.ev + " EV" : s.del + " delegates")
+    );
+  }
+  return [
+    r.masked
+      ? c.tv + " · TV market"
+      : r.n
+        ? pct(r.q) + " vote"
+        : "No returns",
+    pct(r.q) + " statewide",
+    pct(g.p ? 1 - c.d : c.d) + " party share",
+    fmt(c.pop) + " residents · " + (c.city || c.zone),
+    f.access + " " + (f.caucus ? "caucus" : "primary") + " · " + f.rule,
+    s.ev + " EV",
+    "",
+    c.tv + " · Approximate TV market",
+  ][layer];
+}
 function draw(ps) {
   let svg = $("#atlas"),
     tip = $("#tip");
@@ -600,21 +710,46 @@ function draw(ps) {
         "viewBox",
         [x - w * 0.06, y - h * 0.06, w * 1.12, h * 1.12].join(" "),
       );
-    } else
-      svg.innerHTML += states
-        .map((s, i) =>
-          ["DC", "DE", "RI", "CT", "NJ", "MD", "MA", "VT", "NH", "HI"].includes(
-            s.code,
+    } else {
+      svg.innerHTML +=
+        states
+          .map((s, i) =>
+            ["DC", "DE", "RI", "CT", "NJ", "MD", "MA", "VT", "NH", "HI"].includes(
+              s.code,
+            )
+              ? ""
+              : `<text x="${s.pos[0]}" y="${s.pos[1] + 4}" pointer-events="none" text-anchor="middle" font-family="I" font-size="13" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke" fill="#193143">${s.code}${layer === 1 && !ps[i].missing && s.ev >= 5 && !["MD", "NJ", "MA", "CT", "DE", "RI"].includes(s.code) ? '<tspan x="' + s.pos[0] + '" dy="12" font-size="10">' + (!general() || g.third ? (() => { const m = Math.round((margin(ps[i]) / (ps[i].n || 1)) * 100); return (m > 0 ? "+" : m < 0 ? "−" : "") + Math.abs(m); })() : Math.round(ps[i].q * 100) + "%") + "</tspan>" : ""}</text>`,
           )
-            ? ""
-            : `<text x="${s.pos[0]}" y="${s.pos[1] + 4}" pointer-events="none" text-anchor="middle" font-family="I" font-size="13" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke" fill="#193143">${s.code}${layer === 1 && !ps[i].missing && s.ev >= 5 && !["MD", "NJ", "MA", "CT", "DE", "RI"].includes(s.code) ? '<tspan x="' + s.pos[0] + '" dy="12" font-size="10">' + (!general() || g.third ? (() => { const m = Math.round((margin(ps[i]) / (ps[i].n || 1)) * 100); return (m > 0 ? "+" : m < 0 ? "−" : "") + Math.abs(m); })() : Math.round(ps[i].q * 100) + "%") + "</tspan>" : ""}</text>`,
-        )
-        .join("");
+          .join("") +
+        northeastCallouts
+          .map((code, idx) => {
+            const i = codes.indexOf(code),
+              st = states[i],
+              y = 158 + idx * 24,
+              fill = calloutFill(st, ps[i]),
+              mTag =
+                layer === 1 && !ps[i].missing
+                  ? " " +
+                    (!general() || g.third
+                      ? (() => {
+                          const m = Math.round((margin(ps[i]) / (ps[i].n || 1)) * 100);
+                          return (m > 0 ? "+" : m < 0 ? "−" : "") + Math.abs(m);
+                        })()
+                      : Math.round(ps[i].q * 100) + "%")
+                  : "";
+            return `<g class="callout"><line x1="${st.pos[0]}" y1="${st.pos[1]}" x2="944" y2="${y + 10}" stroke="#9db0b8" stroke-width="1" stroke-dasharray="2 2" pointer-events="none"/><rect class="county" data-i="${i}" x="944" y="${y}" width="54" height="20" rx="4" fill="${fill}" stroke="${i === stateIndex ? "#172c3b" : "#ffffff"}" stroke-width="${i === stateIndex ? 2.2 : 1.2}"/><text x="971" y="${y + 14}" pointer-events="none" text-anchor="middle" font-family="I" font-size="10" font-weight="700" stroke="white" stroke-width="2.6" paint-order="stroke" fill="#193143">${code}${mTag}</text></g>`;
+          })
+          .join("");
+    }
   }
   svg.onclick = (e) => {
     let { i, j } = e.target.dataset;
     if (i != null)
-      choose(+i, zoom || layer === 7 ? +j : -1, layer !== 7 || zoom);
+      choose(
+        +i,
+        j != null && (zoom || layer === 7) ? +j : -1,
+        layer !== 7 || zoom || j == null,
+      );
   };
   svg.onmousemove = (e) => {
     let { i, j } = e.target.dataset;
@@ -623,33 +758,15 @@ function draw(ps) {
       return;
     }
     let s = states[i],
-      c = s.cs[j],
-      r = statewide ? ps[i] : ps[i].rows[j],
-      f = format(s);
-    let info = statewide
-      ? (r.missing ? "No state poll" : pct(r.q) + " statewide") +
-        " · " +
-        s.del +
-        " delegates"
-      : [
-          r.masked
-            ? c.tv + " · TV market"
-            : r.n
-              ? pct(r.q) + " vote"
-              : "No returns",
-          pct(r.q) + " statewide",
-          pct(g.p ? 1 - c.d : c.d) + " party share",
-          fmt(c.pop) + " residents · " + (c.city || c.zone),
-          f.access + " " + (f.caucus ? "caucus" : "primary") + " · " + f.rule,
-          s.ev + " EV",
-          c.tv + " · Approximate TV market",
-        ][layer];
+      c = j != null ? s.cs[j] : null,
+      r = statewide || !c ? ps[i] : ps[i].rows[j],
+      info = tooltipInfo(s, c, r, statewide);
     tip.textContent =
-      (statewide ? s.name : c.name + ", " + s.code) + " · " + info;
+      (statewide || !c ? s.name : c.name + ", " + s.code) + " · " + info;
     Object.assign(tip.style, {
       display: "block",
       left: Math.min(innerWidth - 240, e.clientX + 12) + "px",
-      top: e.clientY - 48 + "px",
+      top: Math.max(8, e.clientY - 48) + "px",
     });
   };
   svg.onmouseleave = () => (tip.style.display = "none");
@@ -935,7 +1052,9 @@ function setup(settings = false) {
  <div id=reviewPage class=paper hidden><div id=mayorSummary hidden></div><div id=reviewBody></div></div>
  <section id=assessment hidden></section>
  <div id=rulesPage hidden><h2>Campaign settings</h2>${fieldSetup()}${scenarioForm()}</div>
- <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button id=setupBack onclick="setupPage(setupStep-1)">← Back</button><button class=gold id=announce onclick="setupNext()">Launch campaign →</button></div></div></section>`;
+ <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button id=setupBack onclick="setupPage(setupStep-1)">← Back</button><button type=button id=quickReview hidden onclick="setupPage(6)">Quick review →</button><button class=gold id=announce onclick="setupNext()">Launch campaign →</button></div></div></section>`;
+  clearToast(true);
+  visitedSteps = new Set([0]);
   launchCounties();
   $("#setupForm").onchange = (event) => {
     const el=event.target;
@@ -3075,6 +3194,7 @@ function downBallot(midterm = false) {
   );
 }
 function advance() {
+  clearToast(true);
   if (launchWindow()) {
     runWeek();
     g.firstReleases = true;
@@ -3394,7 +3514,7 @@ function night() {
    .join(
      " · ",
    )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed</span></div><progress max=538 value=${totals[0]}></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Calls wait until a lead exceeds remaining ballots. Ranked races wait for all returns.</p></article>
- <section class=grid><article class=map><svg id=atlas viewBox="-12 -5 1000 632"></svg>${button("← National map", "home()")}</article>
+ <section class=grid><article class=map><svg id=atlas viewBox="-12 -5 1018 632"></svg>${button("← National map", "home()")}</article>
  <article class=pad><h2>${s.name} · ${s.ev} EV</h2><p>${r.called ? "Called for " + names()[leaderIndex(r.a)] : "Counting"} · ${fmt(r.left)} outstanding</p><select onchange="choose(stateIndex,+this.value)"><option value=-1>Statewide</option>${join(s.cs.map((c, i) => `<option value=${i} ${county === i ? "selected" : ""}>${c.name}</option>`))}</select>${shares(a)}<p>${fmt(a.n)} votes counted · ${fmt((county < 0 ? g.final[s.code] : g.final[s.code].rows[county]).n - a.n)} left</p>${r.left && !g.third ? "<p>To win this state you need " + (needed <= 0 ? "no more votes" : needed > r.left ? "more votes than remain" : pct(needed / r.left) + " of outstanding ballots") + ".</p>" : ""}<hr><h3>Closest reporting states</h3>${join(
    states
      .filter((s, i) => ps[i].n)
@@ -3457,7 +3577,10 @@ function certify() {
   if (g.scenario?.year===g.year) {
     const r=g.final[g.scenario.code];
     g.scenario.complete=g.won && r.v[0]>Math.max(...r.v.slice(1));
-    if (g.scenario.complete) award("challenge");
+    if (g.scenario.complete) {
+      award("challenge");
+      recordEraWin(g.scenario.year, g.scenario.title, g.name, ev);
+    }
     g.library.at(-1).challenge+=g.scenario.complete?" · Completed":" · Missed";
   }
   render();
@@ -4198,9 +4321,13 @@ function captionFor(i) {
 }
 function mainMenu() {
   pause();
+  clearToast(true);
   dialog.close();
   $("#tip").style.display = "none";
   const saved = !!g.people;
+  const meta = loadHonors();
+  const honorCount = Object.keys({ ...meta.medals, ...(g.medals || {}) }).length;
+  const slotCount = loadSlots().filter(Boolean).length;
   const stage = g.gov
     ? "Presidency"
     : g.stage
@@ -4234,7 +4361,7 @@ function mainMenu() {
  <button onclick="setup(true)">Settings</button>
  <button onclick="menuHelp()">How to play <b>?</b></button>
  </div></div>
- <div class=driveBottom><button class=link onclick="photoCredits()">Photo archive & sources ↗</button>
+ <div class=driveBottom><div class=driveLinks><button class=link onclick="photoCredits()">Photo archive & sources ↗</button><button class=link onclick="careerLibrary()">Honors & library · ${honorCount}/${Object.keys(honors).length}</button><button class=link onclick="savesDesk()">Save slots${slotCount ? " · " + slotCount : ""}</button></div>
  <div><div id=reelCaption>${captionFor(0)}</div>
  <div class=reelButtons><button aria-label="Previous photograph" onclick="photoAt(frame-1);if(reelTimer)playReel()">←</button><span id=frameCount>1 / ${reelPhotos.length}</span><button aria-label="Next photograph" onclick="photoAt(frame+1);if(reelTimer)playReel()">→</button><button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
   stopReel();
@@ -4280,7 +4407,7 @@ function photoCredits() {
     `<p>Browse all ${catalog.length} photographs. Each opening shuffles the full collection of public appearances and portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
   );
 }
-let setupStep = 0, settingsReturn = 0;
+let setupStep = 0, settingsReturn = 0, visitedSteps = new Set([0]);
 function setupNext() {
   if(setupStep===6)return launch();
   setupPage(setupStep===7?settingsReturn:setupStep+1);
@@ -4292,10 +4419,13 @@ function setupPage(page) {
   if(page>2 && page<7 && validatePath())page=2;
   if(page===6 && !$("#age").checkValidity())page=0;
   setupStep=page;
+  if(page<7)visitedSteps.add(page);
   pages.forEach((id,i)=>{
     $("#"+id+"Page").hidden=i!==page;
-    $("#step"+i).className=i===page?"gold":"";
-    $("#step"+i).setAttribute("aria-current",i===page?"step":"false");
+    const btn=$("#step"+i);
+    btn.className=i===page?"gold":"";
+    btn.setAttribute("aria-current",i===page?"step":"false");
+    if(i<7)btn.textContent=(i!==page && visitedSteps.has(i)?"✓ ":i+1+" · ")+steps[i];
   });
   $("#setupTitle").textContent=["Design your candidate","Your background","Build your career","Set your platform","Fund your campaign","Campaign branding","Review your campaign","Campaign settings"][page];
   $("#setupBack").hidden=page===0||page===7;

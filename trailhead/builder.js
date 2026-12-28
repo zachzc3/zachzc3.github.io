@@ -127,8 +127,13 @@ function brandFields(){
 function brandData(){
   return {slogan:valueText("slogan","A future we share"),nickname:valueText("nickname"),color:colorsBrand[$("#brandColor").selectedIndex],mark:marks[$("#mark").selectedIndex],hq:valueText("hqCity",selectedText("town")),manager:selectedText("manager").split(" ·")[0],message:valueText("message","Opportunity in every community")};
 }
+function signName(name){
+  const parts=String(name||"").trim().split(/\s+/);
+  while(parts.length>1 && /^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts.at(-1)))parts.pop();
+  return parts.at(-1)||name;
+}
 function campaignArt(name,look,age,b,year,office="President"){
-  return `<div class=artPair style="--brand:${b.color}"><section class=yard><small>${b.mark} &nbsp; FOR ${office.toUpperCase()} &nbsp; ${b.mark}</small><strong>${name.split(" ").at(-1)}</strong><b>${b.slogan}</b></section>
+  return `<div class=artPair style="--brand:${b.color}"><section class=yard><small>${b.mark} &nbsp; FOR ${office.toUpperCase()} &nbsp; ${b.mark}</small><strong>${signName(name)}</strong><b>${b.slogan}</b></section>
     <section class=poster>${portrait(name,age,look,true)}<div><small>${b.mark} &nbsp; ${year}</small><strong>${name}</strong><b>${b.message}</b></div></section></div>`;
 }
 function publicBio(d){
@@ -204,6 +209,11 @@ function refreshBuilder(funds){
   if(!$("#assessment").hidden)$("#assessment").innerHTML=readiness(launchPlan(),funds,d);
   if(setupStep===5)$("#artPreview").innerHTML=campaignArt(clean("#who","Alex Carter"),appearance(),+$("#age").value,d.brand,runYear()-($("#branch").hidden?0:8),$("#branch").hidden?"President":$("#local").value);
   if(setupStep===6)$("#reviewBody").innerHTML=reviewDraft();
+  const skipBtn=$("#quickReview");
+  if(skipBtn){
+    const ready=(!$("#branch").hidden || careerPath.length>0) && !warning && $("#age").checkValidity();
+    skipBtn.hidden=!(ready && setupStep>=2 && setupStep<=5);
+  }
   if(setupStep===0 || setupStep===1)$("#launchSummary").textContent=clean("#who","Alex Carter")+" · "+selectedText("town")+", "+codes[$("#origin").selectedIndex];
 }
 function randomLook(){

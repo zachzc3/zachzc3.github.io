@@ -15,16 +15,18 @@ function timeMachine(i = 5) {
   const [year,title,goal,code,third,tilt,m] = challenges[i];
   const record = snapshot.records.find(x => x.y === year);
   const [red,blue] = record?.ev || [312,226];
-  modal("Historical challenges", `<div class=eraGrid>${join(challenges.map(([y],j) =>
-    `<button aria-pressed="${j===i}" onclick="timeMachine(${j})">${y}</button>`))}</div>
-    <div class=edition><small>${year} · General election</small><h2>${title}</h2>
+  const eras = loadHonors().eras;
+  const doneCount = challenges.filter(([y]) => eras[y]).length;
+  modal("Historical challenges", `<p>${doneCount} / ${challenges.length} historical challenges completed.${g.people ? " Tip: save your current career in Save slots before starting." : ""}</p><div class=eraGrid>${join(challenges.map(([y],j) =>
+    `<button aria-pressed="${j===i}" onclick="timeMachine(${j})">${eras[y] ? "★ " : ""}${y}</button>`))}</div>
+    <div class=edition><small>${year} · General election${eras[year] ? " · ★ Completed" : ""}</small><h2>${title}</h2>
     <p>${goal}. Win the White House and carry ${code} to earn the challenge medal.</p>
     <b>Historical result · Republican ${red} EV / Democratic ${blue} EV</b></div>
     <p>Play a fictional ticket on today's electoral map. Historical totals are benchmarks. The model uses modern officials and issues, with historical county votes where available in 2008 and 2016.</p>
     <p>${third ? "Three tickets" : "Two tickets"} · ${scenarioBudget(year)===4500?"$4.5M":"$8M"} · ${m} momentum · ${tilt ? Math.abs(tilt*100).toFixed(1)+" point "+(tilt>0?"Democratic":"Republican")+" advantage" : "Standard national conditions"}</p>
     ${button("Democratic · Alex Carter","challengeStart("+i+",0)")}
     ${button("Republican · Morgan Hale","challengeStart("+i+",1)")}
-    <p>${button("Back to quick election","quickStart()")}</p>`);
+    <p>${button("Back to quick election","quickStart()")}${g.people ? " " + button("Save slots","savesDesk()") : ""}</p>`);
 }
 function scenarioBudget(year) {
   return [1980,2016].includes(year) ? 4500 : 8000;
@@ -122,7 +124,7 @@ function liveBoard(ps,totals) {
     g.night===20 ? "No electoral majority" : "Road to 270";
   return `<section class="edition broadcast"><small>Election desk · ${g.night===20?"Count complete":"Live returns"}</small>
     <h2 aria-live=polite>${title}</h2>
-    <div class=evTrack>${join(totals.map((n,i)=>`<span style="width:${n/538*100}%;background:${i===2?"#ffcf70":i===g.p?"#69baff":"#f4887d"}"></span>`))}</div>
+    <div class=evTrackWrap><span class=ev270>270 to win</span><div class=evTrack>${join(totals.map((n,i)=>`<span style="width:${n/538*100}%;background:${i===2?"#ffcf70":i===g.p?"#69baff":"#f4887d"}"></span>`))}</div></div>
     <div class=tools>${join(totals.map((n,i)=>`<b>${names()[i]} · ${n} EV</b>`))}</div>
     ${pending.length?`<h3>Closest uncalled races</h3><div class=eraGrid>${join(pending.map(({i,lead,share})=>
       button(states[i].name+" · "+pct(share)+" counted<br>"+(lead?names()[leaderIndex(ps[i].v)]+" +"+fmt(lead):"Tied"),"choose("+i+")")))}</div>`:
@@ -163,24 +165,121 @@ const honors = {
   law:["Signed into law","Pass legislation as president."],
   encore:["Second term","Take office twice."],
 };
+function loadHonors() {
+  try {
+    const raw = JSON.parse(localStorage.trailHonors || "{}");
+    return {
+      medals: raw && typeof raw.medals === "object" && raw.medals ? raw.medals : {},
+      eras: raw && typeof raw.eras === "object" && raw.eras ? raw.eras : {},
+    };
+  } catch {
+    return { medals: {}, eras: {} };
+  }
+}
+function saveHonors(data) {
+  try {
+    localStorage.trailHonors = JSON.stringify(data);
+  } catch {}
+}
+function recordEraWin(year, title, name, ev) {
+  if (g.watch) return;
+  const h = loadHonors();
+  h.eras[year] = { title, name, ev };
+  saveHonors(h);
+}
 function award(id) {
   if (g.watch) return;
-  g.medals??={};
-  if (g.medals[id]) return;
-  g.medals[id]=g.year+(g.gov?g.termYear:0);
-  g.history.push(g.medals[id]+" · Achievement · "+honors[id][0]);
+  const year = g.year + (g.gov ? g.termYear : 0);
+  g.medals ??= {};
+  if (!g.medals[id]) {
+    g.medals[id] = year;
+    g.history.push(year + " · Achievement · " + honors[id][0]);
+  }
+  const h = loadHonors();
+  if (!h.medals[id]) {
+    h.medals[id] = year;
+    saveHonors(h);
+  }
+}
+function loadSlots() {
+  try {
+    const raw = JSON.parse(localStorage.trailSlots || "[]");
+    return Array.isArray(raw) ? raw.slice(0, 3) : [];
+  } catch {
+    return [];
+  }
+}
+function saveSlots(slots) {
+  try {
+    localStorage.trailSlots = JSON.stringify(slots.slice(0, 3));
+  } catch {}
+}
+function saveToSlot(idx) {
+  if (!g.people) return;
+  const slots = loadSlots();
+  while (slots.length < 3) slots.push(null);
+  slots[idx] = {
+    name: g.name,
+    year: g.year,
+    party: g.partyLabel,
+    savedAt: new Date().toLocaleDateString(),
+    data: JSON.stringify(g),
+  };
+  saveSlots(slots);
+  savesDesk();
+}
+function loadFromSlot(idx) {
+  const slot = loadSlots()[idx];
+  if (!slot?.data) return;
+  if (g.people && !window.confirm("Load " + slot.name + " (" + slot.year + ") and replace the active slot?")) return;
+  try {
+    const parsed = normalizeCampaign(JSON.parse(slot.data));
+    if (!parsed) return;
+    g = parsed;
+    localStorage.trail = JSON.stringify(g);
+    world();
+    dialog.close();
+    render();
+  } catch {}
+}
+function clearSlot(idx) {
+  const slots = loadSlots();
+  if (!slots[idx]) return;
+  slots[idx] = null;
+  saveSlots(slots);
+  savesDesk();
+}
+function savesDesk() {
+  const slots = loadSlots();
+  while (slots.length < 3) slots.push(null);
+  const h = loadHonors();
+  const earned = Object.keys({ ...h.medals, ...(g.medals || {}) }).length;
+  const eraDone = challenges.filter(([y]) => h.eras[y]).length;
+  modal("Save slots & honors", `<p>Store up to 3 separate careers locally so you can try Historical challenges or alternate worlds without losing your main run.</p>
+    ${join(slots.map((s, i) => `<div class=recapRow><div><b>Slot ${i + 1}${s ? " · " + s.name : " · Empty"}</b><p>${s ? s.year + " · " + s.party + " · Saved " + s.savedAt : "No campaign saved here yet."}</p></div><div class=tools>${g.people ? button(s ? "Overwrite" : "Save current", "saveToSlot(" + i + ")") : ""}${s ? button("Load", "loadFromSlot(" + i + ")") + button("Clear", "clearSlot(" + i + ")") : ""}</div></div>`))}
+    <hr><p><b>All-time progress:</b> ${earned} / ${Object.keys(honors).length} career honors · ${eraDone} / ${challenges.length} historical challenges.</p>
+    <div class=tools>${button("Open Presidential library", "careerLibrary()")}${button("Close", "dialog.close()")}</div>`);
 }
 function careerLibrary() {
-  const entries=g.library||[], years=g.termLog||[];
-  const earned=Object.keys(g.medals||{}).length;
-  modal("Presidential library", `<div class=edition><small>Career collection · ${earned} / ${Object.keys(honors).length} honors</small>
-    <h2>${g.name}</h2><p>${entries.length} certified election${entries.length===1?"":"s"} · ${g.terms||0} term${g.terms===1?"":"s"} · ${g.judges||0} judicial appointments</p></div>
-    <h3>Election returns</h3>${join(entries.map((e,i)=>button(e.year+" · "+e.ev+" EV · "+pct(e.q)+(e.challenge?" · "+e.challenge:""),"recordBook("+i+")")))||"<p>Certify a general election to open its returns.</p>"}
+  const entries = g.library || [], years = g.termLog || [];
+  const meta = loadHonors();
+  const mergedMedals = { ...meta.medals, ...(g.medals || {}) };
+  const earned = Object.keys(mergedMedals).length;
+  const eraDone = challenges.filter(([y]) => meta.eras[y]).length;
+  const hasCampaign = !!g.people;
+  modal("Presidential library", `<div class=edition><small>Career collection · ${earned} / ${Object.keys(honors).length} honors · ${eraDone} / ${challenges.length} eras</small>
+    <h2>${hasCampaign ? g.name : "All-time archive"}</h2><p>${hasCampaign ? `${entries.length} certified election${entries.length===1?"":"s"} · ${g.terms||0} term${g.terms===1?"":"s"} · ${g.judges||0} judicial appointments` : "Honors and historical challenge medals persist across every campaign in this browser."}</p></div>
+    ${hasCampaign && g.dossier ? campaignArt(g.name, g.look, currentAge(), g.dossier.brand, g.year, "President") : ""}
+    ${hasCampaign ? `<h3>Election returns</h3>${join(entries.map((e,i)=>button(e.year+" · "+e.ev+" EV · "+pct(e.q)+(e.challenge?" · "+e.challenge:""),"recordBook("+i+")")))||"<p>Certify a general election to open its returns.</p>"}
     <h3>Years in office</h3>${join(years.map(y=>`<div class=rollRow><b>${y.year}</b><meter min=0 max=100 value="${y.rating}"></meter><span>${y.rating}% approval</span></div><p>${y.note}</p>`))||"<p>Annual approval and policy decisions appear here as you govern.</p>"}
-    <p>Legislation · ${(g.laws||[]).join(", ")||"No laws signed yet"}</p>
-    <h3>Career achievements</h3><div class=honorGrid>${join(Object.entries(honors).map(([id,[name,desc]])=>
-      `<div class="${g.medals?.[id]?"earned":""}"><small>${g.medals?.[id]?"★ "+g.medals[id]:"Locked"}</small><h3>${name}</h3>${desc}</div>`))}</div>
-    <p>${button("Full timeline and maps","historyBook()")}</p>`);
+    <p>Legislation · ${(g.laws||[]).join(", ")||"No laws signed yet"}</p>` : ""}
+    <h3>Career achievements (${earned} / ${Object.keys(honors).length})</h3><div class=honorGrid>${join(Object.entries(honors).map(([id,[name,desc]])=>
+      `<div class="${mergedMedals[id]?"earned":""}"><small>${mergedMedals[id]?"★ "+mergedMedals[id]:"Locked"}</small><h3>${name}</h3>${desc}</div>`))}</div>
+    <h3>Historical challenge medals (${eraDone} / ${challenges.length})</h3><div class=honorGrid>${join(challenges.map(([y,title,,code])=>{
+      const win = meta.eras[y];
+      return `<div class="${win?"earned":""}"><small>${win?"★ Won · "+win.ev+" EV":"Locked · "+code}</small><h3>${y} · ${title}</h3>${win?win.name+" carried "+code:"Win the presidency and "+code+"."}</div>`;
+    }))}</div>
+    <p>${hasCampaign ? button("Full timeline and maps","historyBook()") + " " : ""}${button("Save slots","savesDesk()")}</p>`);
 }
 
 // Fictional campaign choices inspired by the issues of each election.
