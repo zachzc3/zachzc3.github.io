@@ -515,6 +515,55 @@ test("performance: hoisted state/campaign invariants and observer closestState p
   assert.ok(res.cashFloor >= 0, "Campaign cash must never drop below $0");
 });
 
+test("portraits never emit undefined attributes even for high-bit hashes or legacy negative looks", () => {
+  const c = loadGame();
+  const keys = [
+    "Alex Carter",
+    "Jordan Reyes",
+    "Casey Whitfield",
+    "Morgan Hale",
+    "governor",
+    "senator",
+    "general",
+    "activist",
+    "representative",
+    "mayor",
+    "cabinet",
+    "vice-president",
+    "legislator",
+    "business",
+    "newcomer",
+    "old-guard",
+    "new-hope",
+    "outsider",
+    "Moderator",
+    "Franklin D. Roosevelt",
+    "John F. Kennedy",
+  ];
+  for (const key of keys) {
+    const look = c.eval(`likeness(${JSON.stringify(key)})`);
+    assert.ok(look.every((v) => Number.isInteger(v) && v >= 0), "Negative or invalid likeness for " + key + ": " + JSON.stringify(look));
+    const html = decodeURIComponent(c.eval(`portrait(${JSON.stringify(key)})`));
+    assert.ok(!html.includes("undefined"), "Portrait emitted undefined for " + key);
+  }
+  const healed = decodeURIComponent(c.eval("portrait('Legacy', 50, [-2, -1, -3, -1, -1])"));
+  assert.ok(!healed.includes("undefined"), "Legacy negative g.look must normalize cleanly");
+});
+
+test("UI copy formatting: electorate, world atlas, map captions, and wizard hint", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); county = -1; demographics();");
+  const demoHtml = c.eval("dialog.innerHTML");
+  assert.ok(!demoHtml.includes("·  ·"), "Electorate modal must not contain a double middot");
+  assert.ok(!demoHtml.includes("Household income $ "), "Household income must not have a space after $");
+  c.eval("atlas();");
+  assert.ok(c.eval("dialog.innerHTML").includes("United States · Seed "), "World atlas title should label the seed");
+  c.eval("layer = 0;");
+  assert.ok(c.eval("surveyControls()").includes("county returns"), "Layer 0 helper text should describe county returns");
+  c.eval("layer = 4;");
+  assert.ok(!c.eval("surveyControls()").includes("Polling source"), "Non-polling layers should omit polling source selector");
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {

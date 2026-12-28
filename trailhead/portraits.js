@@ -2,10 +2,16 @@
 function likeness(key) {
   let n = 17;
   for (const c of String(key)) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-  return [n%5,(n>>4)%4,(n>>8)%4,(n>>12)%3,(n>>16)%2];
+  return [n % 5, (n >>> 4) % 4, (n >>> 8) % 4, (n >>> 12) % 3, (n >>> 16) % 2];
 }
 function portrait(key, age=44, look=likeness(key), poster=false) {
-  const [tone,cut,color,suit,specs]=look;
+  const safe = Array.isArray(look) && look.length >= 5 ? look : likeness(key);
+  const norm = (v, m) => (((Math.trunc(Number(v)) || 0) % m) + m) % m;
+  const tone = norm(safe[0], 5);
+  const cut = norm(safe[1], 4);
+  const color = norm(safe[2], 4);
+  const suit = norm(safe[3], 3);
+  const specs = norm(safe[4], 2);
   const skin=['#ffd2ae','#dfa078','#b87350','#8e5039','#603425'][tone];
   const hair=age>=65?'#d6d1c7':age>=55?'#888080':['#231e29','#64362a','#c58b48','#9e4930'][color];
   const coat=['#182e50','#742c41','#195058'][suit];

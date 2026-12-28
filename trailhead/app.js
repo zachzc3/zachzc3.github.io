@@ -456,13 +456,13 @@ function render() {
   let next = gen ? "Election Day" : roundTitle(g.t);
   let projected = sum(ps, (r) => r.won);
   $("main").innerHTML =
-    `<div class="hero row"><div>${playerPortrait()}<div class=label>★ &nbsp; ${g.year} &nbsp; / &nbsp; ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} · ${g.done ? "Race complete" : "Campaign HQ"}</h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div><div class=row><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} &nbsp; →</button></div></div>
+    `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div></div>
 ${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
 <article><aside class=pad><div class=row><small>Campaign focus</small><span class=badge>${gen ? s.ev + " EV" : s.del + " delegates"}</span></div>
-<select id=stateSelect style="font-size:20px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
+<select id=stateSelect style="font-size:17px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
 <select id=countySelect onchange="choose(stateIndex,+this.value)"><option value=-1>All counties (${s.cs.length})</option>${s.cs.map((x, i) => "<option value=" + i + " " + (i === county ? "selected" : "") + ">" + x.name + "</option>").join("")}</select>
 ${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
 ${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.ap} / ${g.staff.includes(0) ? 5 : 4} left${g.plans.length ? " · " + g.plans.length + " planned" : ""}</span></div><div class=actions>
@@ -1284,9 +1284,16 @@ function demographics() {
     list = x ? [x] : s.cs,
     avg = (k) => sum(list, (c) => c.n * c.demo[k]) / sum(list, (c) => c.n),
     u = avg("u");
+  const profileBits = [
+    "Population " + fmt(sum(list, (c) => c.pop)),
+    x ? x.city || x.zone : "",
+    "Voter profile",
+    u > 0.72 ? "Urban" : u > 0.48 ? "Suburban" : u > 0.24 ? "Exurban" : "Rural",
+    x ? "Market " + x.zone : "State average",
+  ].filter(Boolean);
   modal(
     (x?.name || s.name) + " electorate",
-    `<p>Population ${fmt(sum(list, (c) => c.pop))} · ${x ? x.city || x.zone : ""} · Voter profile · ${u > 0.72 ? "Urban" : u > 0.48 ? "Suburban" : u > 0.24 ? "Exurban" : "Rural"} · ${x ? "Market " + x.zone : "State average"}</p>${Object.entries(
+    `<p>${profileBits.join(" · ")}</p>${Object.entries(
       {
         College: "education",
         "Age 65+": "senior",
@@ -1298,7 +1305,7 @@ function demographics() {
       .map(([l, k]) => `<div class="row line">${l}<b>${pct(avg(k))}</b></div>`)
       .join(
         "",
-      )}<p>Household income $ ${fmt(avg("income") * 1000)} · Baseline Democratic share ${pct(sum(list, (c) => c.n * c.d) / sum(list, (c) => c.n))}</p><p><a href="https://www.openintro.org/data/index.php?data=county_complete">OpenIntro</a> · 2019 bachelor’s degrees, seniors, median household income and unemployment. Density uses 2010 figures. State summaries weight counties by 2024 votes. Worship, turnout and issue preferences are simulated. Platform impact ${((100 * sum(list, (c) => c.n * alignment(c))) / sum(list, (c) => c.n)).toFixed(2)} points including scenario effects.</p>`,
+      )}<p>Household income $${fmt(avg("income") * 1000)} · Baseline Democratic share ${pct(sum(list, (c) => c.n * c.d) / sum(list, (c) => c.n))}</p><p><a href="https://www.openintro.org/data/index.php?data=county_complete">OpenIntro</a> · 2019 bachelor’s degrees, seniors, median household income and unemployment. Density uses 2010 figures. State summaries weight counties by 2024 votes. Worship, turnout and issue preferences are simulated. Platform impact ${((100 * sum(list, (c) => c.n * alignment(c))) / sum(list, (c) => c.n)).toFixed(2)} points including scenario effects.</p>`,
   );
 }
 const names = () =>
@@ -1486,11 +1493,11 @@ function shares(r) {
     ) +
     "</div>" +
     join(
-      names().map((n, i) =>
-        r.v[i]
-          ? `<div class="row line"><span><i class=dot style="background:${palette[i]}"></i>${n}</span><b>${pct(r.v[i] / r.n)}</b></div>`
-          : "",
-      ),
+      names().map((n, i) => {
+        if (!r.v[i]) return "";
+        const share = pct(r.v[i] / r.n);
+        return `<div class="row line${i === 0 ? " selfPoll" : ""}"><span><i class=dot style="background:${palette[i]}"></i>${n}${i === 0 ? ' <small class=youTag>(You)</small>' : ""}</span><b>${share}</b></div>`;
+      }),
     )
   );
 }
@@ -1635,7 +1642,7 @@ function atlas() {
   let s = states[stateIndex],
     f = format(s);
   modal(
-    "United States · " + g.worldSeed,
+    "United States · Seed " + g.worldSeed,
     `<p>${["2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · ${g.partyLabel} · ${s.name}</p>
  <div class=tools>${[3, 4, 5, 2].map((v, i) => button(["Population", "Formats", "EV", "Party vote"][i], "dialog.close();layer=" + v + ";home()")).join("")}</div>
  <p>${fmt(s.pop)} people · ${s.ev} EV (${s.ev - votes[stateIndex] >= 0 ? "+" : ""}${s.ev - votes[stateIndex]} vs. current map) · ${s.del} delegates</p>
@@ -4139,7 +4146,7 @@ function photoByline(a) {
   return (
     credit +
     license +
-    ' · <a href="' +
+    ' · <a class=sourceLink href="' +
     a[6] +
     '" target="_blank" rel="noopener">Source ↗</a>'
   );

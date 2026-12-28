@@ -1015,7 +1015,9 @@ function planPreview(career) {
   if (hint) {
     hint.className = missingResume ? "launchHint warn" : "launchHint";
     hint.innerHTML = missingResume
-      ? 'Pick at least one role to continue. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
+      ? setupStep === 0
+        ? 'Pick at least one role to continue. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
+        : 'Pick at least one role in Step 1 to continue. <button type=button class=link onclick="focusResume()">← Choose role</button>'
       : g.people
         ? r[1] + " Launching replaces your saved campaign."
         : r[1];
@@ -1245,9 +1247,24 @@ function surveyEstimate(s, mode = g.surveyMode) {
   };
 }
 function surveyControls() {
-  if (layer === 2)
-    return `<div class="pad mapNote">Teal counties lean toward your party.${launchWindow() ? " State polls arrive after your launch." : ""}</div>`;
-  return `<div class="pad row" style="flex-wrap:wrap;gap:8px;padding-block:10px;background:#edf6f3"><span class=mapNote>Simulated polls. Gray states have no poll yet.</span><select aria-label="Polling source" style="width:auto;max-width:100%" onchange="g.surveyMode=+this.value;render()">${["Published + internal", "Published only", "Internal · public fallback"].map((x, i) => '<option value="' + i + '" ' + (g.surveyMode === i ? "selected" : "") + ">" + x + "</option>").join("")}</select><button class=link onclick="forecasts()">Poll releases →</button></div>`;
+  const staticNotes = {
+    2: `Teal counties lean toward your party.${launchWindow() ? " State polls arrive after your launch." : ""}`,
+    3: "Darker counties have larger voting populations. Click any state to zoom in.",
+    4: "Colors show each state’s contest format (open, mixed, closed, or caucus).",
+    5: "Darker states award more electoral votes in November.",
+    7: "Colors group approximate media markets shared by regional TV ads.",
+  };
+  if (staticNotes[layer])
+    return `<div class="pad mapNote">${staticNotes[layer]}</div>`;
+  const note =
+    layer === 0
+      ? launchWindow()
+        ? "Advance to launch early state polls. Completed contests show county returns."
+        : "Completed contests show county returns; gray states haven’t voted yet."
+      : layer === 6
+        ? "Circle size shows delegate weight; color shows simulated polling margin."
+        : "Simulated polls. Gray states have no poll yet.";
+  return `<div class="pad row" style="flex-wrap:wrap;gap:8px;padding-block:10px;background:#edf6f3"><span class=mapNote>${note}</span><select aria-label="Polling source" style="width:auto;max-width:100%" onchange="g.surveyMode=+this.value;render()">${["Published + internal", "Published only", "Internal · public fallback"].map((x, i) => '<option value="' + i + '" ' + (g.surveyMode === i ? "selected" : "") + ">" + x + "</option>").join("")}</select><button class=link onclick="forecasts()">Poll releases →</button></div>`;
 }
 const pollTiers = [
   ["Quick", 35, 350],
