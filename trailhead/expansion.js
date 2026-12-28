@@ -698,8 +698,12 @@ function districtSeats(s, rows, v) {
   );
   if(g.p && !g.rules){
     const awards=v.map(()=>0)
-    districts.forEach((d,i)=>awards[leaderIndex(d)]+=seats[i])
-    awards[leaderIndex(v)]+=s.del-sum(seats,x=>x)
+    const salt = codes.indexOf(s.code);
+    const award = (n, votes, key) => {
+      if (n) splitLeaders(n, votes, key).forEach((x, j) => awards[j] += x);
+    };
+    districts.forEach((d, i) => award(seats[i], d, salt + 51 * (i + 1)));
+    award(s.del - sum(seats, x => x), v, salt);
     return awards
   }
   let a = proportional(s.del - sum(seats, (x) => x), v, 0.15);
@@ -2065,10 +2069,21 @@ const planCash = (plan) =>
 const newsRisk = (t, picks) =>
   clamp(badNews(t) + moneyEffect("risk", picks) / 100, 0.25, 0.85);
 // Super PAC ads run in the biggest state voting next, or the closest one in November.
+function closestState() {
+  let best, distance = Infinity;
+  for (const state of states) {
+    const gap = Math.abs(poll(state).q - 0.5);
+    if (gap < distance) {
+      best = state;
+      distance = gap;
+    }
+  }
+  return best;
+}
 function outsideAds() {
   if (!moneyEffect("ads")) return "";
   const next = general()
-    ? states.slice().sort((a, b) => Math.abs(poll(a).q - 0.5) - Math.abs(poll(b).q - 0.5))
+    ? [closestState()]
     : (rounds[g.t + 1] || [])
         .map((code) => states[codes.indexOf(code)])
         .sort((a, b) => b.del - a.del);

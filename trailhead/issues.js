@@ -63,6 +63,8 @@ const issueBase = (pick, inGeneral, party) =>
     : partyLine(party, pick) *
       (inGeneral ? -issueWeight.general : issueWeight.primary);
 const signatureOn = (i) => g.signatures?.find((x) => x.issue === i);
+// Broken picks still replace ordinary alignment, but lose debate privileges.
+const activeSignature = (i) => g.signatures?.some(x => x.issue === i && !x.broken);
 function signatureSupport(c) {
   if (!g.signatures?.length) return 0;
   return (
