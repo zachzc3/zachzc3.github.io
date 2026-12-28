@@ -2187,11 +2187,20 @@ function borrowPath(i) {
     `You’re following ${name}’s path (${configuration().age} at launch). Change any years you like.`;
   $("#careerBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
+// Trait explanations the player has opened, kept while the timeline redraws.
+const openWhy = new Set();
+function toggleWhy(button, name) {
+  const show = !openWhy.has(name);
+  if (show) openWhy.add(name);
+  else openWhy.delete(name);
+  button.setAttribute("aria-expanded", show);
+  button.closest(".meter").querySelector(".meterWhy").hidden = !show;
+}
 function traitMeters(rows) {
   return `<div class=traitMeters>${join(
     rows.map(
       ([name, value, effect, why]) =>
-        `<div class="meter ${name.toLowerCase()}"${why ? ` title="${why}"` : ""}><b>${name}${why ? '<span class=meterHelp aria-hidden="true">?</span>' : ""}</b><span class=bar><i style="width:${value}%"></i></span><small>${effect}</small>${why ? `<span class=meterWhy>${why}</span>` : ""}</div>`,
+        `<div class="meter ${name.toLowerCase()}"><b>${name}${why ? `<button type=button class=meterHelp aria-label="What moves ${name}?" aria-expanded=${openWhy.has(name)} title="${why}" onclick="toggleWhy(this,'${name}')">?</button>` : ""}</b><span class=bar><i style="width:${value}%"></i></span><small>${effect}</small>${why ? `<span class=meterWhy ${openWhy.has(name) ? "" : "hidden"}>${why}</span>` : ""}</div>`,
     ),
   )}</div>`;
 }
@@ -2375,6 +2384,12 @@ function pickResume(i) {
       careerPath = before;
       return careerNote("There’s no room for another role. Shorten one first.");
     }
+    // Show the new role's number, not the remove sign, until the pointer or focus leaves.
+    const card = document.querySelectorAll(".pathCard")[i],
+      settle = () => card.classList.remove("justPicked");
+    card.classList.add("justPicked");
+    card.addEventListener("pointerleave", settle, { once: true });
+    card.addEventListener("blur", settle, { once: true });
   }
   previewCandidate();
 }
@@ -2389,16 +2404,16 @@ function branchGrid() {
   <div class=ladderStep>
     <h3>1 · First office</h3>
     <div class=ladderCards>
-      <button type=button class=ladderCard data-local=0 aria-pressed=true onclick="pickBranch('local',0)"><b>Local council</b><span>Win your hometown first to build local name ID.</span></button>
-      <button type=button class=ladderCard data-local=1 aria-pressed=false onclick="pickBranch('local',1)"><b>State legislature</b><span>+$300K carryover and broader district footing.</span></button>
+      <button type=button class=ladderCard data-local=0 aria-pressed=true onclick="pickBranch('local',0)"><b>Local council</b><span>You start 2 points higher, with 4 campaign moves.</span></button>
+      <button type=button class=ladderCard data-local=1 aria-pressed=false onclick="pickBranch('local',1)"><b>State legislature</b><span>Adds $300K and a 5th campaign move, but you start 2 points lower.</span></button>
     </div>
   </div>
   <div class=ladderArrow aria-hidden="true">→</div>
   <div class=ladderStep>
     <h3>2 · Statewide office</h3>
     <div class=ladderCards>
-      <button type=button class=ladderCard data-office=0 aria-pressed=true onclick="pickBranch('office',0)"><b id=execOfficeTitle>Governor</b><span>+$1M launch cash and +5.5 pts at home.</span></button>
-      <button type=button class=ladderCard data-office=1 id=senateCard aria-pressed=false onclick="pickBranch('office',1)"><b>U.S. Senate</b><span>+$500K launch cash, +4 momentum, +3 pts at home.</span></button>
+      <button type=button class=ladderCard data-office=0 aria-pressed=true onclick="pickBranch('office',0)"><b id=execOfficeTitle>Governor</b><span id=execOfficePerk></span></button>
+      <button type=button class=ladderCard data-office=1 id=senateCard aria-pressed=false onclick="pickBranch('office',1)"><b>U.S. Senate</b><span>+$1M launch cash, +4 momentum, +3 pts at home.</span></button>
     </div>
   </div>
 </div>
@@ -2414,6 +2429,11 @@ function syncBranchCards(dc) {
   const execTitle = $("#execOfficeTitle"),
     senCard = $("#senateCard");
   if (execTitle) execTitle.textContent = dc ? "Mayor" : "Governor";
+  // Totals include the office's card perk, which applies at launch.
+  if (execTitle)
+    $("#execOfficePerk").textContent = dc
+      ? "+$1M launch cash, +5.5 pts at home, +18% home county turnout."
+      : "+$1M launch cash, +8.5 pts at home.";
   if (senCard) senCard.disabled = dc;
 }
 // Keeps the cards and launch bar in step with the form.
