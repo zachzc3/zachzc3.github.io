@@ -4030,9 +4030,16 @@ function newReel() {
   }
   if (scenes[0][0] === last) [scenes[0], scenes[1]] = [scenes[1], scenes[0]];
   localStorage.driveLastPhoto = scenes[0][0];
-  const offset = Math.floor(Math.random() * portraits.length);
-  scenes.splice(6, 0, portraits[offset]);
-  scenes.splice(16, 0, portraits[(offset + 7) % portraits.length]);
+  const lineup = [...portraits];
+  for (let i = lineup.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [lineup[i], lineup[j]] = [lineup[j], lineup[i]];
+  }
+  // Keep the opening scene and distribute portraits throughout the reel.
+  const total = scenes.length + lineup.length;
+  lineup.forEach((portrait, i) => {
+    scenes.splice(Math.floor(((i + 1) * total) / (lineup.length + 1)), 0, portrait);
+  });
   return scenes;
 }
 let reelTimer = null,
@@ -4161,7 +4168,7 @@ function viewArchive(i) {
 function photoCredits() {
   modal(
     "Campaign archive",
-    `<p>Browse all ${catalog.length} photographs. Each opening draws 18 public appearances and two portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
+    `<p>Browse all ${catalog.length} photographs. Each opening shuffles the full collection of public appearances and portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
   );
 }
 // Setup pages: 0 candidate, 1 campaign settings, 2 money and policies.
