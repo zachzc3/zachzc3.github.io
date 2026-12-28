@@ -181,6 +181,16 @@ select{font:16px Inter,sans-serif;min-height:42px;padding:0 12px;border:1px soli
 .lg-side.l{justify-content:flex-end}
 .lg-side b{font-variant-numeric:tabular-nums;min-width:1.6em;text-align:center}
 .lg-bar{height:12px;border-radius:4px;min-width:2px;transition:width .3s}
+#fanReport{margin:18px 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.fanHead,.fanStats,.fanMoments{display:flex;gap:16px;flex-wrap:wrap;padding:20px}
+.fanHead{background:var(--band);color:white;align-items:center;justify-content:space-between;font-weight:700}
+.fanHead h3,.fanStats b{font-size:clamp(22px,3vw,32px);margin:4px 0}
+.fanHead strong{border:2px solid;border-radius:8px;padding:8px 14px;font-size:21px}
+.fanStats div{flex:1 1 110px}
+.fanMoments{border-top:1px solid var(--line)}
+.fanMoments div{flex:1 1 260px}
+#fanReport b{display:block;margin-bottom:5px}
+#fan-sec summary{cursor:pointer}
 /* City card */
 .cc-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:6px}
 .chart-box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:14px}
@@ -267,6 +277,7 @@ select{font:16px Inter,sans-serif;min-height:42px;padding:0 12px;border:1px soli
   <a href="#eras-sec">Golden eras</a>
   <a href="#heartbreak-sec">Heartbreak &amp; upsets</a>
   <a href="#compare-sec">Head-to-head</a>
+  <a href="#fan-sec">Your Life as a Fan</a>
   <a href="#city-sec">City card</a>
 </div></nav>
 
@@ -378,6 +389,22 @@ select{font:16px Inter,sans-serif;min-height:42px;padding:0 12px;border:1px soli
   <button class="btn" id="cmpShare" type="button">Copy link</button>
 </div>
 <div id="cmpBody"></div>
+</div></section>
+
+<section class="band" id="fan-sec"><div class="wrap">
+<h2>Your Life as a Fan</h2>
+<p class="mut">Count championships from your birth year through the latest results. Includes all four leagues where teams played, regardless of the filters above.</p>
+<div class="cc-bar">
+  <label>Favorite city<br><select id="fanCity"></select></label>
+  <label>Birth year<br><select id="fanYear"></select></label>
+  <button type="button" class="btn btn-pri" id="fanCopy">Copy report card</button>
+  <small class="mut">Includes your city, birth year and a link to this report.</small>
+  <span role="status" id="fanStatus"></span>
+</div>
+<div id="fanReport" aria-live="polite"></div>
+<details class="note"><summary>How your grade and years are chosen</summary>
+<p>We rank cities with at least one team-season by titles won minus expected titles, using the year the championship was decided. Each fifth of the rankings earns A, B, C, D or F, from luckiest to unluckiest. Tied cities share the better rank.</p>
+<p>The happiest year has the most championships. Heartbreak adds two points per finals loss and three per league-best record without a title. The most recent year breaks ties. Records start in 1946.</p></details>
 </div></section>
 
 <section class="band" id="city-sec"><div class="wrap">
@@ -1144,6 +1171,75 @@ if('IntersectionObserver' in window){
   secIds.forEach(id=>{const el=document.getElementById(id);if(el)io.observe(el)});
 }
 
+function initFan(){
+  const city=$('#fanCity'),year=$('#fanYear'),report=$('#fanReport');
+  city.innerHTML=METROS.filter(m=>!m.startsWith('Other')).sort().map(m=>`<option>${esc(m)}</option>`).join('');
+  city.value='Boston';
+  year.innerHTML=Array.from({length:LAST-1945},(_,i)=>`<option>${LAST-i}</option>`).join('');
+  year.value='2000';
+  const shared=location.hash.match(/^#fan-sec\/(\d+)\/(\d{4})$/);
+  if(shared && METROS[+shared[1]] && +shared[2]>=1946 && +shared[2]<=LAST){
+    city.value=METROS[+shared[1]];
+    if(!city.value)city.value='Boston';
+    year.value=shared[2];
+    setTimeout(()=>$('#fan-sec').scrollIntoView(),100);
+  }
+  let summary='';
+  function update(){
+    const totals=new Map(),local=[];
+    for(const r of R){
+      if(won(r)<+year.value||r.m.startsWith('Other'))continue;
+      const a=totals.get(r.m)||{titles:0,expected:0};
+      if(r.lvl===3)a.titles++;
+      a.expected+=Math.round(r.xt*10000);
+      totals.set(r.m,a);
+      if(r.m===city.value)local.push(r);
+    }
+    const a=totals.get(city.value);
+    $('#fanCopy').disabled=!a;
+    $('#fanStatus').textContent='';
+    if(!a){
+      report.textContent='No local teams in these years. Try an earlier birth year or another city.';
+      return;
+    }
+    const luck=t=>t.titles*10000-t.expected;
+    const rank=1+[...totals.values()].filter(t=>luck(t)>luck(a)).length;
+    const grade='ABCDF'[Math.floor((rank-1)*5/totals.size)];
+    const byYear=new Map();
+    for(const r of local){
+      const y=won(r);
+      if(!byYear.has(y))byYear.set(y,{y,wins:[],losses:[],pain:0});
+      const b=byYear.get(y);
+      if(r.lvl===3)b.wins.push(r.team);
+      else if(r.lvl===2||r.best&&!(r.sp==='MLB'&&r.season===1994)){
+        b.pain+=(r.lvl===2?2:0)+(r.best?3:0);
+        b.losses.push(r.team+(r.lvl===2?' lost in the finals':' finished first but missed the title'));
+      }
+    }
+    const years=[...byYear.values()];
+    const best=years.sort((a,b)=>b.wins.length-a.wins.length||b.y-a.y)[0];
+    const worst=years.sort((a,b)=>b.pain-a.pain||b.y-a.y)[0];
+    const title=`${city.value} · ${year.value}–${LAST}`;
+    const stats=[['Titles won',a.titles],['Expected',f1(a.expected/10000)],['Above or below expected',sg(luck(a)/10000)],['Luck rank',`#${rank} of ${totals.size}`]];
+    const high=best.wins.length?best.y+' · '+best.wins.join(', '):'Still waiting for a title';
+    const low=worst.pain?worst.y+' · '+worst.losses.join(' · '):'No finals losses or first-place misses';
+    report.innerHTML=`<div class="fanHead"><div>FAN REPORT CARD<h3>${esc(title)}</h3></div><strong>Luck grade ${grade}</strong></div>
+      <div class="fanStats">${stats.map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join('')}</div>
+      <div class="fanMoments"><div><b>Happiest year</b>${esc(high)}</div><div><b>Biggest heartbreak</b>${esc(low)}</div></div>`;
+    summary=['City Title Rafters • '+title,'Luck grade '+grade,...stats.map(([k,v])=>k+' '+v),'Happiest year • '+high,'Biggest heartbreak • '+low,location.href.split('#')[0]+'#fan-sec/'+METROS.indexOf(city.value)+'/'+year.value].join('\n');
+  }
+  city.onchange=year.onchange=update;
+  $('#fanCopy').onclick=async()=>{
+    try{
+      await navigator.clipboard.writeText(summary);
+      $('#fanStatus').textContent='Report copied';
+    }catch{
+      window.prompt('Copy your report',summary);
+    }
+  };
+  update();
+}
+
 /* URL hash deep links */
 function readHash(){
   const h=location.hash.slice(1);
@@ -1171,6 +1267,7 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;METROS=d.metros;TEAMS=d.teams;
   for(const g of G.values()){const m=g.reduce((a,r)=>a+r.wp,0)/g.length,sd=Math.sqrt(g.reduce((a,r)=>a+(r.wp-m)**2,0)/g.length)||1;for(const r of g)r.z=(r.wp-m)/sd}
   LAST=Math.max(...R.map(won));st.to=LAST;st.mapEnd=LAST;$('#yrFrom').max=LAST;$('#yrTo').max=LAST;
   $('#load').remove();
+  initFan();
   readHash();
   render();
 }).catch(()=>{$('#load').textContent='The data file did not load. Reload the page to try again.'});
