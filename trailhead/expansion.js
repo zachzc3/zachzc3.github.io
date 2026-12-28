@@ -1312,27 +1312,45 @@ const sharedTV = [
     },
   ],
 ];
+// Momentum lost to fatigue at turn end. Fatigue alone never pulls it below -6.
+const fatigueDrain = (momentum) =>
+  Math.min(2, Math.floor(g.fatigue / 3), Math.max(0, momentum + 6));
+// Each repeat in a TV market this phase gains 25% less than the last.
+const adStrength = (tv) => 0.75 ** (g.aired?.[tv] || 0);
 function tvBuy(s, c) {
   const markets = new Set((c ? [c] : s.cs).map((x) => x.tv));
   for (const other of states)
     for (const x of other.cs)
       if (markets.has(x.tv)) {
         const gain = c ? 0.05 : other === s ? 0.024 : 0.012;
-        g.boost[x.id] = (g.boost[x.id] || 0) + gain;
+        g.boost[x.id] = (g.boost[x.id] || 0) + gain * adStrength(x.tv);
       }
+  g.aired ??= {};
+  for (const tv of markets) g.aired[tv] = (g.aired[tv] || 0) + 1;
+}
+// Average strength of the next ad, weighted by voters.
+function adPower(s, c) {
+  const cs = c ? [c] : s.cs;
+  return (
+    cs.reduce((v, x) => v + x.n * adStrength(x.tv), 0) /
+    cs.reduce((v, x) => v + x.n, 0)
+  );
 }
 function tvInfo(s, c) {
   const markets = new Set((c ? [c] : s.cs).map((x) => x.tv));
   const spill = states
     .filter((o) => o !== s && o.cs.some((x) => markets.has(x.tv)))
     .map((o) => o.code);
+  const power = adPower(s, c),
+    pts = (x) => "+" + +(x * power).toFixed(1);
   return (
     (c ? c.tv + " (approx.)" : s.name) +
     " · " +
-    (c ? "+5 pts in market" : "+2.4 pts statewide") +
+    (c ? pts(5) + " pts in market" : pts(2.4) + " pts statewide") +
+    (power < 0.995 ? " (repeat ad)" : "") +
     (spill.length
       ? " · " +
-        (c ? "Also reaches " : "+1.2 pts in shared markets in ") +
+        (c ? "Also reaches " : pts(1.2) + " pts in shared markets in ") +
         spill.join(", ")
       : "")
   );

@@ -145,6 +145,7 @@ function start(
     ap: 4,
     m: 0,
     boost: {},
+    aired: {},
     field: {},
     primary: {},
     final: {},
@@ -626,7 +627,7 @@ function guide() {
     "How to play",
     `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win 1,884 delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
 <h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
-<p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
+<p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains 25% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
 <h3>Simulation rules</h3><p>Fictional primary calendar and candidates. ${delegateNote()} The default uses a 15% threshold except for Republican winner-take-all contests from March 21. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
   );
@@ -2092,7 +2093,7 @@ const prices = [1100, 450, 650, 80, 180, 300, 0, 0, 200, 0];
 function war() {
   modal(
     "War room",
-    `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds two fatigue. Every three fatigue costs one momentum at turn end.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
+    `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds two fatigue and three wear off each turn. At turn end, every three fatigue costs one momentum, up to two. Fatigue can’t pull momentum below −6.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
       join(
         jobs.map((v, i) =>
           i === 3
@@ -2323,9 +2324,9 @@ function settle() {
   recap.eventLabel = eventLabels[event];
   recap.eventDelta = rawDelta;
   recap.softened = softened;
-  g.m = clamp(g.m + rawDelta - Math.floor(g.fatigue / 3), -12, 14);
+  g.m = clamp(g.m + rawDelta - fatigueDrain(g.m + rawDelta), -12, 14);
   g.news.push(dates[g.t] + " · " + report + eventLabels[event]);
-  g.fatigue = Math.max(0, g.fatigue - 2);
+  g.fatigue = Math.max(0, g.fatigue - 3);
   g.cash += 350;
   g.ap = g.staff.includes(0) ? 5 : 4;
   recap.mDelta = g.m - startMomentum;
@@ -2772,6 +2773,7 @@ function nominate(i, auto = false) {
     g.t = 12;
     g.cash += 6500;
     g.boost = {};
+    g.aired = {};
     g.offices.flat().forEach((x) => {
       if (x.backing)
         g.boost[x.code] =
@@ -3168,6 +3170,7 @@ function cycle(bonus = 0) {
     primary: {},
     final: {},
     boost: {},
+    aired: {},
     field: {},
     ticket: null,
     cash: 4200,
