@@ -1,7 +1,7 @@
 // Signature issues: up to three stances that define the campaign.
 const signatureLimit = 3;
 // Support points. A party-line stance wins over the base and costs votes in November.
-const issueWeight = { primary: 0.3, general: 1, local: 1, broken: 1 };
+const issueWeight = { primary: 0.3, general: 1, local: 1, broken: 1.8 };
 // The side each party's base prefers: -1 first side, 1 second side. 0 means both parties are split.
 const democraticSide = [-1, -1, -1, -1, -1, -1, 0, -1, -1, 0];
 const debateQuestions = [
@@ -82,7 +82,7 @@ function checkSignatures() {
     if (!x.broken && g.platform[x.issue] !== x.side) {
       x.broken = true;
       g.news.push(
-        g.name + " reverses on " + issues[x.issue][0].toLowerCase() + " · −1 point everywhere",
+        g.name + " reverses on " + issues[x.issue][0].toLowerCase() + " · −" + issueWeight.broken + " pts everywhere",
       );
       if (g.issueAttack?.issue === x.issue) g.issueAttack = null;
     }
@@ -169,7 +169,7 @@ const signatureNote = () =>
           (x) =>
             `<p><b>${issues[x.issue][0]}</b> · ${sideName(x)} · ${
               x.broken
-                ? "Reversed, −1 pt everywhere"
+                ? "Reversed, −" + issueWeight.broken + " pts everywhere"
                 : partyLine(g.p, x)
                   ? `${pts(issueBase(x, false, g.p))} in primaries, ${pts(issueBase(x, true, g.p))} in November`
                   : "Party is split"

@@ -111,28 +111,96 @@ const $ = (s) => document.querySelector(s),
   money = (n) =>
     n >= 1000 ? "$" + (n / 1000).toFixed(2) + "M" : "$" + n + "K";
 let saveWarning = "";
+const isPlainObject = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+function backupUnreadableSave(raw) {
+  saveWarning = "Could not read your campaign. Starting a new one will replace it.";
+  try {
+    if (raw) {
+      localStorage.trailRecovery = raw;
+      saveWarning = "Could not read your campaign. A copy is saved locally as trailRecovery.";
+    }
+  } catch {
+    // The original remains in place if storage is full.
+  }
+}
+function downloadRecovery() {
+  const raw = localStorage.trailRecovery;
+  if (raw) download(raw, "trail-recovery.json");
+}
+function normalizeCampaign(save) {
+  if (!isPlainObject(save) || ![0, 1].includes(save.p))
+    throw new Error("Invalid campaign");
+  if (
+    save.people != null &&
+    (!Array.isArray(save.people) ||
+      save.people.length !== 6 ||
+      save.people.some((p) => !isPlainObject(p)))
+  )
+    throw new Error("Invalid campaign");
+  if (!Number.isInteger(save.challenge) || !levels[save.challenge])
+    save.challenge = 2;
+  if (!isPlainObject(save.primary)) save.primary = {};
+  if (!isPlainObject(save.final)) save.final = {};
+  if (!isPlainObject(save.boost)) save.boost = {};
+  if (!isPlainObject(save.aired)) save.aired = {};
+  if (!isPlainObject(save.field)) save.field = {};
+  if (!Number.isInteger(save.t) || save.t < 0 || save.t > 18) save.t = 0;
+  if (!Number.isInteger(save.origin) || !states[save.origin]) save.origin = 15;
+  if (!Number.isInteger(save.town) || !states[save.origin].cs[save.town])
+    save.town = 0;
+  if (!Number.isInteger(save.style) || save.style < 0 || save.style > 2) save.style = 0;
+  if (!Number.isInteger(save.standing) || save.standing < 0 || save.standing > 2) save.standing = 1;
+  if (!Number.isInteger(save.ideology) || save.ideology < 0 || save.ideology > 2) save.ideology = 1;
+  if (!Number.isInteger(save.bg) || save.bg < 0 || save.bg > 3) save.bg = 0;
+  if (!Number.isFinite(save.cash)) save.cash = 3200;
+  if (!Number.isFinite(save.m)) save.m = 0;
+  if (!Number.isInteger(save.ap) || save.ap < 0) save.ap = 4;
+  if (!Number.isFinite(save.seed)) save.seed = Math.random() * 500;
+  if (!Number.isFinite(save.fatigue) || save.fatigue < 0) save.fatigue = 0;
+  if (!Number.isFinite(save.tailwind)) save.tailwind = 0;
+  if (!Number.isInteger(save.year)) save.year = 2028;
+  if (!Number.isFinite(save.age)) save.age = 46;
+  if (!Array.isArray(save.staff)) save.staff = [];
+  if (!Array.isArray(save.history)) save.history = [];
+  if (!Array.isArray(save.news)) save.news = [];
+  if (!Array.isArray(save.archive)) save.archive = [];
+  if (
+    !Array.isArray(save.platform) ||
+    save.platform.length !== 10 ||
+    save.platform.some((x) => !Number.isFinite(x))
+  )
+    save.platform = Array(10).fill(0);
+  if (save.people) {
+    save.people.forEach((p, i) => {
+      p.name ||= "Candidate " + (i + 1);
+      p.job ||= "Governor";
+      p.home = codes.includes(p.home) ? p.home : ["CA", "TX", "FL", "NY", "IL", "OH"][i];
+      if (!Number.isFinite(p.age)) p.age = 44 + i * 4;
+      if (!Number.isInteger(p.ideology) || p.ideology < 0 || p.ideology > 2) p.ideology = i % 3;
+      if (!Number.isFinite(p.ambition)) p.ambition = 4 + i;
+      if (!Number.isFinite(p.relation)) p.relation = 0;
+      if (typeof p.active !== "boolean") p.active = i !== 5;
+      if (!Number.isFinite(p.power) || p.power <= 0) p.power = 1;
+      if (!Array.isArray(p.record)) p.record = [];
+    });
+  }
+  if (isPlainObject(save.launchPlan) && Array.isArray(save.launchPlan.money)) {
+    save.launchPlan.money = moneyPolicies.map((pol, i) => {
+      const pick = save.launchPlan.money[i];
+      return Number.isInteger(pick) && pol.options[pick] ? pick : defaultMoney[i];
+    });
+  }
+  return save;
+}
 function loadCampaign() {
   const raw = localStorage.trail;
   if (!raw) return null;
   try {
     const save = JSON.parse(raw);
     if (save === null) return null;
-    if (typeof save !== "object" || Array.isArray(save) || ![0, 1].includes(save.p) ||
-        (save.people != null && (!Array.isArray(save.people) || !save.people.length ||
-          save.people.some(p => !p || typeof p !== "object"))))
-      throw new Error("Invalid campaign");
-    if (!Number.isInteger(save.challenge) || !levels[save.challenge]) save.challenge = 2;
-    save.primary ??= {};
-    save.final ??= {};
-    return save;
+    return normalizeCampaign(save);
   } catch {
-    saveWarning = "Could not read your campaign. Starting a new one will replace it.";
-    try {
-      localStorage.trailRecovery = raw;
-      saveWarning = "Could not read your campaign. A copy is saved locally as trailRecovery.";
-    } catch {
-      // The original remains in place if storage is full.
-    }
+    backupUnreadableSave(raw);
     return null;
   }
 }
@@ -200,59 +268,87 @@ const general = () => g.t >= 12,
   };
 // These effects are shared by all counties in one poll.
 function campaignEffects() {
+  const gen = general(),
+    career = careerSupport(careerTraits(g.launchPlan?.career), gen),
+    money = (gen ? moneyEffect("general") : moneyEffect("primary")) / 100,
+    sigSet = issues.map((_, i) => !!signatureOn(i)),
+    shared =
+      career +
+      money +
+      standings[g.standing ?? 1][2] * Math.max(0, 1 - g.t / 6) +
+      g.m * 0.002 +
+      (gen
+        ? -(g.opponentShift || 0)
+        : (matchupPoll().bonus + (g.pitchTurn === g.t ? g.pitchExtra : 0)) / 100) +
+      (skill(4) - 1) * 0.003 +
+      (g.settings[2] - 1) * 0.007 +
+      g.tailwind +
+      (g.season ? [0.042, 0.018, 0, -0.012, -0.019][g.challenge] : 0) +
+      partyEdge();
   return {
-    career: careerSupport(careerTraits(g.launchPlan?.career), general()),
-    money: general() ? 0 : moneyEffect("primary") / 100,
+    gen,
+    career,
+    money,
+    shared,
+    arch: archetype(),
+    sigSet,
+    year2008: g.year === 2008 ? (g.p ? -0.018 : 0.018) : 0,
   };
 }
-function model(s, c, effects = campaignEffects()) {
+function stateEffects(s, effects) {
+  const idx = codes.indexOf(s.code),
+    fmt = effects.gen ? null : format(s);
+  return {
+    idx,
+    stateBoost: g.boost[s.code] || 0,
+    stateNoise: effects.gen ? 0 : noise(idx * 9) * 0.055,
+    originBonus:
+      g.origin === idx
+        ? g.careerBonus
+          ? g.senate
+            ? 0.03
+            : 0.055
+          : 0.02
+        : 0,
+    regionNoise: (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04,
+    ticketBonus: effects.gen && g.ticket === s.code ? 0.035 : 0,
+    isOrigin: s === states[g.origin],
+    homeTown: states[g.origin]?.cs[g.town],
+    rate: effects.gen ? 1 : fmt.rate,
+    caucusMult: !effects.gen && fmt.caucus ? 2 : 1,
+  };
+}
+function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects)) {
   let base = g.p ? 1 - c.d : c.d,
     urban = Math.log10(c.n + 1) - 4;
-  let local = (g.boost[s.code] || 0) + (g.boost[c.id] || 0);
+  let local = st.stateBoost + (g.boost[c.id] || 0);
   let affinity = [0, urban * 0.024, -urban * 0.024][g.style];
   let share =
-    (general()
+    (effects.gen
       ? base + (g.p ? -0.015 : 0.015) + affinity * 0.38
       : 0.49 +
         noise(c.id.split("-")[1] * 71 + s.ev) * 0.092 +
-        noise(codes.indexOf(s.code) * 9) * 0.055 +
+        st.stateNoise +
         affinity +
         urban * 0.013) +
     lean(base) +
-    standings[g.standing ?? 1][2] * Math.max(0, 1 - g.t / 6) +
-    g.m * 0.002 +
     local +
     noise(c.marketId) * 0.02 +
-    typeEffect(c, base) +
-    (general()
-      ? -(g.opponentShift || 0)
-      : (matchupPoll().bonus + (g.pitchTurn === g.t ? g.pitchExtra : 0)) /
-        100) +
-    (s === states[g.origin] && c === s.cs[g.town] ? 0.06 : 0) +
-    (g.origin === codes.indexOf(s.code)
-      ? g.careerBonus
-        ? g.senate
-          ? 0.03
-          : 0.055
-        : 0.02
-      : 0);
-  share +=
-    alignment(c) +
-    effects.career + effects.money +
-    (skill(4) - 1) * 0.003 +
-    (g.settings[2] - 1) * 0.007 +
-    (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04 +
-    g.tailwind + (g.season ? [0.042,0.018,0,-0.012,-0.019][g.challenge] : 0) +
-    partyEdge() +
-    (general() && g.ticket === s.code ? 0.035 : 0);
+    typeEffect(c, base, effects.arch, effects.gen) +
+    (st.isOrigin && c === st.homeTown ? 0.06 : 0) +
+    st.originBonus +
+    alignment(c, effects.sigSet, effects.year2008) +
+    effects.shared +
+    st.regionNoise +
+    st.ticketBonus;
   let n =
     c.n *
-    (general() ? 1 : format(s).rate) *
+    st.rate *
     (0.85 + c.demo.turnout * 0.23) *
-    (general() ? 1 : 0.09 + 0.28 * base);
-  let extra =
-    n * (!general() && format(s).caucus ? 2 : 1) * (g.field[c.id] || 0);
-  return { n: n + extra, y: n * Math.min(0.97, Math.max(0.03, share)) + extra };
+    (effects.gen ? 1 : 0.09 + 0.28 * base);
+  let extra = n * st.caucusMult * (g.field[c.id] || 0);
+  let clamped = Math.min(0.97, Math.max(0.03, share));
+  return { n: n + extra, y: n * clamped + extra, baseN: n, baseShare: clamped, extra };
 }
 function action(i) {
   let s = states[stateIndex],
@@ -370,7 +466,7 @@ ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" i
 <select id=countySelect onchange="choose(stateIndex,+this.value)"><option value=-1>All counties (${s.cs.length})</option>${s.cs.map((x, i) => "<option value=" + i + " " + (i === county ? "selected" : "") + ">" + x.name + "</option>").join("")}</select>
 ${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
 ${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.ap} / ${g.staff.includes(0) ? 5 : 4} left${g.plans.length ? " · " + g.plans.length + " planned" : ""}</span></div><div class=actions>
-${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => `<button onclick="action(${i})" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${[c ? "+9 pts in county" : "+1.3 pts statewide", tvInfo(s, null), c ? "Mobilize " + (g.bg === 0 ? 11 : 8) + "% more voters" : "Pick a county above ↑", "National donor call"][i]}</p></div><b>${i === 3 ? "+" + money((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100) : money(cost(i))}</b></button>`).join("")}${c && !locked ? button("Regional TV · $200K · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < 200) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div></aside></article></section>
+${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { const rallyPts = ((c ? 9 : 1.3) * (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0))).toFixed(1); return `<button onclick="action(${i})" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${[c ? "+" + rallyPts + " pts in county" : "+" + rallyPts + " pts statewide", tvInfo(s, null), c ? "Mobilize " + (g.bg === 0 ? 11 : 8) + "% more voters" : "Pick a county above ↑", "National donor call"][i]}</p></div><b>${i === 3 ? "+" + money((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100) : money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · $200K · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < 200) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div></aside></article></section>
 <footer class=row><b>${ps.some((r) => r.missing) ? "Projection using national support in unpolled states" : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
   localStorage.trail = JSON.stringify(g);
   draw(ps);
@@ -433,7 +529,12 @@ function paint(s, c, r) {
   if (!r.n || (layer !== 2 && (r.missing || r.masked))) return "#dce2e2";
   return shade(layer === 2 ? (g.p ? 1 - c.d : c.d) : mapShare(r));
 }
+let cachedDelegateLayout = null,
+  cachedDelegateKey = "";
 function delegateLayout() {
+  const key = states.map((s) => s.del).join(",");
+  if (cachedDelegateLayout && cachedDelegateKey === key)
+    return cachedDelegateLayout;
   const nodes = states.map((s) => ({
     x: s.pos[0],
     y: s.pos[1],
@@ -458,7 +559,8 @@ function delegateLayout() {
       a.y = clamp(a.y, a.r, 619 - a.r);
     }
   }
-  return nodes;
+  cachedDelegateKey = key;
+  return (cachedDelegateLayout = nodes);
 }
 function draw(ps) {
   let svg = $("#atlas"),
@@ -501,7 +603,7 @@ function draw(ps) {
             s.code,
           )
             ? ""
-            : `<text x="${s.pos[0]}" y="${s.pos[1] + 4}" pointer-events="none" text-anchor="middle" font-family="I" font-size="13" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke" fill="#193143">${s.code}${layer === 1 && !ps[i].missing && s.ev >= 5 && !["MD", "NJ", "MA", "CT", "DE", "RI"].includes(s.code) ? '<tspan x="' + s.pos[0] + '" dy="12" font-size="10">' + Math.round(ps[i].q * 100) + "%</tspan>" : ""}</text>`,
+            : `<text x="${s.pos[0]}" y="${s.pos[1] + 4}" pointer-events="none" text-anchor="middle" font-family="I" font-size="13" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke" fill="#193143">${s.code}${layer === 1 && !ps[i].missing && s.ev >= 5 && !["MD", "NJ", "MA", "CT", "DE", "RI"].includes(s.code) ? '<tspan x="' + s.pos[0] + '" dy="12" font-size="10">' + (!general() || g.third ? (() => { const m = Math.round((margin(ps[i]) / (ps[i].n || 1)) * 100); return (m > 0 ? "+" : m < 0 ? "−" : "") + Math.abs(m); })() : Math.round(ps[i].q * 100) + "%") + "</tspan>" : ""}</text>`,
         )
         .join("");
   }
@@ -563,18 +665,32 @@ function detail(i, primary) {
     r = (primary ? g.primary : g.final)[s.code],
     labels = primary
       ? [g.name, ...g.people.map((p) => p.name)]
-      : [g.name, g.rival, "Taylor Park"];
+      : g.role === 3
+        ? [g.name, g.rival, g.p ? "Republican nominee" : "Democratic nominee"]
+        : [g.name, g.rival, "Taylor Park"],
+    isRanked = primary && g.rules === 3 && r.order?.length;
   modal(
     s.name + " · " + (primary ? "Primary" : "General"),
     "<p>" +
       (primary
         ? format(s).rule
-        : g.third === 2
-          ? "Ranked choice"
-          : "Winner takes all") +
+        : g.settings[7] === 2
+          ? "Proportional electoral votes"
+          : g.settings[7] === 1
+            ? "National plurality"
+            : g.third === 2
+              ? "Ranked choice"
+              : "Winner takes all") +
       " · " +
       fmt(r.n) +
-      " votes</p>" +
+      " votes" +
+      (isRanked ? " · First-preference shares shown" : "") +
+      "</p>" +
+      (isRanked
+        ? "<p><b>Runoff finish:</b> " +
+          r.order.map((idx, pos) => ordinal(pos + 1) + " " + labels[idx]).join(" · ") +
+          "</p>"
+        : "") +
       join(
         r.v.map((v, k) =>
           v
@@ -582,6 +698,7 @@ function detail(i, primary) {
               labels[k] +
               "</b><span>" +
               pct(v / r.n) +
+              (isRanked ? " first-pref" : "") +
               " · " +
               r.a[k] +
               (primary ? " delegates" : " EV") +
@@ -780,7 +897,7 @@ function setup(settings = false) {
  <p><button type=button class=link onclick="setupPage(true)">Edit skills, role &amp; rules in Campaign settings →</button></p></details></div></div></div>
  <div id=moneyPage hidden>${moneyPage()}</div>
  <div id=rulesPage hidden><h2>Campaign settings</h2>${fieldSetup()}${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div>
- <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button class=gold id=announce onclick="setupStep ? launch() : setupPage(2)">Launch campaign →</button></div></div></section>`;
+ <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button class=gold id=announce onclick="setupStep === 2 ? launch() : setupPage(2)">Launch campaign →</button></div></div></section>`;
   launchCounties();
   $("#setupForm").onchange = previewCandidate;
   platformOptions();
@@ -1044,7 +1161,12 @@ function configuration() {
     name: clean("#who", "Alex Carter"),
     year: parseInt($("#era").value),
     age: clamp(
-      Math.max(+$("#age").value, $("#branch").hidden ? careerAge(careerPath) : 0),
+      Math.max(
+        Number.isFinite(+$("#age").value) && +$("#age").value > 0
+          ? +$("#age").value
+          : 46,
+        $("#branch").hidden ? careerAge(careerPath) : 0,
+      ),
       35,
       80,
     ),
@@ -1139,12 +1261,12 @@ states.forEach((s, i) =>
     ];
   }),
 );
-function alignment(c) {
+function alignment(c, sigSet, year2008) {
   return (
     g.platform.reduce(
       (a, v, i) =>
         a +
-        (signatureOn(i) ? 0 : v) *
+        ((sigSet ? sigSet[i] : signatureOn(i)) ? 0 : v) *
           c.preferences[i] *
           ((g.year === 2016 && i === 7) ||
           (g.year === 2032 && i === 5) ||
@@ -1152,7 +1274,9 @@ function alignment(c) {
             ? 0.014
             : 0.004),
       0,
-    ) + signatureSupport(c) + (g.year === 2008 ? (g.p ? -0.018 : 0.018) : 0)
+    ) +
+    signatureSupport(c) +
+    (year2008 ?? (g.year === 2008 ? (g.p ? -0.018 : 0.018) : 0))
   );
 }
 function demographics() {
@@ -1180,7 +1304,9 @@ function demographics() {
 }
 const names = () =>
   general()
-    ? [g.name, g.rival, ...(g.third ? ["Taylor Park"] : [])]
+    ? g.role === 3
+      ? [g.name, g.rival, g.p ? "Republican nominee" : "Democratic nominee"]
+      : [g.name, g.rival, ...(g.third ? ["Taylor Park"] : [])]
     : [g.name, ...g.people.map((x) => x.name)];
 const leaderIndex = (v) => v.indexOf(Math.max(...v));
 const margin = (r) => r.y - Math.max(...r.v.slice(1));
@@ -1190,30 +1316,42 @@ const score = () =>
 // Split tied awards evenly. A seeded draw assigns any indivisible remainder.
 function splitLeaders(n, votes, salt) {
   const high = Math.max(...votes);
-  const tied = votes.flatMap((v, i) => v === high ? [i] : []);
-  const awards = votes.map(v => v === high ? Math.floor(n / tied.length) : 0);
-  const start = Math.floor((noise(salt) + 0.5) * tied.length);
+  const tied = votes.flatMap((v, i) => (v === high ? [i] : []));
+  const awards = votes.map((v) =>
+    v === high ? Math.floor(n / tied.length) : 0,
+  );
+  const start = Math.floor((noise(salt) + 0.5) * tied.length) % tied.length;
   for (let i = 0; i < n % tied.length; i++)
     awards[tied[(start + i) % tied.length]]++;
   return awards;
 }
+function seededLeader(votes, salt) {
+  const high = Math.max(...votes);
+  const tied = votes.flatMap((v, i) => (v === high ? [i] : []));
+  if (tied.length <= 1) return tied[0] ?? 0;
+  return tied[Math.floor((noise(salt) + 0.5) * tied.length) % tied.length];
+}
 function primaryWinner(result) {
   const votes = g.rules === 3 ? result.a : result.v;
   const first = leaderIndex(votes);
-  if (g.p && !g.rules && votes.lastIndexOf(votes[first]) !== first) return -1;
+  if (g.rules !== 3 && votes.lastIndexOf(votes[first]) !== first) return -1;
   return first;
 }
 function allocation(s, v, order) {
-  if (general() && g.settings[7] === 2) return proportional(s.ev, v);
+  const salt = codes.indexOf(s.code);
+  if (general() && g.settings[7] === 2) return proportional(s.ev, v, 0, salt);
   let n = general() ? s.ev : s.del,
     a = v.map(() => 0),
-    winner = leaderIndex(v);
+    winner = seededLeader(v, salt + 409);
   let ranked = general() ? g.third === 2 : g.rules === 3;
   if (ranked) {
     let remaining = v.map((x, i) => i).filter((i) => v[i]),
-      counts = v.slice();
+      counts = v.slice(),
+      round = 0;
+    const rankTie = (i, j) =>
+      noise(salt * 31 + round * 17 + i) - noise(salt * 31 + round * 17 + j);
     while (remaining.length > 2) {
-      remaining.sort((i, j) => counts[i] - counts[j]);
+      remaining.sort((i, j) => counts[i] - counts[j] || rankTie(i, j));
       let k = remaining.shift(),
         weight = (i) =>
           general()
@@ -1234,25 +1372,23 @@ function allocation(s, v, order) {
       for (let i of remaining) counts[i] += (counts[k] * weight(i)) / total;
       counts[k] = 0;
       order?.unshift(k);
+      round++;
     }
-    winner = leaderIndex(counts);
-    order?.unshift(...remaining.sort((i, j) => counts[j] - counts[i]));
+    remaining.sort((i, j) => counts[j] - counts[i] || rankTie(j, i));
+    order?.unshift(...remaining);
+    winner = remaining[0] ?? winner;
   }
-  if (!general() && !g.rules && broadWinner(s) && v[winner] >= sum(v, x => x) * sweepShare())
-    return splitLeaders(n, v, codes.indexOf(s.code));
   if (
-    general() ||
-    ranked ||
-    g.rules === 2
+    !general() &&
+    !g.rules &&
+    broadWinner(s) &&
+    v[winner] >= sum(v, (x) => x) * sweepShare()
   )
-    a[winner] = n;
+    return splitLeaders(n, v, salt);
+  if (general() || ranked || g.rules === 2) a[winner] = n;
   else {
-    let limit = g.rules === 1 ? 0 : sum(v, (x) => x) * (g.p && g.season ? 0.20 : 0.15);
-    let eligible = v.map((x, i) => (x >= limit || i === winner ? x : 0)),
-      total = sum(eligible, (x) => x);
-    let raw = eligible.map((x) => (n * x) / total);
-    a = raw.map(Math.floor);
-    while (sum(a, (x) => x) < n) a[leaderIndex(raw.map((x, i) => x - a[i]))]++;
+    const thresholdRatio = g.rules === 1 ? 0 : g.p && g.season ? 0.2 : 0.15;
+    return proportional(n, v, thresholdRatio, salt);
   }
   return a;
 }
@@ -1270,17 +1406,20 @@ function tally(rows, s) {
 function poll(s, resolve = false) {
   let locked = (general() ? g.final : g.primary)[s.code];
   if (locked) return locked;
+  const effects = campaignEffects(),
+    st = stateEffects(s, effects),
+    gen = effects.gen,
+    isCaucus = !gen && st.caucusMult === 2,
+    roundIdx = !gen && g.rules === 4 ? rounds.findIndex((l) => l.includes(s.code)) : -1,
+    missedFiling = !gen && g.rules === 4 && resolve && !g.filed?.[roundIdx];
   let shift = resolve
-      ? noise(g.t * 67 + codes.indexOf(s.code)) *
-        0.05 *
-        (0.5 + 0.5 * g.settings[5])
-      : 0,
-    gen = general();
-  const effects = campaignEffects();
+    ? noise(g.t * 67 + st.idx) * 0.05 * (0.5 + 0.5 * g.settings[5])
+    : 0;
   let rows = s.cs.map((c, i) => {
-    let raw = model(s, c, effects),
+    let raw = model(s, c, effects, st),
       n = Math.round(raw.n),
-      q = raw.y / raw.n + shift + (resolve ? noise(i * 27 + g.t) * 0.04 : 0),
+      countyNoise = resolve ? noise(i * 27 + g.t) * 0.04 : 0,
+      q = raw.y / raw.n + shift + countyNoise,
       v;
     if (gen) {
       let third = g.third
@@ -1292,7 +1431,10 @@ function poll(s, resolve = false) {
         let ind = Math.round(
           n *
             clamp(
-              0.24 + (q - (g.p ? 1 - c.d : c.d)) + 0.08 * noise(i),
+              0.31 +
+                (0.5 - Math.abs(c.d - 0.5)) * 0.08 +
+                (q - (g.p ? 1 - c.d - 0.015 : c.d + 0.015)) +
+                0.08 * noise(i),
               0.02,
               0.93,
             ),
@@ -1313,16 +1455,21 @@ function poll(s, resolve = false) {
       );
       let total = sum(weights, (x) => x),
         base = 1 / (1 + total);
-      let y = Math.round(n * clamp(base + (q - 0.49) * 0.85, 0.02, 0.97));
-      v = [y, ...weights.map((w) => Math.floor(((n - y) * w) / total))];
-      v[leaderIndex(weights) + 1] += n - sum(v, (x) => x);
+      // Apply field-office extra votes strictly to the player rather than leaking them to rivals.
+      let bn = Math.max(1, Math.round(raw.baseN)),
+        ex = Math.round(raw.extra),
+        baseQ = raw.baseShare + shift + countyNoise;
+      let baseY = Math.round(bn * clamp(base + (baseQ - 0.49) * 0.85, 0.02, 0.97));
+      v = [baseY, ...weights.map((w) => Math.floor(((bn - baseY) * w) / total))];
+      v[leaderIndex(weights) + 1] += bn - sum(v, (x) => x);
+      v[0] += ex;
+      n = bn + ex;
       if (g.rules === 4) {
-        const date = rounds.findIndex((l) => l.includes(s.code));
-        if (resolve && !g.filed?.[date]) {
+        if (missedFiling) {
           v[leaderIndex(weights) + 1] += v[0];
           v[0] = 0;
         }
-        if (format(s).caucus) realign(v);
+        if (isCaucus) realign(v);
       }
     }
     return { v, n, y: v[0], q: v[0] / n };
@@ -2101,22 +2248,14 @@ function toolbar() {
   return `<div class=dispatch><span><b>${["2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · </b>${g.news.at(-1) || g.partyLabel + " · " + (g.watch ? "Observer mode" : "Choose a state to plan your first moves.")}</span>${g.lastRecap ? '<button class=link onclick="showTurnRecap()">Last turn recap →</button>' : ""}</div>`;
 }
 function field() {
-  let a = totals();
-  modal(
-    "Field & news",
-    `<p>${g.name} · ${a[0]} delegates · ${g.age} years old</p>${general() ? "" : "<p>When rivals quit, they back whoever is winning delegates, shares their politics and has built rapport with them. Their delegates follow at a contested convention.</p>"}${join(g.people.map((p, i) => `<h3>${p.name} · ${a[i + 1]}</h3><p>${p.job}, ${p.home} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")} ${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}</p>${!general() && p.active ? button("Build alliance · 1 action", "alliance(" + i + ")", !g.ap || g.done || g.watch) : ""}`))}<hr>${join(
-      g.news
-        .slice()
-        .reverse()
-        .map((n) => "<p>" + n + "</p>"),
-    )}`,
-  );
+  profiles(0);
 }
 function alliance(i) {
+  if (!g.ap || g.done || g.watch || general() || !g.people[i]?.active) return;
   g.people[i].relation++;
   g.ap--;
   render();
-  field();
+  profiles(0);
 }
 function platform() {
   modal(
@@ -2134,11 +2273,14 @@ function platform() {
       .join("") +
       signatureNote() +
       planks(g.platform) +
-      "<p>Changes cost one action and one momentum point per changed position. Reversing a signature issue costs a point everywhere for the rest of the campaign.</p>" +
+      "<p>Changes cost one action and one momentum point per changed position. Reversing a signature issue costs " +
+      issueWeight.broken +
+      " points everywhere for the rest of the campaign.</p>" +
       button("Save positions", "revise()", g.watch || !g.ap || g.done),
   );
 }
 function revise() {
+  if (g.watch || !g.ap || g.done) return;
   let p = positions(),
     flips = p.filter((v, i) => v !== g.platform[i]).length;
   if (flips) {
@@ -2163,7 +2305,16 @@ const jobs = [
   "Regional ads · selected county market",
   "Small donors · +$400K, +1 momentum",
 ];
-const prices = [1100, 450, 650, 80, 180, 300, 0, 0, 200, 0];
+const prices = [1100, 450, 650, 80, 180, 400, 0, 0, 200, 0];
+function oppoEffectLabel() {
+  const used = g.oppoCount || 0;
+  if (general()) {
+    const gain = Math.max(1, 3 - used);
+    return `Opposition research · +${gain} momentum (1/turn)`;
+  }
+  const drop = [12, 8, 4][Math.min(2, used)];
+  return `Opposition research · −${drop}% leader strength (1/turn)`;
+}
 function war() {
   modal(
     "War room",
@@ -2173,7 +2324,10 @@ function war() {
           i === 3
             ? pollOrder(stateIndex)
             : button(
-                v + (i === 6 && refusesPacs() ? " · ruled out by your pledge" : "") + (prices[i] ? " · " + money(prices[i]) : ""),
+                (i === 5 ? oppoEffectLabel() : v) +
+                  (i === 6 && refusesPacs() ? " · ruled out by your pledge" : "") +
+                  (i === 5 && g.oppoTurn === g.t ? " · used this turn" : "") +
+                  (prices[i] ? " · " + money(prices[i]) : ""),
                 "work(" + i + ")",
                 g.watch ||
                   !g.ap ||
@@ -2181,6 +2335,7 @@ function war() {
                   prices[i] > g.cash ||
                   g.staff.includes(i) ||
                   (i === 4 && (g.prepared || g.t > 17)) ||
+                  (i === 5 && g.oppoTurn === g.t) ||
                   (i === 3 && !canSurvey(states[stateIndex])) ||
                   (i === 6 && refusesPacs()) ||
                   (i === 8 && county < 0),
@@ -2194,16 +2349,17 @@ function canSurvey(s) {
   return !(general() ? g.final : g.primary)[s.code] && !surveyWave(s).internal;
 }
 function work(i, tier = 1) {
-  if (
-    i === 3 &&
-    (!canSurvey(states[stateIndex]) ||
-      g.cash < pollTiers[tier][1] ||
-      !g.ap ||
-      g.done ||
-      g.watch)
-  )
-    return;
-  if (i === 6 && refusesPacs()) return;
+  if (!g.ap || g.done || g.watch) return;
+  if (i === 3) {
+    if (!canSurvey(states[stateIndex]) || g.cash < pollTiers[tier][1]) return;
+  } else {
+    if (prices[i] > g.cash) return;
+    if (i < 3 && g.staff.includes(i)) return;
+    if (i === 4 && (g.prepared || g.t > 17)) return;
+    if (i === 5 && g.oppoTurn === g.t) return;
+    if (i === 6 && refusesPacs()) return;
+    if (i === 8 && county < 0) return;
+  }
   let s = states[stateIndex];
   g.cash -= i === 3 ? pollTiers[tier][1] : prices[i];
   g.ap--;
@@ -2227,11 +2383,16 @@ function work(i, tier = 1) {
   }
   if (i === 4) g.prepared = true;
   if (i === 5) {
-    if (general()) g.m += 4;
-    else
-      g.people
+    const used = g.oppoCount || 0;
+    if (general()) g.m += Math.max(1, 3 - used);
+    else {
+      const topRival = g.people
         .filter((x) => x.active)
-        .sort((a, b) => b.power - a.power)[0].power *= 0.83;
+        .sort((a, b) => b.power - a.power)[0];
+      if (topRival) topRival.power *= [0.88, 0.92, 0.96][Math.min(2, used)];
+    }
+    g.oppoCount = used + 1;
+    g.oppoTurn = g.t;
   }
   if (i === 6) {
     g.cash += 1000;
@@ -2260,11 +2421,7 @@ function settle() {
   signatureAttack();
   if (g.watch) {
     let s = wasGeneral
-      ? states
-          .slice()
-          .sort(
-            (a, b) => Math.abs(poll(a).q - 0.5) - Math.abs(poll(b).q - 0.5),
-          )[0]
+      ? closestState()
       : states.find((s) => rounds[g.t].includes(s.code)) || states[0];
     g.boost[s.code] = (g.boost[s.code] || 0) + 0.045;
   }
@@ -2327,39 +2484,44 @@ function settle() {
     recap.totalContests = list.length;
     recap.totalDel = score();
     recap.delDelta = recap.totalDel - startScore;
-    g.m =
-      Math.round(0.7 * g.m + 4 * (wins / (list.length || 1) - 0.35)) +
-      (g.t < 6
-        ? wins > list.length / 2 && g.standing === 2
-          ? 3
-          : wins < list.length / 2 && !g.standing
-            ? -3
-            : 0
-        : 0);
-    report +=
-      "Won " +
-      wins +
-      " of " +
-      list.length +
-      " contests · " +
-      score() +
-      " delegates. ";
+    if (list.length) {
+      g.m =
+        Math.round(0.7 * g.m + 4 * (wins / list.length - 0.35)) +
+        (g.t < 6
+          ? wins > list.length / 2 && g.standing === 2
+            ? 3
+            : wins < list.length / 2 && !g.standing
+              ? -3
+              : 0
+          : 0);
+      report +=
+        "Won " +
+        wins +
+        " of " +
+        list.length +
+        " contests · " +
+        score() +
+        " delegates. ";
+    } else {
+      g.m = Math.round(0.85 * g.m);
+      report += "National campaign week · " + score() + " delegates. ";
+    }
     let a = totals();
     if (g.t === 1) {
       g.people[5].active = true;
       recap.entry = "" + g.people[5].name + " enters the race.";
       report += "" + g.people[5].name + " enters the race. ";
     }
-    if ([2, 3, 5, 7, 9].includes(g.t)) {
-      let p = g.people
-        .filter((p) => p.active)
-        .sort(
-          (x, y) =>
-            a[g.people.indexOf(x) + 1] +
-            x.ambition -
-            a[g.people.indexOf(y) + 1] -
-            y.ambition,
-        )[0];
+    const dropRival = () => {
+      const activeList = g.people.filter((p) => p.active);
+      if (activeList.length <= 1) return;
+      let p = activeList.sort(
+        (x, y) =>
+          a[g.people.indexOf(x) + 1] +
+          x.ambition -
+          a[g.people.indexOf(y) + 1] -
+          y.ambition,
+      )[0];
       p.active = false;
       let allies = g.people
         .filter((x) => x.active)
@@ -2371,8 +2533,22 @@ function settle() {
       p.endorse = endorsementChoice(p, allies);
       if (!p.endorse) g.m += 4;
       else g.people[p.endorse - 1].power *= 1.09;
-      recap.exit = p.name + " exits the race and endorses " + names()[p.endorse] + ".";
+      const msg = p.name + " exits the race and endorses " + names()[p.endorse] + ".";
+      recap.exit = recap.exit ? recap.exit + " " + msg : msg;
       report += p.name + " exits and endorses " + names()[p.endorse] + ". ";
+    };
+    const votedCount = Object.keys(g.primary).length;
+    if ([2, 3, 5, 7, 9].includes(g.t) && votedCount > 0) {
+      dropRival();
+      // In proportional primaries after Super Tuesday, a trailing rival under 6% also drops out so fields consolidate naturally.
+      const awarded = sum(a, (x) => x);
+      const stillActive = g.people.filter((p) => p.active);
+      if (g.t >= 4 && !g.p && awarded > 0 && stillActive.length >= 3) {
+        const trailing = stillActive.sort(
+          (x, y) => a[g.people.indexOf(x) + 1] - a[g.people.indexOf(y) + 1],
+        )[0];
+        if (a[g.people.indexOf(trailing) + 1] / awarded < 0.06) dropRival();
+      }
     }
     for (let p of g.people.filter((p) => p.active)) {
       let next = rounds[g.t + 1]?.length ? rounds[g.t + 1] : codes;
@@ -2381,10 +2557,20 @@ function settle() {
       p.power *= 0.93 + Math.random() * 0.13;
     }
   } else {
-    const s = closestState();
-    g.boost[s.code] = (g.boost[s.code] || 0) - 0.025;
-    recap.rivalAd = g.rival + " launches a heavy ad blitz in " + s.name + ".";
-    report += g.rival + " buys ads in " + s.name + ". ";
+    g.m = Math.round(g.m * 0.85);
+    const blitzCount = [1, 2, 2, 3, 3][g.challenge ?? 2],
+      blitzDrops = [0.024, 0.018, 0.014],
+      targets = closestStates(blitzCount);
+    targets.forEach((st, idx) => {
+      g.boost[st.code] = (g.boost[st.code] || 0) - blitzDrops[idx];
+    });
+    const listNames = targets.map((st) => st.name).join(" and ");
+    recap.rivalAd =
+      g.rival +
+      " launches heavy ad blitzes in " +
+      listNames +
+      ".";
+    report += g.rival + " buys ads in " + listNames + ". ";
   }
   recap.outsideAd = outsideAds();
   recap.moneyNote = moneyNote();
@@ -2406,7 +2592,12 @@ function settle() {
   g.m = clamp(g.m + rawDelta - fatigueDrain(g.m + rawDelta), -12, 14);
   g.news.push(dates[g.t] + " · " + report + eventLabels[event]);
   g.fatigue = Math.max(0, g.fatigue - 3);
-  g.cash += (g.season?[550,430,350,300,270][g.challenge]:350) + moneyEffect("turn");
+  g.cash = Math.max(
+    0,
+    g.cash +
+      (g.season ? [550, 430, 350, 300, 270][g.challenge] : 350) +
+      moneyEffect("turn"),
+  );
   for (const headline of [recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
     const race=recap.contests.slice().sort((a,b)=>b.del-a.del)[0]
@@ -2459,7 +2650,7 @@ function showTurnRecap() {
     ? `<div class=recapList>${r.contests
         .map(
           (c) => `<div class="recapRow ${c.place === 1 && !c.tied ? "won" : "lost"}">
-            <div><b>${c.name}</b> <small>${c.tied ? "Tied for first" : ordinal(c.place) + " place"}</small><p>${pct(c.share)} vote share${c.topCounty ? " · Top votes in " + c.topCounty : ""}</p></div>
+            <div><b>${c.name}</b> <small>${c.tied ? "Tied for first" : ordinal(c.place) + " place"}</small><p>${pct(c.share)} ${g.rules === 3 ? "first-preference share" : "vote share"}${c.topCounty ? " · Top votes in " + c.topCounty : ""}</p></div>
             <span>+${c.won} / ${c.del} del<br><button class=link onclick="dialog.close();choose(${c.index})">Map →</button></span>
           </div>`,
         )
@@ -2472,7 +2663,7 @@ function showTurnRecap() {
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
-    r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +4 points there.</div>` : "",
+    r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +2.5 points there.</div>` : "",
     r.moneyNote ? `<div class=recapNote><b>Your money choices:</b> ${r.moneyNote}</div>` : "",
     r.eventLabel
       ? `<div class="recapNote ${r.eventDelta >= 0 ? "good" : "bad"}"><b>Campaign wire · ${r.eventLabel}:</b> ${r.eventDelta >= 0 ? "+" : ""}${r.eventDelta} momentum${r.softened ? " (softened by Communications Director)" : ""}.${r.cause ? " " + r.cause : ""}</div>`
@@ -2508,17 +2699,32 @@ const debateTopics = [
   ["Trade", "A local factory is closing. What do you tell the workers?", 7],
 ];
 function debateTopic(t) {
-  const i = debateSlots.indexOf(t),
-    // Your signature issues come up in the first, third and last debates.
-    slots = [0, 2, 4],
-    owned = slots.filter((_, j) => g.signatures?.[j] && !g.signatures[j].broken),
+  const i = debateSlots.indexOf(t);
+  const recorded = g.debatedTopics?.[i];
+  if (recorded != null)
+    return [issues[recorded][0], debateQuestions[recorded], recorded];
+  // Your signature issues come up in the first, third and last debates.
+  const slots = [0, 2, 4],
+    used = new Set((g.debatedTopics || []).filter((x) => x != null)),
+    owned = slots.filter(
+      (_, j) =>
+        g.signatures?.[j] &&
+        !g.signatures[j].broken &&
+        !used.has(g.signatures[j].issue),
+    ),
     own = owned.includes(i) && g.signatures[slots.indexOf(i)];
   if (own) return [issues[own.issue][0], debateQuestions[own.issue], own.issue];
   const first = g.world ? Math.abs(g.worldSeed) % 5 : 0,
-    rest = debateTopics
-      .map((_, k) => debateTopics[(first + k) % 5])
-      .filter((x) => !activeSignature(x[2]));
-  return rest[i - owned.filter((k) => k < i).length];
+    pool = debateTopics.map((_, k) => debateTopics[(first + k) % 5]),
+    rest = pool.filter((x) => !activeSignature(x[2]) && !used.has(x[2])),
+    fallback = pool.filter((x) => !used.has(x[2]));
+  const pickIndex = i - owned.filter((k) => k < i).length;
+  return (
+    rest[pickIndex] ||
+    rest[0] ||
+    fallback[0] ||
+    pool[i % pool.length]
+  );
 }
 function debateDesk() {
   const next = debateSlots.find((t) => t >= g.t && g.debated !== t);
@@ -2553,7 +2759,7 @@ function openDebate() {
   if (choice == null)
     return modal(
       topic + " · Opening answer",
-      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm scores +3. Reversing scores −3 and costs a point everywhere." : "Changing course costs credibility."} Pivoting raises $250K.</p>` +
+      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm scores +3. Reversing scores −3 and costs " + issueWeight.broken + " points everywhere." : "Changing course costs credibility."} Pivoting raises $250K.</p>` +
         join(options.map((x, i) => button(x, "answerDebate(" + i + ")"))),
     );
   modal(
@@ -2596,6 +2802,8 @@ function debate(choice, tactic = 0) {
   }
   g.m += score;
   g.debated = g.t;
+  const slotIdx = debateSlots.indexOf(g.t);
+  if (slotIdx >= 0) (g.debatedTopics ??= [])[slotIdx] = k;
   g.onStage = null;
   g.prepared = false;
   let record =
@@ -2784,6 +2992,7 @@ function downBallot(midterm = false) {
 }
 function advance() {
   if (launchWindow()) {
+    runWeek();
     g.firstReleases = true;
     if (layer === 2) layer = 1;
     g.ap = g.staff.includes(0) ? 5 : 4;
@@ -2816,9 +3025,11 @@ function advance() {
   if (!g.watch && !g.convention && !g.done && g.lastRecap) showTurnRecap();
 }
 function convention() {
-  let a = totals();
+  let a = totals(),
+    settled = Math.max(...a) >= majority(),
+    rivalWon = settled && leaderIndex(a) !== 0;
   $("main").innerHTML =
-    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><p>First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p?"unbound":"automatic"} delegates join the next ballot and the majority rises.</p><h2>${Math.max(...a) >= majority() ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands.</p>${Math.max(...a) < majority() ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (Math.max(...a) < majority() && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")")))}</div></article>`;
+    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><p>First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises.</p><h2>${settled ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : "Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands."}</p>${!settled ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)") : join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div></article>`;
 }
 // A rival who won more delegates than you won't hand them over.
 const leadsYou = (i) => totals()[i + 1] > totals()[0];
@@ -2849,48 +3060,55 @@ function nominate(i, auto = false) {
     p = g.people[i],
     joins = !leadsYou(i);
   if (Math.max(...a) < majority()) {
-    if (g.pledge != null) {
-      a[0] += a[g.pledge + 1];
-      a[g.pledge + 1] = 0;
+    // Resolve withdrawn-rival endorsement chains first, redirecting pledged and joining rivals to the player.
+    const toPlayer = new Set();
+    if (g.pledge != null) toPlayer.add(g.pledge + 1);
+    if (joins) toPlayer.add(i + 1);
+    for (let j = 0; j < g.people.length; j++) {
+      if (toPlayer.has(j + 1) || g.people[j].endorse == null) continue;
+      let k = g.people[j].endorse,
+        hops = 0;
+      while (k && !toPlayer.has(k) && g.people[k - 1].endorse != null && hops++ < 8)
+        k = g.people[k - 1].endorse;
+      const dest = toPlayer.has(k) ? 0 : k;
+      a[dest] += a[j + 1];
+      a[j + 1] = 0;
     }
-    for (let j = 0; j < g.people.length; j++)
-      if ((j !== i || !joins) && g.people[j].endorse != null) {
-        let k = g.people[j].endorse;
-        while (
-          k &&
-          g.people[k - 1].endorse != null &&
-          (k !== i + 1 || !joins)
-        )
-          k = g.people[k - 1].endorse;
-        a[k] += a[j + 1];
-        a[j + 1] = 0;
-      }
-    if (joins) {
-      a[0] += a[i + 1];
-      a[i + 1] = 0;
+    for (const idx of toPlayer) {
+      a[0] += a[idx];
+      a[idx] = 0;
     }
   }
   g.convention = false;
   if(g.season && Math.max(...a)<majority()){
     const reserve=Math.round(poolSize()*(g.p ? .03 : .12))
-    const bloc=proportional(reserve,a.map((v,j)=>v*Math.max(.25,1+(j?g.people[j-1].trust/100:skill(7)*.2))))
+    const bloc=proportional(reserve,a.map((v,j)=>v*Math.max(.25,1+(j?g.people[j-1].trust/100:skill(7)*.2))),0,g.year+101)
     a=a.map((v,j)=>v+bloc[j])
     g.history.push(g.year+" · Second ballot · "+reserve+" "+(g.p?"unbound":"automatic")+" delegates joined · "+a[0]+" for "+g.name)
     g.ballotTarget=Math.floor((poolSize()+reserve)/2)+1
   }
   const target=g.ballotTarget||majority()
+  let elimStep = 0;
   while (Math.max(...a) < target) {
-    const running = a.map((v, i) => i).filter((i) => a[i] > 0);
+    const running = a.map((v, idx) => idx).filter((idx) => a[idx] > 0);
     if (running.length <= 2) break;
-    const out = running.sort((a1, b) => a[a1] - a[b])[0];
+    const low = Math.min(...running.map((idx) => a[idx]));
+    const lowTied = running.filter((idx) => a[idx] === low);
+    const out =
+      lowTied.length > 1
+        ? lowTied[Math.floor((noise(g.year + 503 + elimStep * 13) + 0.5) * lowTied.length) % lowTied.length]
+        : lowTied[0];
+    elimStep++;
     const transfer = proportional(
       a[out],
-      a.map((v, i) =>
-        i === out ? 0 : v * (i === 0 ? 1 + skill(7) * 0.15 : 1),
+      a.map((v, idx) =>
+        idx === out ? 0 : v * (idx === 0 ? 1 + skill(7) * 0.15 : 1),
       ),
+      0,
+      g.year + 607 + elimStep * 17,
     );
     a[out] = 0;
-    transfer.forEach((x, i) => (a[i] += x));
+    transfer.forEach((x, idx) => (a[idx] += x));
     g.history.push(
       g.year + " · Convention ballot · " + names()[out] + " eliminated",
     );
@@ -2922,7 +3140,9 @@ function nominate(i, auto = false) {
     g.opponentShift = rivalPick.type[3] / 100;
     g.news.push("Opposing nominee · " + g.rival + " · " + rivalPick.type[0]);
     g.t = 12;
-    g.cash += 6500;
+    g.cash += 4800;
+    g.oppoCount = 0;
+    g.oppoTurn = null;
     g.boost = {};
     g.aired = {};
     g.offices.flat().forEach((x) => {
@@ -3063,8 +3283,12 @@ function night() {
         let index = ps.indexOf(r),
           s = states[index],
           reported = r.n / (r.left + r.n);
-        let prior =
+        let baseShare =
           sum(s.cs, (c) => c.n * (g.p ? 1 - c.d : c.d)) / sum(s.cs, (c) => c.n);
+        let prior =
+          g.role === 3
+            ? 0.5 + (0.3 - 0.7 * Math.max(baseShare, 1 - baseShare)) / 2
+            : baseShare;
         let edge =
           (prior - 0.5) * (1 - reported) + (mapShare(r) - 0.5) * reported;
         return edge +
@@ -3116,9 +3340,10 @@ function certify() {
   for (let s of close) {
     let r = g.final[s.code],
       x = r.rows.slice().sort((a, b) => b.n - a.n)[0],
-      delta = Math.round(noise(s.ev) * Math.min(r.n * 0.0004, x.v[0], x.v[1]));
+      opp = r.v.slice(1).reduce((best, v, idx) => (v > r.v[best] ? idx + 1 : best), 1),
+      delta = Math.round(noise(s.ev) * Math.min(r.n * 0.0004, x.v[0], x.v[opp]));
     x.v[0] += delta;
-    x.v[1] -= delta;
+    x.v[opp] -= delta;
     x.y = x.v[0];
     x.q = x.y / x.n;
     g.final[s.code] = tally(r.rows, s);
@@ -3338,18 +3563,22 @@ function cycle(bonus = 0) {
     ticket: null,
     cash: 4200,
     m: bonus,
-    ap: 4,
     seed: Math.random() * 500,
     tailwind: bonus * 0.003,
     standing: g.gov ? 0 : 1,
-    staff: [],
+    staff: g.role === 1 ? [0] : [],
+    ap: g.role === 1 ? 5 : 4,
     fatigue: 0,
     pollText: null,
   });
   if (g.role === 3) {
     g.t = 12;
+    g.third = g.third || 1;
     g.cash += 3000;
   }
+  g.oppoCount = 0;
+  g.oppoTurn = null;
+  g.debatedTopics = [];
   g.waived = null;
   g.mate = null;
   g.contests = null;
@@ -3879,7 +4108,7 @@ function mainMenu() {
  <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
  <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
  <h1><span>The Drive to</span>1600</h1>
- ${saveWarning ? `<p role="alert">${saveWarning}</p>` : ""}
+ ${saveWarning ? `<div class="saveAlert" role="alert">${saveWarning}${localStorage.trailRecovery ? ' <button type=button class=link onclick="downloadRecovery()">Download saved copy</button>' : ""}</div>` : ""}
  <div class=startChoices>
  ${saved ? `<button class=gold onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="openingQuote(resumeRun)">Continue campaign →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
  <button class="${saved ? "" : "gold"}" onmouseenter="photoAt(3)" onfocus="photoAt(3)" onclick="quickStart()">Quick start <b>→</b><span>Pick a ready-made candidate</span></button>
@@ -3985,26 +4214,34 @@ function menuHelp() {
 }
 
 if (g) {
-  if (!g.people) {
-    g.history ??= [];
-    g.origin ??= 15;
-    g.town ??= 0;
-    g.ideology ??= 1;
-    g.standing ??= 1;
-    let old = g;
-    localStorage.trailLegacy = JSON.stringify(old);
-    universe({ year: 2028 });
-    Object.assign(g, {
-      primary: {},
-      final: {},
-      t: 0,
-      done: false,
-      bg: g.bg ?? 0,
-    });
-    g.news.push(
-      "Upgraded to a multi-candidate field. Old results archived locally. Restarting the primary calendar.",
-    );
+  try {
+    if (!g.people) {
+      g.history ??= [];
+      g.origin ??= 15;
+      g.town ??= 0;
+      g.ideology ??= 1;
+      g.standing ??= 1;
+      let old = g;
+      localStorage.trailLegacy = JSON.stringify(old);
+      universe({ year: 2028 });
+      Object.assign(g, {
+        primary: {},
+        final: {},
+        boost: g.boost || {},
+        aired: g.aired || {},
+        field: g.field || {},
+        t: 0,
+        done: false,
+        bg: g.bg ?? 0,
+      });
+      g.news.push(
+        "Upgraded to a multi-candidate field. Old results archived locally. Restarting the primary calendar.",
+      );
+    }
+    world();
+  } catch {
+    backupUnreadableSave(localStorage.trail);
+    g = { origin: 15 };
   }
-  world();
 } else g = { origin: 15 };
 mainMenu();
