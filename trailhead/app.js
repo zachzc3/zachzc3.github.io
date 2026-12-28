@@ -3107,38 +3107,171 @@ function exportVotes() {
     }
   download(lines.join("\n"), "county-results.csv");
 }
-const archiveLinks = [
-  "https://commons.wikimedia.org/wiki/File:John_F._Kennedy_Acceptance_Speech_Democratic_National_Convention_1960_%28cropped1%29.jpg",
-  "https://commons.wikimedia.org/wiki/File:President_Truman_Signs_a_Sheet_of_3_Cent_Stamps_on_the_Back_of_a_Train_%28cropped%29.jpg",
-  "https://commons.wikimedia.org/wiki/File:Kennedy_Nixon_debate_New_York_1960.jpg",
-  "https://commons.wikimedia.org/wiki/File:President_Reagan_and_Vice-President_Bush_at_the_Republican_National_Convention%2C_Dallas%2C_TX_-_NARA_-_198555.jpg",
-];
 const archives = [
   [
-    "kennedy.jpg",
-    "1960",
-    "John F. Kennedy accepts the Democratic nomination",
-    "Los Angeles",
+    "barack-obama.webp",
+    "2012",
+    "Barack Obama delivers the State of the Union",
+    "Washington, D.C.",
+    50,
+    34,
+    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p012412ps-0716.jpg",
   ],
   [
-    "truman.jpg",
-    "1948",
-    "Harry S. Truman on his whistle-stop campaign",
-    "Kansas City",
+    "bill-clinton.webp",
+    "1993\u20132001",
+    "Bill Clinton",
+    "42nd president",
+    49,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Bill_Clinton.jpg",
   ],
   [
-    "debate.jpg",
-    "1960",
-    "John F. Kennedy and Richard Nixon debate",
-    "New York",
+    "donald-trump.webp",
+    "2017\u201321 & 2025\u2013",
+    "Donald Trump",
+    "45th & 47th president",
+    50,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Official_Presidential_Portrait_of_President_Donald_J._Trump_%282025%29.jpg",
+  ],
+  [
+    "joe-biden.webp",
+    "2021\u201325",
+    "Joe Biden speaks at the White House",
+    "46th president",
+    52,
+    30,
+    "https://bidenwhitehouse.archives.gov/wp-content/uploads/2025/01/Hero-Photo-30001.jpg",
+  ],
+  [
+    "john-f-kennedy.webp",
+    "1961\u201363",
+    "John F. Kennedy",
+    "35th president",
+    45,
+    9,
+    "https://commons.wikimedia.org/wiki/File:John_F._Kennedy%2C_White_House_color_photo_portrait.jpg",
   ],
   [
     "dallas.jpg",
     "1984",
     "Ronald Reagan and George H. W. Bush at the Republican convention",
     "Dallas",
+    51,
+    30,
+    "https://commons.wikimedia.org/wiki/File:President_Reagan_and_Vice-President_Bush_at_the_Republican_National_Convention%2C_Dallas%2C_TX_-_NARA_-_198555.jpg",
+  ],
+  [
+    "ronald-reagan.webp",
+    "1981\u201389",
+    "Ronald Reagan",
+    "40th president",
+    55,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Official_Portrait_of_President_Reagan_1981.jpg",
+  ],
+  [
+    "franklin-d-roosevelt.webp",
+    "1933\u201345",
+    "Franklin D. Roosevelt",
+    "32nd president",
+    54,
+    9,
+    "https://commons.wikimedia.org/wiki/File:FDR-1944-Campaign-Portrait_%283x4_retouched%2C_cropped%29.jpg",
+  ],
+  [
+    "george-w-bush.webp",
+    "2001\u201309",
+    "George W. Bush",
+    "43rd president",
+    50,
+    9,
+    "https://commons.wikimedia.org/wiki/File:George-W-Bush.jpeg",
+  ],
+  [
+    "jimmy-carter.webp",
+    "1977\u201381",
+    "Jimmy Carter",
+    "39th president",
+    50,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Jimmy_Carter_%28cropped%29.jpg",
+  ],
+  [
+    "george-h-w-bush.webp",
+    "1989\u201393",
+    "George H. W. Bush",
+    "41st president",
+    47,
+    9,
+    "https://commons.wikimedia.org/wiki/File:George_H._W._Bush_presidential_portrait_%28cropped_5%29.jpg",
+  ],
+  [
+    "lyndon-b-johnson.webp",
+    "1963\u201369",
+    "Lyndon B. Johnson",
+    "36th president",
+    48,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Lyndon_B._Johnson%2C_photo_portrait%2C_color_%283x4_cropped%29%282%29.jpg",
+  ],
+  [
+    "richard-nixon.webp",
+    "1969\u201374",
+    "Richard Nixon",
+    "37th president",
+    53,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Richard_Nixon_presidential_portrait_%282%29.jpg",
+  ],
+  [
+    "gerald-ford.webp",
+    "1974\u201377",
+    "Gerald Ford",
+    "38th president",
+    54,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Gerald_Ford_presidential_portrait_%28cropped%29.jpg",
+  ],
+  [
+    "dwight-d-eisenhower.webp",
+    "1953\u201361",
+    "Dwight D. Eisenhower",
+    "34th president",
+    50,
+    9,
+    "https://commons.wikimedia.org/wiki/File:Dwight_D._Eisenhower%2C_official_photo_portrait%2C_May_29%2C_1959.jpg",
+  ],
+  [
+    "harry-s-truman.webp",
+    "1945\u201353",
+    "Harry S. Truman",
+    "33rd president",
+    48,
+    9,
+    "https://commons.wikimedia.org/wiki/File:TRUMAN_58-766-06_%28cropped%29.jpg",
+  ],
+  [
+    "herbert-hoover.webp",
+    "1929\u201333",
+    "Herbert Hoover",
+    "31st president",
+    56,
+    9,
+    "https://commons.wikimedia.org/wiki/File:President_Hoover_portrait.jpg",
+  ],
+  [
+    "calvin-coolidge.webp",
+    "1923\u201329",
+    "Calvin Coolidge",
+    "30th president",
+    48,
+    9,
+    "https://commons.wikimedia.org/wiki/File:President_Calvin_Coolidge%2C_1924_portrait_photograph_%283x4_cropped_2%29.jpeg",
   ],
 ];
+const archiveLinks = archives.map((a) => a[6]);
 const lines = [
   [
     "The vice presidency isn’t worth a bucket of warm spit.",
@@ -3163,7 +3296,7 @@ const lines = [
 ];
 function archivePhoto(i) {
   const [file, year, title, place] = archives[i];
-  return `<figure class=archivePhoto><img src="${file}" alt="${title}"><figcaption><small>${place} &nbsp; / &nbsp; ${year}</small>${title}</figcaption></figure>`;
+  return `<figure class=archivePhoto><img src="${file}" style="object-position:${archives[i][4]}% ${archives[i][5]}%" alt="${title}"><figcaption><small>${place} &nbsp; / &nbsp; ${year}</small>${title}</figcaption></figure>`;
 }
 let reelTimer = null,
   frame = 0;
@@ -3185,15 +3318,24 @@ function toggleReel() {
   $("#pauseReel").textContent = reelTimer ? "Pause" : "Play";
 }
 function photoAt(i) {
-  if ($("#reel")) {
-    frame = i;
-    document
-      .querySelectorAll("#reel img")
-      .forEach((img, k) => img.classList.toggle("lit", i === k));
-    document
-      .querySelectorAll(".reelDot")
-      .forEach((el, k) => el.setAttribute("aria-pressed", String(k === i)));
-    $("#reelCaption").innerHTML = captionFor(i);
+  const reel = $("#reel");
+  if (reel) {
+    frame = (i + archives.length) % archives.length;
+    const n = frame;
+    const img = reel.querySelectorAll("img")[n];
+    const reveal = () => {
+      if (n !== frame || !reel.isConnected) return;
+      reel
+        .querySelectorAll("img")
+        .forEach((el, k) => el.classList.toggle("lit", n === k));
+      $("#reelCaption").innerHTML = captionFor(n);
+      $("#frameCount").textContent = n + 1 + " / " + archives.length;
+      const next = (n + 1) % archives.length;
+      reel.querySelectorAll("img")[next].src ||= archives[next][0];
+    };
+    img.onload = reveal;
+    if (!img.getAttribute("src")) img.src = archives[n][0];
+    if (img.complete && img.naturalWidth) reveal();
     return;
   }
   const box = $("#archive");
@@ -3231,7 +3373,7 @@ function mainMenu() {
     "(prefers-reduced-motion: reduce)",
   ).matches;
   $("main").innerHTML = `<section class="startScreen driveMenu">
- <div id=reel aria-hidden="true">${archives.map(([file], i) => '<img class="' + (i ? "" : "lit") + '" src="' + file + '" alt="">').join("")}</div>
+ <div id=reel aria-hidden="true">${archives.map(([file, , , place, x, y], i) => `<img class="${i === 0 ? "lit" : ""} ${![0, 3, 5].includes(i) ? "portrait" : "scene"}" style="--fx:${x}%;--fy:${y}%" ${i < 2 ? 'src="' + file + '"' : ""} ${i === 0 ? 'fetchpriority="high"' : ""} alt="">`).join("")}</div>
  <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
  <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
  <h1><span>The Drive to</span>1600</h1>
@@ -3243,7 +3385,7 @@ function mainMenu() {
  </div></div>
  <div class=driveBottom><button class=link onclick="photoCredits()">Photographs & sources ↗</button>
  <div><div id=reelCaption>${captionFor(0)}</div>
- <div class=reelButtons>${archives.map((a, i) => `<button class=reelDot aria-pressed="${i === 0}" aria-label="View ${a[2]}" onclick="photoAt(${i});if(reelTimer)playReel()"></button>`).join("")}<button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
+ <div class=reelButtons><button aria-label="Previous photograph" onclick="photoAt(frame-1);if(reelTimer)playReel()">←</button><span id=frameCount>1 / ${archives.length}</span><button aria-label="Next photograph" onclick="photoAt(frame+1);if(reelTimer)playReel()">→</button><button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
   stopReel();
   if (!reduced) playReel();
   window.scrollTo(0, 0);
@@ -3251,11 +3393,11 @@ function mainMenu() {
 function photoCredits() {
   modal(
     "Campaign archive",
-    "<p>Public-domain photographs via Wikimedia Commons.</p>" +
+    "<p>Presidential portraits and public appearances from Wikimedia Commons and the archived Obama and Biden White House websites. Obama photograph by Pete Souza. Dates on portraits indicate terms in office.</p>" +
       archives
         .map(
           (a, i) =>
-            `<p><a href="${archiveLinks[i]}" target="_blank" rel="noopener">${a[1]} · ${a[2]}</a></p>`,
+            `<p><a href="${archiveLinks[i]}" target="_blank" rel="noopener">${a[1]} · ${a[2]}</a>${a[0] === "franklin-d-roosevelt.webp" ? ' · FDR Presidential Library & Museum · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> · WebP conversion of cropped portrait' : ""}</p>`,
         )
         .join("") +
       '<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>',
@@ -3275,7 +3417,7 @@ function openingQuote(next) {
   localStorage.trailQuote = (i + 1) % lines.length;
   const [quote, by] = lines[i];
   $("main").innerHTML =
-    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div>${archivePhoto([1, 2, 0, 1, 3][i])}</div><div class=startFoot>Preparing your campaign…</div></section>`;
+    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div>${archivePhoto([7, 7, 4, 16, 6][i])}</div><div class=startFoot>Preparing your campaign…</div></section>`;
   window.scrollTo(0, 0);
   let done = false;
   function finish() {
