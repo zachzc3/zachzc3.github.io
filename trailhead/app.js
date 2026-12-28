@@ -110,7 +110,33 @@ const $ = (s) => document.querySelector(s),
   fmt = (n) => Math.round(n).toLocaleString("en-US"),
   money = (n) =>
     n >= 1000 ? "$" + (n / 1000).toFixed(2) + "M" : "$" + n + "K";
-let g = JSON.parse(localStorage.trail || "null"),
+let saveWarning = "";
+function loadCampaign() {
+  const raw = localStorage.trail;
+  if (!raw) return null;
+  try {
+    const save = JSON.parse(raw);
+    if (save === null) return null;
+    if (typeof save !== "object" || Array.isArray(save) || ![0, 1].includes(save.p) ||
+        (save.people != null && (!Array.isArray(save.people) || !save.people.length ||
+          save.people.some(p => !p || typeof p !== "object"))))
+      throw new Error("Invalid campaign");
+    if (!Number.isInteger(save.challenge) || !levels[save.challenge]) save.challenge = 2;
+    save.primary ??= {};
+    save.final ??= {};
+    return save;
+  } catch {
+    saveWarning = "Could not read your campaign. Starting a new one will replace it.";
+    try {
+      localStorage.trailRecovery = raw;
+      saveWarning = "Could not read your campaign. A copy is saved locally as trailRecovery.";
+    } catch {
+      // The original remains in place if storage is full.
+    }
+    return null;
+  }
+}
+let g = loadCampaign(),
   stateIndex = 15,
   county = -1,
   zoom = false,
@@ -128,6 +154,7 @@ function start(
   config = {},
 ) {
   pause();
+  saveWarning = "";
   g = {
     standing,
     ideology,
@@ -171,7 +198,14 @@ const general = () => g.t >= 12,
     let a = Math.sin(n + g.seed) * 43998;
     return a - Math.floor(a) - 0.5;
   };
-function model(s, c) {
+// These effects are shared by all counties in one poll.
+function campaignEffects() {
+  return {
+    career: careerSupport(careerTraits(g.launchPlan?.career), general()),
+    money: general() ? 0 : moneyEffect("primary") / 100,
+  };
+}
+function model(s, c, effects = campaignEffects()) {
   let base = g.p ? 1 - c.d : c.d,
     urban = Math.log10(c.n + 1) - 4;
   let local = (g.boost[s.code] || 0) + (g.boost[c.id] || 0);
@@ -204,8 +238,7 @@ function model(s, c) {
       : 0);
   share +=
     alignment(c) +
-    careerSupport(careerTraits(g.launchPlan?.career), general()) +
-    (general() ? 0 : moneyEffect("primary") / 100) +
+    effects.career + effects.money +
     (skill(4) - 1) * 0.003 +
     (g.settings[2] - 1) * 0.007 +
     (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04 +
@@ -572,7 +605,7 @@ function results(tab = 0) {
     decided = gen ? decidedGeneral : decidedPrimary,
     wins = gen
       ? Object.values(g.final).filter((r) => r.won > 0).length
-      : Object.values(g.primary).filter((r) => leaderIndex(r.v) === 0).length,
+      : Object.values(g.primary).filter((r) => primaryWinner(r) === 0).length,
     standingsList = !gen
       ? totals()
           .map((d, i) => ({ name: names()[i], del: d, me: i === 0 }))
@@ -1154,7 +1187,23 @@ const margin = (r) => r.y - Math.max(...r.v.slice(1));
 const mapShare = (r) => 0.5 + margin(r) / (2 * (r.n || 1));
 const score = () =>
   sum(Object.values(general() ? g.final : g.primary), (r) => r.won);
-function allocation(s, v) {
+// Split tied awards evenly. A seeded draw assigns any indivisible remainder.
+function splitLeaders(n, votes, salt) {
+  const high = Math.max(...votes);
+  const tied = votes.flatMap((v, i) => v === high ? [i] : []);
+  const awards = votes.map(v => v === high ? Math.floor(n / tied.length) : 0);
+  const start = Math.floor((noise(salt) + 0.5) * tied.length);
+  for (let i = 0; i < n % tied.length; i++)
+    awards[tied[(start + i) % tied.length]]++;
+  return awards;
+}
+function primaryWinner(result) {
+  const votes = g.rules === 3 ? result.a : result.v;
+  const first = leaderIndex(votes);
+  if (g.p && !g.rules && votes.lastIndexOf(votes[first]) !== first) return -1;
+  return first;
+}
+function allocation(s, v, order) {
   if (general() && g.settings[7] === 2) return proportional(s.ev, v);
   let n = general() ? s.ev : s.del,
     a = v.map(() => 0),
@@ -1184,14 +1233,17 @@ function allocation(s, v) {
       let total = sum(remaining, weight);
       for (let i of remaining) counts[i] += (counts[k] * weight(i)) / total;
       counts[k] = 0;
+      order?.unshift(k);
     }
     winner = leaderIndex(counts);
+    order?.unshift(...remaining.sort((i, j) => counts[j] - counts[i]));
   }
+  if (!general() && !g.rules && broadWinner(s) && v[winner] >= sum(v, x => x) * sweepShare())
+    return splitLeaders(n, v, codes.indexOf(s.code));
   if (
     general() ||
     ranked ||
-    g.rules === 2 ||
-    (!g.rules && broadWinner(s) && v[winner] >= sum(v, (x) => x) * sweepShare())
+    g.rules === 2
   )
     a[winner] = n;
   else {
@@ -1205,14 +1257,15 @@ function allocation(s, v) {
   return a;
 }
 function tally(rows, s) {
+  const order = !general() && g.rules === 3 ? [] : null;
   let v = rows[0].v.map((_, i) => sum(rows, (r) => r.v[i])),
     n = sum(v, (x) => x),
     a = n
       ? !general() && districtRace(s)
         ? districtSeats(s, rows, v)
-        : allocation(s, v)
+        : allocation(s, v, order)
       : v;
-  return { rows, v, n, y: v[0], q: v[0] / (n || 1), a, won: a[0] };
+  return { rows, v, n, y: v[0], q: v[0] / (n || 1), a, won: a[0], ...(order && { order }) };
 }
 function poll(s, resolve = false) {
   let locked = (general() ? g.final : g.primary)[s.code];
@@ -1223,8 +1276,9 @@ function poll(s, resolve = false) {
         (0.5 + 0.5 * g.settings[5])
       : 0,
     gen = general();
+  const effects = campaignEffects();
   let rows = s.cs.map((c, i) => {
-    let raw = model(s, c),
+    let raw = model(s, c, effects),
       n = Math.round(raw.n),
       q = raw.y / raw.n + shift + (resolve ? noise(i * 27 + g.t) * 0.04 : 0),
       v;
@@ -1421,7 +1475,7 @@ function format(s) {
     caucus,
     access,
     rule: [
-      districtRace(s) ? (g.p ? "District winners + statewide winner" : "District & statewide · 15%") : wta ? (g.season ? "Winner takes all above 50%" : "Winner takes all") : g.p && g.season ? "20% threshold" : "15% threshold",
+      districtRace(s) ? (g.p ? "District winners + statewide winner" : "District & statewide · 15%") : wta ? (g.season ? "Winner takes all at 50% · ties split" : "Winner takes all") : g.p && g.season ? "20% threshold" : "15% threshold",
       "Proportional",
       "Winner takes all",
       "Ranked runoff",
@@ -2248,7 +2302,9 @@ function settle() {
     for (let s of list) {
       const res = poll(s, true);
       g.primary[s.code] = res;
-      const rank = res.v.filter((v, idx) => idx !== 0 && v > res.v[0]).length + 1;
+      const rank = res.order?.includes(0)
+        ? res.order.indexOf(0) + 1
+        : res.v.filter(v => v > res.v[0]).length + 1;
       let topIdx = 0;
       res.rows.forEach((row, idx) => {
         if (row.n * row.q > res.rows[topIdx].n * res.rows[topIdx].q) topIdx = idx;
@@ -2259,13 +2315,14 @@ function settle() {
         index: codes.indexOf(s.code),
         share: res.q,
         place: rank,
+        tied: rank === 1 && primaryWinner(res) === -1,
         won: res.won,
         del: s.del,
         topCounty: s.cs[topIdx]?.name || "",
       });
     }
 
-    let wins = list.filter((s) => leaderIndex(g.primary[s.code].v) === 0).length;
+    let wins = list.filter((s) => primaryWinner(g.primary[s.code]) === 0).length;
     recap.wins = wins;
     recap.totalContests = list.length;
     recap.totalDel = score();
@@ -2324,9 +2381,7 @@ function settle() {
       p.power *= 0.93 + Math.random() * 0.13;
     }
   } else {
-    let s = states
-      .slice()
-      .sort((a, b) => Math.abs(poll(a).q - 0.5) - Math.abs(poll(b).q - 0.5))[0];
+    const s = closestState();
     g.boost[s.code] = (g.boost[s.code] || 0) - 0.025;
     recap.rivalAd = g.rival + " launches a heavy ad blitz in " + s.name + ".";
     report += g.rival + " buys ads in " + s.name + ". ";
@@ -2355,8 +2410,12 @@ function settle() {
   for (const headline of [recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
     const race=recap.contests.slice().sort((a,b)=>b.del-a.del)[0]
-    const res=g.primary[race.code], winner=leaderIndex(res.v)
-    g.clips.unshift([turnDate,"Decision desk",names()[winner]+" wins "+race.name+" with "+pct(res.v[winner]/res.n)+" and takes "+res.a[winner]+" of "+race.del+" delegates"])
+    const res = g.primary[race.code], winner = primaryWinner(res);
+    const label = g.rules === 3 ? " first preferences" : "";
+    const headline = winner < 0
+      ? `${race.name} ends in a tie for first at ${pct(Math.max(...res.v) / res.n)} each`
+      : `${names()[winner]} wins ${race.name} with ${pct(res.v[winner] / res.n)}${label} and takes ${res.a[winner]} of ${race.del} delegates`;
+    g.clips.unshift([turnDate, "Decision desk", headline]);
   }
   g.ap = g.staff.includes(0) ? 5 : 4;
   recap.mDelta = g.m - startMomentum;
@@ -2399,8 +2458,8 @@ function showTurnRecap() {
   const contestRows = r.contests.length
     ? `<div class=recapList>${r.contests
         .map(
-          (c) => `<div class="recapRow ${c.place === 1 ? "won" : "lost"}">
-            <div><b>${c.name}</b> <small>${ordinal(c.place)} place</small><p>${pct(c.share)} vote share${c.topCounty ? " · Top votes in " + c.topCounty : ""}</p></div>
+          (c) => `<div class="recapRow ${c.place === 1 && !c.tied ? "won" : "lost"}">
+            <div><b>${c.name}</b> <small>${c.tied ? "Tied for first" : ordinal(c.place) + " place"}</small><p>${pct(c.share)} vote share${c.topCounty ? " · Top votes in " + c.topCounty : ""}</p></div>
             <span>+${c.won} / ${c.del} del<br><button class=link onclick="dialog.close();choose(${c.index})">Map →</button></span>
           </div>`,
         )
@@ -2451,13 +2510,14 @@ const debateTopics = [
 function debateTopic(t) {
   const i = debateSlots.indexOf(t),
     // Your signature issues come up in the first, third and last debates.
-    owned = [0, 2, 4].slice(0, g.signatures?.length || 0),
-    own = g.signatures?.[owned.indexOf(i)];
+    slots = [0, 2, 4],
+    owned = slots.filter((_, j) => g.signatures?.[j] && !g.signatures[j].broken),
+    own = owned.includes(i) && g.signatures[slots.indexOf(i)];
   if (own) return [issues[own.issue][0], debateQuestions[own.issue], own.issue];
   const first = g.world ? Math.abs(g.worldSeed) % 5 : 0,
     rest = debateTopics
       .map((_, k) => debateTopics[(first + k) % 5])
-      .filter((x) => !signatureOn(x[2]));
+      .filter((x) => !activeSignature(x[2]));
   return rest[i - owned.filter((k) => k < i).length];
 }
 function debateDesk() {
@@ -2522,7 +2582,7 @@ function debate(choice, tactic = 0) {
       ? null
       : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0];
   let score =
-    (choice === 3 ? -2 : g.platform[k] === choice - 1 ? (signatureOn(k) ? 3 : 2) : signatureOn(k) ? -3 : -1) +
+    (choice === 3 ? -2 : g.platform[k] === choice - 1 ? (activeSignature(k) ? 3 : 2) : activeSignature(k) ? -3 : -1) +
     (g.prepared ? 2 : 0) -
     Math.min(3, Math.floor(g.fatigue / 3));
   score += skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
@@ -2835,9 +2895,16 @@ function nominate(i, auto = false) {
       g.year + " · Convention ballot · " + names()[out] + " eliminated",
     );
   }
-  if(a[0]===Math.max(...a)&&a[0]<target){
-    const other=a.findIndex((v,j)=>j&&v===a[0])
-    if(other>0){const pick=g.people[other-1].relation>0?0:other;a[pick]++;a[pick?0:other]--;g.history.push("Tie broken by one delegate switching to "+names()[pick])}
+  const tied = a.flatMap((v, j) => v > 0 && v === Math.max(...a) ? [j] : []);
+  if (tied.length === 2 && a[tied[0]] < target) {
+    const [left, right] = tied;
+    // Preserve the rapport rule for the player. Rival ties use a seeded draw.
+    const pick = left === 0
+      ? (g.people[right - 1].relation > 0 ? left : right)
+      : (noise(g.year + 311) < 0 ? left : right);
+    a[pick]++;
+    a[pick === left ? right : left]--;
+    g.history.push("Tie broken by one delegate switching to " + names()[pick]);
   }
   let win = a[0] >= target;g.ballotTarget=null;
   g.history.push(g.year + " nomination · " + names()[leaderIndex(a)]);
@@ -3812,6 +3879,7 @@ function mainMenu() {
  <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
  <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
  <h1><span>The Drive to</span>1600</h1>
+ ${saveWarning ? `<p role="alert">${saveWarning}</p>` : ""}
  <div class=startChoices>
  ${saved ? `<button class=gold onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="openingQuote(resumeRun)">Continue campaign →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
  <button class="${saved ? "" : "gold"}" onmouseenter="photoAt(3)" onfocus="photoAt(3)" onclick="quickStart()">Quick start <b>→</b><span>Pick a ready-made candidate</span></button>
@@ -3911,7 +3979,7 @@ function menuHelp() {
     `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
  <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
  <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. All polling is simulated.</p>
- <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
+ <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Tied Republican winners split the award evenly, with a draw for any remainder. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
  ${button("Back to menu", "dialog.close()")}`,
   );
 }
