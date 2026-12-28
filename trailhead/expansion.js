@@ -1028,7 +1028,7 @@ function briefing(ps) {
 function focusRace(i) {
   dialog.close();
   g.opening = false;
-  layer = 1;
+  layer = homeLayer();
   choose(i, -1, false);
 }
 function campaignCalendar() {
@@ -1176,7 +1176,9 @@ function surveyEstimate(s, mode = g.surveyMode) {
   };
 }
 function surveyControls() {
-  return `<div class="pad row" style="flex-wrap:wrap;gap:8px;padding-block:10px;background:#edf6f3"><strong>Simulated polls · Gray = no state poll</strong><select aria-label="Polling source" style="width:auto;max-width:100%" onchange="g.surveyMode=+this.value;render()">${["Published + internal", "Published only", "Internal · public fallback"].map((x, i) => '<option value="' + i + '" ' + (g.surveyMode === i ? "selected" : "") + ">" + x + "</option>").join("")}</select><button class=link onclick="forecasts()">Poll releases →</button></div>`;
+  if (layer === 2)
+    return `<div class="pad mapNote">Teal counties lean toward your party.${launchWindow() ? " State polls arrive after your launch." : ""}</div>`;
+  return `<div class="pad row" style="flex-wrap:wrap;gap:8px;padding-block:10px;background:#edf6f3"><span class=mapNote>Simulated polls. Gray states have no poll yet.</span><select aria-label="Polling source" style="width:auto;max-width:100%" onchange="g.surveyMode=+this.value;render()">${["Published + internal", "Published only", "Internal · public fallback"].map((x, i) => '<option value="' + i + '" ' + (g.surveyMode === i ? "selected" : "") + ">" + x + "</option>").join("")}</select><button class=link onclick="forecasts()">Poll releases →</button></div>`;
 }
 const pollTiers = [
   ["Quick", 35, 350],
@@ -1745,4 +1747,191 @@ function pollingChart() {
     svg += `<path d="${path}" fill="none" stroke="${color}" stroke-opacity=".12" stroke-width="10"/><path d="${path}" fill="none" stroke="${color}" stroke-width="3"/>`;
   });
   return `<section class=pollplot><h2>National ${general() ? "general election" : g.partyLabel + " primary"} polling · ${g.year}</h2><p>Simulated surveys · Larger dots represent larger samples. ${waves.length === 1 ? "Trend lines appear after the next release." : ""} Lines connect sample-weighted averages. Hover over a poll for details.</p><div style="overflow:auto"><svg role="img" aria-label="National polling by candidate and date" viewBox="0 0 760 325">${svg}</svg></div><div class=pollkey>${labels.map((name, k) => `<span><i class=dot style="background:${palette[k]}"></i>${name} <b>${last.v[k] ? pct(last.v[k] / last.n) : "Out"}</b></span>`).join("")}</div></section>`;
+}
+
+// Ready-made candidates. Each one fills in the normal setup form, then launches.
+const quickPicks = [
+  {
+    name: "Alex Carter",
+    party: 0,
+    archetype: 1,
+    resume: 0,
+    background: 0,
+    home: "IA",
+    town: "Polk",
+    pitch: "Iowa governor. Strong at home in the first contest.",
+  },
+  {
+    name: "Jordan Reyes",
+    party: 0,
+    archetype: 2,
+    resume: 3,
+    background: 0,
+    home: "NV",
+    town: "Clark",
+    pitch: "Nevada activist. Volunteers turn out more voters.",
+  },
+  {
+    name: "Casey Whitfield",
+    party: 1,
+    archetype: 2,
+    resume: 1,
+    background: 1,
+    home: "SC",
+    town: "Greenville",
+    pitch: "South Carolina senator. Starts with the most money.",
+  },
+  {
+    name: "Morgan Hale",
+    party: 1,
+    archetype: 1,
+    resume: 2,
+    background: 3,
+    home: "NH",
+    town: "Hillsborough",
+    pitch: "New Hampshire general. Early momentum and cheap rallies.",
+  },
+];
+function quickStart() {
+  const cards = (party) =>
+    join(
+      quickPicks.map((q, i) =>
+        q.party !== party
+          ? ""
+          : `<button class="quickPick ${party ? "rep" : "dem"}" onclick="quickLaunch(${i})"><b>${q.name}</b><small>${campaignTypes[party][q.archetype][0]}</small><span>${q.pitch}</span></button>`,
+      ),
+    );
+  modal(
+    "Quick start",
+    `<p>Pick a candidate and start in the 2028 primaries.${g.people ? " This replaces your saved campaign." : ""}</p><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
+  );
+}
+function quickLaunch(i) {
+  const q = quickPicks[i];
+  if (
+    g.people &&
+    !window.confirm("Replace your saved campaign with this new campaign?")
+  )
+    return;
+  setup();
+  const home = codes.indexOf(q.home),
+    town = states[home].cs.findIndex((c) => c.name === q.town);
+  $("#who").value = q.name;
+  $("#party").selectedIndex = q.party;
+  platformOptions();
+  $("#ideology").selectedIndex = q.archetype;
+  $("#background").selectedIndex = q.background;
+  $("#resume").value = String(q.resume);
+  $("#origin").value = String(home);
+  towns();
+  $("#launchState").selectedIndex = home;
+  launchCounties();
+  $("#town").value = $("#launchCounty").value = String(town);
+  previewCandidate();
+  launch(true);
+}
+// Before the first state polls every state is gray, so open on party lean.
+function homeLayer() {
+  return !general() && launchWindow() ? 2 : 1;
+}
+function firstRace() {
+  return codes.indexOf(nextRaces()[0].s.code);
+}
+function openingBrief() {
+  const { s, t } = nextRaces()[0];
+  modal(
+    "Campaign launched",
+    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p></div>
+<ol class=briefSteps><li><b>Win 1,884 delegates.</b> States vote in rounds. ${s.name} is first, on ${dates[t]}.</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li></ol>
+<div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
+  );
+  dialog.onclose = () => {
+    dialog.onclose = null;
+    if (g.opening) {
+      g.opening = false;
+      localStorage.trail = JSON.stringify(g);
+    }
+  };
+}
+function hideCoach() {
+  g.coachOff = true;
+  render();
+}
+function coachAct(i) {
+  if (i !== 3) stateIndex = firstRace();
+  county = -1;
+  zoom = false;
+  action(i);
+}
+// One suggestion at a time until the first turn ends.
+function coach() {
+  if (g.coachOff || g.watch || g.done || general() || g.t || g.archive?.length)
+    return "";
+  const race = nextRaces()[0];
+  if (!race) return "";
+  const full = g.staff.includes(0) ? 5 : 4,
+    left = `${g.ap} move${g.ap === 1 ? "" : "s"} left`,
+    i = codes.indexOf(race.s.code),
+    save = stateIndex;
+  stateIndex = i;
+  const adCost = cost(1),
+    rallyCost = cost(0);
+  stateIndex = save;
+  const rally = [
+    `Hold a rally in ${race.s.name} · ${money(rallyCost)}`,
+    "coachAct(0)",
+    g.cash < rallyCost,
+  ];
+  let title, text, act;
+  if (!g.ap)
+    [title, text, act] = launchWindow()
+      ? [
+          "See where you stand",
+          "You’ve used your launch moves. Release the first state polls and get a fresh set.",
+          ["First state polls →", "advance()"],
+        ]
+      : [
+          "End your turn",
+          "You’re out of moves. End the turn to see what happens next.",
+          ["End turn →", "advance()"],
+        ];
+  else if (launchWindow())
+    [title, text, act] =
+      g.ap === full
+        ? [
+            `Start in ${race.s.name}`,
+            `It votes first, on ${dates[race.t]}. A rally there builds support across the state.`,
+            rally,
+          ]
+        : [
+            "Keep your campaign funded",
+            `You have ${left}. Fundraise now so you can afford ads later. Unused moves expire.`,
+            ["Fundraise", "coachAct(3)"],
+          ];
+  else
+    [title, text, act] = [
+      `Make your case in ${race.s.name}`,
+      `The first polls are in and you have ${left}. TV ads move more voters than a rally, but cost more.`,
+      g.cash < adCost
+        ? rally
+        : [
+            `Run TV ads in ${race.s.name} · ${money(adCost)}`,
+            "coachAct(1)",
+          ],
+    ];
+  return `<section class=coach><div><small>Suggested move</small><h2>${title}</h2><p>${text}</p></div><div class=coachActs>${button(...act)}<button class=link onclick="hideCoach()">Hide tips</button></div></section>`;
+}
+// Phones only: keeps the four actions and End turn within reach of the map.
+function actionBar(locked) {
+  const s = states[stateIndex],
+    c = s.cs[county],
+    off = g.watch || g.done || !g.ap;
+  const item = (i, label, fn, disabled) =>
+    `<button onclick="${fn}" ${disabled ? "disabled" : ""}>${label}<small>${i === 3 ? "+" + money((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100) : money(cost(i))}</small></button>`;
+  return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="advance()">${g.done ? "Next" : launchWindow() ? "First polls" : g.t === 18 ? "Election night" : "End turn"} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "action(0)", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", c ? "action(2)" : "focusCounty()", off || locked || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
+}
+function focusState() {
+  const el = $("#stateSelect");
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.focus({ preventScroll: true });
 }
