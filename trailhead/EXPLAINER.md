@@ -1,0 +1,107 @@
+# The Drive to 1600: code explainer
+
+This is for anyone reviewing or changing the game, including coding agents. It covers how the game works, what changed recently, and where a review would help most.
+
+Live game: https://zachzc3.github.io/trailhead/
+
+## The basics
+
+- Plain JavaScript, HTML and CSS. No framework, packages or build step.
+- Everything runs in the browser. There is no server.
+- GitHub Pages publishes `main`, so **a push to `main` changes the live site**. Review and test on a branch first.
+- `index.html` loads scripts in this order: `data.js`, `officials.js`, `snapshot.js`, `expansion.js`, `season.js`, `issues.js`, `app.js`.
+- The scripts share one global scope, so any file can call functions from another. Code that runs while a file loads can only use what earlier files defined.
+- After changing a script or the stylesheet, raise every `?v=campaignNN` in `index.html` to the same new number. Otherwise returning players may keep the old file.
+
+To run it, start a server in the repository root, then open http://localhost:8000/trailhead/
+
+```bash
+python3 -m http.server 8000
+```
+
+## Game state
+
+The whole campaign is one global object, `g`. `render()` in `app.js` saves it to `localStorage.trail` and draws the page.
+
+| Field | Meaning |
+|---|---|
+| `g.p` | Party: 0 Democratic, 1 Republican |
+| `g.t` | Turn. `general()` is true from turn 12 |
+| `g.cash` | Campaign cash in thousands of dollars |
+| `g.m` | Momentum. Each point is worth 0.2 points of support |
+| `g.ap` | Actions left this turn |
+| `g.platform` | Ten positions: -1 first side, 0 balanced, 1 second side |
+| `g.signatures` | Up to three `{ issue, side, broken }` entries |
+| `g.launchPlan` | Career, money policies and savings chosen at setup |
+| `g.primary`, `g.final` | Locked results by state |
+| `g.season` | Marks campaigns that use the newer party rules |
+
+Players have saved campaigns. A new field must be optional, because older saves will not have it.
+
+## How a vote is worked out
+
+1. `model(s, c)` in `app.js` estimates support in one county. It adds up party lean, momentum, local campaigning, career, money policies, issues and difficulty.
+2. `poll(s)` turns the counties into a state result.
+3. `tally()` and `allocation()` award delegates. `districtSeats()` in `expansion.js` handles district rules.
+4. `advance()` ends the turn.
+
+Support is a share from 0 to 1, so 0.01 is one point.
+
+## Main systems
+
+**Setup.** Page 1 builds a career on a timeline. Page 2 covers money, starting wealth and signature issues. `launchPlan()` collects the career and money choices. `setup()` and nearby code in `app.js` handle the rest.
+
+**Delegate rules.** By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and winner-take-all in later states if a candidate reaches 50%. `sweepShare()` sets that 50%. See the top of `season.js`.
+
+**Money policies.** `moneyPolicies` in `expansion.js` holds every option and its effects. `moneyEffect(kind)` adds them up.
+
+**Signature issues.** All in `issues.js`:
+
+- A pick that matches the party's usual side gives +0.3 points in primaries and -1 in November. Going against it does the reverse. `issueWeight` holds these numbers.
+- Foreign policy and institutions have no party side.
+- `issueLean()` moves each county by up to 1 point per pick, using its vote and census figures.
+- Picks lead up to three of the five debates.
+- `signatureAttack()` runs on turns 4 and 15 and costs 2 momentum. Standing firm costs 1 action and returns 3.
+- Reversing a pick sets `broken`, which costs 1 point everywhere until the next campaign.
+
+**Rivals, midterms and election desk.** These are in `season.js`.
+
+## Balance
+
+Results came from a simple automated player on the default difficulty, using one sample career (state legislator, House member, then senator). Runs differ by several points, so treat them as rough.
+
+| Signature issues | Nominated | Won the presidency |
+|---|---|---|
+| None | about 65% | about 65% |
+| All with the party | 90% | about 74% |
+| Mixed | about 72% | about 71% |
+| All against the party | 57% | 57% |
+
+Republicans get 1 extra point in primaries through `partyEdge()`. It offsets their delegate rules, which made the nomination much harder. In the last checks without signature issues, Democrats were nominated 66% to 73% of the time and Republicans 60% to 63%.
+
+## Known limits
+
+- The repository has no automated tests for this game. Testing so far used separate browser scripts.
+- The issue leanings in `issueRoots` and the party sides in `democraticSide` are estimates, not polling.
+- Positions that are not signature issues still use the older `c.preferences` formulas. Immigration, guns, trade and justice share almost the same map there, because all four depend only on how urban a county is.
+- Breaking news in `respond()` treats a signature issue like any other position.
+- The Republican primary bonus is a balance adjustment, not a model of real voters.
+- Much of the page is built from HTML strings. Names typed by players go through `clean()` first, which strips unusual characters.
+
+## Where a review would help most
+
+1. **Saved campaigns.** Can any older or partly finished save break after an update?
+2. **Typed text.** Does every player-entered value go through `clean()` or an equivalent before it reaches HTML?
+3. **Delegate maths.** Do state awards always add up to the state's total, including ties and thresholds?
+4. **Conventions.** Can any ballot get stuck or pick the wrong winner?
+5. **Signature issues.** Is there a way to dodge the cost of reversing, or to gain from attacks for free?
+6. **Speed.** `model()` runs for every county, so extra work there adds up.
+
+## Please keep
+
+- Call it **personal money**, and count salary in it.
+- Keep choices as cards. Avoid long lists of dropdowns.
+- Keep famous people's names and years off the role cards and the player's timeline. They belong only in the optional examples.
+- Give every choice a real trade-off, and show the numbers.
+- Check phone, tablet and desktop sizes. The page should never scroll sideways.
+- Do not add new real-person photos without a clear licence and a credit.

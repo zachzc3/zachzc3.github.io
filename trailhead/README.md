@@ -10,6 +10,7 @@ Newest first. Each code links to the full change.
 
 | Change | Commit |
 |---|---|
+| Pick up to three signature issues in place of ten issue dropdowns | [0c332fb](https://github.com/zachzc3/zachzc3.github.io/commit/0c332fb) |
 | Closer odds for both parties, starting-wealth cards with trade-offs, riskier midterms | [c5fd4ea](https://github.com/zachzc3/zachzc3.github.io/commit/c5fd4ea) |
 | Party delegate rules, rival campaigns, candidate finances, election desk and comebacks | [de1ee0c](https://github.com/zachzc3/zachzc3.github.io/commit/de1ee0c) |
 | Money policies matter more | [826e8e6](https://github.com/zachzc3/zachzc3.github.io/commit/826e8e6) |
@@ -22,6 +23,8 @@ Newest first. Each code links to the full change.
 | Rallies and repeated TV ads rebalanced | [a03ab7f](https://github.com/zachzc3/zachzc3.github.io/commit/a03ab7f) |
 | Photo cards for choosing a background and style | [b5a6ef1](https://github.com/zachzc3/zachzc3.github.io/commit/b5a6ef1) |
 | Easier first turns | [84648cb](https://github.com/zachzc3/zachzc3.github.io/commit/84648cb) |
+
+For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 
 ## Files
 
