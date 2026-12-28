@@ -209,7 +209,15 @@ let g = loadCampaign(),
   county = -1,
   zoom = false,
   layer = 1;
-function start(
+function start(...args) {
+  pause();
+  saveWarning = "";
+  initializeCampaign(...args);
+  if (!g.opening) dialog.close();
+  render();
+  if (g.opening) openingBrief();
+}
+function initializeCampaign(
   p = 0,
   style = 0,
   bg = 0,
@@ -221,8 +229,6 @@ function start(
   senate = false,
   config = {},
 ) {
-  pause();
-  saveWarning = "";
   g = {
     standing,
     ideology,
@@ -256,9 +262,6 @@ function start(
   layer = 1;
   announceRun();
   layer = homeLayer();
-  if (!g.opening) dialog.close();
-  render();
-  if (g.opening) openingBrief();
 }
 const general = () => g.t >= 12,
   opponent = () => (general() ? g.rival : "Other candidates"),
@@ -458,7 +461,7 @@ function render() {
   let projected = sum(ps, (r) => r.won);
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div></div>
-${mayorStatus()}${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${g.dossier?`<div class=brandLine style="--brand:${g.dossier.brand.color}">${g.dossier.brand.mark} &nbsp; ${g.dossier.brand.slogan}</div>`:""}${mayorStatus()}${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
@@ -880,36 +883,35 @@ function previewCandidate() {
   showPicks(career, funds);
   refreshIdentity(career);
   updateRoleArt();
+  refreshBuilder(funds);
   $("#typeHelp").textContent = typeNote(
     campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
   );
 }
 function setup(settings = false) {
+  draftSeed=Math.random()*500;
+  roleDraft={};
+  setupStep=settingsReturn=0;
   stopReel();
   pause();
   dialog.close();
   $("main").innerHTML = `<section class=setupScreen><div id=setupForm>
  <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1 id=setupTitle tabindex=-1>Design your candidate</h1><div class=tools>
- <button id=pickCandidate onclick="setupPage(0)">1 · Character</button>
- <button id=pickCareer onclick="setupPage(1)">2 · Career</button>
- <button id=pickMoneyPage onclick="setupPage(2)">3 · Money &amp; policies</button>
- <button id=pickRules onclick="setupPage(3)">Campaign settings</button></div></div>
+ ${join(steps.map((label,i)=>`<button id="step${i}" onclick="setupPage(${i})">${i<7?i+1+" · ":""}${label}</button>`))}</div></div>
  <div id=candidatePage>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
  <div class=identity><div id=portrait></div><div><div class=fields><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
  <label>Starting age<input type=number required min=35 max=80 value=46 id=age oninput="previewCandidate()"></label>
- <label>Education<select id=education><option>High school</option><option>Trade school</option><option selected>College</option><option>Graduate school</option><option>Law school</option></select></label> <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label></div>
- <p id=ageNote aria-live=polite></p><p id=perk></p><div class=fields>${editor()}</div></div></div>
+ ${fieldText("birthplace","Birthplace","City and state")}</div>
+ <p id=ageNote aria-live=polite></p><div class=fields>${editor()}</div><button class=link onclick="randomLook()">⚄ Randomize appearance</button></div></div>
  <div class=setupSplit>
  <section><h2>Where are you from?</h2><div class=fields>
  <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
  <label>Home county<select id=town></select></label></div>
  <p>Your state gets a polling boost, with 6 extra points in your home county.</p>
  <button type=button class=link onclick="randomHometown()">⚄ Randomize hometown</button></section>
- <section><h2>Political identity</h2><div class=fields>
- <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
- <label>Political lane<select id=ideology><option></option><option selected></option></select></label></div>
- <p id=typeHelp></p></section></div></div>
+ <section><h2>Your route</h2><p>Build a résumé for a presidential run, or play through two earlier elections. You can return to any step before announcing.</p></section></div></div>
+ <div id=backgroundPage class=paper hidden><div class=fields> <label>Education<select id=education><option>High school</option><option>Trade school</option><option selected>College</option><option>Graduate school</option><option>Law school</option></select></label> <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label></div><p id=perk></p>${backgroundFields()}</div>
  <div id=careerPage hidden>
  <div class=homeStrip><img id=homeFlag alt=""><div><b id=identityName></b><div id=identityTown></div></div><button class=link onclick="setupPage(0)">Edit character</button></div>
  <div id=resumeCards><h2 id=careerQuestion aria-live=polite></h2><p class=careerSub>Stack up to 5 roles to shape your record. Your <b>latest role</b> grants its card perk.</p>${resumeGrid()}</div>
@@ -920,31 +922,38 @@ function setup(settings = false) {
  <div><b id=mayorLocation></b> <button class=link onclick="setupPage(0)">Change county</button></div></div>
  <div id=mayorWarning role=status></div>
  <div id=mayorOptions hidden><button type=button onclick="pickResume(0)">Add Governor</button> <button type=button onclick="pickResume(1)">Add U.S. senator</button></div>
- ${pathHistory()}
  <small>2024 U.S. Census Bureau population estimates. Recognition is a game rule. Towns under 25,000 face the impossible first-run challenge.</small></section>
- <div class=setupSplit><section><h2>Pick your style</h2>${styleGrid()}</section>
- <section><h2>Campaign launch</h2>
- <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label>
- <details class=moreSetup><summary>Launch location and timing</summary>${launchPanel()}</details>
- <p><button type=button class=link onclick="setupPage(3)">Edit skills, role &amp; rules →</button></p></section></div></div>
+ ${pathHistory()}<div id=termNote></div><div id=roleEditor></div>
+ <h2>Pick your style</h2>${styleGrid()}</div>
+ <div id=policyPage class=paper hidden> <section><h2>Political identity</h2><div class=fields>
+ <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
+ <label>Political lane<select id=ideology><option></option><option selected></option></select></label></div>
+ <p id=typeHelp></p></section>
+ <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label>${issueCards()}</div>
  <div id=moneyPage hidden>${moneyPage()}</div>
+ <div id=brandPage class=paper hidden>${brandFields()}</div>
+ <div id=reviewPage class=paper hidden><div id=mayorSummary hidden></div><div id=reviewBody></div></div>
+ <section id=assessment hidden></section>
  <div id=rulesPage hidden><h2>Campaign settings</h2>${fieldSetup()}${scenarioForm()}</div>
- <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button id=setupBack onclick="setupPage(setupStep===3 ? settingsReturn : setupStep-1)">← Back</button><button class=gold id=announce onclick="setupNext()">Launch campaign →</button></div></div></section>`;
+ <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button id=setupBack onclick="setupPage(setupStep-1)">← Back</button><button class=gold id=announce onclick="setupNext()">Launch campaign →</button></div></div></section>`;
   launchCounties();
   $("#setupForm").onchange = (event) => {
+    const el=event.target;
+    if(el.dataset.detail) roleDraft[el.dataset.detail]=el.selectedIndex;
     if (["launchState","launchCounty"].includes(event.target.id)) $("#launchState").dataset.custom="true";
     previewCandidate();
   };
   $("#who").oninput = previewCandidate;
+  $("#brandPage").oninput = e=>{if(e.target.tagName==="INPUT") previewCandidate();};
   platformOptions();
   towns();
   perk();
   route(0);
   settingsReturn = setupStep = 0;
-  setupPage(settings ? 3 : 0);
+  setupPage(settings ? 7 : 0);
 }
 function focusResume() {
-  setupPage(1);
+  setupPage(2);
   const el = $("#resumeCards");
   if (!el) return;
   el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1002,7 +1011,7 @@ function launch(confirmed = false) {
     if (!window.confirm(mayorTitle(plan.mayor)+" · "+(impossible
         ? "A first-run presidential win is impossible."
         : "Your national profile is very low. You start with "+pct(mayorTier(plan.mayor.population)[1])+" of normal support outside your state.")+
-      " Run anyway? Cancel to return to your career.")) return setupPage(1);
+      " Run anyway? Cancel to return to your career.")) return setupPage(2);
   }
   if (
     g.people &&
@@ -1010,7 +1019,12 @@ function launch(confirmed = false) {
     !window.confirm("Replace your saved campaign with this new campaign?")
   )
     return;
-  const choices = [
+  const choices = draftChoices(confirmed);
+  openingQuote(() => start(...choices));
+}
+function draftChoices(quick=false) {
+  const career=+!$("#branch").hidden;
+  return [
     $("#party").selectedIndex,
     $("#base").selectedIndex,
     $("#background").selectedIndex,
@@ -1022,19 +1036,19 @@ function launch(confirmed = false) {
     !!career && $("#office").selectedIndex === 1,
     {
       ...configuration(),
+      seed:draftSeed, dossier:quick?null:dossierData(),
       challenge: $("#challenge").selectedIndex,
       archetype: $("#ideology").selectedIndex,
       launchPlan: launchPlan(),
     },
   ];
-  openingQuote(() => start(...choices));
 }
 function profile() {
   let s = states[g.origin ?? 15],
     b = backgrounds[g.bg ?? 0];
   modal(
     g.name,
-    `${playerPortrait()}<h3>${["High school","Trade school","College","Graduate school","Law school"][g.education] || "Career record"} · ${b[0]}</h3>${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${biography()}${careerRecord()}${moneyRecord()}${signatureNote()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+    `${playerPortrait()}<h3>${["High school","Trade school","College","Graduate school","Law school"][g.education] || "Career record"} · ${b[0]}</h3>${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${publicBio(g.dossier)}${g.dossier?campaignArt(g.name,g.look,currentAge(),g.dossier.brand,g.year-(g.stage===1?8:g.stage===2?4:0),g.stage===1?g.localOffice:g.stage===2?(g.origin===8?"Mayor":g.senate?"U.S. Senate":"Governor"):"President"):""}${biography()}${careerRecord()}${moneyRecord()}${signatureNote()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
   );
 }
 const tactics = [
@@ -1047,7 +1061,7 @@ const tactics = [
   "Tour rural communities",
   "Run urban radio ads",
 ];
-function career() {
+function career(preview=false) {
   let s = states[g.origin],
     c = s.cs[g.town],
     local = g.stage === 1,
@@ -1086,6 +1100,7 @@ function career() {
   let q = local
     ? rows[g.town].q
     : sum(rows, (r) => r.q * r.n) / sum(rows, (r) => r.n);
+  if(preview)return q;
   let remaining = limit - g.moves.length;
   $("main").innerHTML =
     `<section class=career><div class="hero row"><div>${playerPortrait()}<div class=label>★ ${year} · Age ${currentAge()} · Step ${g.stage} of 3</div><h1>${office} campaign</h1><button class=link onclick="profile()">${g.name} · ${backgrounds[g.bg][0]} →</button></div><button class=gold id=vote ${remaining ? "disabled" : ""}>Election night →</button></div>
@@ -2854,7 +2869,7 @@ function debate(choice, tactic = 0, closing = null) {
     (choice === 3 ? -2 : g.platform[k] === choice - 1 ? (activeSignature(k) ? 3 : 2) : activeSignature(k) ? -3 : -1) +
     (g.prepared ? 2 : 0) -
     Math.min(3, Math.floor(g.fatigue / 3));
-  score += skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
+  score += (g.dossier?.speech||0) + skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
   score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
   score += closingEffect(closing,rival,choice,k);
   if (score >= 5 && localProfile(g.launchPlan)) g.mayorDebates=(g.mayorDebates||0)+1;
@@ -4267,25 +4282,23 @@ function photoCredits() {
 }
 let setupStep = 0, settingsReturn = 0;
 function setupNext() {
-  if (setupStep === 2) return launch();
-  setupPage(setupStep === 3 ? settingsReturn : setupStep + 1);
+  if(setupStep===6)return launch();
+  setupPage(setupStep===7?settingsReturn:setupStep+1);
 }
 function setupPage(page) {
-  page = Number(page);
-  if (page === 3 && setupStep !== 3) settingsReturn = setupStep;
-  if (page === 2 && $("#branch").hidden && !careerPath.length) return focusResume();
-  if ((page === 1 || page === 2) && setupStep === 0 && !$("#age").checkValidity())
-    return $("#age").reportValidity();
-  setupStep = page;
-  ["candidatePage","careerPage","moneyPage","rulesPage"].forEach((id,i)=>{
-    $("#"+id).hidden = i !== page;
+  page=Number(page);
+  if(page===7 && setupStep!==7)settingsReturn=setupStep;
+  if(page>2 && page<7 && $("#branch").hidden && !careerPath.length)return focusResume();
+  if(page>2 && page<7 && validatePath())page=2;
+  if(page===6 && !$("#age").checkValidity())page=0;
+  setupStep=page;
+  pages.forEach((id,i)=>{
+    $("#"+id+"Page").hidden=i!==page;
+    $("#step"+i).className=i===page?"gold":"";
+    $("#step"+i).setAttribute("aria-current",i===page?"step":"false");
   });
-  ["pickCandidate","pickCareer","pickMoneyPage","pickRules"].forEach((id,i)=>{
-    $("#"+id).className = i === page ? "gold" : "";
-    $("#"+id).setAttribute("aria-current", i === page ? "step" : "false");
-  });
-  $("#setupTitle").textContent = ["Design your candidate","Build your career","Fund your campaign","Campaign settings"][page];
-  $("#setupBack").hidden = page === 0 || page === 3;
+  $("#setupTitle").textContent=["Design your candidate","Your background","Build your career","Set your platform","Fund your campaign","Campaign branding","Review your campaign","Campaign settings"][page];
+  $("#setupBack").hidden=page===0||page===7;
   previewCandidate();
   $("#setupTitle").focus({preventScroll:true});
   window.scrollTo(0,0);

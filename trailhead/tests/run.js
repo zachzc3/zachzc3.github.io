@@ -17,6 +17,7 @@ const scripts = [
   "issues.js",
   "portraits.js",
   "campaign.js",
+  "builder.js",
   "app.js",
 ];
 
@@ -95,7 +96,7 @@ function loadGame(initialTrail = null) {
   const ctx = {
     console,
     performance,
-    Math,
+    Math, structuredClone,
     Date,
     Number,
     String,
@@ -161,7 +162,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 7, "Expected 7 versioned assets in index.html");
+  assert.equal(matches.length, 8, "Expected 8 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -674,6 +675,15 @@ test("UI copy formatting: electorate, world atlas, map captions, and wizard hint
   assert.ok(c.eval("surveyControls()").includes("county returns"), "Layer 0 helper text should describe county returns");
   c.eval("layer = 4;");
   assert.ok(!c.eval("surveyControls()").includes("Polling source"), "Non-polling layers should omit polling source selector");
+});
+
+test("Career age limits and launch preview preserve an active campaign", () => {
+  const c = loadGame();
+  assert.equal(c.eval("pathMinimum([[1,6,2016]],2028)"),42);
+  c.eval("start(); const originalGame=g, savedTrail=localStorage.trail, draft=[0,0,1,15,0,0,1,1,false,{seed:77}], projection=forecastDraft(draft)");
+  assert.ok(c.eval("g===originalGame && localStorage.trail===savedTrail"));
+  c.eval("start(...draft)");
+  assert.ok(c.eval("projection.cash===g.cash && projection.poll===nationwide().q"));
 });
 
 if (process.exitCode) {

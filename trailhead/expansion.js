@@ -1001,7 +1001,7 @@ function launchPlan() {
     timing: $("#timing").selectedIndex,
     money: moneyChoice.slice(),
   };
-  plan.savings = saved(earned(payRows(plan))); buildAccount(plan);
+  plan.savings = saved(earned(payRows(plan)))+dossierData().savings; buildAccount(plan);
   return plan;
 }
 function planPreview(career) {
@@ -1011,18 +1011,18 @@ function planPreview(career) {
   mayorPreview(plan);
   $("#resumeCards").hidden = career;
   $("#timingNote").textContent = t[1];
-  const missingResume = setupStep === 1 && !career && $("#resume").value === "";
+  const missingResume = setupStep === 2 && !career && $("#resume").value === "";
   $("#announce").disabled = missingResume;
-  $("#announce").textContent = ["Choose your career →","Money & policies →",
-    career ? "Begin political career →" : "Launch campaign →","Return to setup →"][setupStep];
+  $("#announce").textContent = setupStep===7?"Return to setup →":setupStep===6?
+    (career?"Begin political career →":"Launch campaign →"):steps[setupStep+1]+" →";
   const hint = $("#launchHint");
   hint.className = missingResume ? "launchHint warn" : "launchHint";
   hint.innerHTML = missingResume
     ? 'Pick at least one role to continue. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
-    : setupStep === 0 ? "Next, see yourself in each role."
-    : setupStep === 3 ? "Your settings apply to this campaign."
+    : setupStep === 0 ? "Next, choose your background."
+    : setupStep === 7 ? "Your settings apply to this campaign."
     : r[1] + (g.people ? " Launching replaces your saved campaign." : "");
-  return r[2] + t[2] + planCash(plan) + ($("#role").selectedIndex === 3 ? 3000 : 0);
+  return dossierData().cash + r[2] + t[2] + planCash(plan) + ($("#role").selectedIndex === 3 ? 3000 : 0);
 }
 function announceRun() {
   if (!g.launchPlan || g.stage || g.announcement) return;
@@ -1042,8 +1042,8 @@ function announceRun() {
   if (resume === 5) g.field[town.id] = 0.18;
   if (resume === 6) g.prepared = true;
   if (resume === 8) bump(town.id, 0.05);
-  g.cash += r[2] + t[2] + planCash(g.launchPlan);
-  g.m += r[3] + t[3] + moneyEffect("momentum");
+  g.cash += (g.dossier?.cash||0) + r[2] + t[2] + planCash(g.launchPlan);
+  g.m += (g.dossier?.momentum||0) + r[3] + t[3] + moneyEffect("momentum");
   g.fatigue += t[4];
   g.lastStop = place;
   const first = general() ? 18 : rounds.findIndex((a) => a.length);
@@ -1932,7 +1932,7 @@ function quickLaunch(i) {
   const home = codes.indexOf(q.home),
     town = states[home].cs.findIndex((c) => c.name === q.town);
   $("#who").value = q.name;
-  document.querySelectorAll(".feature").forEach((el,j)=>el.selectedIndex=likeness(q.name)[j]);
+  document.querySelectorAll(".feature").forEach((el,j)=>el.selectedIndex=likeness(q.name)[j]??0);
   $("#party").selectedIndex = q.party;
   platformOptions();
   $("#ideology").selectedIndex = q.archetype;
@@ -2227,7 +2227,7 @@ const effectTags = (f, savings) =>
   ].filter(Boolean);
 function moneyPage() {
   moneyChoice = defaultMoney.slice();
-  return `<div id=mayorSummary hidden></div><h2>Money &amp; policies</h2><p class=careerSub>Decide how you’ll pay for this campaign and where you stand. Every choice has a trade-off.</p>
+  return `<h2>Wealth, fundraising and connections</h2><p class=careerSub>Decide how you’ll pay for this campaign and where you stand. Every choice has a trade-off.</p>
  <div id=payBox></div>
  <div class=moneyGrid>${join(
    moneyPolicies.map(
@@ -2241,7 +2241,7 @@ function moneyPage() {
    ),
  )}</div>
  <div id=moneySummary class=ladderPreview role=status></div>
- ${issueCards()}
+
  `;
 }
 function pickMoney(i, j) {
@@ -2350,7 +2350,7 @@ let careerYear = 0,
   careerAxis = null;
 const runYear = () => parseInt($("#era").value);
 const careerAge = (path) =>
-  24 + (path?.length ? runYear() - (path[0][2] ?? runYear()) : 0);
+  pathMinimum(path||[],runYear());
 // Fits stops together: later jobs move out of the way of stop i, then everything ends by the run.
 function packCareer(path, i = 0) {
   for (let j = i + 1; j < path.length; j++)
