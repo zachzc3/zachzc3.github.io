@@ -5,7 +5,7 @@ const MONTH_NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','
 const SPORT_CAL={
  nfl:[
   ['Offseason Opens','Review last year’s books & final standings'],
-  ['Owners Meeting','League rules, TV deals & big votes'],
+  ['Owners Meeting','League rules, money & big votes'],
   ['Franchise Window','Relocation requests & stadium talks'],
   ['Draft & Expansion','College draft & prospective expansion cities'],
   ['Competition Committee','Rules review & schedule approval'],
@@ -13,7 +13,7 @@ const SPORT_CAL={
   ['Training Camps','Clubs report to summer camp'],
   ['Preseason Audits','Final payroll & solvency checks'],
   ['Season Kickoff','Opening weekend across the country'],
-  ['Midseason Slate','Rivalries & TV ratings heat up'],
+  ['Midseason Slate','Rivalries heat up & crowds grow'],
   ['Playoff Push','Late-season matchups & standings race'],
   ['Title Game','Play the season & crown the champion']
  ],
@@ -29,7 +29,7 @@ const SPORT_CAL={
   ['Club Audits','Preseason finances & payroll check'],
   ['Opening Night','New season tips off'],
   ['Early Slate','Road trips & arena crowds'],
-  ['Holiday Showcase','Marquee rivalry games on TV']
+  ['Holiday Showcase','Marquee rivalry games']
  ],
  mlb:[
   ['Winter Meetings','League rules & broadcast talks'],
@@ -57,13 +57,18 @@ const SPORT_CAL={
   ['Training Camps','Skaters hit the ice'],
   ['Opening Faceoff','New season begins'],
   ['Early Schedule','Divisional games build steam'],
-  ['Winter Showcase','Holiday games & national TV']
+  ['Winter Showcase','Holiday games & big crowds']
  ]
 };
 
 const isPhoneItem=it=>it.k==='broke'||it.k==='move'||it.k==='arena';
 const isHotlineItem=it=>it.k==='rival';
 const eraOf=y=>y<1972?{id:'classic',label:'Classic Era · Mid-Century Office'}:y<2000?{id:'retro',label:'Network Era · Executive Suite'}:{id:'modern',label:'Modern Era · League HQ'};
+
+// What sits on the credenza: a news wire until national radio (1927), a radio until TV (1950)
+const mediaOf=y=>y<1927?{kind:'wire',title:'Wire Desk',nav:'Wire',icon:'WIRE',reach:'Media reach',short:'Media',recap:'Wire Report',sub:'Season results by telegraph, reach & standings'}:
+ y<1950?{kind:'radio',title:'Office Radio',nav:'Radio',icon:'AM',reach:'Media reach',short:'Media',recap:'Radio Recap',sub:'Season recaps, 4-year radio contracts, reach & standings'}:
+ {kind:'tv',title:'Office TV',nav:'TV',icon:'TV',reach:'TV reach',short:'TV',recap:'Broadcast Recap',sub:'Broadcast recaps, 4-year network TV contracts, reach & standings'};
 
 function yearLabel(G,S){
  const e=S.phase==='end'?S.season-1:G.endOf(S);
@@ -239,6 +244,8 @@ function redHotlineSVG(active){
 }
 
 function tvSVG(eraId,G,S,hasRecap,staffTier){
+ const media=mediaOf(G.cal(S.season));
+ if(media.kind!=='tv')return oldMediaSVG(media.kind,G,S,hasRecap,staffTier);
  const lastChamp=S.champs.at(-1);
  const line1=hasRecap&&S.report?.champs?.at(-1)?S.report.champs.at(-1).n:S.tvDeal?S.tvDeal.net:lastChamp?lastChamp.n:`${G.L.name} NETWORK`;
  const line2=hasRecap?'NEW SEASON RECAP':S.tvDeal?`DEAL: $${S.tvDeal.annual}M/YR · TV ${Math.round(Math.min(100,S.tv))}`:`${G.tvOffers(S).length?'NO NETWORK DEAL':'NO NETWORKS YET'} · REACH ${Math.round(Math.min(100,S.tv))}`;
@@ -283,6 +290,39 @@ function tvSVG(eraId,G,S,hasRecap,staffTier){
  </g>`;
 }
 
+function oldMediaSVG(kind,G,S,hasRecap,staffTier){
+ const reach=Math.round(Math.min(100,S.tv)),champ=S.champs.at(-1),trim=staffTier>=2?'#d5a74a':'#2c170b';
+ const line1=champ&&(hasRecap||!S.tvDeal)?champ.n:S.tvDeal?S.tvDeal.net:`${G.L.name} ${kind==='wire'?'WIRE':'ON THE AIR'}`;
+ const line2=hasRecap?'NEW SEASON RECAP':S.tvDeal?`$${S.tvDeal.annual}M/YR · REACH ${reach}`:`MEDIA REACH ${reach}`;
+ if(kind==='wire')return `<g>
+  <rect x="938" y="140" width="146" height="156" rx="5" fill="#5e371f" stroke="${trim}" stroke-width="3"/>
+  <rect x="948" y="150" width="126" height="120" rx="2" fill="#26352e"/>
+  <text x="1011" y="172" text-anchor="middle" fill="#ffd98c" font-family="Barlow,sans-serif" font-size="10.5" font-weight="800" letter-spacing="1.2">BY TELEGRAPH</text>
+  <line x1="960" y1="181" x2="1062" y2="181" stroke="#8fa79a" stroke-width="1.2"/>
+  <text x="1011" y="211" text-anchor="middle" fill="#f4f1e6" font-family="Barlow Condensed,sans-serif" font-size="16" font-weight="800">${esc(line1.slice(0,20))}</text>
+  <text x="1011" y="238" text-anchor="middle" fill="#cfdcd4" font-family="Barlow,sans-serif" font-size="10" font-weight="700">${esc(line2)}</text>
+  <rect x="1094" y="276" width="78" height="20" rx="4" fill="#3a2011" stroke="${trim}" stroke-width="2"/>
+  <rect x="1108" y="266" width="50" height="10" rx="2" fill="var(--brass-dark)"/>
+  <rect x="1130" y="222" width="6" height="44" fill="var(--brass)"/>
+  <circle cx="1133" cy="224" r="17" fill="none" stroke="var(--brass)" stroke-width="5"/>
+  <circle cx="1133" cy="224" r="6" fill="var(--brass-dark)"/>
+  <rect x="1114" y="246" width="38" height="13" rx="3" fill="#2a1b12" stroke="var(--brass)" stroke-width="1.5"/>
+  <path d="M1116 252C1098 252 1108 268 1098 274S1090 284 1097 292" fill="none" stroke="#f6f0dd" stroke-width="5"/>
+  <path d="M1103 274V212C1103 172 1163 172 1163 212V274Z" fill="rgba(214,234,246,.18)" stroke="rgba(235,246,252,.75)" stroke-width="2"/>
+  <circle cx="1133" cy="178" r="5" fill="rgba(235,246,252,.8)"/>
+ </g>`;
+ return `<g>
+  <path d="M954 296V206C954 92 1150 92 1150 206V296Z" fill="#6b3d20" stroke="${trim}" stroke-width="3"/>
+  <path d="M968 284V208C968 110 1136 110 1136 208V284Z" fill="none" stroke="#8d5730" stroke-width="2.5"/>
+  <path d="M986 206C986 122 1118 122 1118 206Z" fill="#c9a877"/>
+  <path d="M1052 143V206M1024 150V206M1080 150V206M998 172V206M1106 172V206M986 206C1000 170 1034 156 1052 143C1070 156 1104 170 1118 206" fill="none" stroke="#6b3d20" stroke-width="5"/>
+  <rect x="974" y="212" width="156" height="42" rx="7" fill="#f3d58d" stroke="var(--brass-dark)" stroke-width="2.5"/>
+  <text x="1052" y="230" text-anchor="middle" fill="#3a2011" font-family="Barlow Condensed,sans-serif" font-size="16" font-weight="800">${esc(line1.slice(0,22))}</text>
+  <text x="1052" y="246" text-anchor="middle" fill="#6a3b1b" font-family="Barlow,sans-serif" font-size="10" font-weight="700">${esc(line2)}</text>
+  ${[1000,1052,1104].map(x=>`<circle cx="${x}" cy="265" r="7" fill="#2a1b12" stroke="#d5a74a" stroke-width="1.8"/>`).join('')}
+ </g>`;
+}
+
 function officeRoomSVG(ctx){
  const {G,S,M,freshRecap}=ctx;
  G.ensureOrg(S);
@@ -303,6 +343,7 @@ function officeRoomSVG(ctx){
  const hqShort=G.CITY[S.hq]?.a||S.hq.slice(0,3).toUpperCase();
  const shelf=G.trophyShelf(S);
  const unlockedPlaques=shelf.plaques.filter(p=>p.unlocked).length;
+ const media=mediaOf(yrNum);
  const noTVDeal=!S.tvDeal&&S.phase!=='end'&&G.tvOffers(S).length>0;
 
  const calDots=MONTH_NAMES.map((mn,i)=>{
@@ -401,13 +442,13 @@ function officeRoomSVG(ctx){
    ${totalPending?`<g><rect x="850" y="42" width="60" height="26" rx="13" class="badge-bg"/><text x="880" y="59" class="badge-tx">${totalPending} LEFT</text></g>`:`<g><rect x="844" y="42" width="66" height="26" rx="13" class="badge-bg ok"/><text x="877" y="59" class="badge-tx">READY ✓</text></g>`}
   </g>
 
-  <!-- STATION 3: OFFICE TV & NETWORK DEALS -->
-  <g class="ohot" data-station="tv" role="button" tabindex="0" aria-label="Office TV: Broadcast recap, TV deals and reach ${Math.round(Math.min(100,S.tv))}">
+  <!-- STATION 3: WIRE DESK / RADIO / TV & NETWORK DEALS -->
+  <g class="ohot" data-station="tv" role="button" tabindex="0" aria-label="${media.title}: Season recap, standings and reach ${Math.round(Math.min(100,S.tv))}">
    <rect class="glow" x="924" y="114" width="256" height="186" rx="14" fill="none" stroke="#ffd98c" stroke-width="5"/>
    ${tvSVG(era.id,G,S,freshRecap,staffTier)}
-   <rect x="970" y="275" width="164" height="22" rx="11" class="tag-bg"/>
-   <text x="1052" y="290" class="tag-tx">OFFICE TV · ${S.tvDeal?'ON DEAL':noTVDeal?'NEGOTIATE':'STANDINGS'}</text>
-   ${freshRecap?`<g><rect x="1102" y="106" width="76" height="25" rx="12.5" class="badge-bg"/><text x="1140" y="122" class="badge-tx">RECAP</text></g>`:noTVDeal?`<g><rect x="1096" y="106" width="82" height="25" rx="12.5" class="badge-bg gold"/><text x="1137" y="122" class="badge-tx">TV DEAL</text></g>`:''}
+   <rect x="${media.kind==='radio'?958:970}" y="275" width="${media.kind==='radio'?188:164}" height="22" rx="11" class="tag-bg"/>
+   <text x="1052" y="290" class="tag-tx">${media.title.toUpperCase()} · ${S.tvDeal?'ON DEAL':noTVDeal?'NEGOTIATE':'STANDINGS'}</text>
+   ${freshRecap?`<g><rect x="1102" y="106" width="76" height="25" rx="12.5" class="badge-bg"/><text x="1140" y="122" class="badge-tx">RECAP</text></g>`:noTVDeal?`<g><rect x="1096" y="106" width="82" height="25" rx="12.5" class="badge-bg gold"/><text x="1137" y="122" class="badge-tx">${media.kind==='radio'?'RADIO':'TV'} DEAL</text></g>`:''}
   </g>
 
   <!-- EXECUTIVE DESK FOREGROUND -->
@@ -549,7 +590,7 @@ function deskStrip(ctx){
   ${stat('Popularity',Math.round(S.pop),d.pop,S.pop,'#6bb3ff')}
   ${stat('Owner support',Math.round(S.sup),d.sup,S.sup,S.sup<30?'#ff7c75':'#7ee5b3')}
   <div class="desk-stat"><span>League fund</span><b class="${S.fund<0?'dn':''}">${esc(M(S.fund))}</b></div>
-  ${stat(S.season<1950?'Media reach':'TV reach',Math.round(Math.min(100,S.tv)),0,Math.min(100,S.tv),'#ffd98c')}
+  ${stat(mediaOf(G.cal(S.season)).reach,Math.round(Math.min(100,S.tv)),0,Math.min(100,S.tv),'#ffd98c')}
   <div class="desk-cta">${cta}</div>
  </div>`;
 }
@@ -573,7 +614,7 @@ function stationDock(ctx){
   {id:'phone',k:'Desk',title:'Owners Phone',sub:calls?`${calls} ringing`:`${S.callsLeft??2} calls left`,pill:calls?`${calls}`:'',pillCls:'',urgent:calls>0},
   {id:'hotline',k:'Red Line',title:`${rivalName} Hotline`,sub:S.rival?`Str ${Math.round(S.rival.str)} · ${S.rival.teams.length} clubs`:'Rival watch',pill:S.rival?(hot?'LIVE':`${S.rival.teams.length}`):'Watch',pillCls:S.rival?'':'gold',urgent:!!S.rival},
   {id:'map',k:'Wall',title:`${G.L.name} Map`,sub:`${G.teams(S).length} clubs · Enemies`,pill:bids?`${bids} bids`:'',pillCls:'gold',urgent:false},
-  {id:'tv',k:'Credenza',title:'Office TV',sub:S.tvDeal?`${S.tvDeal.net}`:canDeal?'Negotiate a deal':'Recap & standings',pill:freshRecap?'Recap':(canDeal?'Deal':''),pillCls:freshRecap?'info':'gold',urgent:false},
+  {id:'tv',k:'Credenza',title:mediaOf(G.cal(S.season)).title,sub:S.tvDeal?`${S.tvDeal.net}`:canDeal?'Negotiate a deal':'Recap & standings',pill:freshRecap?'Recap':(canDeal?'Deal':''),pillCls:freshRecap?'info':'gold',urgent:false},
   {id:'boardroom',k:'Door',title:'Boardroom',sub:totalLeft?`${totalLeft} vote items`:'Owners roll call',pill:totalLeft?`${totalLeft}`:'',pillCls:'info',urgent:false},
   {id:'inbox',k:'Desk',title:'Desk Inbox',sub:memos?`${memos} unread`:'All clear',pill:memos?`${memos}`:'',pillCls:'',urgent:memos>0},
   {id:'press',k:'Desk',title:'Daily Press',sub:'Headlines & pulse',pill:'',pillCls:'',urgent:false},
@@ -836,50 +877,51 @@ function renderTVBody(ctx){
  const rec=Object.fromEntries((r?.table||[]).map(x=>[x[0],x]));
  const tvActions=['grow','parity','farm','rink'].filter(k=>G.OFFICE[k]);
  const offers=G.tvOffers(S);
+ const media=mediaOf(G.cal(S.season));
  const live=S.phase!=='end';
 
  return `<div class="tv-bezel">
   <div class="tv-top-bar">
-   <span class="tv-live"><i></i>${r?`${G.L.name} Broadcast Recap · ${G.slab(r.a)}${r.e>r.a?'–'+G.slab(r.e):''}`:`${G.L.name} Broadcast Desk · ${G.slab(S.season)}`}</span>
-   <span>TV Reach ${Math.round(Math.min(100,S.tv))} · Popularity ${Math.round(S.pop)}</span>
+   <span class="tv-live"><i></i>${r?`${G.L.name} ${media.recap} · ${G.slab(r.a)}${r.e>r.a?'–'+G.slab(r.e):''}`:`${G.L.name} ${media.kind==='wire'?'Wire Desk':'Broadcast Desk'} · ${G.slab(S.season)}`}</span>
+   <span>${media.reach} ${Math.round(Math.min(100,S.tv))} · Popularity ${Math.round(S.pop)}</span>
   </div>
   ${r?`<h3>${r.champs.length?`${esc(r.champs.at(-1).n)} claim the ${G.slab(r.champs.at(-1).y)} title`:`Season Recap · ${G.slab(r.a)}`}</h3>
    ${r.champs.map(c=>`<div class="champ"><b>${G.slab(c.y)}</b><span class="sw" style="background:${c.c1}"></span><div><b>${esc(c.n)}</b> defeated the ${esc(G.nick(c.o))}${c.star?`, led by ${esc(c.star)}`:''}<div class="sm mut">${c.w}–${c.l}. ${!c.real?'':c.real===c.n?'Matched real-life champion.':`Real life: ${esc(c.real)}.`}</div></div></div>`).join('')}
    ${r.news.map(n=>`<p>${esc(n)}</p>`).join('')}
-   <p class="sm mut">Net broadcast &amp; league revenue added <b>${M(r.income)}</b> to the league fund.</p>`
+   <p class="sm mut">Net league revenue added <b>${M(r.income)}</b> to the league fund.</p>`
   :`<h3>Welcome to the ${G.slab(S.season)} ${esc(G.L.name)} season</h3>
    <p>${esc(G.L.intro)}</p>
-   <p class="sm mut">${offers.length?'Negotiate a 4-year network contract below, then play':'Play'} the ${G.slab(S.season)} season to watch the broadcast recap here.</p>`}
+   <p class="sm mut">${offers.length?'Negotiate a 4-year network contract below, then play':'Play'} the ${G.slab(S.season)} season to ${media.kind==='wire'?'read the results':media.kind==='radio'?'hear the recap':'watch the broadcast recap'} here.</p>`}
  </div>
  ${lastTVMsg?`<div class="call-result">${esc(lastTVMsg)}</div>`:''}
 
  <section class="card" style="margin-bottom:14px">
   <div class="row" style="justify-content:space-between">
    <div>
-    <div class="kicker">TV Network Negotiations · 4-Year Contracts</div>
+    <div class="kicker">${media.kind==='wire'?'Network contracts':`${media.kind==='tv'?'TV':'Radio'} Network Negotiations · 4-Year Contracts`}</div>
     <h3 style="margin-top:3px">${S.tvDeal?`Active Partner: ${esc(S.tvDeal.net)}`:offers.length?`Choose your ${esc(G.L.name)} broadcast network`:'No national networks yet'}</h3>
    </div>
    ${S.tvDeal?`<span class="era-tag">+$${S.tvDeal.annual}M/yr through ${esc(G.slab(S.tvDeal.until))}</span>`:''}
   </div>
-  ${S.tvDeal?`<p class="sm mut">Your 4-year deal with <b>${esc(S.tvDeal.net)}</b> (${esc(S.tvDeal.tag)}) pays <b>+$${S.tvDeal.annual}M every season</b> through ${esc(G.slab(S.tvDeal.until))}. New network bidders will arrive once it expires.</p>`:!offers.length?`<p class="sm mut">National radio networks start bidding in 1927. Until then, fans follow the league in newspapers and at the park.</p>`:`<p class="sm mut">Sign a 4-year broadcast deal, paid at the end of each season, to boost annual income, TV reach, and popularity. Upgrading your Broadcast &amp; Media department raises future bids.</p>
+  ${S.tvDeal?`<p class="sm mut">Your 4-year deal with <b>${esc(S.tvDeal.net)}</b> (${esc(S.tvDeal.tag)}) pays <b>+$${S.tvDeal.annual}M every season</b> through ${esc(G.slab(S.tvDeal.until))}. New network bidders will arrive once it expires.</p>`:!offers.length?`<p class="sm mut">National radio networks start bidding in 1927. Until then, fans follow the league in newspapers and at the park.</p>`:`<p class="sm mut">Sign a 4-year broadcast deal, paid at the end of each season, to boost annual income, ${media.reach.replace('Media','media')}, and popularity. Upgrading your Broadcast &amp; Media department raises future bids.</p>
   <div class="deal-grid">${offers.map(o=>`<article class="deal-card">
    <span class="kicker">${esc(o.tag)}</span>
    <strong>${esc(o.net)}</strong>
    <div style="font:800 24px/1 'Barlow Condensed',sans-serif;color:var(--good)">+$${o.annual}M / yr <span class="sm mut" style="font-family:Barlow,sans-serif">(4 yrs)</span></div>
    <p class="sm mut" style="margin:0">${esc(o.desc)}</p>
-   <div class="sm" style="margin-top:auto">TV ${sg(o.tv)} · Pop ${sg(o.pop)}${o.sup?` · Owners ${sg(o.sup)}`:''}</div>
+   <div class="sm" style="margin-top:auto">${media.short} ${sg(o.tv)} · Pop ${sg(o.pop)}${o.sup?` · Owners ${sg(o.sup)}`:''}</div>
    <button class="go" data-sign-tv="${o.id}" ${!live?'disabled':''}>Sign with ${esc(o.net.split(' ')[0])}</button>
   </article>`).join('')}</div>`}
  </section>
 
  <div class="tv-grid">
   <section class="card">
-   <div class="kicker">Broadcast &amp; media office</div>
-   <h3 style="margin-top:4px">Grow TV &amp; fan reach</h3>
+   <div class="kicker">League media office</div>
+   <h3 style="margin-top:4px">Grow your audience</h3>
    <div class="opts">${tvActions.map(k=>{const o=G.OFFICE[k];return `<button data-office="${k}" ${S.phase==='end'||S.did[k]||S.fund<o.cost(S)?'disabled':''}><span>${o.t}</span><span class="fx">${S.did[k]?'Done this year':`${M(-o.cost(S))} · ${fxText(o.fx)}`}</span></button>`}).join('')}</div>
   </section>
   <section class="card">
-   <div class="kicker">Broadcast standings board</div>
+   <div class="kicker">Standings board</div>
    <h3 style="margin-top:4px">${r?`Last season standings (${G.slab(r.e)})`:`Current ${G.L.name} clubs (${G.teams(S).length})`}</h3>
    <div class="scroll" style="max-height:240px;overflow-y:auto;margin-top:8px">
     <table><thead><tr><th>Club</th><th class="r">Record</th><th class="r">Fans</th></tr></thead>
@@ -1012,12 +1054,13 @@ function renderStationModal(ctx){
  if(!station)return '';
  G.ensureOrg(S);
  const rivalName=S.rival?.name||G.L.rival?.id||'Rival';
+ const media=mediaOf(G.cal(S.season));
  const meta={
   calendar:['CAL',`${G.slab(S.season)} ${G.L.name} Calendar`,`Current year only · ${G.L.full}`],
   map:['MAP',`${G.L.name} Wall Map`,`Your ${G.L.name} clubs, ★ HQ (${S.hq}), expansion bids & Enemies/Rivals lens`],
   phone:['TEL',`${G.L.name} Owners Telephone`,'Answer incoming owner calls or dial any club owner directly'],
   hotline:['RED',`Red Hotline · ${G.L.name} ↔ ${rivalName}`,'Direct Cold-War line to the rival league & enemy territory intel'],
-  tv:['TV',`${G.L.name} Office TV & Network Deals`,'Broadcast recaps, 4-year network TV contracts, reach & standings'],
+  tv:[media.icon,`${G.L.name} ${media.title}${media.kind==='wire'?'':' & Network Deals'}`,media.sub],
   boardroom:['VOTE',`${G.L.name} Owners Boardroom`,'Live owner-by-owner roll call votes & phone lobbying'],
   press:['NEWS',`${G.L.name} Daily Press`,'Front-page league headlines, wire briefs & public opinion pulse'],
   trophies:['CUP',`${G.L.name} Trophy Case`,'Championship vault & Commissioner career milestone plaques'],
@@ -1042,7 +1085,7 @@ function renderStationModal(ctx){
  else if(station==='ledger')body=renderLedgerBody(ctx);
  else if(station==='records')body=tabs();
 
- const nav=[['calendar','Calendar'],['map','Map'],['phone','Phone'],['hotline','Red Line'],['tv','TV'],['boardroom','Boardroom'],['press','Press'],['trophies','Trophies'],['inbox','Inbox'],['hq','HQ & Staff'],['ledger','Ledger'],['records','Archives']];
+ const nav=[['calendar','Calendar'],['map','Map'],['phone','Phone'],['hotline','Red Line'],['tv',media.nav],['boardroom','Boardroom'],['press','Press'],['trophies','Trophies'],['inbox','Inbox'],['hq','HQ & Staff'],['ledger','Ledger'],['records','Archives']];
  return `<div class="station-backdrop" data-close-station>
   <section class="station-panel" role="dialog" aria-modal="true" aria-label="${esc(meta[1])}">
    <div class="station-head">
@@ -1096,5 +1139,5 @@ function renderOfficeView(ctx){
  </main>`;
 }
 
-window.OFFICE_UI={renderOfficeView,isPhoneItem,isHotlineItem,yearLabel};
+window.OFFICE_UI={mediaOf,renderOfficeView,isPhoneItem,isHotlineItem,yearLabel};
 })();
