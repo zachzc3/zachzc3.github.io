@@ -3271,7 +3271,175 @@ const archives = [
     "https://commons.wikimedia.org/wiki/File:President_Calvin_Coolidge%2C_1924_portrait_photograph_%283x4_cropped_2%29.jpeg",
   ],
 ];
-const archiveLinks = archives.map((a) => a[6]);
+const trailScenes = [
+  [
+    "turkey-leg.webp",
+    "2019",
+    "Andrew Yang takes on a turkey leg at the Iowa State Fair",
+    "Des Moines, Iowa",
+    44,
+    22,
+    "https://www.flickr.com/photos/gageskidmore/48540358281/",
+    "Gage Skidmore",
+  ],
+  [
+    "pierce.webp",
+    "1984",
+    "Ronald Reagan makes his closing pitch at Pierce College the day before the election",
+    "Woodland Hills, California",
+    80,
+    40,
+    "https://www.reaganlibrary.gov/sites/default/files/2025-09/40-whpo-c25845-22.jpg",
+    "Ronald Reagan Presidential Library \u00b7 C25845-22",
+  ],
+  [
+    "football.webp",
+    "2023",
+    "Tim Scott plays catch with fairgoers",
+    "Des Moines, Iowa",
+    62,
+    43,
+    "https://www.flickr.com/photos/gageskidmore/53130758194/",
+    "Gage Skidmore",
+  ],
+  [
+    "hot-dog.webp",
+    "2011",
+    "Barack Obama joins Mayor Michael Bell for lunch at Rudy\u2019s Hot Dog",
+    "Toledo, Ohio",
+    56,
+    45,
+    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p060311ps-0331a.jpg",
+    "Pete Souza \u00b7 Official White House photo",
+  ],
+  [
+    "lincoln.webp",
+    "1984",
+    "An Abraham Lincoln impersonator joins a Reagan\u2013Bush rally",
+    "Springfield, Illinois",
+    55,
+    37,
+    "https://www.reaganlibrary.gov/sites/default/files/2025-09/40-whpo-c25710-09a.jpg",
+    "Ronald Reagan Presidential Library \u00b7 C25710-09A",
+  ],
+  [
+    "scrum.webp",
+    "2019",
+    "Joe Biden fields questions as cameras close in at the state fair",
+    "Des Moines, Iowa",
+    50,
+    38,
+    "https://www.flickr.com/photos/gageskidmore/48537984072/",
+    "Gage Skidmore",
+  ],
+  [
+    "skydiver.webp",
+    "1984",
+    "A skydiver descends over the Reagan\u2013Bush campaign kickoff on Labor Day",
+    "Cupertino, California",
+    67,
+    21,
+    "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c24014-11a.jpg",
+    "Ronald Reagan Presidential Library \u00b7 C24014-11A",
+  ],
+  [
+    "soapbox.webp",
+    "2023",
+    "Will Hurd takes the Des Moines Register\u2019s Political Soapbox",
+    "Des Moines, Iowa",
+    31,
+    31,
+    "https://www.flickr.com/photos/gageskidmore/53133034063/",
+    "Gage Skidmore",
+  ],
+  [
+    "ice-cream.webp",
+    "2012",
+    "Barack Obama greets the crowd outside Deb\u2019s Ice Cream & Deli",
+    "Cedar Rapids, Iowa",
+    40,
+    35,
+    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p071012ps-0848.jpg",
+    "Pete Souza \u00b7 Official White House photo",
+  ],
+  [
+    "chicago.webp",
+    "1984",
+    "George H. W. Bush and Ronald Reagan wave to a crowd at Rosemont Horizon",
+    "Chicago area, Illinois",
+    51,
+    39,
+    "https://www.reaganlibrary.gov/sites/default/files/2025-09/40-whpo-c25790-16a.jpg",
+    "Ronald Reagan Presidential Library \u00b7 C25790-16A",
+  ],
+  [
+    "cattle.webp",
+    "2023",
+    "Joni Ernst and Tim Scott meet a cow at the Iowa State Fair",
+    "Des Moines, Iowa",
+    47,
+    39,
+    "https://www.flickr.com/photos/gageskidmore/53130964110/",
+    "Gage Skidmore",
+  ],
+  [
+    "buttigieg.webp",
+    "2019",
+    "Pete Buttigieg speaks from the Political Soapbox at the Iowa State Fair",
+    "Des Moines, Iowa",
+    45,
+    25,
+    "https://www.flickr.com/photos/gageskidmore/48546131031/",
+    "Gage Skidmore",
+  ],
+  [
+    "heartland.webp",
+    "1984",
+    "Ronald Reagan stops for a meal aboard the Heartland Special on his whistle-stop tour",
+    "Ohio",
+    30,
+    43,
+    "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c25106-31.jpg",
+    "Ronald Reagan Presidential Library \u00b7 C25106-31",
+  ],
+  [
+    "pizza.webp",
+    "2011",
+    "Barack and Michelle Obama order pizza on a three-day jobs bus tour",
+    "Hampton, Virginia",
+    45,
+    42,
+    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p101911ps-0624.jpg",
+    "Pete Souza \u00b7 Official White House photo",
+  ],
+  [
+    "airport.webp",
+    "1984",
+    "Air Force One serves as the backdrop for an airport rally",
+    "Cedar Rapids, Iowa",
+    51,
+    43,
+    "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c24442-25.jpg",
+    "Ronald Reagan Presidential Library \u00b7 C24442-25",
+  ],
+];
+const catalog = [...trailScenes, ...archives];
+const portraits = archives.filter((_, i) => ![0, 3, 5].includes(i));
+let reelPhotos = [];
+function newReel() {
+  const scenes = [...trailScenes, archives[0], archives[3], archives[5]];
+  const last = localStorage.driveLastPhoto;
+  for (let i = scenes.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [scenes[i], scenes[j]] = [scenes[j], scenes[i]];
+  }
+  if (scenes[0][0] === last) [scenes[0], scenes[1]] = [scenes[1], scenes[0]];
+  localStorage.driveLastPhoto = scenes[0][0];
+  const offset = Math.floor(Math.random() * portraits.length);
+  scenes.splice(6, 0, portraits[offset]);
+  scenes.splice(16, 0, portraits[(offset + 7) % portraits.length]);
+  return scenes;
+}
 const lines = [
   [
     "The vice presidency isn’t worth a bucket of warm spit.",
@@ -3309,7 +3477,7 @@ function playReel() {
   if (typeof window.setInterval !== "function") return;
   reelTimer = window.setInterval(() => {
     if (!document.hidden && !dialog.open)
-      photoAt((frame + 1) % archives.length);
+      photoAt((frame + 1) % reelPhotos.length);
   }, 8000);
 }
 function toggleReel() {
@@ -3320,7 +3488,7 @@ function toggleReel() {
 function photoAt(i) {
   const reel = $("#reel");
   if (reel) {
-    frame = (i + archives.length) % archives.length;
+    frame = (i + reelPhotos.length) % reelPhotos.length;
     const n = frame;
     const img = reel.querySelectorAll("img")[n];
     const reveal = () => {
@@ -3329,12 +3497,12 @@ function photoAt(i) {
         .querySelectorAll("img")
         .forEach((el, k) => el.classList.toggle("lit", n === k));
       $("#reelCaption").innerHTML = captionFor(n);
-      $("#frameCount").textContent = n + 1 + " / " + archives.length;
-      const next = (n + 1) % archives.length;
-      reel.querySelectorAll("img")[next].src ||= archives[next][0];
+      $("#frameCount").textContent = n + 1 + " / " + reelPhotos.length;
+      const next = (n + 1) % reelPhotos.length;
+      reel.querySelectorAll("img")[next].src ||= reelPhotos[next][0];
     };
     img.onload = reveal;
-    if (!img.getAttribute("src")) img.src = archives[n][0];
+    if (!img.getAttribute("src")) img.src = reelPhotos[n][0];
     if (img.complete && img.naturalWidth) reveal();
     return;
   }
@@ -3345,7 +3513,7 @@ function photoAt(i) {
   }
 }
 function captionFor(i) {
-  const [, year, title, place] = archives[i];
+  const [, year, title, place] = reelPhotos[i];
   return `<small>${place} &nbsp; / &nbsp; ${year}</small>${title}`;
 }
 function mainMenu() {
@@ -3368,12 +3536,13 @@ function mainMenu() {
               : launchWindow()
                 ? "Launch"
                 : "Primaries";
+  reelPhotos = newReel();
   frame = 0;
   const reduced = window.matchMedia?.(
     "(prefers-reduced-motion: reduce)",
   ).matches;
   $("main").innerHTML = `<section class="startScreen driveMenu">
- <div id=reel aria-hidden="true">${archives.map(([file, , , place, x, y], i) => `<img class="${i === 0 ? "lit" : ""} ${![0, 3, 5].includes(i) ? "portrait" : "scene"}" style="--fx:${x}%;--fy:${y}%" ${i < 2 ? 'src="' + file + '"' : ""} ${i === 0 ? 'fetchpriority="high"' : ""} alt="">`).join("")}</div>
+ <div id=reel aria-hidden="true">${reelPhotos.map(([file, , , place, x, y], i) => `<img class="${i === 0 ? "lit" : ""} ${portraits.includes(reelPhotos[i]) ? "portrait" : "scene"}" style="--fx:${x}%;--fy:${y}%" ${i < 2 ? 'src="' + file + '"' : ""} ${i === 0 ? 'fetchpriority="high"' : ""} alt="">`).join("")}</div>
  <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
  <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
  <h1><span>The Drive to</span>1600</h1>
@@ -3383,24 +3552,50 @@ function mainMenu() {
  <button onmouseenter="photoAt(2)" onfocus="photoAt(2)" onclick="setup(true)">Campaign settings <b>→</b></button>
  <button onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="photoAt(2);menuHelp()">How to play <b>?</b></button>
  </div></div>
- <div class=driveBottom><button class=link onclick="photoCredits()">Photographs & sources ↗</button>
+ <div class=driveBottom><button class=link onclick="photoCredits()">Photo archive & sources ↗</button>
  <div><div id=reelCaption>${captionFor(0)}</div>
- <div class=reelButtons><button aria-label="Previous photograph" onclick="photoAt(frame-1);if(reelTimer)playReel()">←</button><span id=frameCount>1 / ${archives.length}</span><button aria-label="Next photograph" onclick="photoAt(frame+1);if(reelTimer)playReel()">→</button><button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
+ <div class=reelButtons><button aria-label="Previous photograph" onclick="photoAt(frame-1);if(reelTimer)playReel()">←</button><span id=frameCount>1 / ${reelPhotos.length}</span><button aria-label="Next photograph" onclick="photoAt(frame+1);if(reelTimer)playReel()">→</button><button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
   stopReel();
   if (!reduced) playReel();
   window.scrollTo(0, 0);
 }
+function photoByline(a) {
+  const credit =
+    a[7] ||
+    (a === archives[0]
+      ? "Pete Souza · Official White House photo"
+      : a === archives[3]
+        ? "Biden White House archive"
+        : a === archives[5]
+          ? "National Archives · 198555"
+          : a[0] === "franklin-d-roosevelt.webp"
+            ? "FDR Presidential Library & Museum"
+            : "Wikimedia Commons");
+  const license =
+    credit === "Gage Skidmore"
+      ? ' · <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a> · WebP copy under the same license'
+      : a[0] === "franklin-d-roosevelt.webp"
+        ? ' · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> · WebP copy of cropped portrait'
+        : "";
+  return (
+    credit +
+    license +
+    ' · <a href="' +
+    a[6] +
+    '" target="_blank" rel="noopener">Source ↗</a>'
+  );
+}
+function viewArchive(i) {
+  const a = catalog[i];
+  modal(
+    "Campaign archive",
+    `<img style="width:100%;max-height:50vh;object-fit:contain" src="${a[0]}" alt="${a[2]}"><h3>${a[2]}</h3><p>${a[3]} · ${a[1]}</p><p>${photoByline(a)}</p><div class=tools>${button("← Previous", "viewArchive(" + ((i + catalog.length - 1) % catalog.length) + ")")}${button("All photos", "photoCredits()")}${button("Next →", "viewArchive(" + ((i + 1) % catalog.length) + ")")}</div>`,
+  );
+}
 function photoCredits() {
   modal(
     "Campaign archive",
-    "<p>Presidential portraits and public appearances from Wikimedia Commons and the archived Obama and Biden White House websites. Obama photograph by Pete Souza. Dates on portraits indicate terms in office.</p>" +
-      archives
-        .map(
-          (a, i) =>
-            `<p><a href="${archiveLinks[i]}" target="_blank" rel="noopener">${a[1]} · ${a[2]}</a>${a[0] === "franklin-d-roosevelt.webp" ? ' · FDR Presidential Library & Museum · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> · WebP conversion of cropped portrait' : ""}</p>`,
-        )
-        .join("") +
-      '<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>',
+    `<p>Browse all ${catalog.length} photographs. Each opening draws 18 public appearances and two portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
   );
 }
 function setupPage(settings) {
