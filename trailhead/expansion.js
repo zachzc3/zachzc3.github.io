@@ -1009,25 +1009,17 @@ function planPreview(career) {
     t = launchTimes[plan.timing];
   $("#resumeCards").hidden = career;
   $("#timingNote").textContent = t[1];
-  const missingResume = !career && $("#resume").value === "";
+  const missingResume = setupStep === 1 && !career && $("#resume").value === "";
   $("#announce").disabled = missingResume;
-  $("#announce").textContent =
-    setupStep !== 2
-      ? "Next: Money & policies →"
-      : career
-        ? "Begin political career →"
-        : "Launch campaign →";
+  $("#announce").textContent = ["Choose your career →","Money & policies →",
+    career ? "Begin political career →" : "Launch campaign →","Return to setup →"][setupStep];
   const hint = $("#launchHint");
-  if (hint) {
-    hint.className = missingResume ? "launchHint warn" : "launchHint";
-    hint.innerHTML = missingResume
-      ? setupStep === 0
-        ? 'Pick at least one role to continue. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
-        : 'Pick at least one role in Step 1 to continue. <button type=button class=link onclick="focusResume()">← Choose role</button>'
-      : g.people
-        ? r[1] + " Launching replaces your saved campaign."
-        : r[1];
-  }
+  hint.className = missingResume ? "launchHint warn" : "launchHint";
+  hint.innerHTML = missingResume
+    ? 'Pick at least one role to continue. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
+    : setupStep === 0 ? "Next, see yourself in each role."
+    : setupStep === 3 ? "Your settings apply to this campaign."
+    : r[1] + (g.people ? " Launching replaces your saved campaign." : "");
   return r[2] + t[2] + planCash(plan) + ($("#role").selectedIndex === 3 ? 3000 : 0);
 }
 function announceRun() {
@@ -2250,7 +2242,7 @@ function moneyPage() {
  )}</div>
  <div id=moneySummary class=ladderPreview role=status></div>
  ${issueCards()}
- <p><button type=button onclick="setupPage(0)">← Back to candidate</button></p>`;
+ `;
 }
 function pickMoney(i, j) {
   moneyChoice[i] = j;
@@ -2442,7 +2434,7 @@ function careerBox() {
   const last = careerPath.length - 1,
     end = runYear();
   if (last < 0)
-    return `<p class=careerEmpty>Tap a photo to start your timeline, then add up to ${careerLimit} roles in order. Need an idea? Open the examples below.</p>${presidentPaths()}`;
+    return `<p class=careerEmpty>Choose a role to start your timeline, then add up to ${careerLimit} roles in order. Need an idea? Open the examples below.</p>${presidentPaths()}`;
   const range = careerAxis || careerRange(careerPath, end, 6),
     rich = careerPath.some(
       ([job, years]) => job === 9 && years > richYears,
@@ -2640,7 +2632,7 @@ const styleCards = [
   ["outsider", "Outsider", "−$1.4M and −6 points. Early wins help more."],
 ];
 function roleCard(cls, file, title, note, act) {
-  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}">${portrait(file)}<span class=cardText><b>${title}</b><i>${note}</i></span></button>`;
+  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><span class=roleArt data-role="${file}"></span><span class=cardText><b>${title}</b><i>${note}</i></span></button>`;
 }
 function resumeGrid() {
   careerPath = [];
@@ -2704,16 +2696,16 @@ function branchGrid() {
   <div class=ladderStep>
     <h3>1 · First office</h3>
     <div class=ladderCards>
-      <button type=button class=ladderCard data-local=0 aria-pressed=true onclick="pickBranch('local',0)">${portrait("Local council")}<b>Local council</b><span>You start 2 points higher, with 4 campaign moves.</span></button>
-      <button type=button class=ladderCard data-local=1 aria-pressed=false onclick="pickBranch('local',1)">${portrait("State legislature")}<b>State legislature</b><span>Adds $300K and a 5th campaign move, but you start 2 points lower.</span></button>
+      <button type=button class=ladderCard data-local=0 aria-pressed=true onclick="pickBranch('local',0)"><span class=roleArt data-role="council"></span><b>Local council</b><span>You start 2 points higher, with 4 campaign moves.</span></button>
+      <button type=button class=ladderCard data-local=1 aria-pressed=false onclick="pickBranch('local',1)"><span class=roleArt data-role="legislator"></span><b>State legislature</b><span>Adds $300K and a 5th campaign move, but you start 2 points lower.</span></button>
     </div>
   </div>
   <div class=ladderArrow aria-hidden="true">→</div>
   <div class=ladderStep>
     <h3>2 · Statewide office</h3>
     <div class=ladderCards>
-      <button type=button class=ladderCard data-office=0 aria-pressed=true onclick="pickBranch('office',0)">${portrait("Governor")}<b id=execOfficeTitle>Governor</b><span id=execOfficePerk></span></button>
-      <button type=button class=ladderCard data-office=1 id=senateCard aria-pressed=false onclick="pickBranch('office',1)">${portrait("U.S. Senate")}<b>U.S. Senate</b><span>+$1M launch cash, +4 momentum, +3 pts at home.</span></button>
+      <button type=button class=ladderCard data-office=0 aria-pressed=true onclick="pickBranch('office',0)"><span class=roleArt data-role="governor"></span><b id=execOfficeTitle>Governor</b><span id=execOfficePerk></span></button>
+      <button type=button class=ladderCard data-office=1 id=senateCard aria-pressed=false onclick="pickBranch('office',1)"><span class=roleArt data-role="senator"></span><b>U.S. Senate</b><span>+$1M launch cash, +4 momentum, +3 pts at home.</span></button>
     </div>
   </div>
 </div>

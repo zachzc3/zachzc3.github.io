@@ -4,7 +4,7 @@ function likeness(key) {
   for (const c of String(key)) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   return [n % 5, (n >>> 4) % 4, (n >>> 8) % 4, (n >>> 12) % 3, (n >>> 16) % 2];
 }
-function portrait(key, age=44, look=likeness(key), poster=false) {
+function portrait(key, age=44, look=likeness(key), poster=false, role="") {
   const safe = Array.isArray(look) && look.length >= 5 ? look : likeness(key);
   const norm = (v, m) => (((Math.trunc(Number(v)) || 0) % m) + m) % m;
   const tone = norm(safe[0], 5);
@@ -14,7 +14,7 @@ function portrait(key, age=44, look=likeness(key), poster=false) {
   const specs = norm(safe[4], 2);
   const skin=['#ffd2ae','#dfa078','#b87350','#8e5039','#603425'][tone];
   const hair=age>=65?'#d6d1c7':age>=55?'#888080':['#231e29','#64362a','#c58b48','#9e4930'][color];
-  const coat=['#182e50','#742c41','#195058'][suit];
+  const coat=role==="general"?"#263d37":['#182e50','#742c41','#195058'][suit];
   const ink='#171d32';
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 144">
   ${poster?'':`<path fill="${['#aecddd','#e4b79d','#b3cbc4'][suit]}" d="M0 0h160v144H0z"/><circle fill="#fff0cb" cx="80" cy="73" r="62"/><path fill="#fff" opacity=".3" d="M0 77L160 9v12L0 89zm0 19L160 28v5L0 101z"/>`}
@@ -23,14 +23,14 @@ function portrait(key, age=44, look=likeness(key), poster=false) {
   <path fill="#fff9e9" d="M55 100L80 88l25 12-25 51z"/>
   <path fill="${skin}" d="M64 76h32v25l-16 13-16-13z"/><path fill="#542031" opacity=".35" d="M64 84h32v12l-16 12-16-9z"/>
   <path fill="#ffffff" opacity=".14" d="M55 99l-14 18 13 1-7 6 24 20h6zm50 0 14 18-13 1 7 6-24 20h-6z"/>
-  ${cut!==1?'<path fill="#bf3c41" d="M80 112l7 5-4 6 5 21H72l5-21-4-6z"/>':''}
+  <g color="${role==="general"?"#131f27":"#bf3c41"}">${cut!==1 || role==="general"?'<path fill="currentColor" d="M80 112l7 5-4 6 5 21H72l5-21-4-6z"/>':''}</g>
   <circle cx="119" cy="118" r="3" fill="#f7ca76"/>
   <g fill="${skin}"><ellipse cx="50" cy="63" rx="6" ry="10"/><ellipse cx="110" cy="63" rx="6" ry="10"/><path d="M49 48Q49 17 80 17T111 48L108 76Q105 86 89 96Q80 101 71 96Q55 86 52 76Z"/></g>
   <path fill="#682938" opacity=".18" d="M81 18Q111 16 111 49L108 76Q101 92 81 98l16-21 3-30zM80 54l-6 18 10 1z"/>
   <path fill="${hair}" d="${['M48 62Q32 12 76 12Q124 3 111 62L101 37Q73 46 56 38Z','M46 69Q28 10 80 10Q122 7 114 79L85 29Q74 44 53 48Z','M47 65L43 28H115L112 62L101 36Q92 45 83 37Q67 45 58 37Z','M48 62Q34 11 80 14Q122 12 112 61L103 39Q83 27 57 39Z'][cut]}"/>
   <g stroke="${ink}" stroke-width="2.5" stroke-linecap="round" fill="none"><path d="M59 52q7-4 14-1m14 0q7-3 14 1M70 80q10 7 20 0"/><path stroke-width="4" d="M67 60v1m26-1v1"/>
   ${specs?'<rect x="55" y="55" width="22" height="13" rx="5"/><rect x="83" y="55" width="22" height="13" rx="5"/><path d="M77 59h6"/>':''}
-  ${age>=47?'<path opacity=".35" stroke-width="1" d="M60 69l9 2m31-2-9 2M69 75l-5 8m27-8 5 8"/>':''}</g></svg>`;
+  ${age>=47?'<path opacity=".35" stroke-width="1" d="M60 69l9 2m31-2-9 2M69 75l-5 8m27-8 5 8"/>':''}</g>${roleAccessory(role)}</svg>`;
   return '<img alt="" class="bust" src="data:image/svg+xml,'+encodeURIComponent(svg)+'">';
 }
 function currentAge(){
@@ -55,5 +55,63 @@ function refreshIdentity(career){
   $('#ageNote').textContent=(input.validity.valid?'':'Set your age to '+min+'–80. ')+(career?
     'First race in '+(runYear()-Math.max(8,35-age))+' · Statewide at '+(Math.max(35,age+8)-4)+' · Presidential run at '+Math.max(35,age+8):
     'Presidential run in '+runYear()+' · Minimum age '+min+(min>35?' for this résumé':''));
-  if(!input.validity.valid) $('#announce').disabled=true;
+  if (!input.validity.valid && setupStep !== 3) {
+    $('#announce').disabled=true;
+    if (setupStep !== 0) {
+      $('#launchHint').className="launchHint warn";
+      $('#launchHint').innerHTML='This résumé requires age '+min+'–80. <button class=link onclick="setupPage(0)">Edit age</button>';
+    }
+  }
+}
+
+function roleAccessory(role) {
+  const star='<path fill="#ffda86" d="M0-6 1.6-2 6-2 2.5 1 4 5 0 2.6-4 5-2.5 1-6-2-1.6-2Z"/>';
+  const pin='<circle cx="119" cy="119" r="8" fill="#f4c86a"/><circle cx="119" cy="119" r="6" fill="#193e64"/><g transform="translate(119 119) scale(.75)">'+star+'</g>';
+  switch (role) {
+    case "general":
+      return `<path fill="#263d37" stroke="#142d2e" stroke-width="2" d="M41 34 31 20Q80-14 129 20L119 34Z"/>
+        <path fill="#111e28" d="M40 26Q80 17 120 26L119 36Q80 53 41 36Z"/>
+        <path d="M41 32Q80 23 119 32" fill="none" stroke="#ecc36e" stroke-width="4"/>
+        <circle cx="80" cy="20" r="9" fill="#193028" stroke="#ffda86" stroke-width="2"/>
+        <g transform="translate(80 20)">${star}</g>
+        <path d="M14 118l25-10m82 0 25 10" stroke="#e5b957" stroke-width="7"/>
+        <path fill="#171c21" d="M23 127h22v5H23Z"/>
+        <g transform="translate(106 122)"><path fill="#f2d782" d="M0 0h28v12H0Z"/><path fill="#bd3749" d="M0 0h9v5H0zm11 7h7v5h-7Z"/><path fill="#518bb0" d="M19 0h9v5h-9zM0 7h9v5H0Z"/></g>`;
+    case "mayor": case "council":
+      return '<path d="M46 105Q80 162 114 105" stroke="#e6bd67" stroke-width="5" stroke-dasharray="5 1" fill="none"/><circle cx="80" cy="135" r="8" fill="#ffdf83" stroke="#ad7e38" stroke-width="2"/>';
+    case "activist": case "outsider":
+      return '<path fill="#edece7" d="M15 113l17-8 23 3-7 36H15zm130 0-17-8-23 3 7 36h33Z"/><circle cx="126" cy="123" r="11" fill="#187368"/><path d="M120 123l4 4 8-9" stroke="white" stroke-width="3" fill="none"/>';
+    case "business": return '<path fill="#fbf2df" d="M107 135l6-8 6 4 10-6 5 10Z"/><path stroke="#091d32" stroke-width="3" d="M105 136h31"/>';
+    case "newcomer": case "new-hope":
+      return '<circle cx="120" cy="121" r="11" fill="#c74745" stroke="#fff" stroke-width="2"/><g transform="translate(120 121)">'+star+'</g>';
+    case "representative": case "legislator":
+      return '<path fill="#fcf3d3" d="M102 131h35v11h-35z"/><path stroke="#9c662a" stroke-width="2" d="M106 135h27m-27 4h19"/>';
+    case "senator": case "governor": case "old-guard":
+      return pin;
+    case "cabinet": return '<path fill="#613831" stroke="#e4bb70" stroke-width="1.5" d="M100 120l40-5 4 29h-40Z"/><g transform="translate(122 131)">' +star+'</g>';
+    case "vice-president":
+      return '<path stroke="#152f40" stroke-width="3" d="M34 145l8-19m84 19-8-19"/><g fill="#233849"><circle cx="42" cy="125" r="5"/><circle cx="118" cy="125" r="5"/></g><path fill="#825035" d="M13 135h134v9H13Z"/><path stroke="#efc175" stroke-width="2" d="M13 136h134"/>';
+    default: return "";
+  }
+}
+function flagFile(code) {
+  return code==="US" ? "flags/us.png" : "flags/us-"+code.toLowerCase()+(code==="DC"?".svg":".png");
+}
+function updateRoleArt() {
+  if (setupStep!==1) return;
+  const home=states[$("#origin").selectedIndex], town=home.cs[+$("#town").value];
+  const look=appearance(), age=Number($("#age").value);
+  $("#identityName").textContent=clean("#who","Alex Carter");
+  $("#identityTown").textContent=[town?.name===home.name ? "" : town?.name,home.name,$("#party").value].filter(Boolean).join(" · ");
+  $("#homeFlag").src=flagFile(home.code);
+  $("#homeFlag").alt=home.name+" flag";
+  document.querySelectorAll("#careerPage .roleArt").forEach(el=>{
+    const role=home.code==="DC" && el.closest("[data-office='0']")?"mayor":el.dataset.role;
+    const federal=["senator","general","representative","cabinet","vice-president","old-guard"].includes(role);
+    const flag=federal?"US":home.code;
+    const key=[role,flag,age,...look].join("-");
+    if (el.dataset.key===key) return;
+    el.dataset.key=key;
+    el.innerHTML=`<img class="officeFlag" alt="${federal?"U.S.":home.name} flag" src="${flagFile(flag)}">${portrait("",age,look,true,role)}`;
+  });
 }

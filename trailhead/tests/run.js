@@ -626,6 +626,16 @@ test("portraits never emit undefined attributes even for high-bit hashes or lega
   assert.ok(!healed.includes("undefined"), "Legacy negative g.look must normalize cleanly");
 });
 
+test("Career artwork preserves the candidate and uses local state flag assets", () => {
+  const c = loadGame();
+  const files=c.eval('states.map(s=>flagFile(s.code)).concat(flagFile("US"))');
+  assert.equal(new Set(files).size,52);
+  for(const file of files) assert.ok(fs.existsSync(path.join(root,file)),file);
+  const uniform = decodeURIComponent(c.eval('portrait("",42,[4,1,3,1,1],true,"general")'));
+  for(const detail of ["#603425","#9e4930","#263d37","M77 59h6"]) assert.ok(uniform.includes(detail));
+  assert.ok(!c.eval('portrait("",42,[4,1,3,1,1],true,"governor")').includes("263d37"));
+});
+
 test("UI copy formatting: electorate, world atlas, map captions, and wizard hint", () => {
   const c = loadGame();
   c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); county = -1; demographics();");
