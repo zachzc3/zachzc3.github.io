@@ -759,7 +759,7 @@ function fileRound(i) {
 }
 function mandate() {
   let pick = +$("#pledge").value;
-  if (g.pledge != null || !g.cash || g.cash < 500) return;
+  if (g.pledge != null || !g.cash || g.cash < 500 || leadsYou(pick)) return;
   g.pledge = pick;
   commitments().push({
     kind: "role",
@@ -776,7 +776,8 @@ function mandate() {
   render();
 }
 function cabinetTalk() {
-  return `<hr><h3>Convention negotiations</h3><p>Before picking your running mate, pledge the Labor nomination. A $500K organizing push brings that candidate’s delegates on a contested ballot.</p>${g.pledge != null ? "<b>Agreement with " + g.people[g.pledge].name + "</b>" : "<select id=pledge>" + join(g.people.map((p, i) => '<option value="' + i + '">' + p.name + "</option>")) + "</select>" + button("Offer Labor nomination", "mandate()", g.cash < 500 || g.watch)}`;
+  const open = g.people.map((_, i) => i).filter((i) => !leadsYou(i));
+  return `<hr><h3>Convention negotiations</h3><p>Before picking your running mate, pledge the Labor nomination. A $500K organizing push brings that candidate’s delegates on a contested ballot. Rivals who won more delegates than you won’t take the offer.</p>${g.pledge != null ? "<b>Agreement with " + g.people[g.pledge].name + "</b>" : open.length ? "<select id=pledge>" + join(open.map((i) => '<option value="' + i + '">' + g.people[i].name + "</option>")) + "</select>" + button("Offer Labor nomination", "mandate()", g.cash < 500 || g.watch) : "<b>No rival is open to an offer.</b>"}`;
 }
 function extraCalendar() {
   if (g.calendarMode === 3)

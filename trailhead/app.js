@@ -2031,7 +2031,7 @@ function field() {
   let a = totals();
   modal(
     "Field & news",
-    `<p>${g.name} · ${a[0]} delegates · ${g.age} years old</p>${join(g.people.map((p, i) => `<h3>${p.name} · ${a[i + 1]}</h3><p>${p.job}, ${p.home} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")} ${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}</p>${!general() && p.active ? button("Build alliance · 1 action", "alliance(" + i + ")", !g.ap || g.done || g.watch) : ""}`))}<hr>${join(
+    `<p>${g.name} · ${a[0]} delegates · ${g.age} years old</p>${general() ? "" : "<p>When rivals quit, they back whoever is winning delegates, shares their politics and has built rapport with them. Their delegates follow at a contested convention.</p>"}${join(g.people.map((p, i) => `<h3>${p.name} · ${a[i + 1]}</h3><p>${p.job}, ${p.home} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")} ${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}</p>${!general() && p.active ? button("Build alliance · 1 action", "alliance(" + i + ")", !g.ap || g.done || g.watch) : ""}`))}<hr>${join(
       g.news
         .slice()
         .reverse()
@@ -2287,15 +2287,9 @@ function settle() {
             Math.abs(x.ideology - p.ideology) -
             Math.abs(y.ideology - p.ideology),
         );
-      p.endorse =
-        p.relation > 0 ||
-        Math.abs(g.ideology - p.ideology) <
-          Math.abs(allies[0].ideology - p.ideology) ||
-        Math.random() < 0.28
-          ? 0
-          : g.people.indexOf(allies[0]) + 1;
+      p.endorse = endorsementChoice(p, allies);
       if (!p.endorse) g.m += 4;
-      else allies[0].power *= 1.09;
+      else g.people[p.endorse - 1].power *= 1.09;
       recap.exit = p.name + " exits the race and endorses " + names()[p.endorse] + ".";
       report += p.name + " exits and endorses " + names()[p.endorse] + ". ";
     }
@@ -2717,26 +2711,57 @@ function advance() {
 function convention() {
   let a = totals();
   $("main").innerHTML =
-    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><h2>${Math.max(...a) >= 1884 ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick brings their delegates and adds 3.5 points in their home state. A majority on the first ballot stands.</p>${Math.max(...a) < 1884 ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates", "nominate(" + i + ")")))}</div></article>`;
+    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><h2>${Math.max(...a) >= 1884 ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands.</p>${Math.max(...a) < 1884 ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (Math.max(...a) < 1884 && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")")))}</div></article>`;
+}
+// A rival who won more delegates than you won't hand them over.
+const leadsYou = (i) => totals()[i + 1] > totals()[0];
+// Quitting rivals weigh delegates won, shared politics, rapport with you and luck.
+// Returns 0 for you, or a rival's index plus one.
+function endorsementChoice(p, allies) {
+  const won = totals(),
+    index = (x) => g.people.indexOf(x) + 1,
+    top = Math.max(1, won[0], ...allies.map((x) => won[index(x)]));
+  const appeal = (ideology, delegates, rapport) =>
+    2 * (delegates / top) ** 2 -
+    0.6 * Math.abs(ideology - p.ideology) +
+    0.8 * clamp(rapport, -3, 3) +
+    0.8 * Math.random();
+  let best = 0,
+    high = appeal(g.ideology, won[0], p.relation);
+  for (const x of allies) {
+    const score = appeal(x.ideology, won[index(x)], 0);
+    if (score > high) {
+      high = score;
+      best = index(x);
+    }
+  }
+  return best;
 }
 function nominate(i, auto = false) {
   let a = totals(),
-    p = g.people[i];
+    p = g.people[i],
+    joins = !leadsYou(i);
   if (Math.max(...a) < 1884) {
     if (g.pledge != null) {
       a[0] += a[g.pledge + 1];
       a[g.pledge + 1] = 0;
     }
     for (let j = 0; j < g.people.length; j++)
-      if (j !== i && g.people[j].endorse != null) {
+      if ((j !== i || !joins) && g.people[j].endorse != null) {
         let k = g.people[j].endorse;
-        while (k && g.people[k - 1].endorse != null && k !== i + 1)
+        while (
+          k &&
+          g.people[k - 1].endorse != null &&
+          (k !== i + 1 || !joins)
+        )
           k = g.people[k - 1].endorse;
         a[k] += a[j + 1];
         a[j + 1] = 0;
       }
-    a[0] += a[i + 1];
-    a[i + 1] = 0;
+    if (joins) {
+      a[0] += a[i + 1];
+      a[i + 1] = 0;
+    }
   }
   g.convention = false;
   while (Math.max(...a) < 1884) {
@@ -2795,7 +2820,18 @@ function nominate(i, auto = false) {
     g.done = true;
     g.news.push(g.history.at(-1));
   }
-  if (!auto) render();
+  if (!auto) {
+    render();
+    if (!win) nominationLost(names()[leaderIndex(a)]);
+  }
+}
+function nominationLost(winner) {
+  const own = totals()[0],
+    backing = g.people.filter((p) => p.endorse === 0).length;
+  modal(
+    winner + " wins the nomination",
+    `<p>You won ${fmt(own)} of the 1,884 delegates needed. ${backing ? backing + (backing === 1 ? " rival" : " rivals") + " who quit backed you." : "No rival who quit backed you."}</p><p>To win next time, take more early states and use Build alliance in Field &amp; news before rivals quit.</p><button class=gold onclick="dialog.close()">Continue</button>`,
+  );
 }
 function simulate() {
   while (!g.done && g.t < 18) {
@@ -3805,7 +3841,7 @@ function menuHelp() {
     `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
  <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
  <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. All polling is simulated.</p>
- <h3>Win the nomination</h3><p>Aim for 1,884 delegates. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
+ <h3>Win the nomination</h3><p>Aim for 1,884 delegates. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
  ${button("Back to menu", "dialog.close()")}`,
   );
 }
