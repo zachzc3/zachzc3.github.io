@@ -1,0 +1,294 @@
+// Pools cover the 50 states and DC only. Existing campaigns keep their saved apportionment.
+function poolSize() {
+  return g?.delegateCounts?.reduce((a, b) => a + b, 0) || (g?.p ? 2401 : 3766);
+}
+function majority() {
+  return Math.floor(poolSize() / 2) + 1;
+}
+function districtRace(s) {
+  return (
+    g.rules === 4 ||
+    (!g.rules &&
+      g.season &&
+      (!g.p || ["SC", "WI", "IN", "MD"].includes(s.code)))
+  );
+}
+function broadWinner(s) {
+  return (
+    !districtRace(s) &&
+    g.p &&
+    (rounds.findIndex((l) => l.includes(s.code)) >= 6 ||
+      (g.season && ["FL", "OH"].includes(s.code)))
+  );
+}
+const levels = [
+  "Political Fantasy",
+  "Casual",
+  "Realistic",
+  "Political Junkie",
+  "Ironman",
+];
+function fieldSetup() {
+  return (
+    '<label>Difficulty<select id="challenge">' +
+    levels
+      .map(
+        (l, i) =>
+          "<option " + (i === 2 ? "selected" : "") + ">" + l + "</option>",
+      )
+      .join("") +
+    "</select></label><p>Higher levels reduce support and weekly income. Realistic uses the standard campaign budget. Ironman also autosaves each move and disables universe export.</p>"
+  );
+}
+function fieldStart() {
+  if (!g.season) return;
+  g.people.forEach((p, i) => {
+    const roll = (n) => Math.floor((noise(i * 113 + n) + 0.5) * 10000);
+    p.name = officialName(800 + i + roll(2) * 32);
+    if (p.name === g.name) p.name += " Jr.";
+    p.home = codes.filter((x) => x !== "DC")[
+      (i * 7 + Math.floor((noise(82) + 0.5) * 50)) % 50
+    ];
+    p.age = 42 + (roll(3) % 30);
+    p.ideology = roll(4) % 3;
+    p.ambition = 4 + (roll(5) % 7);
+    p.signature = roll(6) % issues.length;
+    p.job = [
+      "Governor",
+      "Senator",
+      "Entrepreneur",
+      "Representative",
+      "Mayor",
+      "Cabinet secretary",
+    ][(i + roll(7)) % 6];
+    p.character = [
+      "Pragmatist",
+      "Firebrand",
+      "Dealmaker",
+      "Wonky reformer",
+      "Retail campaigner",
+      "Party elder",
+    ][roll(8) % 6];
+    const countiesHere = states[codes.indexOf(p.home)].cs;
+    p.baseTown = countiesHere[roll(28) % countiesHere.length].name;
+    p.warChest = 800 + (roll(9) % 4000);
+    p.backer = (i + 1 + (roll(10) % 5)) % 6;
+    p.risk = [
+      "a disputed travel bill",
+      "a missed disclosure",
+      "a donor conflict",
+      "an old interview",
+    ][roll(11) % 4];
+    p.reason = [
+      "unite the party",
+      "change the party platform",
+      "build a national following",
+      "win a place on the ticket",
+    ][roll(12) % 4];
+    p.record.push(
+      g.year -
+        10 +
+        " · " +
+        (p.home === "LA"
+          ? "School board"
+          : ["City council", "School board", "State legislature"][
+              roll(13) % 3
+            ]) +
+        " victory in " +
+        p.home,
+      g.year - 4 + " · " + p.job,
+    );
+  });
+}
+function trailReport(p, next) {
+  const calendar = next.map((code) => states[codes.indexOf(code)]);
+  const ambitious = p.ambition >= 8 || p.character === "Firebrand",
+    cost = ambitious ? 600 : 360;
+  const target =
+    calendar.find((s) => s.code === p.home) ||
+    (ambitious
+      ? calendar.reduce((a, b) => (a.del > b.del ? a : b))
+      : calendar[Math.floor(Math.random() * calendar.length)]);
+  const scandal = !p.exposed && Math.random() < (100 - p.trust) / 600;
+  let story;
+  if (scandal) {
+    p.exposed = true;
+    p.trust = Math.max(0, p.trust - 12);
+    p.power *= 0.91;
+    story = p.name + " faces questions about " + p.risk;
+  } else if (p.warChest < cost) {
+    p.warChest += 900;
+    p.power *= 0.98;
+    story = p.name + " leaves the trail to raise funds";
+  } else {
+    p.target = target.code;
+    p.warChest -= cost;
+    p.power *= 1.013;
+    story =
+      p.name +
+      " heads to " +
+      target.name +
+      " for " +
+      (ambitious ? "a statewide ad campaign" : "a town hall tour");
+  }
+  if (scandal || p.target == null || p === g.people.find((x) => x.active))
+    g.clips.unshift([dates[g.t], "Trail report", story]);
+}
+function dossier(p) {
+  if (!p.reason) return "";
+  return (
+    "<p>" +
+    p.baseTown +
+    " · " +
+    p.home +
+    " · " +
+    campaignTypes[g.p][p.ideology][0] +
+    " wing · " +
+    pay(p.warChest) +
+    " available</p><p>Running to " +
+    p.reason +
+    ". Close to " +
+    g.people[p.backer].name +
+    ". " +
+    (p.exposed ? "Facing questions about " + p.risk + ". " : "") +
+    (p.active
+      ? p.target
+        ? "Focused on " + p.target
+        : "National tour"
+      : p.endorse != null
+        ? "Campaign suspended"
+        : "Considering a run") +
+    "</p>"
+  );
+}
+function biography() {
+  const plan = g.launchPlan,
+    s = states[g.origin ?? 15],
+    account = plan?.account;
+  return (
+    "<p>" +
+    g.name +
+    " · " +
+    g.age +
+    " years old · " +
+    s.name +
+    " · " +
+    levels[g.challenge ?? 2] +
+    "</p><p>" +
+    g.partyLabel +
+    " · " +
+    archetype()[0] +
+    " · " +
+    standings[g.standing ?? 1][0] +
+    "</p>" +
+    (account
+      ? "<h3>Personal finances at launch</h3><p>" +
+        account.label +
+        " · Investments " +
+        pay(account.assets) +
+        " · Home equity " +
+        pay(account.home) +
+        " · Debt " +
+        pay(account.debt) +
+        "</p><p>Savings " +
+        pay(plan.savings) +
+        " · Campaign contribution " +
+        pay(Math.round(plan.savings * moneyEffect("own"))) +
+        " · Net worth before launch " +
+        pay(plan.savings + account.assets + account.home - account.debt) +
+        "</p>"
+      : "") +
+    (g.interim
+      ? "<p>Midterm office · " + g.interim.job + " · " + g.interim.year + "</p>"
+      : "")
+  );
+}
+function buildAccount(plan) {
+  const i = document.querySelector("#wealth")?.selectedIndex || 0;
+  const base = plan.savings;
+  const [label, assets, home, debt, extra] = [
+    ["Salary saver", 0, 80, 0, 0],
+    ["Student loans", 0, 0, 90, -35],
+    ["Investor", 240, 175, 40, 60],
+    ["Inherited estate", 850, 400, 0, 300],
+  ][i];
+  plan.account = { label, assets, home, debt };
+  plan.savings = base + extra;
+}
+function interimOffice(i) {
+  const jobs = ["State legislature", "US House", "Governor"];
+  const odds = clamp(
+    0.72 - i * 0.16 + Math.min(0.15, score() / 10000) + g.m * 0.01,
+    0.15,
+    0.95,
+  );
+  const win = Math.random() < odds;
+  g.history.push(
+    g.year +
+      2 +
+      " · " +
+      (win ? "Elected to " : "Lost bid for ") +
+      jobs[i] +
+      " in " +
+      states[g.origin].name,
+  );
+  if (win) g.interim = { job: jobs[i], year: g.year + 2, bonus: i + 1 };
+  cycle(win ? i + 1 : 0);
+}
+function interimChoices() {
+  return (
+    "<h3>Run in the midterms</h3><p>Risk a local defeat or return in four years with extra momentum and a stronger home base.</p>" +
+    ["State legislature", "US House", "Governor"]
+      .map((n, i) => button(n, "interimOffice(" + i + ")"))
+      .join("")
+  );
+}
+function deskReport(ps) {
+  const called = ps.map((r, i) => (r.called ? i : -1)).filter((i) => i >= 0);
+  const last = (g.callLog ??= []);
+  for (const i of called)
+    if (!last.some((x) => x.i === i)) last.unshift({ i, t: g.night });
+  const s = states[stateIndex],
+    r = ps[stateIndex];
+  const pending = r.rows
+    .map((v, i) => ({
+      name: s.cs[i].name,
+      left: g.final[s.code].rows[i].n - v.n,
+    }))
+    .filter((x) => x.left > 0)
+    .sort((a, b) => b.left - a.left);
+  return (
+    "<article class=pad><div class=row><h3>Race calls · " +
+    called.length +
+    " of 51</h3><div>" +
+    [3000, 1400, 450]
+      .map((v, i) =>
+        button(
+          ["Slow", "Normal", "Fast"][i],
+          "pause();timer=setInterval(tick," + v + ");night()",
+        ),
+      )
+      .join("") +
+    "</div></div><p>" +
+    (last
+      .slice(0, 5)
+      .map(
+        ({ i, t }) =>
+          ((18 + Math.floor(t / 2)) % 24) +
+          (t % 2 ? ":30" : ":00") +
+          " ET · " +
+          codes[i] +
+          " · " +
+          names()[leaderIndex(ps[i].a)],
+      )
+      .join(" &nbsp; / &nbsp; ") || "Waiting for the first call") +
+    "</p><b>" +
+    s.name +
+    " · Largest outstanding county counts</b><p>" +
+    (pending
+      .slice(0, 5)
+      .map((x) => x.name + " " + fmt(x.left))
+      .join(" · ") || "All votes counted") +
+    "</p></article>"
+  );
+}

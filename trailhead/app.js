@@ -152,7 +152,8 @@ function start(
     seed: Math.random() * 500,
     done: false,
   };
-  universe(config);
+  universe({season:true,challenge:2,...config});
+  g.worldSeed ??= 1; fieldStart();
   world();
   stateIndex = codes.indexOf(rounds[g.t]?.[0] || "PA");
   county = -1;
@@ -208,7 +209,7 @@ function model(s, c) {
     (skill(4) - 1) * 0.003 +
     (g.settings[2] - 1) * 0.007 +
     (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04 +
-    g.tailwind +
+    g.tailwind + (g.season ? [0.042,0.018,0,-0.012,-0.019][g.challenge] : 0) +
     (general() && g.ticket === s.code ? 0.035 : 0);
   let n =
     c.n *
@@ -264,13 +265,13 @@ function icon(i) {
 }
 function delegateNote() {
   return (
-    "Simulation · 3,766 delegates across 50 states and D.C. " +
+    "Simulation · " + fmt(poolSize()) + " delegates across 50 states and D.C. " +
     (g.legacyPool
       ? "This saved race keeps seven delegates per electoral vote."
       : g.p
         ? "Republican weights use a state base, House districts and bonuses for modeled presidential wins and Republican governors and senators. D.C. has a separate weight."
         : "Democratic weights split evenly between electoral votes and modeled Democratic presidential vote totals.") +
-    " Registration can affect eligibility. Actual convention rules vary by party and cycle."
+    " Registration can affect eligibility. Districts approximate geography using county groups. These are simulated rules and totals, which vary from official party plans."
   );
 }
 let returnLayer = 1;
@@ -326,7 +327,7 @@ function render() {
   let projected = sum(ps, (r) => r.won);
   $("main").innerHTML =
     `<div class="hero row"><div><div class=label>★ &nbsp; ${g.year} &nbsp; / &nbsp; ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} · ${g.done ? "Race complete" : "Campaign HQ"}</h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div><div class=row><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} &nbsp; →</button></div></div>
-${dealAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : "1,884") + "</small>"][i]}</b></div></div>`).join("")}</section>
+${dealAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
@@ -605,7 +606,7 @@ function results(tab = 0) {
     "Results & calendar",
     `<p>${g.calendarShuffled ? "Shuffled · seed " + g.worldSeed : "Classic order"} · ${g.year} · ${gen ? "General election" : g.partyLabel + " primary"}</p>
     <div class=scoreboard>
-      <div><small>${gen ? "Electoral votes" : "Delegates"}</small><b>${fmt(score())} / ${gen ? "270" : "1,884"}</b></div>
+      <div><small>${gen ? "Electoral votes" : "Delegates"}</small><b>${fmt(score())} / ${gen ? "270" : fmt(majority())}</b></div>
       <div><small>Contests decided</small><b>${decided} / ${states.length}</b></div>
       <div><small>First-place wins</small><b>${wins}</b></div>
     </div>
@@ -627,7 +628,7 @@ function guide() {
     );
   modal(
     "How to play",
-    `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win 1,884 delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
+    `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win ${fmt(majority())} delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
 <h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
 <p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains 25% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
 <h3>Simulation rules</h3><p>Fictional primary calendar and candidates. ${delegateNote()} The default uses a 15% threshold except for Republican winner-take-all contests from March 21. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
@@ -744,7 +745,7 @@ function setup(settings = false) {
  <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label><p id=perk></p>
  <p><button type=button class=link onclick="setupPage(true)">Edit skills, role &amp; rules in Campaign settings →</button></p></details></div></div></div>
  <div id=moneyPage hidden>${moneyPage()}</div>
- <div id=rulesPage hidden><h2>Campaign settings</h2>${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div>
+ <div id=rulesPage hidden><h2>Campaign settings</h2>${fieldSetup()}${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div>
  <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button class=gold id=announce onclick="setupStep ? launch() : setupPage(2)">Launch campaign →</button></div></div></section>`;
   launchCounties();
   $("#setupForm").onchange = previewCandidate;
@@ -825,6 +826,7 @@ function launch(confirmed = false) {
     !!career && $("#office").selectedIndex === 1,
     {
       ...configuration(),
+      challenge: $("#challenge").selectedIndex,
       archetype: $("#ideology").selectedIndex,
       launchPlan: launchPlan(),
     },
@@ -836,7 +838,7 @@ function profile() {
     b = backgrounds[g.bg ?? 0];
   modal(
     g.name,
-    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${careerRecord()}${moneyRecord()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${biography()}${careerRecord()}${moneyRecord()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
   );
 }
 const tactics = [
@@ -1187,11 +1189,11 @@ function allocation(s, v) {
     general() ||
     ranked ||
     g.rules === 2 ||
-    (!g.rules && g.p && rounds.findIndex((l) => l.includes(s.code)) >= 6)
+    (!g.rules && broadWinner(s))
   )
     a[winner] = n;
   else {
-    let limit = g.rules === 1 ? 0 : sum(v, (x) => x) * 0.15;
+    let limit = g.rules === 1 ? 0 : sum(v, (x) => x) * (g.p && g.season ? 0.20 : 0.15);
     let eligible = v.map((x, i) => (x >= limit || i === winner ? x : 0)),
       total = sum(eligible, (x) => x);
     let raw = eligible.map((x) => (n * x) / total);
@@ -1204,7 +1206,7 @@ function tally(rows, s) {
   let v = rows[0].v.map((_, i) => sum(rows, (r) => r.v[i])),
     n = sum(v, (x) => x),
     a = n
-      ? !general() && g.rules === 4
+      ? !general() && districtRace(s)
         ? districtSeats(s, rows, v)
         : allocation(s, v)
       : v;
@@ -1383,7 +1385,7 @@ function world() {
           (blue[i] < sum(s.cs, (c) => c.n) / 2 ? 4 + 0.6 * s.ev : 0)
         );
       });
-      g.delegateCounts = proportional(3766, weights);
+      g.delegateCounts = proportional(g.p ? 2401 : 3766, weights);
     }
   }
   states.forEach((s, i) => (s.del = g.delegateCounts[i]));
@@ -1411,12 +1413,12 @@ function format(s) {
     access = "Closed";
     caucus = true;
   }
-  let wta = !g.rules && g.p && rounds.findIndex((l) => l.includes(s.code)) >= 6;
+  let wta = !g.rules && broadWinner(s);
   return {
     caucus,
     access,
     rule: [
-      wta ? "Winner takes all" : "15% threshold",
+      districtRace(s) ? (g.p ? "District winners + statewide winner" : "District & statewide · 15%") : wta ? "Winner takes all" : g.p && g.season ? "20% threshold" : "15% threshold",
       "Proportional",
       "Winner takes all",
       "Ranked runoff",
@@ -2283,8 +2285,8 @@ function settle() {
     let a = totals();
     if (g.t === 1) {
       g.people[5].active = true;
-      recap.entry = "Chris Bell enters the race.";
-      report += "Chris Bell enters the race. ";
+      recap.entry = "" + g.people[5].name + " enters the race.";
+      report += "" + g.people[5].name + " enters the race. ";
     }
     if ([2, 3, 5, 7, 9].includes(g.t)) {
       let p = g.people
@@ -2312,7 +2314,8 @@ function settle() {
     }
     for (let p of g.people.filter((p) => p.active)) {
       let next = rounds[g.t + 1]?.length ? rounds[g.t + 1] : codes;
-      p.target = next[Math.floor(Math.random() * next.length)];
+      delete p.target;
+      if(p.reason) trailReport(p,next); else p.target = next[Math.floor(Math.random() * next.length)];
       p.power *= 0.93 + Math.random() * 0.13;
     }
   } else {
@@ -2343,12 +2346,19 @@ function settle() {
   g.m = clamp(g.m + rawDelta - fatigueDrain(g.m + rawDelta), -12, 14);
   g.news.push(dates[g.t] + " · " + report + eventLabels[event]);
   g.fatigue = Math.max(0, g.fatigue - 3);
-  g.cash += 350 + moneyEffect("turn");
+  g.cash += (g.season?[550,430,350,300,270][g.challenge]:350) + moneyEffect("turn");
+  for (const headline of [recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
+  if(recap.contests.length){
+    const race=recap.contests.slice().sort((a,b)=>b.del-a.del)[0]
+    const res=g.primary[race.code], winner=leaderIndex(res.v)
+    g.clips.unshift([turnDate,"Decision desk",names()[winner]+" wins "+race.name+" with "+pct(res.v[winner]/res.n)+" and takes "+res.a[winner]+" of "+race.del+" delegates"])
+  }
   g.ap = g.staff.includes(0) ? 5 : 4;
   recap.mDelta = g.m - startMomentum;
   recap.mEnd = g.m;
   recap.cashDelta = g.cash - startCash;
   g.lastRecap = recap;
+  if (g.season && g.challenge===4) g.history.push(turnDate+" · Ironman · "+money(g.cash)+" on hand")
   if (g.t === 11) {
     g.convention = true;
     return;
@@ -2379,7 +2389,7 @@ function showTurnRecap() {
     mNote = `${mEnd >= 0 ? "+" : ""}${mEnd} (${r.mDelta >= 0 ? "+" : ""}${r.mDelta} this turn)`;
   const bannerSub =
     r.phase === "primary"
-      ? `${fmt(r.totalDel)} / 1,884 delegates total · Momentum ${mNote}`
+      ? `${fmt(r.totalDel)} / ${fmt(majority())} delegates total · Momentum ${mNote}`
       : `Momentum ${mNote} · Cash ${money(g.cash)}`;
   const contestRows = r.contests.length
     ? `<div class=recapList>${r.contests
@@ -2735,7 +2745,7 @@ function advance() {
 function convention() {
   let a = totals();
   $("main").innerHTML =
-    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><h2>${Math.max(...a) >= 1884 ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands.</p>${Math.max(...a) < 1884 ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (Math.max(...a) < 1884 && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")")))}</div></article>`;
+    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><p>First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p?"unbound":"automatic"} delegates join the next ballot and the majority rises.</p><h2>${Math.max(...a) >= majority() ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands.</p>${Math.max(...a) < majority() ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (Math.max(...a) < majority() && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")")))}</div></article>`;
 }
 // A rival who won more delegates than you won't hand them over.
 const leadsYou = (i) => totals()[i + 1] > totals()[0];
@@ -2753,7 +2763,7 @@ function endorsementChoice(p, allies) {
   let best = 0,
     high = appeal(g.ideology, won[0], p.relation);
   for (const x of allies) {
-    const score = appeal(x.ideology, won[index(x)], 0);
+    const score = appeal(x.ideology, won[index(x)], p.backer===index(x)-1?1:0);
     if (score > high) {
       high = score;
       best = index(x);
@@ -2765,7 +2775,7 @@ function nominate(i, auto = false) {
   let a = totals(),
     p = g.people[i],
     joins = !leadsYou(i);
-  if (Math.max(...a) < 1884) {
+  if (Math.max(...a) < majority()) {
     if (g.pledge != null) {
       a[0] += a[g.pledge + 1];
       a[g.pledge + 1] = 0;
@@ -2788,7 +2798,15 @@ function nominate(i, auto = false) {
     }
   }
   g.convention = false;
-  while (Math.max(...a) < 1884) {
+  if(g.season && Math.max(...a)<majority()){
+    const reserve=Math.round(poolSize()*(g.p ? .03 : .12))
+    const bloc=proportional(reserve,a.map((v,j)=>v*Math.max(.25,1+(j?g.people[j-1].trust/100:skill(7)*.2))))
+    a=a.map((v,j)=>v+bloc[j])
+    g.history.push(g.year+" · Second ballot · "+reserve+" "+(g.p?"unbound":"automatic")+" delegates joined · "+a[0]+" for "+g.name)
+    g.ballotTarget=Math.floor((poolSize()+reserve)/2)+1
+  }
+  const target=g.ballotTarget||majority()
+  while (Math.max(...a) < target) {
     const running = a.map((v, i) => i).filter((i) => a[i] > 0);
     if (running.length <= 2) break;
     const out = running.sort((a1, b) => a[a1] - a[b])[0];
@@ -2804,7 +2822,11 @@ function nominate(i, auto = false) {
       g.year + " · Convention ballot · " + names()[out] + " eliminated",
     );
   }
-  let win = a[0] >= 1884;
+  if(a[0]===Math.max(...a)&&a[0]<target){
+    const other=a.findIndex((v,j)=>j&&v===a[0])
+    if(other>0){const pick=g.people[other-1].relation>0?0:other;a[pick]++;a[pick?0:other]--;g.history.push("Tie broken by one delegate switching to "+names()[pick])}
+  }
+  let win = a[0] >= target;g.ballotTarget=null;
   g.history.push(g.year + " nomination · " + names()[leaderIndex(a)]);
   for (let x of g.people)
     x.record.push(
@@ -2854,7 +2876,7 @@ function nominationLost(winner) {
     backing = g.people.filter((p) => p.endorse === 0).length;
   modal(
     winner + " wins the nomination",
-    `<p>You won ${fmt(own)} of the 1,884 delegates needed. ${backing ? backing + (backing === 1 ? " rival" : " rivals") + " who quit backed you." : "No rival who quit backed you."}</p><p>To win next time, take more early states and use Build alliance in Field &amp; news before rivals quit.</p><button class=gold onclick="dialog.close()">Continue</button>`,
+    `<p>You won ${fmt(own)} of the ${fmt(majority())} delegates needed. ${backing ? backing + (backing === 1 ? " rival" : " rivals") + " who quit backed you." : "No rival who quit backed you."}</p><p>To win next time, take more early states and use Build alliance in Field &amp; news before rivals quit.</p><button class=gold onclick="nextChapter()">Plan next chapter</button>`,
   );
 }
 function simulate() {
@@ -2890,7 +2912,7 @@ function pathScore(called) {
 }
 function beginNight() {
   for (let s of states) g.final[s.code] = poll(s, true);
-  g.night = 0;
+  g.callLog=[]; g.night = 0;
   layer = 0;
   zoom = false;
   county = -1;
@@ -2937,7 +2959,7 @@ function live(s) {
   r.called =
     (g.settings[7] !== 2 &&
       r.n &&
-      Math.abs(margin(r)) > left &&
+      r.v.slice().sort((a,b)=>b-a)[0] - r.v.slice().sort((a,b)=>b-a)[1] > left &&
       g.third !== 2) ||
     !left;
   r.left = left;
@@ -2975,7 +2997,7 @@ function night() {
   let needed = Math.ceil((r.left - margin(r) + 1) / 2);
   $("main").innerHTML =
     `<div class="hero row"><div><div class=label>${g.year} · Election desk · ET</div><h1>${(18 + Math.floor(g.night / 2)) % 24}:${g.night % 2 ? "30" : "00"} · ${pct(total / (total + left))} counted</h1></div><div class=tools>${finished ? button("Certify results", "certify()") : button(timer ? "Pause" : "Play", "toggleNight()") + button("+30 min", "tick()") + button("Path to 270", "pathDesk()") + button("Finish count", "g.night=20;render()")}</div></div>
- <article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>${names()
+ ${deskReport(ps)}<article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>${names()
    .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])))
    .join(
      " · ",
@@ -3051,7 +3073,7 @@ function nextChapter() {
       "</p>" +
       (g.won
         ? button("Take office", "inaugurate()")
-        : button("Plan a comeback", "cycle()") +
+        : interimChoices()+button("Plan a comeback", "cycle()") +
           button(
             "Switch parties & run",
             'g.p=1-g.p;g.partyLabel=g.p?"Republican":"Democratic";cycle()',
@@ -3253,6 +3275,10 @@ function cycle(bonus = 0) {
   g.surveyBook = {};
   g.firstReleases = false;
   g.delegateCounts = null;
+  g.season=true
+  g.challenge??=2;g.callLog=[]
+  if(g.interim?.year===g.year-2)g.boost[states[g.origin].code]=g.interim.bonus*.018
+  for(const p of g.people)if(p.reason){p.warChest=1600+Math.floor(Math.random()*2200);p.exposed=false}
   g.legacyPool = false;
   g.trend = [];
   g.plans = [];
@@ -3290,7 +3316,7 @@ function historyBook() {
     "Political history",
     button("Encyclopedia", "encyclopedia()") +
       button("Download county CSV", "exportVotes()") +
-      button("Export universe", 'download(JSON.stringify(g),"universe.json")') +
+      (g.challenge===4?"":button("Export universe", 'download(JSON.stringify(g),"universe.json")')) +
       join(g.history.map((h) => "<p>" + h + "</p>")) +
       join(
         g.archive.map(
@@ -3871,7 +3897,7 @@ function menuHelp() {
     `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
  <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
  <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. All polling is simulated.</p>
- <h3>Win the nomination</h3><p>Aim for 1,884 delegates. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
+ <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and winner-take-all states. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
  ${button("Back to menu", "dialog.close()")}`,
   );
 }

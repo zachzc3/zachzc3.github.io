@@ -467,7 +467,7 @@ function forecasts(i = stateIndex) {
     });
     mean += tally;
     if (
-      general() ? (g.settings[7] === 1 ? net > 0 : tally >= 270) : tally >= 1884
+      general() ? (g.settings[7] === 1 ? net > 0 : tally >= 270) : tally >= majority()
     )
       wins++;
   }
@@ -505,7 +505,7 @@ function profiles() {
     "Political network",
     `<h3>${g.name} · ${roles[g.role]}</h3><p>${traits[g.trait]} · ${g.age} years old · ${g.partyLabel}</p>
  <div class=options>${join(skillsList.map((n, i) => '<div class="row line">' + n + "<b>" + [40, 60, 80, 95][skill(i)] + "</b></div>"))}</div>
- ${join(g.people.map((p, i) => `<hr><h3>${p.name} · ${p.home}</h3><p>${p.character} · ${p.job} · ${p.age} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")}</p>${button("Joint appearance · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`,
+ ${join(g.people.map((p, i) => `<hr><h3>${p.name} · ${p.home}</h3>${dossier(p)}<p>${p.character} · ${p.job} · ${p.age} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")}</p>${button("Joint appearance · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`,
   );
 }
 function networkMove(i, n) {
@@ -598,6 +598,8 @@ function moreTools() {
   const needBallot = !general() && g.rules === 4 && !g.filed?.[g.t];
   const hasCrisis = g.crisis != null && !g.done;
   const campaignItems = [
+    hqItem("Candidate dossier","Biography, finances & record","profile()"),
+    hqItem("Meet the field","Rival histories, budgets & alliances","profiles()"),
     !g.done
       ? hqItem(
           invDone ? "✓ Campaign events" : `Campaign events · ${invCount}`,
@@ -694,6 +696,12 @@ function districtSeats(s, rows, v) {
     Math.floor(s.del * 0.7),
     districts.map((d) => sum(d, (x) => x)),
   );
+  if(g.p && !g.rules){
+    const awards=v.map(()=>0)
+    districts.forEach((d,i)=>awards[leaderIndex(d)]+=seats[i])
+    awards[leaderIndex(v)]+=s.del-sum(seats,x=>x)
+    return awards
+  }
   let a = proportional(s.del - sum(seats, (x) => x), v, 0.15);
   districts.forEach((d, i) =>
     proportional(seats[i], d, 0.15).forEach((x, j) => (a[j] += x)),
@@ -926,7 +934,7 @@ function launchPlan() {
     timing: $("#timing").selectedIndex,
     money: moneyChoice.slice(),
   };
-  plan.savings = saved(earned(payRows(plan)));
+  plan.savings = saved(earned(payRows(plan))); buildAccount(plan);
   return plan;
 }
 function planPreview(career) {
@@ -1057,7 +1065,7 @@ function campaignCalendar() {
   modal(
     title,
     intro +
-      `<p>${gen ? "The nomination is settled." : "All 50 states and D.C. · 1,884 delegates to nominate. Select a state to see its polls."}</p>${gen ? "" : schedule}<h3>General election · Nov 7</h3><p>All states and D.C. vote. ${g.settings[7] === 1 ? "Win the national plurality." : "Reach 270 electoral votes."}</p><div class=launch>${button("Open state polling →", "focusRace(" + stateIndex + ")")}</div>`,
+      `<p>${gen ? "The nomination is settled." : "All 50 states and D.C. · " + fmt(majority()) + " delegates to nominate. Select a state to see its polls."}</p>${gen ? "" : schedule}<h3>General election · Nov 7</h3><p>All states and D.C. vote. ${g.settings[7] === 1 ? "Win the national plurality." : "Reach 270 electoral votes."}</p><div class=launch>${button("Open state polling →", "focusRace(" + stateIndex + ")")}</div>`,
   );
   dialog.querySelector(".launch button").className = "gold";
   dialog.onclose = () => {
@@ -1863,7 +1871,7 @@ function openingBrief() {
   modal(
     "Campaign launched",
     `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p></div>
-<ol class=briefSteps><li><b>Win 1,884 delegates.</b> States vote in rounds. ${s.name} is first, on ${dates[t]}.</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li></ol>
+<ol class=briefSteps><li><b>Win ${fmt(majority())} delegates.</b> States vote in rounds. ${s.name} is first, on ${dates[t]}.</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li></ol>
 <div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
   );
   dialog.onclose = () => {
@@ -2095,7 +2103,7 @@ const effectTags = (f, savings) =>
 function moneyPage() {
   moneyChoice = defaultMoney.slice();
   return `<h2>Money &amp; policies</h2><p class=careerSub>Decide how you’ll pay for this campaign and where you stand. Every choice has a trade-off.</p>
- <div id=payBox></div>
+ <label>Personal finances<select id=wealth onchange="previewCandidate()"><option>Salary saver</option><option>Student loans · −$35K savings</option><option>Investor · +$60K savings</option><option>Inherited estate · +$300K savings</option></select></label><div id=payBox></div>
  <div class=moneyGrid>${join(
    moneyPolicies.map(
      (p, i) =>
@@ -2118,9 +2126,9 @@ function pickMoney(i, j) {
 function showMoney(plan, funds) {
   const rows = payRows(plan),
     total = earned(rows),
-    savings = saved(total);
+    savings = plan.savings;
   $("#payBox").innerHTML =
-    `<div><b>Your personal money</b><strong>${pay(savings)}</strong><small>$50K to begin with, plus a fifth of ${pay(total)} in pay</small></div><ul>${join(rows.map(([name, years, rate]) => `<li><span>${name}</span>${years ? `${years} ${years === 1 ? "year" : "years"} × ${pay(rate)} = <b>${pay(years * rate)}</b>` : "No public salary"}</li>`)) || "<li>Pick a role to start earning.</li>"}</ul>`;
+    `<div><b>Your personal money</b><strong>${pay(savings)}</strong><small>${plan.account.label} · ${pay(total)} career pay · ${pay(plan.account.debt)} debt</small></div><ul>${join(rows.map(([name, years, rate]) => `<li><span>${name}</span>${years ? `${years} ${years === 1 ? "year" : "years"} × ${pay(rate)} = <b>${pay(years * rate)}</b>` : "No public salary"}</li>`)) || "<li>Pick a role to start earning.</li>"}</ul>`;
   document.querySelectorAll("[data-money]").forEach((b) => {
     const [i, j] = b.dataset.money.split("-").map(Number);
     b.setAttribute("aria-pressed", moneyChoice[i] === j);
@@ -2196,7 +2204,7 @@ function traitRows(t, path, picks) {
       "Higher for newcomers, activists, and shorter Washington tenures; boosts primary appeal.",
     ],
     [
-      "Personal money",
+      "Base savings",
       clamp(Math.round(Math.sqrt(saved(total) / 4600) * 100), 3, 100),
       `${pay(saved(total))} saved from ${pay(total)} in pay`,
       "Your own savings: $50K plus a fifth of your pay from each job. You choose how much goes into the campaign.",
@@ -2318,6 +2326,14 @@ function careerBox() {
 }
 // Real careers before each president's first win: [job, years, first year].
 const presidents = [
+  [null, "Mitt Romney", 2012, [[9,15,1984],[0,4,2003]]],
+  [null, "Bernie Sanders", 2016, [[5,8,1981],[4,16,1991],[1,9,2007]]],
+  [null, "John McCain", 2008, [[4,4,1983],[1,21,1987]]],
+  [null, "Al Gore", 2000, [[4,8,1977],[1,8,1985],[7,7,1993]]],
+  [null, "Nikki Haley", 2024, [[8,6,2005],[0,6,2011],[6,2,2017]]],
+  [null, "Pete Buttigieg", 2020, [[5,8,2012]]],
+  ["senator", "Hillary Clinton", 2016, [[1,8,2001],[6,4,2009]]],
+  ["business", "Ross Perot", 1992, [[9,30,1962]]],
   ["legislator", "Abraham Lincoln", 1860, [[8, 8, 1834], [4, 2, 1847]]],
   ["john-f-kennedy", "John F. Kennedy", 1960, [[4, 6, 1947], [1, 7, 1953]]],
   ["vice-president", "Richard Nixon", 1968, [[4, 3, 1947], [1, 3, 1950], [7, 8, 1953]]],
@@ -2330,12 +2346,12 @@ const presidents = [
 // Closed until the player opens it.
 let pathsOpen = null;
 function presidentPaths() {
-  return `<details class=presidents ${pathsOpen ? "open" : ""}><summary onclick="pathsOpen=!this.parentNode.open">Need an example? Copy a real president’s path</summary><div class=presidentGrid>${join(
+  return `<details class=presidents ${pathsOpen ? "open" : ""}><summary onclick="pathsOpen=!this.parentNode.open">Need an example? Copy a presidential candidate’s path</summary><div class=presidentGrid>${join(
     presidents.map(([photo, name, won, path], i) => {
       const range = careerRange(path, won);
-      return `<div class=president><img src="card-${photo}.webp" alt=""><div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
+      return `<div class=president>${photo?`<img src="${name==="Ross Perot"?"perot.jpg":name==="Hillary Clinton"?"card-cabinet.webp":"card-"+photo+".webp"}" alt="">`:`<div style="font:700 24px Georgia;color:#163653;background:#e8eff4;padding:16px;text-align:center">${name.split(" ").map(n=>n[0]).join("")}</div>`}<div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
     }),
-  )}</div><p>Main roles only, matched to this game’s job types. Using a path moves its years up to your race.</p></details>`;
+  )}</div><p>Selected roles only, with years rounded. Business and Cabinet roles include approximate equivalents. Using a path moves its years up to your race.</p></details>`;
 }
 function borrowPath(i) {
   const [, name, won, path] = presidents[i],
@@ -2490,7 +2506,7 @@ const cardFocus = {
   senator: 65,
   general: 60,
   "vice-president": 65,
-  activist: 60,
+  activist: 12,
   mayor: 45,
   legislator: 45,
   business: 25,
@@ -2500,7 +2516,7 @@ const cardFocus = {
   "old-guard": 20,
 };
 function photoCard(cls, file, title, note, act) {
-  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><img src="card-${file}.webp" alt="" width=480 height=432 style="object-position:50% ${cardFocus[file] ?? 30}%"><span class=cardText><b>${title}</b><i>${note}</i></span></button>`;
+  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><img src="${file==="activist"?"williamson.jpg":file==="business"?"perot.jpg":"card-"+file+".webp"}" alt="" width=480 height=432 style="object-position:50% ${cardFocus[file] ?? 30}%"><span class=cardText><b>${title}</b><i>${note}</i></span></button>`;
 }
 function resumeGrid() {
   careerPath = [];
@@ -2664,10 +2680,11 @@ function cardCredits() {
     `${text} · Library of Congress, no known restrictions · ${link("https://hdl.loc.gov/loc.pnp/" + id, "Source")}`;
   const congress = (id, text) =>
     `${text} · Official congressional portrait · ${link("https://bioguide.congress.gov/search/bio/" + id, "Source")}`;
-  return `<hr><h3>Candidate cards</h3><p>The cards are cropped copies. These five appear only there. The others come from the photographs above and keep the same licenses.</p>${join(
+  return `<hr><h3>Candidate cards</h3><p>The cards are cropped copies. These six appear only there. The others come from the photographs above and keep the same licenses.</p>${join(
     [
       loc("ppmsca.55937", "Shirley Chisholm announces her candidacy, 1972 · Thomas J. O’Halloran"),
-      loc("ppmsc.01277", "Jesse Jackson, 1983"),
+      link("https://commons.wikimedia.org/wiki/File:Marianne_Williamson_5_19_2014_-13_(14041888).jpg","Marianne Williamson · Justin Higuchi")+" · "+link("https://creativecommons.org/licenses/by/2.0/","CC BY 2.0"),
+      link("https://commons.wikimedia.org/wiki/File:Ross_Perot_on_13_January_1983,_from-_Reagan_Contact_Sheet_C12397_(cropped).jpg","Ross Perot · Reagan White House · public domain"),
       loc("cph.3a53289", "Abraham Lincoln, 1863"),
       congress("C001041", "Hillary Clinton"),
       congress("O000167", "Barack Obama as a senator"),
