@@ -201,10 +201,12 @@ const tasks = [
   "Policy speech",
 ];
 function planner(slot = 0) {
-  let plan = g.plans.find((x) => x.slot === slot);
+  let plan = g.plans.find((x) => x.slot === slot),
+    maxAp = g.staff.includes(0) ? 5 : 4;
   modal(
     "Campaign week",
-    `<p>${dates[g.t]} · ${g.ap} actions left · ${money(g.cash)} · Fatigue ${g.fatigue}</p>
+    `<div class=sharedPoolNote><b>Shared action pool:</b> ${g.ap} / ${maxAp} actions left this turn${g.plans.length ? " (" + g.plans.length + " booked below)" : ""}. Weekly plan slots and instant HQ actions share the same budget.</div>
+ <p>${dates[g.t]} · ${money(g.cash)} · Fatigue ${g.fatigue}</p>
  <div class=week><b></b>${join(dayParts.map((n) => "<small>" + n + "</small>"))}${join(
    weekday.map(
      (day, d) =>
@@ -237,7 +239,7 @@ function planner(slot = 0) {
          stateIndex,
        )}</select></label></div>${button("Book slot", "bookSlot(" + slot + ")", !g.ap || g.done || g.watch)}`
  }
- <div id=conflict></div><p>Each slot spends one action. Rallies cost $100K, town halls $50K, interviews $75K, canvassing $60K and policy speeches $90K. Flights cost $120K. Rest and fundraising are free. Leave an open slot for long trips or fly to the next stop. The itinerary runs before ballots close. Immediate HQ actions use the same budget.</p>`,
+ <div id=conflict></div><p>Rallies cost $100K, town halls $50K, interviews $75K, canvassing $60K and policy speeches $90K. Flights cost $120K. Rest and fundraising are free. Leave an open slot for long trips or fly to the next stop. The itinerary runs before ballots close.</p>`,
   );
 }
 function bookSlot(slot) {
@@ -574,8 +576,95 @@ function historicRecord() {
     q: sum(a, (r) => r.y) / sum(a, (r) => r.n),
   });
 }
+function closeMenus(except) {
+  document.querySelectorAll(".hqGroup[open]").forEach((el) => {
+    if (el !== except) el.open = false;
+  });
+}
+document.addEventListener("click", (e) => {
+  const grp = e.target.closest?.(".hqGroup");
+  if (!grp) closeMenus();
+});
+function hqItem(label, note, fn, cls = "") {
+  return `<button class="${cls}" onclick="closeMenus();${fn}">${label}<span>${note}</span></button>`;
+}
+function hqMenu(label, badge, items) {
+  return `<details class=hqGroup ontoggle="if(this.open)closeMenus(this)"><summary>${label}${badge ? badge : ""}<span class=hqCaret>▾</span></summary><div class=hqPop>${items}</div></details>`;
+}
 function moreTools() {
-  return `<div class=desk>${button("Weekly plan · " + g.plans.length, "planner()")}${button(g.crisis != null ? "● Breaking news" : "Newsroom", "newsroom()")}${button(general() ? "Polls & forecast" : "Polls & electability", "forecasts()")}${button("Political network", "profiles()")}${button("Votes & migration", "dataDesk()")}${button("Encyclopedia", "encyclopedia()")}</div>`;
+  const invCount = g.done ? 0 : offers(g.t).length;
+  const invDone = booked(g.t);
+  const deals = commitments().length;
+  const needBallot = !general() && g.rules === 4 && !g.filed?.[g.t];
+  const hasCrisis = g.crisis != null && !g.done;
+  const campaignItems = [
+    !g.done
+      ? hqItem(
+          invDone ? "✓ Campaign events" : `Campaign events · ${invCount}`,
+          invDone ? "Event booked for this turn" : "Local stops, fairs & dinners",
+          "itinerary()",
+        )
+      : "",
+    hqItem("War room", "Staff hires, research, fatigue & polls", "war()"),
+    hqItem("Policy platform", "Review or revise 10 issue stances", "platform()"),
+    !general() && g.rules === 4
+      ? hqItem(
+          g.filed?.[g.t] ? "✓ Ballot access" : "File for ballot",
+          "Filing deadlines for upcoming primaries",
+          "ballotDesk()",
+          needBallot ? "hqUrgent" : "",
+        )
+      : "",
+    g.watch && !g.done
+      ? hqItem("Simulate race", "Fast-forward remaining turns", "simulate()")
+      : "",
+  ].join("");
+  const pollsItems = [
+    hqItem(
+      general() ? "Polls & forecast" : "Polls & electability",
+      "State surveys, trend lines & November matchups",
+      "forecasts()",
+    ),
+    hqItem("Results & calendar", "Completed returns & full contest schedule", "results()"),
+    hqItem("Votes & migration", "2020/2024 county data & interstate moves", "dataDesk()"),
+    hqItem("World atlas", "Compare regions, cities & world shifts", "atlas()"),
+  ].join("");
+  const coalitionItems = [
+    hqItem("Elected officials", "Meet governors, senators & House members", "officials()"),
+    hqItem(
+      `Promises · ${deals}`,
+      "Track endorsements, policy pledges & Cabinet offers",
+      "dealBook()",
+    ),
+    hqItem("Field & news", "Primary rivals, rapport & campaign wire", "field()"),
+    hqItem("Political network", "Allies, influencers & coalition reach", "profiles()"),
+  ].join("");
+  const mediaItems = [
+    hqItem(
+      hasCrisis ? "● Breaking news · Newsroom" : "Newsroom",
+      hasCrisis ? "Crisis awaiting your response" : "Press interviews & headlines",
+      "newsroom()",
+      hasCrisis ? "hqUrgent" : "",
+    ),
+    hqItem("Debates", "Debate schedule, rehearsal & scorecard", "debateDesk()"),
+  ].join("");
+  const archiveItems = [
+    hqItem("Campaign history", "Timeline, past maps & vote export", "historyBook()"),
+    hqItem("Encyclopedia", "1788–2024 presidential election archive", "encyclopedia()"),
+  ].join("");
+  return `<div class=desk>
+    <button class=hqPrimary onclick="planner()">Weekly plan · ${g.plans.length}</button>
+    ${hasCrisis ? `<button class=hqAlert onclick="newsroom()">● Breaking news</button>` : ""}
+    ${needBallot ? `<button class=hqAlert onclick="ballotDesk()">File for ballot</button>` : ""}
+    ${g.watch && !g.done ? `<button onclick="simulate()">Simulate race</button>` : ""}
+    <div class=hqGroups>
+      ${hqMenu("Campaign", !g.done && !invDone && invCount ? `<span class=hqPill>${invCount}</span>` : "", campaignItems)}
+      ${hqMenu("Polls & Data", "", pollsItems)}
+      ${hqMenu("Coalition", deals ? `<span class=hqPill>${deals}</span>` : "", coalitionItems)}
+      ${hqMenu("Media", hasCrisis ? `<span class="hqPill alert">!</span>` : "", mediaItems)}
+      ${hqMenu("Archive", "", archiveItems)}
+    </div>
+  </div>`;
 }
 function proportional(n, v, limit = 0) {
   const max = leaderIndex(v),
@@ -848,10 +937,20 @@ function planPreview(career) {
       ? "Choose the experience you bring to the race."
       : r[1];
   $("#timingNote").textContent = t[1];
-  $("#announce").disabled = !career && $("#resume").value === "";
+  const missingResume = !career && $("#resume").value === "";
+  $("#announce").disabled = missingResume;
   $("#announce").textContent = career
     ? "Begin political career →"
     : "Launch campaign →";
+  const hint = $("#launchHint");
+  if (hint) {
+    hint.className = missingResume ? "launchHint warn" : "launchHint";
+    hint.innerHTML = missingResume
+      ? 'Select a political background above to unlock launch. <button type=button class=link onclick="focusResume()">Choose background ↑</button>'
+      : g.people
+        ? "Replaces your saved campaign"
+        : "Saves in this browser";
+  }
   return r[2] + t[2] + ($("#role").selectedIndex === 3 ? 3000 : 0);
 }
 function announceRun() {
