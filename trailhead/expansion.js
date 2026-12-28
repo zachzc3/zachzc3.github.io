@@ -1837,7 +1837,7 @@ function quickLaunch(i) {
   platformOptions();
   $("#ideology").selectedIndex = q.archetype;
   $("#background").selectedIndex = q.background;
-  careerPath = q.career.map((x) => x.slice());
+  careerPath = dateCareer(q.career);
   $("#origin").value = String(home);
   towns();
   $("#launchState").selectedIndex = home;
@@ -1967,7 +1967,7 @@ const careerJobs = [
   [5, -1.5, 2, 4, 8, 15],
   [6, -1.5, 1.8, 4, 8, 15],
   [2, -0.4, 0.8, 6, 20, 0],
-  [0.8, 0, 0.4, 8, 36, 50],
+  [0.8, 0, 0.4, 8, 45, 50],
   [0, 0, 0, 0, 0, 0],
 ];
 // Past this many years in business, voters start to distrust the fortune.
@@ -2041,22 +2041,138 @@ function traitRows(t, cash) {
     ],
   ];
 }
-const careerAge = (path) => 24 + (path ? sum(path, (x) => x[1]) : 0);
+// Setup keeps careerPath stops as [job, years, first year], in order and without overlaps.
+const careerLimit = 5;
+let careerYear = 0,
+  careerAxis = null;
+const runYear = () => parseInt($("#era").value);
+const careerAge = (path) =>
+  24 + (path?.length ? runYear() - (path[0][2] ?? runYear()) : 0);
+// Fits stops together: later jobs move out of the way of stop i, then everything ends by the run.
+function packCareer(path, i = 0) {
+  for (let j = i + 1; j < path.length; j++)
+    path[j][2] = Math.max(path[j][2], path[j - 1][2] + path[j - 1][1]);
+  let limit = runYear();
+  for (let j = path.length - 1; j >= 0; j--) {
+    if (path[j][0] === newcomer) path[j][2] = limit;
+    path[j][2] = Math.min(path[j][2], limit - path[j][1]);
+    limit = path[j][2];
+  }
+  return path;
+}
+// Gives stops back-to-back years that lead up to the run.
+function dateCareer(path) {
+  let at = runYear() - sum(path, (x) => x[1]);
+  return path.map(([job, years]) => {
+    const stop = [job, years, at];
+    at += years;
+    return stop;
+  });
+}
+// Sets the years of one stop. False if the career would start before age 24 on an 80-year-old.
+function careerSpan(i, from, to, edge) {
+  const next = careerPath.map((x) => x.slice()),
+    longest = careerJobs[next[i][0]][4];
+  to = Math.min(to, runYear());
+  if (edge === "from") from = clamp(from, to - longest, to - 1);
+  else if (edge === "to") to = clamp(to, from + 1, from + longest);
+  next[i] = [next[i][0], to - from, from];
+  packCareer(next, i);
+  if (next[0][2] < runYear() - 56) return false;
+  careerPath = next;
+  return true;
+}
+// Years shown on a track. Spare years leave room to drag the first role earlier.
+function careerRange(path, end, spare = 0) {
+  return [
+    Math.min(Math.max(path[0][2] - spare, end - 56), end - 16),
+    end,
+  ];
+}
+function careerTicks([from, to]) {
+  const gap = to - from > 36 ? 10 : to - from > 18 ? 5 : 4,
+    ticks = [];
+  for (let y = Math.ceil(from / gap) * gap; y < to - (to - from) * 0.17; y += gap)
+    ticks.push(y);
+  return join(
+    ticks.map(
+      (y) =>
+        `<span class="${to - y < (to - from) * 0.28 ? "tight" : ""}" style="left:${(100 * (y - from)) / (to - from)}%">${y}</span>`,
+    ),
+  );
+}
+function careerBar([job, years, start], [from, to], drag = "") {
+  const scale = 100 / (to - from);
+  return `<i class="careerBar job${job}" style="left:${(start - from) * scale}%;width:${years * scale}%" ${drag}></i>`;
+}
+const careerQuestion = () =>
+  [
+    "What was your first role?",
+    "What came next?",
+    "And after that?",
+    "What else?",
+    "One more?",
+    "That’s a full career",
+  ][careerPath.length];
+function yearSelect(i, edge) {
+  const [job, years, start] = careerPath[i],
+    value = edge === "from" ? start : start + years,
+    first = edge === "from" ? runYear() - 56 : start + 1,
+    last =
+      edge === "from"
+        ? runYear() - 1
+        : Math.min(runYear(), start + careerJobs[job][4]);
+  let list = "";
+  for (let y = first; y <= last; y++)
+    list += `<option ${y === value ? "selected" : ""}>${y}</option>`;
+  return `<select aria-label="${resumes[job][0]}, ${edge === "from" ? (isOffice(job) ? "took office" : "started") : "left"}" onchange="careerPick(${i},'${edge}',+this.value)">${list}</select>`;
+}
 function careerBox(funds) {
-  if (!careerPath.length)
-    return "<p class=careerEmpty><b>Build a career of up to three jobs.</b> Tap photos in the order you held them, then set the years. Long careers bring experience and baggage.</p>";
   const last = careerPath.length - 1,
-    rich = careerPath.some(([job, years]) => job === 9 && years > richYears),
-    stops = careerPath.map(([job, years], i) => {
-      const name = resumes[job][0],
-        cap = careerJobs[job][4];
-      return `<div class=careerStop><img src="card-${pathCards[job][0]}.webp" alt=""><div><b>${i + 1}. ${name}</b><small>${i === last ? "Latest job" : years > 1 ? "Earlier job" : ""}</small>${
-        cap
-          ? `<span class=years><button type=button aria-label="Fewer years as ${name}" onclick="careerYears(${i},-2)" ${years <= 2 ? "disabled" : ""}>−</button><span>${years} years</span><button type=button aria-label="More years as ${name}" onclick="careerYears(${i},2)" ${years >= cap || careerAge(careerPath) >= 78 ? "disabled" : ""}>+</button></span>`
-          : "<span class=years><span>First run for office</span></span>"
-      }</div><div class=stopTools>${i && job !== newcomer ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i})">←</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
+    end = runYear();
+  if (last < 0)
+    return `<p class=careerEmpty>Tap a photo to start your timeline, then add up to ${careerLimit} roles in order. Need an idea? Borrow a president’s path below.</p>${presidentPaths()}`;
+  const range = careerAxis || careerRange(careerPath, end, 6),
+    rich = careerPath.some(
+      ([job, years]) => job === 9 && years > richYears,
+    ),
+    rows = careerPath.map((stop, i) => {
+      const [job, years] = stop,
+        name = resumes[job][0];
+      return `<div class=careerRow><img src="card-${pathCards[job][0]}.webp" alt=""><div class=careerName><b>${name}</b><small>${job === newcomer ? "First run for office" : years + (years === 1 ? " year" : " years")}${i === last ? " · latest" : ""}</small></div><div class=careerTrack>${job === newcomer ? "" : careerBar(stop, range, `title="Drag to move. Drag an end to change the years." onpointerdown="careerDrag(event,${i})"`)}</div><div class=careerDates>${job === newcomer ? "" : `<span>${isOffice(job) ? "Took office" : "Started"}</span>${yearSelect(i, "from")}<span>Left</span>${yearSelect(i, "to")}`}</div><div class=stopTools>${i && job !== newcomer ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i})">↑</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
     });
-  return `<div class=careerGrid><div><h3>Your career</h3><div class=careerStops>${join(stops)}</div><p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big." : last < 2 ? "Tap another photo to add a job. Your latest job gives its card’s bonus." : "Your latest job gives its card’s bonus."} You’ll be ${configuration().age} at launch.</p></div><div><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), funds))}</div></div>`;
+  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar or pick years. Your latest role gives its card’s bonus. You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), funds))}${presidentPaths()}`;
+}
+// Real careers before each president's first win: [job, years, first year].
+const presidents = [
+  ["legislator", "Abraham Lincoln", 1860, [[8, 8, 1834], [4, 2, 1847]]],
+  ["john-f-kennedy", "John F. Kennedy", 1960, [[4, 6, 1947], [1, 7, 1953]]],
+  ["vice-president", "Richard Nixon", 1968, [[4, 3, 1947], [1, 3, 1950], [7, 8, 1953]]],
+  ["jimmy-carter", "Jimmy Carter", 1976, [[8, 4, 1963], [0, 4, 1971]]],
+  ["governor", "George W. Bush", 2000, [[9, 17, 1977], [0, 5, 1995]]],
+  ["new-hope", "Barack Obama", 2008, [[3, 3, 1985], [8, 7, 1997], [1, 3, 2005]]],
+  ["outsider", "Donald Trump", 2016, [[9, 45, 1971]]],
+  ["old-guard", "Joe Biden", 2020, [[1, 36, 1973], [7, 8, 2009]]],
+];
+// Open until a career starts, unless the player opens or closes it.
+let pathsOpen = null;
+function presidentPaths() {
+  return `<details class=presidents ${(pathsOpen ?? !careerPath.length) ? "open" : ""}><summary onclick="pathsOpen=!this.parentNode.open">How real presidents got there</summary><div class=presidentGrid>${join(
+    presidents.map(([photo, name, won, path], i) => {
+      const range = careerRange(path, won);
+      return `<div class=president><img src="card-${photo}.webp" alt=""><div><b>${name}</b><small>First elected ${won}</small></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years, start]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${start}–${start + years}</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
+    }),
+  )}</div><p>Main roles only, matched to this game’s job types. Using a path moves its years up to your race.</p></details>`;
+}
+function borrowPath(i) {
+  const [, name, won, path] = presidents[i],
+    move = runYear() - won;
+  careerPath = path.map(([job, years, start]) => [job, years, start + move]);
+  pathsOpen = null;
+  previewCandidate();
+  $("#careerNote").textContent =
+    `You’re following ${name}’s path. Change any years you like.`;
+  $("#careerBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 function traitMeters(rows) {
   return `<div class=traitMeters>${join(
@@ -2072,21 +2188,78 @@ function careerNote(text) {
 // Redrawing replaces the buttons, so put keyboard focus back.
 function careerRedraw(label) {
   previewCandidate();
-  const button = [...document.querySelectorAll("#careerBox button")].find(
+  const button = [...document.querySelectorAll("#careerBox button, #careerBox select")].find(
     (b) => b.getAttribute("aria-label") === label,
   );
   if (button && !button.disabled) button.focus({ preventScroll: true });
 }
-function careerYears(i, change) {
-  const stop = careerPath[i];
-  stop[1] = clamp(stop[1] + change, 2, careerJobs[stop[0]][4]);
-  careerRedraw(
-    (change > 0 ? "More" : "Fewer") + " years as " + resumes[stop[0]][0],
+function careerPick(i, edge, year) {
+  const [job, years, start] = careerPath[i],
+    label = document.activeElement?.getAttribute("aria-label");
+  const fits = careerSpan(
+    i,
+    edge === "from" ? year : start,
+    edge === "from" ? Math.max(start + years, year + 1) : year,
+    edge,
   );
+  careerRedraw(label);
+  if (!fits) careerNote("That would start your career too early. Try fewer years.");
 }
+// Swaps a stop with the one before it.
 function careerMove(i) {
-  careerPath.splice(i - 1, 0, careerPath.splice(i, 1)[0]);
-  careerRedraw("Move " + resumes[careerPath[i - 1][0]][0] + " earlier");
+  const [a, b] = [careerPath[i - 1], careerPath[i]];
+  b[2] = a[2];
+  a[2] = b[2] + b[1];
+  careerPath.splice(i - 1, 2, b, a);
+  packCareer(careerPath);
+  careerRedraw("Move " + resumes[b[0]][0] + " earlier");
+}
+// Drag a bar to move it, or either end to change its years. The scale holds still until release.
+function careerDrag(event, i) {
+  event.preventDefault();
+  const bar = event.currentTarget.getBoundingClientRect(),
+    track = event.currentTarget.parentNode.getBoundingClientRect(),
+    grip = Math.min(14, bar.width / 3),
+    edge =
+      event.clientX < bar.left + grip
+        ? "from"
+        : event.clientX > bar.right - grip
+          ? "to"
+          : "",
+    range = careerRange(careerPath, runYear(), 6),
+    before = careerPath.map((x) => x.slice()),
+    [, years, start] = before[i];
+  let last = 0;
+  careerAxis = range;
+  const move = (e) => {
+    const by = Math.round(
+      ((e.clientX - event.clientX) / track.width) * (range[1] - range[0]),
+    );
+    if (by === last) return;
+    last = by;
+    careerPath = before.map((x) => x.slice());
+    const room = edge === "to" ? 0 : range[0] - start,
+      shift = Math.max(by, room);
+    careerSpan(
+      i,
+      edge === "to" ? start : Math.min(start + shift, runYear() - (edge ? 1 : years)),
+      edge === "from"
+        ? start + years
+        : Math.min(start + years + shift, runYear()),
+      edge,
+    );
+    previewCandidate();
+  };
+  const stop = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", stop);
+    removeEventListener("pointercancel", stop);
+    careerAxis = null;
+    previewCandidate();
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", stop);
+  addEventListener("pointercancel", stop);
 }
 function randomCareer() {
   const jobs = resumes
@@ -2101,6 +2274,7 @@ function randomCareer() {
         2 *
         (1 +
           Math.floor((Math.random() * Math.min(16, careerJobs[stop[0]][4])) / 2));
+  careerPath = dateCareer(careerPath);
   previewCandidate();
 }
 // Setup photo cards, in the same order as resumes: file, person, year they ran, short perk.
@@ -2143,6 +2317,9 @@ function photoCard(cls, file, title, who, year, note, act) {
 }
 function resumeGrid() {
   careerPath = [];
+  careerAxis = null;
+  careerYear = 0;
+  pathsOpen = null;
   return `<select id=resume hidden><option value=""></option>${join(resumes.map((r, i) => `<option value="${i}">${r[0]}</option>`))}</select><div class=pathGrid>${join(
     pathCards.map(([file, who, year, perk], i) =>
       photoCard("pathCard", file, resumes[i][0], who, year, perk, `pickResume(${i})`),
@@ -2167,9 +2344,19 @@ function pickResume(i) {
     if (i === newcomer) careerPath = careerPath.filter(([j]) => !isOffice(j));
     else if (isOffice(i))
       careerPath = careerPath.filter(([j]) => j !== newcomer);
-    if (careerPath.length === 3) return careerNote("Three jobs is the limit. Remove one first.");
-    careerPath.push([i, i === newcomer ? 0 : careerJobs[i][3]]);
+    if (careerPath.length === careerLimit)
+      return careerNote("Five roles is the limit. Remove one first.");
+    // The first role ends at the run. Later ones follow on and push it back.
+    const years = i === newcomer ? 0 : careerJobs[i][3],
+      before = careerPath.map((x) => x.slice()),
+      prior = careerPath.findLast(([job]) => job !== newcomer);
+    careerPath.push([i, years, prior ? prior[2] + prior[1] : runYear() - years]);
     careerPath.sort((a, b) => (a[0] === newcomer) - (b[0] === newcomer));
+    packCareer(careerPath);
+    if (careerPath[0][2] < runYear() - 56) {
+      careerPath = before;
+      return careerNote("There’s no room for another role. Shorten one first.");
+    }
   }
   previewCandidate();
 }
@@ -2186,7 +2373,10 @@ function showPicks(career, funds) {
     b.setAttribute("aria-pressed", at >= 0);
     b.dataset.stop = at + 1;
   });
-  if (!career) $("#careerBox").innerHTML = careerBox(funds);
+  if (!career) {
+    $("#careerBox").innerHTML = careerBox(funds);
+    $("#careerQuestion").textContent = careerQuestion();
+  }
   document
     .querySelectorAll(".styleCard")
     .forEach((b, i) => b.setAttribute("aria-pressed", i === style));
@@ -2223,5 +2413,5 @@ function cardCredits() {
 function careerRecord() {
   const path = g.launchPlan?.career;
   if (!path?.length) return "";
-  return `<h3>Political history</h3><p>${path.map(([job, years]) => resumes[job][0] + (years ? ", " + years + " years" : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), 0).filter(([name]) => name !== "Money"))}`;
+  return `<h3>Political history</h3><p>${path.map(([job, years, from]) => resumes[job][0] + (years ? ", " + (from ? from + "–" + (from + years) : years + " years") : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), 0).filter(([name]) => name !== "Money"))}`;
 }

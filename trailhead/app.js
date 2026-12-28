@@ -700,6 +700,10 @@ function platformOptions() {
   $("#ideology").selectedIndex = choice;
 }
 function previewCandidate() {
+  // Changing the election year moves the whole career with it.
+  if (careerYear && careerYear !== runYear())
+    for (const stop of careerPath) stop[2] += runYear() - careerYear;
+  careerYear = runYear();
   $("#resume").value = careerPath.length ? String(careerPath.at(-1)[0]) : "";
   let rank = $("#standing").selectedIndex,
     career = $(".routes button:last-child").classList.contains("active");
@@ -724,7 +728,7 @@ function setup(settings = false) {
  <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Build your candidate</h1><div class=tools><button id=pickCandidate onclick="setupPage(false)">Candidate</button><button id=pickRules onclick="setupPage(true)">Campaign settings</button></div></div>
  <div id=candidatePage>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
- <div id=resumeCards><h2>Build your political history</h2>${resumeGrid()}</div>
+ <div id=resumeCards><h2 id=careerQuestion aria-live=polite></h2>${resumeGrid()}</div>
  <div id=branch class=options hidden><label>First office<select id=local><option>Local council</option><option>State legislature</option></select></label><label>Second office<select id=office><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select></label></div>
  <div class=setupSplit><div><h2>Pick your style</h2>${styleGrid()}</div>
  <div><h2>Make it yours</h2><div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
