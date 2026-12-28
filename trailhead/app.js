@@ -699,15 +699,17 @@ function previewCandidate() {
     campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
   );
 }
-function setup() {
+function setup(settings = false) {
   pause();
-  modal(
-    "Launch your campaign",
-    `<div class=routes>
+  dialog.close();
+  $("main").innerHTML = `<section class=setupScreen>
+ <aside><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Single Player</h1><div id=archive></div></aside>
+ <article id=setupForm class=pad><div class=tools><button id=pickCandidate onclick="setupPage(false)">1 · Candidate</button><button id=pickRules onclick="setupPage(true)">2 · Campaign settings</button></div>
+ <div id=candidatePage><h2>Choose your path</h2><div class=routes>
  <button class=active onclick="route(0)">Presidential run<p>Enter the presidential primaries.</p></button>
  <button onclick="route(1)">Political career<p>Choose two offices before running for president.</p></button></div>
  ${launchPanel()}<div id=branch class=options hidden><label>First office<select id=local><option>Local council</option><option>State legislature</option></select></label><label>Second office<select id=office><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select></label></div>
- ${scenarioForm()}<div class=options><label>Primary standing<select id=standing><option>Frontrunner</option><option selected>Contender</option><option>Dark horse</option></select></label>
+ <div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label><label>Primary standing<select id=standing><option>Frontrunner</option><option selected>Contender</option><option>Dark horse</option></select></label>
  <label>Candidate archetype<select id=ideology><option></option><option selected></option></select></label>
  <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
  <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label>
@@ -715,14 +717,15 @@ function setup() {
  <label>Home county<select id=town></select></label></div>
  <p id=typeHelp></p><div class=row><button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Presidential support gets a home-state boost and an extra 6 points in your home county before vote adjustments. You can launch anywhere.</p></div>
  <h3>Professional background</h3><select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select><p id=perk></p>
- <p id=description></p><div class=launch><button class=gold id=announce onclick="launch()">Launch campaign →</button><p>${g.people ? "Replaces your saved campaign" : "Saves in this browser"}</p></div>`,
-  );
+ <p id=description></p><button onclick="setupPage(true)">Review campaign settings →</button></div>
+ <div id=rulesPage hidden><h2>Campaign settings</h2>${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div><div class=launch><button class=gold id=announce onclick="launch()">Launch campaign →</button><p>${g.people ? "Replaces your saved campaign" : "Saves in this browser"}</p></div></article></section>`;
   launchCounties();
-  dialog.onchange = previewCandidate;
+  $("#setupForm").onchange = previewCandidate;
   platformOptions();
   towns();
   perk();
   route(0);
+  setupPage(settings);
 }
 function randomHometown() {
   const i = Math.floor(Math.random() * states.length);
@@ -747,6 +750,7 @@ function perk() {
   $("#perk").textContent = backgrounds[$("#background").selectedIndex][1];
 }
 function route(i) {
+  photoAt(i ? 1 : 0);
   document
     .querySelectorAll(".routes button")
     .forEach((b, j) => b.classList.toggle("active", i === j));
@@ -761,7 +765,7 @@ function launch() {
     !window.confirm("Replace your saved campaign with this new campaign?")
   )
     return;
-  start(
+  const choices = [
     $("#party").selectedIndex,
     $("#base").selectedIndex,
     $("#background").selectedIndex,
@@ -776,7 +780,8 @@ function launch() {
       archetype: $("#ideology").selectedIndex,
       launchPlan: launchPlan(),
     },
-  );
+  ];
+  openingQuote(() => start(...choices));
 }
 function profile() {
   let s = states[g.origin ?? 15],
@@ -914,7 +919,7 @@ const clean = (id, fallback) =>
     .value.replace(/[^a-zA-Z0-9 .'’-]/g, "")
     .trim() || fallback;
 function scenarioForm() {
-  return `<div class="options worldForm"><label>World model<select id=worldType onchange="describeWorld()"><option>2024 baseline</option><option>Remixed coalitions</option><option>Rebuilt America</option></select></label><label>World seed<input id=worldSeed type=number value="${Math.floor(Math.random() * 999999) + 1}"></label><p id=worldHelp>Keep 2024 county returns and electoral votes. The 2028 scenario starts with a December 2026 officeholder snapshot. All outcomes are simulated.</p></div><div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label><label>Scenario<select id=era><option>2028</option><option>2008 · Recession</option><option>2016 · Trade backlash</option><option>2032 · Green transition</option></select></label></div>
+  return `<div class="options worldForm"><label>World model<select id=worldType onchange="describeWorld()"><option>2024 baseline</option><option>Remixed coalitions</option><option>Rebuilt America</option></select></label><label>World seed<input id=worldSeed type=number value="${Math.floor(Math.random() * 999999) + 1}"></label><p id=worldHelp>Keep 2024 county returns and electoral votes. The 2028 scenario starts with a December 2026 officeholder snapshot. All outcomes are simulated.</p></div><div class=options><label>Scenario<select id=era><option>2028</option><option>2008 · Recession</option><option>2016 · Trade backlash</option><option>2032 · Green transition</option></select></label></div>
 ${expandedForm()}<details><summary>Sandbox rules &amp; platform</summary><div class=options>
 <label>Delegate rules<select id=rules><option>Party rules</option><option>Proportional</option><option>Winner takes all</option><option>Ranked choice</option><option>Districts & filing deadlines</option></select></label>
 <label>General election<select id=third><option>Two parties</option><option>Independent challenge</option><option>Ranked choice runoff</option></select></label>
@@ -3101,6 +3106,71 @@ function exportVotes() {
     }
   download(lines.join("\n"), "county-results.csv");
 }
+const archiveLinks = [
+  "https://commons.wikimedia.org/wiki/File:John_F._Kennedy_Acceptance_Speech_Democratic_National_Convention_1960_%28cropped1%29.jpg",
+  "https://commons.wikimedia.org/wiki/File:President_Truman_Signs_a_Sheet_of_3_Cent_Stamps_on_the_Back_of_a_Train_%28cropped%29.jpg",
+  "https://commons.wikimedia.org/wiki/File:Kennedy_Nixon_debate_New_York_1960.jpg",
+  "https://commons.wikimedia.org/wiki/File:President_Reagan_and_Vice-President_Bush_at_the_Republican_National_Convention%2C_Dallas%2C_TX_-_NARA_-_198555.jpg",
+];
+const archives = [
+  [
+    "kennedy.jpg",
+    "1960",
+    "John F. Kennedy accepts the Democratic nomination",
+    "Los Angeles",
+  ],
+  [
+    "truman.jpg",
+    "1948",
+    "Harry S. Truman on his whistle-stop campaign",
+    "Kansas City",
+  ],
+  [
+    "debate.jpg",
+    "1960",
+    "John F. Kennedy and Richard Nixon debate",
+    "New York",
+  ],
+  [
+    "dallas.jpg",
+    "1984",
+    "Ronald Reagan and George H. W. Bush at the Republican convention",
+    "Dallas",
+  ],
+];
+const lines = [
+  [
+    "The vice presidency isn’t worth a bucket of warm spit.",
+    "Attributed to John Nance Garner · Wording varies",
+  ],
+  [
+    "The only thing we have to fear is fear itself.",
+    "Franklin D. Roosevelt · First inaugural address, 1933",
+  ],
+  [
+    "Ask not what your country can do for you — ask what you can do for your country.",
+    "John F. Kennedy · Inaugural address, 1961",
+  ],
+  [
+    "With malice toward none, with charity for all…",
+    "Abraham Lincoln · Second inaugural address, 1865",
+  ],
+  [
+    "Government is not the solution to our problem. Government is the problem.",
+    "Ronald Reagan · First inaugural address, 1981",
+  ],
+];
+function archivePhoto(i) {
+  const [file, year, title, place] = archives[i];
+  return `<figure class=archivePhoto><img src="${file}" alt="${title}"><figcaption><small>${place} &nbsp; / &nbsp; ${year}</small>${title}</figcaption></figure>`;
+}
+function photoAt(i) {
+  const box = $("#archive");
+  if (box && box.dataset.slide !== String(i)) {
+    box.innerHTML = archivePhoto(i);
+    box.dataset.slide = i;
+  }
+}
 function mainMenu() {
   pause();
   dialog.close();
@@ -3121,34 +3191,58 @@ function mainMenu() {
               : launchWindow()
                 ? "Launch"
                 : "Primaries";
-  const stops = ["CA", "CO", "IA", "NH", "DC"].map(
-    (code) => states[codes.indexOf(code)].pos,
-  );
-  const route = stops
-    .slice(1)
-    .map(([x, y], i) => {
-      const [a, b] = stops[i];
-      return (
-        "Q" + (x + a) / 2 + " " + (Math.min(b, y) - 85) + " " + x + " " + y
-      );
-    })
-    .join(" ");
-  $("main").innerHTML = `<section class="startScreen">
- <div class="startBrand"><span>★ ★ ★</span> Presidential campaign simulator</div>
- <div class="startBody"><div><h1>Trailhead</h1>
+  $("main").innerHTML = `<section class=startScreen>
+ <div class=startBrand><span>★ ★ ★</span> Presidential campaign simulator</div>
+ <div class=startBody><div><h1>Trailhead</h1>
  <p>Start in local office or jump into the presidential primaries. Build a coalition, win the nomination and take your campaign to November.</p>
- <div class="startChoices">
- ${saved ? `<button class="gold" onclick="resumeRun()">Continue campaign →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
- <button class="${saved ? "" : "gold"}" onclick="setup()">New campaign <b>→</b></button>
- <button onclick="menuHelp()">How to play <b>?</b></button>
+ <div class=startChoices>
+ ${saved ? `<button class=gold onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="openingQuote(resumeRun)">Continue campaign →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
+ <button class="${saved ? "" : "gold"}" onmouseenter="photoAt(3)" onfocus="photoAt(3)" onclick="setup()">Single Player <b>→</b><span>New campaign</span></button>
+ <button onmouseenter="photoAt(2)" onfocus="photoAt(2)" onclick="setup(true)">Campaign settings <b>→</b></button>
+ <button onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="photoAt(2);menuHelp()">How to play <b>?</b></button>
  </div></div>
- <svg aria-hidden="true" viewBox="-15 -20 1010 650">
- ${states.map((s) => `<path d="${s.path}" fill="${["#2c6074", "#326d7d", "#427e8a", "#559294"][codes.indexOf(s.code) % 4]}" stroke="#142738" stroke-width="2"/>`).join("")}
- <path d="M${stops[0].join(" ")} ${route}" stroke="#ffce76" stroke-width="5" stroke-dasharray="9 9" fill="none"/>
- ${stops.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="12" fill="#ffbd54" stroke="#142738" stroke-width="5"/>`).join("")}
- </svg></div>
- <div class="startFoot">50 states + D.C. &nbsp; / &nbsp; 3,142 counties and equivalents <span>Autosaves in this browser</span></div></section>`;
+ <div><div id=archive data-slide=0>${archivePhoto(0)}</div><div class=photoNav>${archives.map((a, i) => `<button aria-label="View ${a[2]}" onclick="photoAt(${i})">${a[1]} · ${a[3]}</button>`).join("")}</div></div></div>
+ <div class=startFoot><button class=link onclick="photoCredits()">Photographs & sources ↗</button><span>Autosaves in this browser</span></div></section>`;
   window.scrollTo(0, 0);
+}
+function photoCredits() {
+  modal(
+    "Campaign archive",
+    "<p>Public-domain photographs via Wikimedia Commons.</p>" +
+      archives
+        .map(
+          (a, i) =>
+            `<p><a href="${archiveLinks[i]}" target="_blank" rel="noopener">${a[1]} · ${a[2]}</a></p>`,
+        )
+        .join("") +
+      '<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>',
+  );
+}
+function setupPage(settings) {
+  $("#candidatePage").hidden = settings;
+  $("#rulesPage").hidden = !settings;
+  $("#pickCandidate").className = settings ? "" : "gold";
+  $("#pickRules").className = settings ? "gold" : "";
+  photoAt(settings ? 3 : 0);
+  window.scrollTo(0, 0);
+}
+function openingQuote(next) {
+  const i = Number(localStorage.trailQuote || 0) % lines.length;
+  localStorage.trailQuote = (i + 1) % lines.length;
+  const [quote, by] = lines[i];
+  $("main").innerHTML =
+    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> Trailhead</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div>${archivePhoto([1, 2, 0, 1, 3][i])}</div><div class=startFoot>Preparing your campaign…</div></section>`;
+  window.scrollTo(0, 0);
+  let done = false;
+  function finish() {
+    if (done) return;
+    done = true;
+    clearTimeout(timeout);
+    next();
+  }
+  const timeout = setTimeout(finish, 4800);
+  $("#skipQuote").onclick = finish;
+  $("#skipQuote").focus({ preventScroll: true });
 }
 function resumeRun() {
   if (!g.people) return;
