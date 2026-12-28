@@ -708,17 +708,7 @@ function previewCandidate() {
     standings[rank][1] +
     ($("#background").selectedIndex === 1 ? 1200 : 0) +
     (career ? (senate ? 500 : 1000) : 0);
-  $("#description").innerHTML =
-    "<b>" +
-    money(funds) +
-    " presidential launch</b> · " +
-    (career ? "+" + (senate ? "3" : "5.5") : " +2") +
-    " points at home.<br>" +
-    standings[rank][3] +
-    " Polling effects fade over six primary rounds.<br>" +
-    typeNote(
-      campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
-    );
+  showPicks(career, funds);
   $("#typeHelp").textContent = typeNote(
     campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
   );
@@ -727,23 +717,25 @@ function setup(settings = false) {
   stopReel();
   pause();
   dialog.close();
-  $("main").innerHTML = `<section class=setupScreen>
- <aside><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Single Player</h1><div id=archive></div></aside>
- <article id=setupForm class=pad><div class=tools><button id=pickCandidate onclick="setupPage(false)">1 · Candidate</button><button id=pickRules onclick="setupPage(true)">2 · Campaign settings</button></div>
- <div id=candidatePage><h2>Choose your path</h2><div class=routes>
- <button class=active onclick="route(0)">Presidential run<p>Enter the presidential primaries.</p></button>
- <button onclick="route(1)">Political career<p>Choose two offices before running for president.</p></button></div>
- ${launchPanel()}<div id=branch class=options hidden><label>First office<select id=local><option>Local council</option><option>State legislature</option></select></label><label>Second office<select id=office><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select></label></div>
- <div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label><label>Primary standing<select id=standing><option>Frontrunner</option><option selected>Contender</option><option>Dark horse</option></select></label>
- <label>Candidate archetype<select id=ideology><option></option><option selected></option></select></label>
+  $("main").innerHTML = `<section class=setupScreen><div id=setupForm>
+ <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Build your candidate</h1><div class=tools><button id=pickCandidate onclick="setupPage(false)">Candidate</button><button id=pickRules onclick="setupPage(true)">Campaign settings</button></div></div>
+ <div id=candidatePage>
+ <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
+ <div id=resumeCards><h2>Choose an office or background</h2>${resumeGrid()}</div>
+ <div id=branch class=options hidden><label>First office<select id=local><option>Local council</option><option>State legislature</option></select></label><label>Second office<select id=office><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select></label></div>
+ <div class=setupSplit><div><h2>Pick your style</h2>${styleGrid()}</div>
+ <div><h2>Make it yours</h2><div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
  <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
- <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label>
- <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
- <label>Home county<select id=town></select></label></div>
- <p id=typeHelp></p><div class=row><button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Presidential support gets a home-state boost and an extra 6 points in your home county before vote adjustments. You can launch anywhere.</p></div>
- <h3>Professional background</h3><select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select><p id=perk></p>
- <p id=description></p><button onclick="setupPage(true)">Review campaign settings →</button></div>
- <div id=rulesPage hidden><h2>Campaign settings</h2>${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div><div class=launch><button class=gold id=announce onclick="launch()">Launch campaign →</button><p id=launchHint class=launchHint>${g.people ? "Replaces your saved campaign" : "Saves in this browser"}</p></div></article></section>`;
+ <label>Political lane<select id=ideology><option></option><option selected></option></select></label>
+ <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label></div>
+ <p id=typeHelp></p>
+ <details class=moreSetup><summary>More options · launch plan, hometown, skills</summary>
+ ${launchPanel()}
+ <div class=options><label>Home county<select id=town></select></label><label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label></div>
+ <button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Your home state gets a polling boost. Your home county gets 6 more points before vote adjustments.</p>
+ <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label><p id=perk></p></details></div></div></div>
+ <div id=rulesPage hidden><h2>Campaign settings</h2>${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div>
+ <div class=launch><img id=launchPhoto alt="" hidden><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button class=gold id=announce onclick="launch()">Launch campaign →</button></div></div></section>`;
   launchCounties();
   $("#setupForm").onchange = previewCandidate;
   platformOptions();
@@ -754,10 +746,10 @@ function setup(settings = false) {
 }
 function focusResume() {
   setupPage(false);
-  const el = $("#resume");
+  const el = $("#resumeCards");
   if (!el) return;
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
-  el.focus();
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+  $(".pathCard").focus({ preventScroll: true });
   el.classList.remove("pulseSelect");
   void el.offsetWidth;
   el.classList.add("pulseSelect");
@@ -3767,7 +3759,7 @@ function viewArchive(i) {
 function photoCredits() {
   modal(
     "Campaign archive",
-    `<p>Browse all ${catalog.length} photographs. Each opening draws 18 public appearances and two portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
+    `<p>Browse all ${catalog.length} photographs. Each opening draws 18 public appearances and two portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}${cardCredits()}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
   );
 }
 function setupPage(settings) {

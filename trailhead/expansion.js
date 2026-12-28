@@ -885,8 +885,6 @@ const launchTimes = [
 ];
 function launchPanel() {
   return `<div class=launchPlan>
- <label id=resumeLabel>What’s your political background?<select id=resume><option value="">Choose an office or background</option>${join(resumes.map(([title], i) => '<option value="' + i + '">' + title + "</option>"))}</select></label>
- <p id=resumeEffect></p>
  <div class=options><label>Launch state<select id=launchState onchange="launchCounties()">${options(
    states.map((s) => s.name),
    g?.origin ?? 15,
@@ -930,12 +928,7 @@ function planPreview(career) {
   const plan = launchPlan(),
     r = resumes[plan.resume],
     t = launchTimes[plan.timing];
-  $("#resumeLabel").hidden = career;
-  $("#resumeEffect").textContent = career
-    ? "After winning both races, announce as " + r[0] + ". " + r[1]
-    : $("#resume").value === ""
-      ? "Choose the experience you bring to the race."
-      : r[1];
+  $("#resumeCards").hidden = career;
   $("#timingNote").textContent = t[1];
   const missingResume = !career && $("#resume").value === "";
   $("#announce").disabled = missingResume;
@@ -946,10 +939,10 @@ function planPreview(career) {
   if (hint) {
     hint.className = missingResume ? "launchHint warn" : "launchHint";
     hint.innerHTML = missingResume
-      ? 'Select a political background above to unlock launch. <button type=button class=link onclick="focusResume()">Choose background ↑</button>'
+      ? '<button type=button class=link onclick="focusResume()">Choose an office or background to launch ↑</button>'
       : g.people
-        ? "Replaces your saved campaign"
-        : "Saves in this browser";
+        ? r[1] + " Launching replaces your saved campaign."
+        : r[1];
   }
   return r[2] + t[2] + ($("#role").selectedIndex === 3 ? 3000 : 0);
 }
@@ -1934,4 +1927,107 @@ function focusState() {
   const el = $("#stateSelect");
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   el.focus({ preventScroll: true });
+}
+
+// Setup photo cards, in the same order as resumes: file, person, year they ran, short perk.
+const pathCards = [
+  ["governor", "George W. Bush", 2000, "+3 pts at home"],
+  ["senator", "Barack Obama", 2008, "+$500K"],
+  ["general", "Dwight D. Eisenhower", 1952, "+3 momentum"],
+  ["activist", "Jesse Jackson", 1984, "+12% county turnout"],
+  ["representative", "Shirley Chisholm", 1972, "+8 pts home county"],
+  ["mayor", "Pete Buttigieg", 2020, "+18% county turnout"],
+  ["cabinet", "Hillary Clinton", 2016, "Free debate prep"],
+  ["vice-president", "Richard Nixon", 1960, "+4 momentum, −$250K"],
+  ["legislator", "Abraham Lincoln", 1860, "+5 pts home county"],
+  ["business", "Herbert Hoover", 1928, "+$850K, −2 momentum"],
+  ["newcomer", "Andrew Yang", 2020, "+2 momentum, +$100K"],
+];
+// Styles in the same order as standings.
+const styleCards = [
+  ["old-guard", "Old Guard", "Joe Biden", 2020, "+$2M and +5 points. Early losses hurt more."],
+  ["new-hope", "New Hope", "Barack Obama", 2008, "Even footing. Standard money and momentum."],
+  ["outsider", "Outsider", "Donald Trump", 2016, "−$1.4M and −6 points. Early wins help more."],
+];
+// Vertical focus for faces that sit low or high in the crop.
+const cardFocus = {
+  governor: 60,
+  senator: 65,
+  general: 60,
+  "vice-president": 65,
+  activist: 60,
+  mayor: 45,
+  legislator: 45,
+  business: 25,
+  newcomer: 25,
+  outsider: 55,
+  "new-hope": 8,
+  "old-guard": 20,
+};
+function photoCard(cls, file, title, who, year, note, act) {
+  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><img src="card-${file}.webp" alt="" width=480 height=432 style="object-position:50% ${cardFocus[file] ?? 30}%"><span class=cardText><b>${title}</b><small>${who} · ${year}</small><i>${note}</i></span></button>`;
+}
+function resumeGrid() {
+  return `<select id=resume hidden><option value=""></option>${join(resumes.map((r, i) => `<option value="${i}">${r[0]}</option>`))}</select><div class=pathGrid>${join(
+    pathCards.map(([file, who, year, perk], i) =>
+      photoCard("pathCard", file, resumes[i][0], who, year, perk, `pickResume(${i})`),
+    ),
+  )}<button type=button class="pathCard pathRandom" onclick="pickResume(Math.floor(Math.random()*resumes.length))"><span class=dice>⚄</span><span class=cardText><b>Surprise me</b><small>Pick one at random</small></span></button></div>`;
+}
+function styleGrid() {
+  return `<select id=standing hidden>${options(
+    standings.map((x) => x[0]),
+    1,
+  )}</select><div class=styleGrid>${join(
+    styleCards.map(([file, title, who, year, note], i) =>
+      photoCard("styleCard", file, title, who, year, note, `pickStyle(${i})`),
+    ),
+  )}</div>`;
+}
+function pickResume(i) {
+  $("#resume").value = String(i);
+  previewCandidate();
+}
+function pickStyle(i) {
+  $("#standing").selectedIndex = i;
+  previewCandidate();
+}
+// Keeps the cards and launch bar in step with the form.
+function showPicks(career, funds) {
+  const picked = career ? "" : $("#resume").value,
+    style = $("#standing").selectedIndex;
+  document
+    .querySelectorAll(".pathCard:not(.pathRandom)")
+    .forEach((b, i) => b.setAttribute("aria-pressed", String(i) === picked));
+  document
+    .querySelectorAll(".styleCard")
+    .forEach((b, i) => b.setAttribute("aria-pressed", i === style));
+  const photo = $("#launchPhoto");
+  photo.hidden = picked === "";
+  if (picked !== "") photo.src = `card-${pathCards[picked][0]}.webp`;
+  $("#launchSummary").textContent = [
+    $("#who").value.trim() || "Alex Carter",
+    career ? "Political career" : picked === "" ? "" : resumes[picked][0],
+    styleCards[style][1],
+    money(funds) + " to start",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+function cardCredits() {
+  const link = (url, text) =>
+    `<a href="${url}" target="_blank" rel="noopener">${text} ↗</a>`;
+  const loc = (id, text) =>
+    `${text} · Library of Congress, no known restrictions · ${link("https://hdl.loc.gov/loc.pnp/" + id, "Source")}`;
+  const congress = (id, text) =>
+    `${text} · Official congressional portrait · ${link("https://bioguide.congress.gov/search/bio/" + id, "Source")}`;
+  return `<hr><h3>Candidate cards</h3><p>The cards are cropped copies. These five appear only there. The others come from the photographs above and keep the same licenses.</p>${join(
+    [
+      loc("ppmsca.55937", "Shirley Chisholm announces her candidacy, 1972 · Thomas J. O’Halloran"),
+      loc("ppmsc.01277", "Jesse Jackson, 1983"),
+      loc("cph.3a53289", "Abraham Lincoln, 1863"),
+      congress("C001041", "Hillary Clinton"),
+      congress("O000167", "Barack Obama as a senator"),
+    ].map((x) => "<p>" + x + "</p>"),
+  )}`;
 }
