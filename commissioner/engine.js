@@ -69,7 +69,65 @@ function make(L,W,founder=false,competition=null){
   return Math.log2(Math.max(.05,pop(c,y)+(L.draw?.[c]||0))/Math.pow(Math.max(1,n),.85)/need(y))-(competition ? .18*others(c,y):.1*Math.max(0,others(c,y)-1))*(pop(c,y)<4?1:.4);
  }
  const stars5=v=>clamp(Math.round((v+2.1)*1.25*2)/2,.5,5);
- const fee=(s,c)=>Math.round(clamp(12+7*market(s,c,s.season,1),5,32)*(1+s.tv/140)*(.55+s.pop/110));
+ const DEFAULT_HQ={nfl:'Philadelphia',nba:'New York',mlb:'Cincinnati',nhl:'Montreal'};
+ const HQ_MOVE_COST=8;
+ const MEDIA_HQS=new Set(['New York','Los Angeles','Bay Area']);
+ const HUB_HQS=new Set(['Chicago','Dallas','Detroit','Atlanta','Denver','St. Louis','Kansas City','Minneapolis']);
+ const LEGAL_HQS=new Set(['Philadelphia','Boston','Washington','Montreal','Toronto','Baltimore']);
+ function hqPerk(city){
+  if(MEDIA_HQS.has(city))return {kind:'media',tag:'Media Capital',desc:'Faster TV reach growth (+15%) and stronger broadcast deals.'};
+  if(HUB_HQS.has(city))return {kind:'hub',tag:'Central Hub',desc:'Shorter travel for owners meetings (+1 owner support per term).'};
+  if(LEGAL_HQS.has(city))return {kind:'legal',tag:'Heritage & Legal',desc:'Lower HQ overhead (−$1M/yr) and steadier league balance.'};
+  return {kind:'regional',tag:'Regional Spotlight',desc:'Boosts fan goodwill (+1 popularity per term) in emerging markets.'};
+ }
+ const DEPTS={
+  media:{name:'Broadcast & Media',costs:[0,10,18,28],ranks:['Radio & Press Desk','Network TV Office','Prime-Time Studios','Global Broadcast HQ'],perk:'Boosts TV reach growth & broadcast revenue each season.'},
+  ops:{name:'Officiating & Competition',costs:[0,10,18,28],ranks:['Part-Time Officials','Film Review Room','Full-Time Crews','Replay Command Center'],perk:'Improves competitive balance & game-day popularity.'},
+  legal:{name:'Owner Relations & Legal',costs:[0,10,18,28],ranks:['League Secretary','General Counsel','Labor & Antitrust Staff','Executive Boardroom'],perk:'Cushions owner support & helps in court / merger talks.'},
+  growth:{name:'Marketing & Expansion',costs:[0,10,18,28],ranks:['Publicity Desk','League Films & Highlights','Market Research Dept','National Brand Agency'],perk:'Grows fan popularity & boosts expansion franchise fees.'}
+ };
+ function ensureOrg(s){
+  if(!s.hq||!CITY[s.hq])s.hq=CITY[DEFAULT_HQ[L.id]]?DEFAULT_HQ[L.id]:cities[0];
+  if(!s.depts)s.depts={media:1,ops:1,legal:1,growth:1};
+  for(const k of Object.keys(DEPTS))if(!s.depts[k])s.depts[k]=1;
+  return s;
+ }
+ function deptOverhead(s){
+  ensureOrg(s);
+  const extra=Object.values(s.depts).reduce((a,lv)=>a+Math.max(0,lv-1),0);
+  const disc=hqPerk(s.hq).kind==='legal'&&extra>0?1:0;
+  return Math.max(0,extra-disc);
+ }
+ function moveHQ(s,city){
+  ensureOrg(s);
+  if(!CITY[city]||s.hq===city||s.fund<HQ_MOVE_COST||s.did.hq)return null;
+  const old=s.hq;s.fund-=HQ_MOVE_COST;s.hq=city;s.did.hq=1;
+  const pk=hqPerk(city);
+  note(s,'hq',`You relocate ${L.name} headquarters from ${old} to ${city} (${pk.tag}).`);
+  return {old,city,perk:pk};
+ }
+ function upgradeDept(s,k){
+  ensureOrg(s);
+  const d=DEPTS[k];if(!d)return null;
+  const lv=s.depts[k]||1;if(lv>=4)return null;
+  const cost=d.costs[lv];if(s.fund<cost)return null;
+  s.fund-=cost;s.depts[k]=lv+1;
+  if(k==='ops')s.bal=clamp(s.bal+3,0,100);
+  if(k==='legal')s.sup=clamp(s.sup+2,0,100);
+  if(k==='growth')s.pop=clamp(s.pop+2,0,100);
+  if(k==='media')s.tv=clamp(s.tv+2,0,130);
+  note(s,'staff',`Expanded ${d.name} to Level ${lv+1} (${d.ranks[lv]}).`);
+  return {dept:d,level:lv+1,cost};
+ }
+ function downgradeDept(s,k){
+  ensureOrg(s);
+  const d=DEPTS[k];if(!d)return null;
+  const lv=s.depts[k]||1;if(lv<=1)return null;
+  s.depts[k]=lv-1;
+  note(s,'staff',`Trimmed ${d.name} back to Level ${lv-1} to reduce HQ payroll.`);
+  return {dept:d,level:lv-1};
+ }
+ const fee=(s,c)=>{ensureOrg(s);const gBonus=1+((s.depts.growth||1)-1)*.08+(hqPerk(s.hq).kind==='media'?.05:0);return Math.round(clamp(12+7*market(s,c,s.season,1),5,32)*(1+s.tv/140)*(.55+s.pop/110)*gBonus)};
  const cap=(c,y)=>{const p=pop(c,y);return p>=12?3:p>=8||L.two?.includes(c)?2:1};
  const jets=(s,c)=>!L.travel||s.season>=L.travel.until||CITY[c].x>=L.travel.x;
  const canAdd=(s,c)=>jets(s,c)&&inCity(s,c).length<cap(c,s.season);
@@ -97,7 +155,7 @@ function make(L,W,founder=false,competition=null){
    if(clubs.length!==8||new Set(clubs.map(t=>t.city)).size!==8||
       clubs.some(t=>!cities.includes(t.city)||!t.nickname?.trim()))throw Error('Choose eight different cities and name each club.');
   }
-  const s={v:1,sandbox,cal:!!calendar,offers:{},league:L.id,seed:seed??((Math.random()*2**31)|0),season:L.first,term:0,fund:30,pop:42,sup:62,tv:3,bal:50,teams:{},nid:1,lost:{},gone:{},riv:{},champs:[],log:[],snaps:[],inbox:[],flags:{},pending:{},stars:{},div:0,rival:null,added:0,pushed:0,moves:0,folds:0,called:{},callsLeft:2,phase:'office',report:null};
+  const s={v:1,sandbox,cal:!!calendar,offers:{},league:L.id,seed:seed??((Math.random()*2**31)|0),season:L.first,term:0,fund:30,pop:42,sup:62,tv:3,bal:50,hq:CITY[DEFAULT_HQ[L.id]]?DEFAULT_HQ[L.id]:cities[0],depts:{media:1,ops:1,legal:1,growth:1},teams:{},nid:1,lost:{},gone:{},riv:{},champs:[],log:[],snaps:[],inbox:[],flags:{},pending:{},stars:{},div:0,rival:null,added:0,pushed:0,moves:0,folds:0,called:{},callsLeft:2,phase:'office',report:null};
   if(founder){
    for(const {city,nickname} of clubs)addTeam(s,city,city+' '+nickname.trim().slice(0,22),{health:60,fans:50,alt:0});
    s.charter=teams(s).map(({city,name,c1})=>({city,name,c1}));
@@ -332,6 +390,150 @@ function make(L,W,founder=false,competition=null){
   if(t.fans<45)t.fans=clamp(t.fans+2,0,100);
   return {say:`${mood.line} (Owner support +${supGain}${t.fans<47?' · Local morale lifted':''})`};
  }
+ function rivalIntel(s){
+  const R=L.rival;
+  const active=s.rival;
+  const boss=L.id==='nfl'?(s.season>=1966?'AFL Commissioner Al Davis':'AFL Commissioner Joe Foss'):L.id==='nba'?'ABA Commissioner George Mikan':`${active?.name||R?.id||'Rival'} Commissioner`;
+  const battlegrounds=active?active.teams.filter(rt=>inCity(s,rt.city).length>0).map(rt=>({city:rt.city,rival:rt.name,ours:inCity(s,rt.city).map(t=>t.name)})):[];
+  const openThreats=openCities(s).filter(x=>!inCity(s,x.c).length&&!CITY[x.c].ca).slice(0,5).map(x=>x.c);
+  if(active){
+   const line=active.str>60?`“Commissioner, this is ${boss}. Our ${active.name} clubs are outdrawing you in half these markets. Either talk merger on our terms or keep signing bigger checks.”`:
+    active.str>35?`“${boss} on the red line. Nobody wins a bidding war forever—let’s see how long your ${L.name} owners want to bleed payroll.”`:
+    `“${boss} here. Some of our owners are feeling the squeeze, I won’t lie. Put a real offer on the table.”`;
+   return {status:'active',name:active.name,full:R?.full||active.name,boss,str:Math.round(active.str),teams:active.teams,battlegrounds,line,openThreats};
+  }
+  if(R&&!s.sandbox&&!s.flags.rival){
+   return {status:'watch',name:R.id,full:R.full,boss:`Rival Watch (${R.id})`,str:0,teams:[],battlegrounds:[],openThreats,
+    line:`No rival ${L.sport} league has launched yet. Watch big underserved cities (${openThreats.slice(0,3).join(', ')})—rumors say investors may form the ${R.full} (${R.id}) around ${cal(R.s)}.`};
+  }
+  return {status:'clear',name:R?.id||'Rival',full:R?.full||'Rival league',boss:'Direct Line Standby',str:0,teams:[],battlegrounds:[],openThreats,
+   line:`The ${L.name} stands alone in pro ${L.sport}. Use the Enemies & Rivals map view to track competing sports in your cities.`};
+ }
+ function callRival(s,action){
+  if(!s.rival||s.did.redline)return null;
+  ensureOrg(s);
+  const legalBonus=(s.depts.legal||1)-1;
+  if(action==='raid'){
+   const cost=6;if(s.fund<cost)return null;
+   s.fund-=cost;s.did.redline=1;
+   const hit=8+legalBonus*2;
+   s.rival.str=clamp(s.rival.str-hit,0,100);
+   s.pop=clamp(s.pop+1,0,100);
+   note(s,'rival',`On the red hotline, you launched a talent & sponsor blitz against the ${s.rival.name} (Rival −${hit}).`);
+   return {say:`You pressured ${s.rival.name} sponsors and signed away key talent. ${s.rival.name} strength −${hit} · Popularity +1.`};
+  }
+  if(action==='truce'){
+   const cost=3;if(s.fund<cost)return null;
+   s.fund-=cost;s.did.redline=1;
+   const supGain=3+legalBonus;
+   s.sup=clamp(s.sup+supGain,0,100);
+   s.rival.str=clamp(s.rival.str-4,0,100);
+   note(s,'rival',`Back-channel ceasefire call with the ${s.rival.name} calmed the bidding war (Owners +${supGain}).`);
+   return {say:`Back-channel ceasefire talks cooled the salary war with the ${s.rival.name}. Owners +${supGain} · ${s.rival.name} strength −4.`};
+  }
+  return null;
+ }
+ function tvOffers(s){
+  ensureOrg(s);
+  const y=cal(s.season), dMedia=(s.depts.media||1)-1, hqBoost=hqPerk(s.hq).kind==='media'?1.12:1;
+  const base=Math.max(2,Math.round((2+s.tv*.08+s.pop*.05+dMedia*1.4)*hqBoost));
+  const eras=y<1962?[
+   {id:'dumont',net:'DuMont Television',tag:'Pioneering broadcast',annual:base,tv:3,pop:2,sup:0,desc:'Early nationwide coverage to build name recognition.'},
+   {id:'cbs',net:'CBS Sports',tag:'Broad Sunday slate',annual:base+2,tv:4,pop:1,sup:1,desc:'Strong affiliate lineup across major Eastern and Midwestern cities.'},
+   {id:'nbc',net:'NBC Television',tag:'Championship showcase',annual:base+1,tv:2,pop:3,sup:1,desc:'Puts your title game in living rooms coast to coast.'}
+  ]:y<1970?[
+   {id:'cbs',net:'CBS Network',tag:'Free over-the-air',annual:base+2,tv:5,pop:2,sup:1,desc:'Biggest household reach in America for regular-season games.'},
+   {id:'nbc',net:'NBC Network',tag:'Color broadcast push',annual:base+3,tv:4,pop:1,sup:2,desc:'Higher rights check with color broadcasts in key markets.'},
+   {id:'abc',net:'ABC Sports',tag:'Prime-time challenger',annual:base+1,tv:3,pop:3,sup:0,desc:'Aggressive promotion and flashy prime-time highlights.'}
+  ]:y<1993?[
+   {id:'cbs',net:'CBS + NBC Package',tag:'Broadcast backbone',annual:base+3,tv:5,pop:2,sup:2,desc:'Reliable free-TV reach that keeps casual fans tuned in.'},
+   {id:'abc',net:'ABC Prime-Time Deal',tag:'National spotlight',annual:base+4,tv:6,pop:3,sup:1,desc:'Turns weeknight games into watercooler national events.'},
+   {id:'cable',net:'Early Cable / ESPN',tag:'Cash-heavy rights',annual:base+6,tv:2,pop:-1,sup:4,desc:'Bigger check for owners, though fewer homes carry cable yet.'}
+  ]:y<2016?[
+   {id:'fox',net:'Fox + CBS Broadcast',tag:'Blockbuster broadcast',annual:base+5,tv:5,pop:2,sup:3,desc:'Massive broadcast rights check plus bold new game graphics.'},
+   {id:'espn',net:'ESPN / Cable Bundle',tag:'Cable juggernaut',annual:base+8,tv:3,pop:-1,sup:5,desc:'Huge subscriber fees thrill owners, with slightly smaller free-TV reach.'},
+   {id:'nbc',net:'NBC Sunday Prime',tag:'Ratings & prestige',annual:base+4,tv:6,pop:3,sup:2,desc:'Marquee prime-time slot drives national popularity and star power.'}
+  ]:[
+   {id:'broadcast',net:'CBS / Fox / NBC Broadcast',tag:'Maximum free reach',annual:base+6,tv:5,pop:3,sup:2,desc:'Keeps every marquee matchup accessible on free over-the-air TV.'},
+   {id:'hybrid',net:'Broadcast + ESPN Hybrid',tag:'Balanced mega-deal',annual:base+8,tv:4,pop:1,sup:4,desc:'Strong blend of broadcast visibility and cable rights money.'},
+   {id:'stream',net:'Prime-Time Streaming Bundle',tag:'Record cash rights',annual:base+11,tv:2,pop:-2,sup:6,desc:'Record-breaking rights payout from tech giants; some traditional fans grumble.'}
+  ];
+  return eras.map(o=>({...o,years:4,until:s.season+3}));
+ }
+ function signTVDeal(s,offerId){
+  if(s.tvDeal&&s.tvDeal.until>=s.season)return null;
+  const o=tvOffers(s).find(x=>x.id===offerId);if(!o)return null;
+  s.tvDeal={id:o.id,net:o.net,tag:o.tag,annual:o.annual,until:o.until,signed:s.season};
+  fx(s,{tv:o.tv,pop:o.pop,sup:o.sup,fund:o.annual});
+  note(s,'tv',`Signed a 4-year ${L.name} broadcast deal with ${o.net} ($${o.annual}M/yr through ${slab(o.until)}).`);
+  return o;
+ }
+ function boardVote(s,itemIdx,optIdx=0){
+  ensureOrg(s);
+  const it=s.inbox[itemIdx];if(!it||it.done)return null;
+  const d=describe(s,it), o=d.opts[optIdx];if(!o)return null;
+  const fxo=o.fx||{};
+  const legal=(s.depts.legal||1)-1;
+  const called=s.called||{};
+  const rows=teams(s).map(t=>{
+   const bigMkt=pop(t.city,s.season)>=3;
+   let score=(s.sup-58)*.025 + legal*.22;
+   if(fxo.sup)score+=fxo.sup*.18;
+   if(fxo.bal)score+=(bigMkt?-1:1)*fxo.bal*.16;
+   if(fxo.fund)score+=fxo.fund>0?.4:(bigMkt?-.35:(t.health<45?-.25:-.15));
+   if(fxo.tv)score+=fxo.tv*(bigMkt?.15:.08);
+   if(fxo.pop)score+=fxo.pop*.08;
+   if(it.t===t.id)score+=optIdx===0?1.1:-.9;
+   else if(t.health<40)score+=fxo.bal>0?.45:-.18;
+   else if(t.health>=68)score+=fxo.fund<0?-.22:.28;
+   if(called[t.id])score+=1.25;
+   const vote=score>=.35?'yes':score<=-.35?'no':'swing';
+   const reason=called[t.id]?'Backed you after your personal phone call':
+    it.t===t.id?'Directly affected franchise':
+    vote==='yes'?(fxo.sup>0||fxo.fund>0?'Likes the financial upside':'Supports your leadership'):
+    vote==='no'?(bigMkt&&(fxo.bal>0||fxo.fund<0)?'Big-market owner dislikes the cost':'Skeptical of this move'):
+    'Undecided — call this owner on the phone to sway their vote';
+   return {team:t,vote,reason,lobbied:!!called[t.id]};
+  });
+  const yes=rows.filter(r=>r.vote==='yes').length, no=rows.filter(r=>r.vote==='no').length, swing=rows.filter(r=>r.vote==='swing').length;
+  return {title:d.title,option:o.t,yes,no,swing,rows};
+ }
+ function pressEdition(s){
+  ensureOrg(s);
+  const papers={nfl:'The National Gridiron Chronicle',nba:'The Hardwood Herald',mlb:'The Diamond Dispatch',nhl:'The Rinkside Post'};
+  const name=papers[L.id]||`The ${L.name} Daily`;
+  const y=slab(s.phase==='end'?s.season-1:s.season);
+  const r=s.report, lastChamp=r?.champs?.at(-1)||s.champs.at(-1);
+  let lead='',sub='',tone='steady';
+  if(s.fired){lead=`OWNERS OUST ${L.name} COMMISSIONER`;sub=`Board loses confidence in ${S_hq(s)} after support collapses below threshold.`;tone='bad';}
+  else if(s.sup<28){lead=`OWNERS GROW RESTLESS IN ${s.hq.toUpperCase()}`;sub=`Support slips to ${Math.round(s.sup)}/100 as club owners question the league office’s direction.`;tone='bad';}
+  else if(s.rival&&s.rival.str>=50){lead=`${L.name}–${s.rival.name} WAR HEATS UP`;sub=`The ${s.rival.name} (${s.rival.teams.length} clubs) is raiding talent and challenging ${L.name} markets head-to-head.`;tone='bad';}
+  else if(lastChamp&&r&&r.champs.length){lead=`${lastChamp.n.toUpperCase()} RULE THE ${L.name}!`;sub=`${lastChamp.n} (${lastChamp.w}–${lastChamp.l}) knock off the ${nick(lastChamp.o)}${lastChamp.star?` behind ${lastChamp.star}`:''}.`;tone='good';}
+  else if(s.tvDeal&&s.tvDeal.signed===s.season){lead=`${L.name} INKS BLOCKBUSTER ${s.tvDeal.net.toUpperCase()} DEAL`;sub=`New $${s.tvDeal.annual}M/yr broadcast pact runs through ${slab(s.tvDeal.until)}.`;tone='good';}
+  else if(s.pop>=72){lead=`${L.name} FEVER SWEEPS THE NATION`;sub=`Popularity climbs to ${Math.round(s.pop)}/100 with ${teams(s).length} franchises drawing packed houses.`;tone='good';}
+  else {lead=`${L.name} OPENS ${y} CAMPAIGN FROM ${s.hq.toUpperCase()}`;sub=`${teams(s).length} clubs take the field as Commissioner weighs expansion, rules and TV growth.`;tone='steady';}
+  const briefs=[
+   ...(r?.news||[]).map(x=>({tag:'Season Wire',text:x})),
+   ...s.log.slice(-5).reverse().map(l=>({tag:slab(l.y),text:l.text}))
+  ].slice(0,6);
+  const pulse=s.pop>=70?'Electric — fans pack stadiums and tune in nationwide.':s.pop>=50?'Solid — steady crowds and growing media buzz.':s.pop>=35?'Mixed — casual fans want more excitement and marquee matchups.':'Sluggish — the league needs stars, TV reach, or cleaner competition.';
+  return {paper:name,year:y,city:s.hq,lead,sub,tone,briefs,pulse};
+ }
+ const S_hq=s=>s.hq||'League HQ';
+ function trophyShelf(s){
+  ensureOrg(s);
+  const staffLvl=Object.values(s.depts).reduce((a,b)=>a+b,0);
+  const plaques=[
+   {id:'start',title:`${cal(L.first)} Charter`,desc:`Took the helm of the ${L.full}.`,unlocked:true},
+   {id:'hq',title:`${s.hq} Headquarters`,desc:s.hq!==DEFAULT_HQ[L.id]?`Relocated ${L.name} HQ to ${s.hq}.`:`Operating from historic ${s.hq} HQ.`,unlocked:s.hq!==DEFAULT_HQ[L.id]},
+   {id:'tv',title:'Broadcast Architect',desc:s.tvDeal?`Signed ${s.tvDeal.net} TV contract.`:`Sign a 4-year network TV contract.`,unlocked:!!s.tvDeal||s.tv>=40},
+   {id:'grow',title:'Coast-to-Coast Expansion',desc:`Grow the ${L.name} to 18+ franchises.`,unlocked:teams(s).length>=18},
+   {id:'rival',title:'Rival Survivor',desc:`Outlast or merge with a rival league.`,unlocked:!!(L.rival&&s.flags.rival&&!s.rival)},
+   {id:'staff',title:'Executive Powerhouse',desc:`Build HQ Staff to Level 10/16 or higher.`,unlocked:staffLvl>=10},
+   {id:'hof',title:'Hall of Fame Pace',desc:`Reach a Commissioner Score of 80+.`,unlocked:verdict(s).score>=80}
+  ];
+  return {champs:s.champs.slice().reverse(),plaques,staffLvl};
+ }
 
  /* ---------- playing the seasons ---------- */
  function starTeam(s,st,y){
@@ -387,23 +589,32 @@ function make(L,W,founder=false,competition=null){
    if(!s.sandbox&&L.id==='mlb'&&y===1994)news.push('The 1994 strike ended the season before the World Series.');
   }
   // money
+  ensureOrg(s);
   const k=n/3, sk=Math.sqrt(k);
   const hRate=k===1?.42:1-Math.pow(.58,k), pRate=k===1?.3:1-Math.pow(.7,k), sRate=k===1?.25:1-Math.pow(.75,k);
-  s.tv=clamp(s.tv+(lerp(L.tv,e+1)-lerp(L.tv,a))*(.7+s.pop/170),0,130);
+  const dMedia=(s.depts.media||1)-1, dOps=(s.depts.ops||1)-1, dLegal=(s.depts.legal||1)-1, dGrowth=(s.depts.growth||1)-1;
+  const hqPk=hqPerk(s.hq).kind;
+  const tvMult=1+dMedia*.12+(hqPk==='media'?.15:0);
+  s.tv=clamp(s.tv+(lerp(L.tv,e+1)-lerp(L.tv,a))*(.7+s.pop/170)*tvMult,0,130);
   for(const t of teams(s)){
    const m=clamp(market(s,t.city,e),-2.3,1.7),old=Math.max(0,e-t.arena-22);
    const goal=44-(L.squeeze||0)+m*13*(1-(s.flags.share?.55:.3)*Math.min(1,s.tv/110))+(t.fans-48)*.55+t.r*.8/(L.swing||1)+(s.pop-55)*.35+s.tv*.05-Math.min(14,old*.7)-(s.rival?s.rival.str*.14:0)+(s.flags.cap?5:0)+(s.bal-50)*.08;
    t.health=clamp(t.health+(goal-t.health)*hRate+norm(s)*2.5*sk,0,100);
   }
   const H=teams(s).reduce((q,t)=>q+t.health,0)/teams(s).length;
-  const income=Math.round((5+s.tv*.17+teams(s).filter(t=>t.health>50).length*.25)*(s.pop/60)*(n/3));s.fund+=income;
+  const overhead=Math.round(deptOverhead(s)*k*2);
+  const tvContractPay=s.tvDeal&&s.tvDeal.until>=a?Math.round(s.tvDeal.annual*n):0;
+  const gross=Math.round((5+s.tv*.17+teams(s).filter(t=>t.health>50).length*.25+dMedia*1.8)*(s.pop/60)*(n/3))+tvContractPay;
+  const income=gross-overhead;s.fund+=income;
+  if(s.tvDeal&&s.tvDeal.until<=e){news.push(`Your TV contract with ${s.tvDeal.net} has expired. Check the Office TV to negotiate a new network deal.`);s.tvDeal=null}
   if(s.fund>130){const cut=Math.round((s.fund-130)*.6);s.fund-=cut;s.sup=clamp(s.sup+Math.min(5,cut/12),0,100);news.push(`The league fund had more than it needed, so the owners split $${cut}M of it.`)}
   // popularity drifts towards what the league has earned
   const cov=reach(teams(s).map(t=>t.city),e),top=rivalries(s).slice(0,5).reduce((q,x)=>q+Math.min(20,x.v),0);
   const big=new Set(s.champs.slice(-6).map(c=>c.id)).size;
-  const goal=17+cov*42+Math.min(12,top*.15)+big*1.5+(s.sandbox?(s.pop-50)*.25:L.trends.reduce((q,[f,from,yes,no,before])=>q+(s.flags[f]?yes:a>=from?no:before),0))-(s.rival?s.rival.str*.12:0)-Math.max(0,teams(s).length-pop30(e))*1.4;
+  const goal=17+cov*42+Math.min(12,top*.15)+big*1.5+dGrowth*2.5+dOps*1.5+(hqPk==='regional'?1.5:0)+(s.sandbox?(s.pop-50)*.25:L.trends.reduce((q,[f,from,yes,no,before])=>q+(s.flags[f]?yes:a>=from?no:before),0))-(s.rival?s.rival.str*.12:0)-Math.max(0,teams(s).length-pop30(e))*1.4;
   s.pop=clamp(s.pop+(goal-s.pop)*pRate+norm(s)*1.6*sk,0,100);
-  s.sup=clamp(s.sup+(clamp(6+H*.85,15,82)-s.sup)*sRate+(s.fund<0?-9*k:0),0,100);
+  s.sup=clamp(s.sup+(clamp(6+H*.85+dLegal*3+(hqPk==='hub'?2:0),15,88)-s.sup)*sRate+(s.fund<0?-9*k:0),0,100);
+  if(dOps>0||hqPk==='legal')s.bal=clamp(s.bal+(dOps*.8+(hqPk==='legal'?.3:0))*k,0,100);
   for(const rk of Object.keys(s.riv)){const [p,q]=rk.split('|').map(i=>s.teams[i]);if(!p||!q){delete s.riv[rk];continue}s.riv[rk]*=k===1?.9:Math.pow(.9,k);if(s.riv[rk]<.4)delete s.riv[rk]}
   const T=teams(s);for(let i=0;i<T.length;i++)for(let j=i+1;j<T.length;j++)if(dist(T[i].city,T[j].city)<48)addRiv(s,T[i],T[j],1.1*k);
   if(s.rival){
@@ -442,7 +653,7 @@ function make(L,W,founder=false,competition=null){
   if(odd.length)l.push(`Only in my league: ${odd.join(', ')}`);if(miss.length)l.push(`No team in: ${miss.join(', ')}`);
   return l.join('\n');
  }
- return{competition,cal,ven,aven,L,W,CITY,pop,others,need,market,stars5,fee,bidders,openCities,start,describe,choose,expand,expandCost,limit,push,pushCost,build,ownerMood,callOwner,OFFICE,office,arenaCost,targets,play,len,endOf,realTeams,inCity,teams,short,rivalries,verdict,story,slab,reach,realMoves,nick};
+ return{competition,cal,ven,aven,L,W,CITY,pop,others,need,market,stars5,fee,bidders,openCities,start,describe,choose,expand,expandCost,limit,push,pushCost,build,ownerMood,callOwner,DEPTS,HQ_MOVE_COST,hqPerk,ensureOrg,deptOverhead,moveHQ,upgradeDept,downgradeDept,rivalIntel,callRival,tvOffers,signTVDeal,boardVote,pressEdition,trophyShelf,OFFICE,office,arenaCost,targets,play,len,endOf,realTeams,inCity,teams,short,rivalries,verdict,story,slab,reach,realMoves,nick};
 }
 root.makeGame=make;if(typeof module!=='undefined')module.exports=make;
 })(typeof window!=='undefined'?window:globalThis);

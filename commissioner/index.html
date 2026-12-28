@@ -112,14 +112,14 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);colo
 #venueYear{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 #venueRows td{white-space:normal;overflow-wrap:anywhere}
 #venueRows table{min-width:0}
-</style><link rel="stylesheet" href="clubhouse.css"><link rel="stylesheet" href="office.css?v=1">
+</style><link rel="stylesheet" href="clubhouse.css"><link rel="stylesheet" href="office.css?v=3">
 </head><body>
 <div id="app"></div>
 <footer class="wrap mut sm">The Commissioner is an independent sports simulation. Team, league and venue names belong to their respective owners. This project is not affiliated with, sponsored by or endorsed by any league, team or commercial sponsor.</footer>
 <div id="live" class="sr" aria-live="polite"></div><dialog id="practice" aria-labelledby="lesson"></dialog><dialog id="dlg"></dialog>
 <script defer src="/projects.js" data-project="Co"></script>
 <script>const LEAGUES={};</script>
-<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=7"></script><script src="tutorial.js"></script><script src="office.js?v=1"></script>
+<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=9"></script><script src="tutorial.js"></script><script src="office.js?v=3"></script>
 <script>
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -129,10 +129,10 @@ try{founder=localStorage.getItem('commissioner_mode')==='founder';sandbox=localS
 try{const v=localStorage.getItem('commissioner_view');if(v==='classic')officeMode=false;const p=localStorage.getItem('commissioner_pace');if(p==='term')calPace=false}catch(e){}
 const keyOf=id=>founder?'commissioner_'+id+'_founder_v1':sandbox?'commissioner_'+id+'_sandbox_v1':id==='nba'?'commissioner_v1':`commissioner_${id}_v1`;
 const lastLeague=()=>{try{const l=localStorage.getItem('commissioner_league');return LEAGUES[l]?l:'nba'}catch(e){return 'nba'}};
-let G,S=null,sel=null,view='all',tab='teams',at=null,showReal=false,pushing=false,station=null,calFocusIdx=null,phoneTeamId=null,lastCallMsg=null,freshRecap=false;
+let G,S=null,sel=null,view='all',tab='teams',at=null,mapMode='yours',pushing=false,station=null,calFocusIdx=null,phoneTeamId=null,boardItemIdx=null,boardOptIdx=0,lastCallMsg=null,lastRedMsg=null,lastHQMsg=null,lastTVMsg=null,freshRecap=false;
 const save=()=>{try{localStorage.setItem(keyOf(G.L.id),JSON.stringify(S))}catch(e){}};
 const load=(id=G.L.id)=>{try{const s=JSON.parse(localStorage.getItem(keyOf(id)));return s?.v===1&&s.league===id?s:null}catch(e){return null}};
-function setLeague(id){G=makeGame(LEAGUES[id],WORLD,founder);S=null;sel=null;at=null;showReal=false;pushing=false;station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;view='all';tab='teams';document.documentElement.dataset.league=id;try{localStorage.setItem('commissioner_league',id)}catch(e){}}
+function setLeague(id){G=makeGame(LEAGUES[id],WORLD,founder);S=null;sel=null;at=null;mapMode='yours';pushing=false;station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;view='all';tab='teams';document.documentElement.dataset.league=id;try{localStorage.setItem('commissioner_league',id)}catch(e){}}
 let universe=false;
 try{universe=localStorage.getItem('commissioner_universe')==='on'}catch(e){}
 function prepareGame(){
@@ -172,25 +172,37 @@ function mapSVG(o){
  for(let q=0;q<70;q++)for(let i=0;i<pins.length;i++)for(let j=i+1;j<pins.length;j++){const a=pins[i],b=pins[j];let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01;const m=R*2.08-d;if(m>0){dx/=d;dy/=d;const s=m/2*.6;a.x-=dx*s;a.y-=dy*s;b.x+=dx*s;b.y+=dy*s}}
  pins.forEach(p=>{if(p.ox>x&&p.ox<x+w&&p.oy>y&&p.oy<y+h){p.x=Math.max(x+R*1.15,Math.min(x+w-R*1.15,p.x));p.y=Math.max(y+R*1.15,Math.min(y+h-R*1.15,p.y))}});
  const pinned=new Set(o.pins.map(p=>p.city));
+ const hqPt=o.hq&&C[o.hq];
+ const battles=new Set(o.battles||[]);
  return `<svg viewBox="${x} ${y} ${w} ${h}" role="group" aria-label="${esc(o.label||'Map of teams')}"><g aria-hidden="true">${WORLD.ca.map(d=>`<path class="st c" d="${d}"/>`).join('')}${WORLD.us.map(d=>`<path class="st" d="${d}"/>`).join('')}</g>
  ${pins.filter(p=>Math.hypot(p.x-p.ox,p.y-p.oy)>R*.7).map(p=>`<line class="lead" x1="${p.ox}" y1="${p.oy}" x2="${p.x}" y2="${p.y}"/><circle class="dot" cx="${p.ox}" cy="${p.oy}" r="${2*k}"/>`).join('')}
+ ${(o.threats||[]).filter(c=>C[c]).map(c=>`<g class="pin" data-city="${esc(c)}" tabindex="0" role="button" aria-label="${esc(c)}, rival target market"><circle cx="${C[c].x}" cy="${C[c].y}" r="${R*1.25}" fill="rgba(198,40,40,.14)" stroke="#c62828" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/></g>`).join('')}
+ ${[...battles].filter(c=>C[c]).map(c=>`<circle cx="${C[c].x}" cy="${C[c].y}" r="${R*1.65}" fill="rgba(198,40,40,.18)" stroke="#c62828" stroke-width="2.4" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>`).join('')}
  ${(o.lost||[]).filter(c=>!pinned.has(c)).map(c=>`<g class="pin" data-city="${esc(c)}" tabindex="0" role="button" aria-label="${esc(c)}, lost its team"><circle cx="${C[c].x}" cy="${C[c].y}" r="${R}" style="fill:transparent;stroke:none"/><path class="lost" d="M${C[c].x-R*.4} ${C[c].y-R*.4}l${R*.8} ${R*.8}m0 ${-R*.8}l${-R*.8} ${R*.8}"/></g>`).join('')}
  ${(o.bids||[]).map(c=>`<g class="pin" data-city="${esc(c)}" tabindex="0" role="button" aria-label="${esc(c)} wants a team"><circle cx="${C[c].x}" cy="${C[c].y}" r="${R*1.15}" style="fill:transparent;stroke:none"/><circle class="bid" style="stroke:var(--mapink)" cx="${C[c].x}" cy="${C[c].y}" r="${R*(pinned.has(c)?1.4:.75)}"/></g>`).join('')}
- ${pins.map(p=>`<g class="pin ${o.sel&&o.sel===p.city?'sel':''}" ${o.still?'':`data-city="${esc(p.city)}" tabindex="0" role="button"`} aria-label="${esc(p.name)}${p.rival?' (rival league)':''}">${p.rival?`<rect x="${p.x-R*.8}" y="${p.y-R*.8}" width="${R*1.6}" height="${R*1.6}" rx="${R*.25}" fill="#fff" stroke="#b3261e" stroke-width="2" vector-effect="non-scaling-stroke"/><text x="0" y="0" transform="translate(${p.x} ${p.y+R*.32}) scale(${R*.82})" fill="#b3261e">${C[p.city].a}</text>`:`<circle class="b" cx="${p.x}" cy="${p.y}" r="${R}" fill="${p.c1}"/><text transform="translate(${p.x} ${p.y+R*.33}) scale(${R*.95})" fill="${ink(p.c1)}">${C[p.city].a}</text>`}<title>${esc(p.name)}</title></g>`).join('')}</svg>`;
+ ${pins.map(p=>`<g class="pin ${o.sel&&o.sel===p.city?'sel':''}" ${o.still?'':`data-city="${esc(p.city)}" tabindex="0" role="button"`} aria-label="${esc(p.name)}${p.rival?' (rival league)':''}">${p.rival?`<rect x="${p.x-R*.9}" y="${p.y-R*.9}" width="${R*1.8}" height="${R*1.8}" rx="${R*.25}" fill="${o.enemies?'#c62828':'#fff'}" stroke="${o.enemies?'#fff':'#b3261e'}" stroke-width="2.2" vector-effect="non-scaling-stroke"/><text x="0" y="0" transform="translate(${p.x} ${p.y+R*.32}) scale(${R*.82})" fill="${o.enemies?'#fff':'#b3261e'}">${C[p.city].a}</text>`:`<circle class="b" cx="${p.x}" cy="${p.y}" r="${R}" fill="${p.c1}" ${o.enemies?'fill-opacity=".62"':''}/><text transform="translate(${p.x} ${p.y+R*.33}) scale(${R*.95})" fill="${ink(p.c1)}">${C[p.city].a}</text>`}<title>${esc(p.name)}</title></g>`).join('')}
+ ${hqPt&&!o.still?`<g class="pin" data-city="${esc(o.hq)}" tabindex="0" role="button" aria-label="${esc(G.L.name)} Headquarters in ${esc(o.hq)}"><circle cx="${hqPt.x}" cy="${hqPt.y-R*1.25}" r="${R*.72}" fill="#10243c" stroke="#ffd966" stroke-width="2" vector-effect="non-scaling-stroke"/><text transform="translate(${hqPt.x} ${hqPt.y-R*1.02}) scale(${R*.85})" fill="#ffd966">★</text><title>${esc(G.L.name)} HQ · ${esc(o.hq)}</title></g>`:''}</svg>`;
 }
 function pinsNow(){
  const last=S.snaps.length-1,i=at??last;
- if(showReal){const y=at==null?Math.min(S.season-1,G.L.last):S.snaps[i].y;return{pins:S.charter||G.realTeams(y),y}}
+ if(mapMode==='real'){const y=at==null?Math.min(S.season-1,G.L.last):S.snaps[i].y;return{pins:S.charter||G.realTeams(y),y}}
  if(at!=null&&at<last){const s=S.snaps[i];return{pins:s.t.map(t=>({name:t[1],city:t[2],c1:t[3]})).concat(s.r.map(t=>({name:t[0],city:t[1],c1:'#fff',rival:1}))),y:s.y}}
  return{pins:G.teams(S).concat((S.rival?.teams||[]).map(t=>({...t,rival:1}))),y:S.season-1,now:1};
 }
 function mapCard(){
- const p=pinsNow(),last=S.snaps.length-1,bids=p.now&&S.phase!=='end'?G.bidders(S).map(b=>b.c):[],w=$('.court')?.clientWidth||Math.min(innerWidth-28,innerWidth>900?760:900);
- return `<div class="court">${mapSVG({pins:p.pins,bids,lost:p.now?Object.keys(S.lost):[],view,sel,px:w,label:showReal?(founder?'Founding clubs':'The real league'):'Your league'})}
- <div class="mapctl"><button data-real="0" aria-pressed="${!showReal}">Your league</button><button data-real="1" aria-pressed="${showReal}">${founder?'Founding clubs':'What really happened'}</button>
+ G.ensureOrg(S);
+ const p=pinsNow(),last=S.snaps.length-1,enemies=mapMode==='enemies',real=mapMode==='real';
+ const bids=p.now&&!enemies&&S.phase!=='end'?G.bidders(S).map(b=>b.c):[];
+ const intel=G.rivalIntel(S);
+ const battles=enemies&&p.now?intel.battlegrounds.map(b=>b.city):[];
+ const threats=enemies&&p.now&&!S.rival?intel.openThreats:[];
+ const rivalLbl=S.rival?.name||G.L.rival?.id||'Rivals';
+ const w=$('.court')?.clientWidth||Math.min(innerWidth-28,innerWidth>900?760:900);
+ return `<div class="court">${mapSVG({pins:p.pins,bids,lost:p.now&&!enemies?Object.keys(S.lost):[],hq:real?null:S.hq,enemies,battles,threats,view,sel,px:w,label:real?(founder?'Founding clubs':'The real '+G.L.name):enemies?`${G.L.name} vs ${rivalLbl} & Enemies`:`Your ${G.L.name}`})}
+ <div class="mapctl"><button data-mapmode="yours" aria-pressed="${mapMode==='yours'}">Your ${esc(G.L.name)}</button><button data-mapmode="enemies" aria-pressed="${enemies}">${esc(rivalLbl)} &amp; Enemies</button><button data-mapmode="real" aria-pressed="${real}">${founder?'Founding clubs':'What really happened'}</button>
  ${last?`<label class="time"><span>${G.slab(at==null?S.season-1:S.snaps[at].y)}</span><input type="range" id="time" min="0" max="${last}" value="${at??last}" aria-label="Look back through the years"></label>`:''}</div>
  <div class="mapctl">${Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" aria-pressed="${view===k}">${v[0]}</button>`).join('')}</div></div>
- <div class="key">${p.now?`<span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/></svg>Wants a team</span>${Object.keys(S.lost).length?'<span><svg width="14" height="14"><path d="M2 2l10 10m0-10L2 12" stroke="currentColor" stroke-width="1.8"/></svg>Lost its team</span>':''}${S.rival?`<span><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="#fff" stroke="#b3261e" stroke-width="2"/></svg>${S.rival.name} team</span>`:''}<span>Tap a city for details.</span>`:`<span>${p.pins.filter(x=>!x.rival).length} teams in ${G.slab(p.y)}${showReal?', in the real '+G.L.name:''}.</span>`}</div>`;
+ <div class="key">${p.now?`<span>★ ${esc(G.L.name)} HQ (${esc(S.hq)})</span>${enemies?`${S.rival?`<span><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="#c62828" stroke="#fff" stroke-width="1.5"/></svg>${esc(S.rival.name)} rival team</span><span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="rgba(198,40,40,.18)" stroke="#c62828" stroke-width="1.8" stroke-dasharray="3 2"/></svg>Battleground city</span>`:`<span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="rgba(198,40,40,.14)" stroke="#c62828" stroke-width="1.5" stroke-dasharray="3 2"/></svg>Rival expansion risk (${esc(rivalLbl)} watch)</span>`}`:`<span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/></svg>Wants a team</span>${Object.keys(S.lost).length?'<span><svg width="14" height="14"><path d="M2 2l10 10m0-10L2 12" stroke="currentColor" stroke-width="1.8"/></svg>Lost its team</span>':''}${S.rival?`<span><svg width="14" height="14"><rect x="1" y="1" width="12" height="12" rx="2" fill="#fff" stroke="#b3261e" stroke-width="2"/></svg>${esc(S.rival.name)} team</span>`:''}`}<span>Tap a city for details.</span>`:`<span>${p.pins.filter(x=>!x.rival).length} teams in ${G.slab(p.y)}${real?', in the real '+G.L.name:''}.</span>`}</div>`;
 }
 
 /* ---------- pieces ---------- */
@@ -206,15 +218,15 @@ function inboxCard(it,i){const d=it.done?null:G.describe(S,it);
  it.title=d.title;const t=d.team&&S.teams[d.team];
  return `<section class="card" id="it${i}"><div class="yr">${G.slab(Math.max(S.season,it.y))}</div><h3>${esc(d.title)}</h3><p>${esc(d.text)}</p>${t?`<p class="sm mut">${esc(t.city)}: ${ppl(G.pop(t.city,S.season))} people. Fans ${Math.round(t.fans)}/100. Finances ${word(t.health)[0].toLowerCase()}.</p>`:''}
  <div class="opts">${d.opts.map((o,j)=>`<button data-it="${i}" data-j="${j}" ${o.off?'disabled':''}><span>${esc(o.t)}</span><span class="fx">${o.off?o.why||'Not enough money':fxText(o.fx,o.risk)}</span></button>`).join('')}</div></section>`}
-function cityCard(){if(!sel)return '';const c=sel,y=Math.min(S.season,G.L.last),T=G.inCity(S,c),live=S.phase!=='end',b=live&&G.bidders(S).find(b=>b.c===c),n=G.others(c,y),R=S.rival?.teams.filter(t=>t.city===c)||[],full=S.added>=G.limit;
+function cityCard(){if(!sel)return '';G.ensureOrg(S);const c=sel,y=Math.min(S.season,G.L.last),T=G.inCity(S,c),live=S.phase!=='end',b=live&&G.bidders(S).find(b=>b.c===c),n=G.others(c,y),R=S.rival?.teams.filter(t=>t.city===c)||[],full=S.added>=G.limit,isHQ=S.hq===c;
  const real=(S.charter||G.realTeams(Math.min(y-1,G.L.last))).filter(t=>t.city===c).map(t=>t.name);
- return `<section class="card sel" id="city"><div class="row" style="justify-content:space-between"><h2>${esc(c)}</h2><button data-close>Close</button></div>
+ return `<section class="card sel" id="city"><div class="row" style="justify-content:space-between"><h2>${esc(c)}${isHQ?` <span class="era-tag">★ ${esc(G.L.name)} HQ</span>`:''}</h2><div class="row">${!isHQ&&live&&officeMode?`<button data-move-hq="${esc(c)}" ${S.did.hq||S.fund<G.HQ_MOVE_COST?'disabled':''}>Move HQ here (${M(-G.HQ_MOVE_COST)})</button>`:''}<button data-close>Close</button></div></div>
  <div class="facts"><div><span>People</span><b>${ppl(G.pop(c,y))}</b></div><div><span>${T.length?'Room for another team':'As a market'}</span><b>${mk(G.market(S,c,y,1))}</b></div><div><span>${G.L.others}</span><b>${G.competition?G.competition(c,y).join(' · ')||'None':n||'None'}</b></div><div><span>${founder?'Founding club':'In the real '+G.L.name}</span><b>${real.length?esc(real.join(', ')):'No team'}</b></div></div>
  ${T.map(t=>{const h=word(t.health),pc=G.pushCost(S,t),tg=pushing===t.id?G.targets(S,t,6).concat(G.openCities(S).map(x=>x.c).filter(x=>x!==c)).filter((x,i,a)=>a.indexOf(x)===i).slice(0,8):[];
   return `<div class="really"><h3><span class="sw" style="background:${t.c1};margin-right:8px"></span>${esc(t.name)}</h3><p class="sm">${homeLine(t)}</p><div class="facts"><div><span>Finances</span><b style="color:${h[1]}">${h[0]}</b></div><div><span>Fans</span><b>${Math.round(t.fans)}/100</b></div><div><span>Titles</span><b>${t.titles.length?t.titles.length+` (last ${G.slab(t.titles.at(-1))})`:'None yet'}</b></div><div><span>Here since</span><b>${G.cal(t.since)}</b></div><div><span>Simulated ${G.ven}</span><b>${t.arena>=y?'Brand new':`${y-t.arena} years old`}</b></div></div>
   ${t.past.length?`<p class="sm mut">Before that: ${t.past.map(p=>`${esc(p[2])}, ${G.cal(p[0])}–${p[1]}`).join('; ')}</p>`:''}
   ${live?`<div class="row"><button data-build="${t.id}" ${S.fund<G.arenaCost(S)||y-t.arena<8?'disabled':''}>Help build ${G.aven} (${M(G.arenaCost(S))})</button><button data-push="${t.id}" ${S.pushed||S.sup<pc?'disabled':''} aria-expanded="${pushing===t.id}">Push them to move (Owners −${pc})</button></div>${tg.length?`<p class="sm">Where to?</p><div class="row">${tg.map(x=>`<button data-to="${esc(x)}" data-pt="${t.id}">${esc(x)}</button>`).join('')}</div>`:''}`:''}</div>`}).join('')}
- ${R.map(t=>`<p>The ${S.rival.name}’s ${esc(t.name)} play here.</p>`).join('')}${S.lost[c]&&!T.length?`<p>The ${esc(S.lost[c].name)} left in ${G.cal(S.lost[c].y)}, and people here haven’t forgotten.</p>`:''}
+ ${R.map(t=>`<div class="really"><p class="dn" style="font-weight:700">Rival enemy club: The ${S.rival.name}’s ${esc(t.name)} play here.${T.length?' (Head-to-head battleground!)':''}</p>${officeMode?`<button data-station="hotline">Pick up Red Hotline to ${esc(S.rival.name)} →</button>`:''}</div>`).join('')}${S.lost[c]&&!T.length?`<p>The ${esc(S.lost[c].name)} left in ${G.cal(S.lost[c].y)}, and people here haven’t forgotten.</p>`:''}
  ${b?`<div class="really"><h3>${T.length?'Add a second team':'Award a team'}</h3><p class="sm mut">The buyers will pay ${M(b.fee)}. Owners don’t love sharing: support −${G.expandCost(S)}.${b.hist?' '+(b.really||`The real ${G.L.name} added a team here in ${G.cal(b.hist)}.`):''}</p>${full?'<p>You’ve reached this term’s expansion limit. Wait for the next term.</p>':`<label class="sm" for="tname">Team name</label><div class="row"><input type="text" id="tname" maxlength="34" value="${esc(b.name)}" style="flex:1 1 190px;width:auto"><button class="go" data-add="${esc(c)}">Award the team</button></div>`}</div>`:!T.length&&live?`<p class="mut">No serious buyer here right now.</p>`:''}</section>`}
 function officeCard(){const bs=G.bidders(S);return `<section class="card" id="office"><div class="kicker">League office · Optional</div><h3>Cities asking for a team</h3>${bs.length?`<div class="row" style="margin-top:9px">${bs.map(b=>`<button data-city="${esc(b.c)}">${esc(b.c)} <span class="fx">${M(b.fee)}</span></button>`).join('')}</div>`:'<p class="mut">Nobody this time.</p>'}
  <h3 style="margin-top:18px">Spend the league fund</h3><div class="opts">${Object.entries(G.OFFICE).map(([k,o])=>`<button data-office="${k}" ${S.did[k]||S.fund<o.cost(S)?'disabled':''}><span>${o.t}</span><span class="fx">${S.did[k]?'Done this term':`${M(-o.cost(S))} · ${fxText(o.fx)}`}</span></button>`).join('')}</div></section>`}
@@ -335,7 +347,7 @@ function termGuide(left){
 function render(){
  if(!S){app.innerHTML=titleView();return}
  if(officeMode&&window.OFFICE_UI){
-  app.innerHTML=head()+OFFICE_UI.renderOfficeView({G,S,esc,M,sg,word,ppl,mk,fxText,homeLine,teamBtn,mapCard,cityCard,inboxCard,officeCard,tabs,guide,endView,station,calFocusIdx,phoneTeamId,lastCallMsg,freshRecap,pushing});
+  app.innerHTML=head()+OFFICE_UI.renderOfficeView({G,S,esc,M,sg,word,ppl,mk,fxText,homeLine,teamBtn,mapCard,cityCard,inboxCard,officeCard,tabs,guide,endView,station,calFocusIdx,phoneTeamId,boardItemIdx,boardOptIdx,lastCallMsg,lastRedMsg,lastHQMsg,lastTVMsg,freshRecap,pushing});
   return;
  }
  const end=S.phase==='end',left=S.inbox.filter(i=>!i.done).length;
@@ -345,7 +357,7 @@ function render(){
 const keep=f=>{const y=scrollY,sb=$('.station-body')?.scrollTop||0;f();render();scrollTo(0,y);const sb2=$('.station-body');if(sb2&&sb)sb2.scrollTop=sb};
 const say=t=>{$('#live').textContent=t};
 function ask(msg,yes,label){const d=$('#dlg');d.innerHTML=`<p style="margin-top:0">${esc(msg)}</p><div class="row"><button class="go" id="dy">${esc(label)}</button><button id="dn">Cancel</button></div>`;d.showModal();$('#dy').onclick=()=>{d.close();yes()};$('#dn').onclick=()=>d.close()}
-function pick(c){sel=c;pushing=false;at=null;showReal=false;if(officeMode)station='map';keep(()=>{});const e=$('#city');if(e){const r=e.getBoundingClientRect();if(r.top>innerHeight*.75||r.top<0)e.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+function pick(c){sel=c;pushing=false;at=null;if(mapMode==='real')mapMode='yours';if(officeMode)station='map';keep(()=>{});const e=$('#city');if(e){const r=e.getBoundingClientRect();if(r.top>innerHeight*.75||r.top<0)e.scrollIntoView({behavior:'smooth',block:'nearest'})}}
 function openStation(st){station=st;if(st==='tv')freshRecap=false;if(st!=='calendar')calFocusIdx=null;render();const p=$('.station-panel');if(p){p.tabIndex=-1;p.focus({preventScroll:true})}}
 app.addEventListener('click',e=>{
  const closeSt=e.target.closest('[data-close-station]');
@@ -361,6 +373,15 @@ app.addEventListener('click',e=>{
  if('calClear' in d){calFocusIdx=null;render();return}
  if(d.phoneTeam){keep(()=>{phoneTeamId=d.phoneTeam;pushing=false});return}
  if(d.callOwner){keep(()=>{const r=G.callOwner(S,d.callOwner,d.callKind);if(r){lastCallMsg={id:d.callOwner,say:r.say};say(r.say);save()}});return}
+ if(d.callRival){keep(()=>{const r=G.callRival(S,d.callRival);if(r){lastRedMsg=r.say;say(r.say);save()}});return}
+ if('openEnemies' in d){mapMode='enemies';at=null;openStation('map');return}
+ if(d.moveHq){keep(()=>{const r=G.moveHQ(S,d.moveHq);if(r){lastHQMsg=`Moved ${G.L.name} Headquarters from ${r.old} to ${r.city} (${r.perk.tag}).`;say(lastHQMsg);save()}});return}
+ if('moveHqSelect' in d){const c=$('#hqCitySel')?.value;if(c)keep(()=>{const r=G.moveHQ(S,c);if(r){lastHQMsg=`Moved ${G.L.name} Headquarters from ${r.old} to ${r.city} (${r.perk.tag}).`;say(lastHQMsg);save()}});return}
+ if(d.deptUp){keep(()=>{const r=G.upgradeDept(S,d.deptUp);if(r){lastHQMsg=`Expanded ${r.dept.name} to Level ${r.level} (${r.dept.ranks[r.level-1]}).`;say(lastHQMsg);save()}});return}
+ if(d.deptDown){keep(()=>{const r=G.downgradeDept(S,d.deptDown);if(r){lastHQMsg=`Trimmed ${r.dept.name} to Level ${r.level}.`;say(lastHQMsg);save()}});return}
+ if(d.signTv){keep(()=>{const o=G.signTVDeal(S,d.signTv);if(o){lastTVMsg=`Signed 4-year TV deal with ${o.net} (+$${o.annual}M/yr through ${G.slab(o.until)}).`;say(lastTVMsg);save()}});return}
+ if(d.boardItem!=null){keep(()=>{boardItemIdx=+d.boardItem;boardOptIdx=0});return}
+ if(d.boardOpt!=null){keep(()=>{boardOptIdx=+d.boardOpt});return}
  if(d.jump){const target=document.getElementById(d.jump);target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});return}
  if('help' in d){tutorial(LEAGUES[G.L.id],WORLD);return}
  if('themeBtn' in d){const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches,t=dark?'light':'dark';setTheme(t);try{localStorage.setItem('commissioner_theme',t)}catch(x){}return}
@@ -374,14 +395,14 @@ app.addEventListener('click',e=>{
   if(founder&&(new Set(draft.map(t=>t.city)).size!==8||draft.some(t=>!t.nickname.trim()))){
    $('#issue').textContent='Choose eight different cities and name every club.';return
   }
-  const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;showReal=false;view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;save();render();scrollTo(0,0)};load()&&load().phase!=='end'?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
- if('cont' in d){prepareGame();S=load();station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;render();scrollTo(0,0);return}
+  const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;mapMode='yours';view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;save();render();scrollTo(0,0)};load()&&load().phase!=='end'?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
+ if('cont' in d){prepareGame();S=load();station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;render();scrollTo(0,0);return}
  if(d.league){if(d.league!==G.L.id){setLeague(d.league);sportLink(d.league);render();$(`[data-league=${d.league}]`)?.focus({preventScroll:true});say(G.L.full)}return}
  if('home' in d){setLeague(G.L.id);render();scrollTo(0,0);return}
  if('new' in d&&founder){setLeague(G.L.id);render();scrollTo(0,0);return}
- if('new' in d){const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;showReal=false;view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;save();render();scrollTo(0,0)};S.phase==='end'?go():ask('Start a new league? This one will be replaced.',go,'New game');return}
+ if('new' in d){const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;mapMode='yours';view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;save();render();scrollTo(0,0)};S.phase==='end'?go():ask('Start a new league? This one will be replaced.',go,'New game');return}
  if(d.view){view=d.view;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
- if(d.real){showReal=d.real==='1';if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
+ if(d.mapmode){mapMode=d.mapmode;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
  if(d.tab){keep(()=>{tab=d.tab;venueSeason=null});$(`[data-tab=${tab}]`)?.focus({preventScroll:true});return}
  if('close' in d){keep(()=>{sel=null});return}
  if('copy' in d){const t=G.story(S);(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>{b.textContent='Copied'},()=>{const D=$('#dlg');D.innerHTML=`<p style="margin-top:0">Copy this text:</p><textarea readonly rows="9" style="width:100%;font:16px Barlow,sans-serif">${esc(t)}</textarea><div class="row"><button id="dn">Close</button></div>`;D.showModal();D.querySelector('textarea').select();$('#dn').onclick=()=>D.close()});return}
@@ -394,10 +415,10 @@ app.addEventListener('click',e=>{
  if(b.id==='play'||'play' in d){const i=S.inbox.findIndex(x=>!x.done);if(i>=0){
    if(officeMode&&window.OFFICE_UI){
     if(station==='calendar'){calFocusIdx=i;render();$('.cal-focus')?.scrollIntoView({behavior:'smooth',block:'start'});return}
-    openStation(OFFICE_UI.isPhoneItem(S.inbox[i])?'phone':'inbox');return;
+    openStation(OFFICE_UI.isHotlineItem(S.inbox[i])?'hotline':OFFICE_UI.isPhoneItem(S.inbox[i])?'phone':'inbox');return;
    }
    const c=$('#it'+i);c.scrollIntoView({behavior:'smooth',block:'center'});c.querySelector('button:not(:disabled)')?.focus({preventScroll:true});return}
-  if(G.play(S)){sel=null;at=null;showReal=false;pushing=false;calFocusIdx=null;lastCallMsg=null;freshRecap=true;if(S.phase==='end'){tab='champs';view='all';station=null}else if(officeMode){station='tv';freshRecap=false}save();render();if(!officeMode){if(innerWidth<=900&&S.phase!=='end'){$('.report')?.scrollIntoView({block:'start'})}else scrollTo(0,0)}say('Season played')}}
+  if(G.play(S)){sel=null;at=null;mapMode='yours';pushing=false;calFocusIdx=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=true;if(S.phase==='end'){tab='champs';view='all';station=null}else if(officeMode){station='tv';freshRecap=false}save();render();if(!officeMode){if(innerWidth<=900&&S.phase!=='end'){$('.report')?.scrollIntoView({block:'start'})}else scrollTo(0,0)}say('Season played')}}
 });
 app.addEventListener('input',e=>{if(e.target.id==='time'){const v=+e.target.value;at=v===S.snaps.length-1?null:v;const f=document.activeElement===e.target;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();if(f)$('#time').focus({preventScroll:true})}});
 app.addEventListener('keydown',e=>{
