@@ -773,6 +773,22 @@ function draw(ps) {
   };
   svg.onmouseleave = () => (tip.style.display = "none");
 }
+let confirmCallback = null;
+function confirmAction(title, body, confirmLabel, onConfirm, cancelLabel = "Cancel", onCancel = null) {
+  confirmCallback = { ok: onConfirm, cancel: onCancel };
+  modal(
+    title,
+    body +
+      `<div class=tools>${button(confirmLabel, "runConfirm(true)").replace("<button ", "<button class=gold ")}${button(cancelLabel, "runConfirm(false)")}</div>`,
+  );
+}
+function runConfirm(ok) {
+  const cb = confirmCallback;
+  confirmCallback = null;
+  dialog.close();
+  if (ok) cb?.ok?.();
+  else cb?.cancel?.();
+}
 function modal(title, body) {
   dialog.onchange = null;
   dialog.innerHTML =
@@ -1003,10 +1019,19 @@ function previewCandidate() {
   refreshIdentity(career);
   updateRoleArt();
   refreshBuilder(funds);
+  const locked = !career && !careerPath.length;
+  for (let i = 3; i <= 6; i++) {
+    const b = $("#step" + i);
+    if (b) {
+      b.classList.toggle("locked", locked);
+      b.setAttribute("aria-disabled", locked ? "true" : "false");
+    }
+  }
   $("#typeHelp").textContent = typeNote(
     campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
   );
 }
+const dieSvg = '<svg class=dieIcon viewBox="0 0 16 16" aria-hidden=true><rect x="1.5" y="1.5" width="13" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="5" cy="5" r="1.2" fill="currentColor"/><circle cx="11" cy="5" r="1.2" fill="currentColor"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="5" cy="11" r="1.2" fill="currentColor"/><circle cx="11" cy="11" r="1.2" fill="currentColor"/></svg>';
 function setup(settings = false) {
   draftSeed=Math.random()*500;
   roleDraft={};
@@ -1022,13 +1047,13 @@ function setup(settings = false) {
  <div class=identity><div id=portrait></div><div><div class=fields><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
  <label>Starting age<input type=number required min=35 max=80 value=46 id=age oninput="previewCandidate()"></label>
  ${fieldText("birthplace","Birthplace","City and state")}</div>
- <p id=ageNote aria-live=polite></p><div class=fields>${editor()}</div><button class=link onclick="randomLook()">⚄ Randomize appearance</button></div></div>
+ <p id=ageNote aria-live=polite></p><div class=fields>${editor()}</div><button type=button class=link onclick="randomLook()">${dieSvg}Randomize appearance</button></div></div>
  <div class=setupSplit>
  <section><h2>Where are you from?</h2><div class=fields>
  <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
  <label>Home county<select id=town></select></label></div>
  <p>Your state gets a polling boost, with 6 extra points in your home county.</p>
- <button type=button class=link onclick="randomHometown()">⚄ Randomize hometown</button></section>
+ <button type=button class=link onclick="randomHometown()">${dieSvg}Randomize hometown</button></section>
  <section><h2>Your route</h2><p>Build a résumé for a presidential run, or play through two earlier elections. You can return to any step before announcing.</p></section></div></div>
  <div id=backgroundPage class=paper hidden><div class=fields> <label>Education<select id=education><option>High school</option><option>Trade school</option><option selected>College</option><option>Graduate school</option><option>Law school</option></select></label> <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label></div><p id=perk></p>${backgroundFields()}</div>
  <div id=careerPage hidden>
@@ -1127,19 +1152,27 @@ function launch(confirmed = false) {
   if (!$("#age").checkValidity()) { setupPage(false); $("#age").reportValidity(); return; }
   if (!career && $("#resume").value === "") return;
   const plan=launchPlan();
-  if (localProfile(plan) && mayorTier(plan.mayor.population)[1]<.5 && !confirmed) {
-    const impossible=plan.mayor.population<25000;
-    if (!window.confirm(mayorTitle(plan.mayor)+" · "+(impossible
+  if (!confirmed) {
+    const lowMayor = localProfile(plan) && mayorTier(plan.mayor.population)[1]<.5;
+    const notes = [];
+    if (lowMayor) {
+      const impossible=plan.mayor.population<25000;
+      notes.push(`<p><b>${mayorTitle(plan.mayor)}</b> · ${impossible
         ? "A first-run presidential win is impossible."
-        : "Your national profile is very low. You start with "+pct(mayorTier(plan.mayor.population)[1])+" of normal support outside your state.")+
-      " Run anyway? Cancel to return to your career.")) return setupPage(2);
+        : "Your national profile is very low. You start with "+pct(mayorTier(plan.mayor.population)[1])+" of normal support outside your state."}</p>`);
+    }
+    if (g.people) notes.push("<p>Launching a new campaign will replace your current saved campaign. Use Save slots if you want to keep it.</p>");
+    if (notes.length) {
+      return confirmAction(
+        lowMayor ? "Confirm campaign launch" : "Replace saved campaign?",
+        notes.join(""),
+        lowMayor ? "Run anyway" : "Replace & launch",
+        () => launch(true),
+        lowMayor ? "Return to career" : "Cancel",
+        lowMayor ? () => setupPage(2) : null,
+      );
+    }
   }
-  if (
-    g.people &&
-    !confirmed &&
-    !window.confirm("Replace your saved campaign with this new campaign?")
-  )
-    return;
   const choices = draftChoices(confirmed);
   openingQuote(() => start(...choices));
 }
@@ -2514,32 +2547,35 @@ function oppoEffectLabel() {
   return `Opposition research · −${drop}% leader strength (1/turn)`;
 }
 function war() {
+  const warBtn = (i) => {
+    const v = jobs[i];
+    return button(
+      (i < 3 ? portrait(v) : "") +
+        "<span>" +
+        (i === 5 ? oppoEffectLabel() : v) +
+        (i === 6 && refusesPacs() ? " · ruled out by your pledge" : "") +
+        (i === 5 && g.oppoTurn === g.t ? " · used this turn" : "") +
+        (prices[i] ? " · " + money(prices[i]) : "") +
+        "</span>",
+      "work(" + i + ")",
+      g.watch ||
+        !g.ap ||
+        g.done ||
+        prices[i] > g.cash ||
+        g.staff.includes(i) ||
+        (i === 4 && (g.prepared || g.t > 17)) ||
+        (i === 5 && g.oppoTurn === g.t) ||
+        (i === 6 && refusesPacs()) ||
+        (i === 8 && county < 0),
+    );
+  };
+  const pollBlock = pollOrder(stateIndex);
   modal(
     "War room",
     `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds two fatigue and three wear off each turn. At turn end, every three fatigue costs one momentum, up to two. Fatigue can’t pull momentum below −6.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
-      join(
-        jobs.map((v, i) =>
-          i === 3
-            ? pollOrder(stateIndex)
-            : button(
-                (i < 3 || i===6 || i===9 ? portrait(v) : "") + (i === 5 ? oppoEffectLabel() : v) +
-                  (i === 6 && refusesPacs() ? " · ruled out by your pledge" : "") +
-                  (i === 5 && g.oppoTurn === g.t ? " · used this turn" : "") +
-                  (prices[i] ? " · " + money(prices[i]) : ""),
-                "work(" + i + ")",
-                g.watch ||
-                  !g.ap ||
-                  g.done ||
-                  prices[i] > g.cash ||
-                  g.staff.includes(i) ||
-                  (i === 4 && (g.prepared || g.t > 17)) ||
-                  (i === 5 && g.oppoTurn === g.t) ||
-                  (i === 3 && !canSurvey(states[stateIndex])) ||
-                  (i === 6 && refusesPacs()) ||
-                  (i === 8 && county < 0),
-              ),
-        ),
-      ),
+      `<h3>Campaign staff</h3><div class=warGrid>${join([0, 1, 2].map(warBtn))}</div>` +
+      (pollBlock ? `<hr>${pollBlock}` : "") +
+      `<hr><h3>Operations &amp; fundraising</h3><div class=warGrid>${join([4, 5, 6, 7, 8, 9].map(warBtn))}</div>`,
   );
 }
 const refusesPacs = () => g.launchPlan?.money?.[0] === 0;
@@ -2957,8 +2993,9 @@ function openDebate() {
   if (choice == null)
     return modal(
       topic + " · Opening answer",
-      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p>${portrait("Moderator")}<small>DEBATE MODERATOR</small><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm scores +3. Reversing scores −3 and costs " + issueWeight.broken + " points everywhere." : "Changing course costs credibility."} Pivoting raises $250K.</p>` +
-        join(options.map((x, i) => button(x, "answerDebate(" + i + ")"))),
+      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p><div class=debateHead>${portrait("Moderator")}<div><small>DEBATE MODERATOR</small><h3>${question}</h3></div></div><p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm scores +3. Reversing scores −3 and costs " + issueWeight.broken + " points everywhere." : "Changing course costs credibility."} Pivoting raises $250K.</p><div class=debateGrid>` +
+        join(options.map((x, i) => button(x, "answerDebate(" + i + ")"))) +
+        "</div>",
     );
   modal(
     "Rebuttal · " + rival,
@@ -3610,12 +3647,17 @@ function nextChapter() {
             "Switch parties & run",
             'g.p=1-g.p;g.partyLabel=g.p?"Republican":"Democratic";cycle()',
           ) +
-          allyLink()) +
+          (general()
+            ? button(
+                "Accept cabinet post · +2 momentum",
+                'g.history.push(g.year+" · Cabinet appointment");cycle(2)',
+              )
+            : allyLink(true))) +
       (g.role === 5 ? button("Pass the torch", "successor()") : "") +
       button("Review history", "historyBook()"),
   );
 }
-function inaugurate() {
+function inaugurate(startYear = 1) {
   dialog.close();
   if(g.failedBid)award("longGame");
   g.gov = true;
@@ -3624,8 +3666,8 @@ function inaugurate() {
       d.fulfilled = true;
       logDeal("Nomination submitted · " + d.name + " · " + d.label);
     }
-  g.terms++;
-  g.termYear = 1;
+  if (startYear <= 2) g.terms++;
+  g.termYear = startYear;
   if (g.terms===2) award("encore");
   g.approval = 52 + (g.settings[2] - 1) * 5;
   g.growth = 2;
@@ -3753,7 +3795,7 @@ function legislate(choice) {
   g.termYear++;
   render();
 }
-function cycle(bonus = 0) {
+function cycle(bonus = 0, skipArchive = false) {
   g.partyWinner=null;
   g.certifiedResult=null;
   g.floorPlan=null;
@@ -3768,11 +3810,12 @@ function cycle(bonus = 0) {
   g.dealAttack = null;
   g.lastRecap = null;
   dialog.close();
-  g.archive.push({
-    year: g.year,
-    kind: general() ? "General election" : "Primary",
-    votes: states.map((s) => (g.final[s.code] || g.primary[s.code])?.q ?? null),
-  });
+  if (!skipArchive)
+    g.archive.push({
+      year: g.year,
+      kind: general() ? "General election" : "Primary",
+      votes: states.map((s) => (g.final[s.code] || g.primary[s.code])?.q ?? null),
+    });
   for (let p of g.people) {
     p.age += 4;
     p.active = p !== g.people[5];

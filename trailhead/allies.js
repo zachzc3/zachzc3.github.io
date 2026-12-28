@@ -17,13 +17,15 @@ const allyTasks=[
  ["Give convention speech","+4 influence · +3 visibility",4,0,3]
 ];
 function goalField(){
- return '<label>Private ambition<select id=ambition>'+ambitions.map(x=>'<option>'+x+'</option>').join("")+'</select></label><small>Only you know your goal. Change it in Campaign HQ.</small>';
+ return '<div class=goalBox><label>Private ambition<select id=ambition>'+ambitions.map(x=>'<option>'+x+'</option>').join("")+'</select></label><small>Only you know your goal. Change it in Campaign HQ.</small></div>';
 }
 function canAlly(){
  return !g.stage&&!g.watch&&!g.gov&&!g.ally&&!general()&&!g.convention&&g.role!==3&&(!g.done||g.partyWinner!=null);
 }
-function allyLink(){
- return canAlly()?'<div class="allyLink row"><b>Private goal · '+ambitions[g.goal||0]+'</b>'+button(g.done?"Join the nominee":"Alliances & withdrawal","talks()")+'</div>':"";
+function allyLink(inModal=false){
+ if(!canAlly())return "";
+ if(inModal)return button("Join the nominee","talks()");
+ return '<div class="allyLink row"><span><b>Private goal</b> · '+ambitions[g.goal||0]+'</span>'+button(g.done?"Join the nominee":"Alliances & withdrawal","talks()")+'</div>';
 }
 function fitFor(j){
  return allyOffices[j].slice(1).some(k=>g.launchPlan?.career?.some(r=>r[0]===k)||g.dossier?.records?.some(r=>r.job===k))||(j===4&&g.education===4);
@@ -79,7 +81,7 @@ function joinAlly(i,offer){
  p.relation+=offer===15?2:1;
  p.record.push(g.year+" · Endorsed by "+g.name);
  allyNote((g.done?"Joined ":"Withdrew and endorsed ")+p.name);
- if(offer===14){p.signature=g.signatures?.[0]?.issue??0;a.impact+=2;}
+ if(offer===14){p.signature=g.signatures?.[0]?.issue??0;g.ally.impact+=2;}
  if(offer===14)allyNote(p.name+" adopts "+issues[g.signatures?.[0]?.issue??0][0]+" as a platform priority.");
  g.done=false;render();
 }
@@ -204,7 +206,7 @@ function allyChoice(action){
   if(a.post===0&&Math.random()<.02){
    award("heartbeat");award("longGame");g.won=true;g.done=true;
    allyNote("Succeeded the resigning president in "+(g.year+a.year));
-   const year=a.year;g.ally=null;inaugurate();g.termYear=year;render();return;
+   const year=a.year;g.ally=null;g.partyWinner=null;inaugurate(year);return;
   }
   if(++a.year>4)a.phase="end";break;
  }
@@ -212,14 +214,23 @@ function allyChoice(action){
   if(action==="reelect"&&a.year===5&&!a.reelect){
    a.reelect=true;a.phase="fall";a.used=a.used.filter(k=>k===6);a.turns=3;
    a.impact=Math.max(0,a.record);a.offer=15;a.year=0;
-   g.year+=4;g.age+=4;g.people.forEach(q=>q.age+=4);
+   g.year+=4;g.age+=4;
+   g.people.forEach((q,idx)=>{
+    q.age+=4;
+    if(idx===a.i||q.age<76)return;
+    const retired=q.name;
+    g.people[idx]={active:q.active,power:q.power,record:[],relation:0,trust:60};
+    fieldStart(idx);
+    g.history.push(g.year+" · "+retired+" retired. "+g.people[idx].name+" entered the field.");
+   });
    g.primary={};g.delegateCounts=null;world();
    allyNote("Joined "+p.name+" for reelection.");break;
   }
   const bonus=allyBonus(a);
   allyNote(action==="leave"?"Returned to private life.":"Preparing another campaign with "+bonus+" momentum.");
   if(action==="leave"){a.phase="retired";break}
-  g.ally=null;g.partyWinner=null;cycle(bonus);return;
+  const archived=!!a.map;
+  g.ally=null;g.partyWinner=null;cycle(bonus,archived);return;
  }
  default:return;
  }
@@ -234,9 +245,9 @@ function allyPage(){
  switch(a.phase){
  case "primary":case "fall":{
   const fall=a.phase==="fall";
-  title=fall?(a.vp?"On the ticket":"General election"):"Path to the convention";
-  body='<p>'+a.turns+' actions left · '+(fall?"Influence shifts the national vote. Home organizing affects your state.":"Influence helps win remaining delegates. Vetting improves your VP chances.")+'</p><div class=allyTasks>'+
-  allyTasks.map(([name,effect],k)=>a.used.includes(k)||(fall?k===5:k===7)?"":button("<b>"+name+"</b><br><small>"+effect+"</small>","allyMove("+k+")")).join("")+"</div>";break;
+  title=fall?(a.vp?"On the ticket":"General election"):a.late?"Pre-convention transition":"Path to the convention";
+  body='<p>'+a.turns+' action'+(a.turns===1?'':'s')+' left · '+(fall?"Influence shifts the national vote. Home organizing affects your state.":a.late?"The nomination is settled. Build rapport or complete vetting before the VP shortlist.":"Influence helps win remaining delegates. Vetting improves your VP chances.")+'</p><div class=allyTasks>'+
+  allyTasks.map(([name,effect],k)=>a.used.includes(k)||(fall?k===5:k===7)?"":button("<b>"+name+"</b><br><small>"+(k===7&&a.offer===13?"+7 influence · +3 visibility (negotiated slot)":effect)+"</small>","allyMove("+k+")")).join("")+"</div>";break;
  }
  case "switch":title="A new nominee";body=pick("Back "+g.people[a.next].name)+pick("Stand aside","leave");break;
  case "shortlist":title="Vice presidential shortlist";

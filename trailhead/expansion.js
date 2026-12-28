@@ -33,7 +33,7 @@ const options = (items, pick = 0) =>
 function expandedForm() {
   return `<details><summary>Candidate skills, role & personality</summary><div class=options><label>Role<select id=role>${options(roles)}</select></label><label>Trait<select id=trait>${options(traits)}</select></label></div>
 <p>Local roots boost local county support. Dynasties gain connections. Broadcast veterans gain press coverage. Managers receive a free organizer, party chairs start with stronger relationships, independents enter November as a third candidate and political families can pass the campaign to an heir.</p>
-<h3 id=points>8 points assigned · 8 available</h3><div class=options>${skillsList.map((x, i) => `<label>${x}<select class=rating onchange="rateSkills(this)">${options(["40 · Rookie", "60 · Skilled", "80 · Expert", "95 · Elite"], 1)}</select></label>`).join("")}</div></details>
+<h3 id=points>8 points assigned · 0 left (of 8)</h3><div class=options>${skillsList.map((x, i) => `<label>${x}<select class=rating onchange="rateSkills(this)">${options(["40 · Rookie", "60 · Skilled", "80 · Expert", "95 · Elite"], 1)}</select></label>`).join("")}</div></details>
 <details><summary>Political landscape</summary><div class=options>${[
     ["Polarization", "Competitive", "Standard", "Polarized"],
     ["Urban growth", "Rural shift", "Steady", "City boom"],
@@ -66,7 +66,7 @@ function rateSkills(input) {
     total = 8;
   }
   $("#points").textContent =
-    total + " points assigned · " + (8 - total) + " left";
+    total + " points assigned · " + (8 - total) + " left (of 8)";
 }
 function configureMore() {
   return {
@@ -424,7 +424,7 @@ function newsroom() {
     "Campaign Wire · Newsroom",
     `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2>${stanceHtml}<p>Respond before the next vote. Matching your platform earns two momentum points. A neutral platform earns one. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
  <h3>Interview invitations</h3><p>One action per appearance. Pick one outlet per turn.</p>
- ${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(portrait(v)+v, "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}
+ <div class=interviewGrid>${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(portrait(v)+"<span>"+v+"</span>", "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}</div>
  <hr>${join(g.clips.slice(0, 24).map(([d, o, h]) => "<small>" + d + " · " + o + "</small><h3>" + h + "</h3>")) || "<p>Headlines arrive after your first turn.</p>"}`,
   );
 }
@@ -1933,13 +1933,16 @@ function quickStart() {
     `<p>Pick a candidate and start in the 2028 primaries.${g.people ? " This replaces your saved campaign." : ""}</p><button class=gold onclick="timeMachine()">Historical challenges · 1960–2024 →</button><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
   );
 }
-function quickLaunch(i) {
+function quickLaunch(i, confirmed = false) {
   const q = quickPicks[i];
-  if (
-    g.people &&
-    !window.confirm("Replace your saved campaign with this new campaign?")
-  )
-    return;
+  if (g.people && !confirmed) {
+    return confirmAction(
+      "Replace saved campaign?",
+      "<p>Starting a quick campaign will replace your current saved campaign. Use Save slots if you want to keep it.</p>",
+      "Replace & start",
+      () => quickLaunch(i, true),
+    );
+  }
   setup();
   const home = codes.indexOf(q.home),
     town = states[home].cs.findIndex((c) => c.name === q.town);
@@ -2063,7 +2066,7 @@ function actionBar(locked) {
     off = g.watch || g.done || !g.ap;
   const item = (i, label, fn, disabled) =>
     `<button onclick="${fn}" ${disabled ? "disabled" : ""}>${label}<small>${i === 3 ? "+" + money((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100) : money(cost(i))}</small></button>`;
-  return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="advance()">${g.done ? "Next" : launchWindow() ? "First polls" : g.t === 18 ? "Election night" : "End turn"} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "action(0)", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", c ? "action(2)" : "focusCounty()", off || locked || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
+  return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="advance()">${g.done ? "Next" : launchWindow() ? "First polls" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "action(0)", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", c ? "action(2)" : "focusCounty()", off || locked || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
 }
 function focusState() {
   const el = $("#stateSelect");
@@ -2131,7 +2134,7 @@ const moneyPolicies = [
     ],
   },
   {
-    title: "Your personal money",
+    title: "Self-funding",
     about: "How much of your savings goes into the campaign?",
     options: [
       ["Keep it separate", "Spends no personal money", { own: 0, risk: -4 }, ""],

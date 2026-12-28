@@ -753,6 +753,36 @@ test("Second term and nomination loss",()=>{
  assert.ok(c.eval("g.year===2036&&!g.ally"));
 });
 
+test("Platform-priority deal, archive deduplication, late-join copy, 22nd Amendment succession, and UI polish",()=>{
+ const c=loadGame();
+ // Offer 14 (adopt signature issue) must not throw ReferenceError and should grant +2 impact
+ c.eval("start();joinAlly(0,14)");
+ assert.equal(c.eval("g.ally.impact"),2,"Platform-priority endorsement must add +2 impact");
+ assert.ok(c.eval("g.ally.log.some(x=>x.includes('platform priority'))"),"Platform priority log entry recorded");
+
+ // Coming back from an ally election must not duplicate that year's archive entry
+ c.eval("Math=Object.create(Math);Math.random=()=>.99;allyElection();g.ally.phase='end';allyChoice('yes')");
+ assert.equal(c.eval("g.archive.filter(x=>x.year===2028).length"),1,"No duplicate 2028 archive entry after ally comeback");
+
+ // Late-join after nomination loss shows transition copy rather than Path to the convention
+ const d=loadGame();
+ d.eval("start();g.partyWinner=0;g.done=true;joinAlly(0,13)");
+ assert.ok(d.eval("document.querySelector('main').innerHTML.includes('Pre-convention transition')"),"Late-join heading must say Pre-convention transition");
+ d.eval("g.ally.phase='fall';g.ally.turns=3;render()");
+ assert.ok(d.eval("document.querySelector('main').innerHTML.includes('negotiated slot')"),"Negotiated convention speech bonus must be shown");
+
+ // VP succeeding in year 3 or 4 keeps g.terms === 0 (22nd Amendment)
+ const e=loadGame();
+ e.eval("start();joinAlly(0,0);appoint(0);g.ally.year=3;Math=Object.create(Math);Math.random=()=>0.01;allyChoice('no')");
+ assert.equal(e.eval("g.terms"),0,"VP succeeding in year 3 should not lose a full term under the 22nd Amendment");
+ assert.equal(e.eval("g.termYear"),3,"Succession preserves current term year");
+
+ // Setup UI fixes: inline SVG dice, settings points copy, and Self-funding card heading
+ assert.ok(!fs.readFileSync(path.join(root,"app.js"),"utf8").includes("⚄"),"No missing-glyph dice character in app.js");
+ assert.ok(fs.readFileSync(path.join(root,"expansion.js"),"utf8").includes("0 left (of 8)"),"Settings points counter clarifies 0 left (of 8)");
+ assert.ok(fs.readFileSync(path.join(root,"expansion.js"),"utf8").includes('title: "Self-funding"'),"Money policy card avoids duplicate Your personal money heading");
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {
