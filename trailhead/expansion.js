@@ -911,8 +911,8 @@ function launchCounties() {
   );
 }
 function launchPlan() {
-  const career = !$("#branch").hidden;
-  return {
+  const career = !$("#branch").hidden,
+    plan = {
     resume: career
       ? $("#office").selectedIndex
         ? 1
@@ -924,7 +924,10 @@ function launchPlan() {
     place: $("#launchState").selectedIndex,
     county: +$("#launchCounty").value,
     timing: $("#timing").selectedIndex,
+    money: moneyChoice.slice(),
   };
+  plan.savings = saved(earned(payRows(plan)));
+  return plan;
 }
 function planPreview(career) {
   const plan = launchPlan(),
@@ -934,19 +937,21 @@ function planPreview(career) {
   $("#timingNote").textContent = t[1];
   const missingResume = !career && $("#resume").value === "";
   $("#announce").disabled = missingResume;
-  $("#announce").textContent = career
-    ? "Begin political career →"
-    : "Launch campaign →";
+  $("#announce").textContent = !setupStep
+    ? "Next: Money & policies →"
+    : career
+      ? "Begin political career →"
+      : "Launch campaign →";
   const hint = $("#launchHint");
   if (hint) {
     hint.className = missingResume ? "launchHint warn" : "launchHint";
     hint.innerHTML = missingResume
-      ? 'Pick a role above—or borrow a president’s path—to launch. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
+      ? 'Pick at least one role to continue. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
       : g.people
         ? r[1] + " Launching replaces your saved campaign."
         : r[1];
   }
-  return r[2] + t[2] + careerCash(plan.career) + ($("#role").selectedIndex === 3 ? 3000 : 0);
+  return r[2] + t[2] + planCash(plan) + ($("#role").selectedIndex === 3 ? 3000 : 0);
 }
 function announceRun() {
   if (!g.launchPlan || g.stage || g.announcement) return;
@@ -966,8 +971,8 @@ function announceRun() {
   if (resume === 5) g.field[town.id] = 0.18;
   if (resume === 6) g.prepared = true;
   if (resume === 8) bump(town.id, 0.05);
-  g.cash += r[2] + t[2] + careerCash(g.launchPlan.career);
-  g.m += r[3] + t[3];
+  g.cash += r[2] + t[2] + planCash(g.launchPlan);
+  g.m += r[3] + t[3] + moneyEffect("momentum");
   g.fatigue += t[4];
   g.lastStop = place;
   const first = general() ? 18 : rounds.findIndex((a) => a.length);
@@ -1956,24 +1961,153 @@ function focusState() {
 let careerPath = [];
 const newcomer = 10;
 const isOffice = (job) => [0, 1, 4, 5, 6, 7, 8].includes(job);
-// Per year served: experience, authenticity, baggage. Then default years, longest run, $K per year.
+// Per year served: experience, authenticity, baggage. Then default years, longest run, rounded yearly pay in $K.
 const careerJobs = [
-  [5, -1.2, 1.8, 4, 12, 15],
-  [3.5, -1.2, 1.6, 6, 36, 15],
-  [2, 0.2, 0.4, 20, 36, 0],
-  [1, 1.2, 0.3, 8, 30, 0],
-  [3, -1.2, 1.5, 6, 36, 15],
-  [3.5, -0.4, 1.2, 4, 16, 0],
-  [5, -1.5, 2, 4, 8, 15],
-  [6, -1.5, 1.8, 4, 8, 15],
-  [2, -0.4, 0.8, 6, 20, 0],
-  [0.8, 0, 0.4, 8, 45, 50],
+  [5, -1.2, 1.8, 4, 12, 150],
+  [3.5, -1.2, 1.6, 6, 36, 174],
+  [2, 0.2, 0.4, 20, 36, 150],
+  [1, 1.2, 0.3, 8, 30, 60],
+  [3, -1.2, 1.5, 6, 36, 174],
+  [3.5, -0.4, 1.2, 4, 16, 130],
+  [5, -1.5, 2, 4, 8, 205],
+  [6, -1.5, 1.8, 4, 8, 235],
+  [2, -0.4, 0.8, 6, 20, 40],
+  [0.8, 0, 0.4, 8, 45, 500],
   [0, 0, 0, 0, 0, 0],
 ];
 // Past this many years in business, voters start to distrust the fortune.
 const richYears = 12;
-function careerCash(path) {
-  return path ? sum(path, ([job, years]) => careerJobs[job][5] * years) : 0;
+const pay = (k) => (k < 1000 ? "$" + Math.round(k) + "K" : money(k));
+// Each job as [name, years, yearly pay]. A career played in the game covers its two offices.
+const payRows = (plan) =>
+  plan.career
+    ? plan.career.map(([job, years]) => [resumes[job][0], years, careerJobs[job][5]])
+    : [
+        $("#local").selectedIndex
+          ? ["State legislature", 4, 40]
+          : ["Local council", 4, 30],
+        [resumes[plan.resume][0], 4, careerJobs[plan.resume][5]],
+      ];
+const earned = (rows) => sum(rows, ([, years, rate]) => years * rate);
+// Candidates start with $50K and save a fifth of their pay.
+const saved = (total) => 50 + Math.round(total / 5);
+const personalMoney = (plan) =>
+  plan.savings ??
+  (plan.career
+    ? saved(sum(plan.career, ([job, years]) => careerJobs[job][5] * years))
+    : 0);
+// Effects: start and turn are campaign cash in $K, primary is points, risk is percentage points of bad news.
+const moneyPolicies = [
+  {
+    title: "Super PACs",
+    about: "Outside groups can raise unlimited money, but they can’t coordinate their ads with you.",
+    options: [
+      ["Reject them", "Rejects super PACs", { primary: 0.5, turn: -50 }, "Also rules out PAC receptions in the war room."],
+      ["Keep your distance", "Keeps its distance from super PACs", {}, "They stay out of your race."],
+      ["Welcome them", "Welcomes super PACs", { primary: -0.5, risk: 3, ads: 1 }, "Their ads add 2 points in a key state every turn."],
+    ],
+  },
+  {
+    title: "Campaign donors",
+    about: "Who pays for your campaign?",
+    options: [
+      ["Small donors only", "Small donors only", { start: -500, turn: 50 }, "Slow start, steady money later."],
+      ["A mix", "Small and large donors", {}, "No bonus or penalty."],
+      ["Big donors first", "Big donors first", { start: 900, turn: -25, primary: -0.5 }, "Fast start, but fewer small gifts."],
+    ],
+  },
+  {
+    title: "Your personal money",
+    about: "How much of your savings goes into the campaign?",
+    options: [
+      ["Keep it separate", "Spends no personal money", { own: 0, risk: -1 }, ""],
+      ["Put in half", "Puts in half of personal savings", { own: 0.5 }, ""],
+      ["Go all in", "Puts in all personal savings", { own: 1, risk: 2 }, ""],
+    ],
+  },
+  {
+    title: "Tax returns",
+    about: "What will you show voters about your finances?",
+    options: [
+      ["Release them all", "Releases all tax returns", { risk: -3, momentum: -1 }, "A rough first week, then fewer surprises."],
+      ["Share a summary", "Shares a tax summary", {}, "No bonus or penalty."],
+      ["Keep them private", "Keeps tax returns private", { risk: 3, momentum: 1 }, "A clean launch, but reporters keep digging."],
+    ],
+  },
+];
+const defaultMoney = [1, 1, 1, 1];
+let moneyChoice = defaultMoney.slice();
+const moneyEffect = (kind, picks = g.launchPlan?.money || defaultMoney) =>
+  moneyPolicies.reduce((n, p, i) => n + (p.options[picks[i]][2][kind] || 0), 0);
+// Cash the plan adds at launch: donors plus the candidate's own share.
+const planCash = (plan) =>
+  moneyEffect("start", plan.money) +
+  Math.round(personalMoney(plan) * moneyEffect("own", plan.money));
+const newsRisk = (t, picks) =>
+  clamp(badNews(t) + moneyEffect("risk", picks) / 100, 0.35, 0.8);
+// Super PAC ads run in the biggest state voting next, or the closest one in November.
+function outsideAds() {
+  if (!moneyEffect("ads")) return "";
+  const next = general()
+    ? states.slice().sort((a, b) => Math.abs(poll(a).q - 0.5) - Math.abs(poll(b).q - 0.5))
+    : (rounds[g.t + 1] || [])
+        .map((code) => states[codes.indexOf(code)])
+        .sort((a, b) => b.del - a.del);
+  if (!next.length) return "";
+  g.boost[next[0].code] = (g.boost[next[0].code] || 0) + 0.02;
+  return "A super PAC backing you runs ads in " + next[0].name + ".";
+}
+const effectTags = (f, savings) =>
+  [
+    f.own != null && [f.own ? "+" + money(Math.round(savings * f.own)) + " campaign cash" : "No cash added", !!f.own],
+    f.start && [(f.start > 0 ? "+" : "−") + pay(Math.abs(f.start)) + " at launch", f.start > 0],
+    f.turn && [(f.turn > 0 ? "+" : "−") + pay(Math.abs(f.turn)) + " each turn", f.turn > 0],
+    f.ads && ["Free outside ads", true],
+    f.primary && [plusMinus(f.primary, f.primary % 1 ? 1 : 0) + (Math.abs(f.primary) === 1 ? " pt" : " pts") + " in primaries", f.primary > 0],
+    f.momentum && [plusMinus(f.momentum) + " momentum", f.momentum > 0],
+    f.risk && [plusMinus(f.risk) + "% bad news chance", f.risk < 0],
+  ].filter(Boolean);
+function moneyPage() {
+  moneyChoice = defaultMoney.slice();
+  return `<h2>Money &amp; policies</h2><p class=careerSub>Decide how you’ll pay for this campaign and where you stand. Every choice has a trade-off.</p>
+ <div id=payBox></div>
+ <div class=moneyGrid>${join(
+   moneyPolicies.map(
+     (p, i) =>
+       `<section class=moneyPolicy><h3>${p.title}</h3><p>${p.about}</p><div class=moneyOptions>${join(
+         p.options.map(
+           ([name, , , note], j) =>
+             `<button type=button class=ladderCard data-money="${i}-${j}" onclick="pickMoney(${i},${j})"><b>${name}</b><span class=tags></span>${note ? `<span>${note}</span>` : ""}</button>`,
+         ),
+       )}</div></section>`,
+   ),
+ )}</div>
+ <div id=moneySummary class=ladderPreview role=status></div>
+ <h2>Where you stand on the issues</h2><p class=careerSub>Counties that agree with you give you more support.</p>${planks(issues.map(() => 0))}
+ <p><button type=button onclick="setupPage(0)">← Back to candidate</button></p>`;
+}
+function pickMoney(i, j) {
+  moneyChoice[i] = j;
+  previewCandidate();
+}
+function showMoney(plan, funds) {
+  const rows = payRows(plan),
+    total = earned(rows),
+    savings = saved(total);
+  $("#payBox").innerHTML =
+    `<div><b>Your personal money</b><strong>${pay(savings)}</strong><small>$50K to begin with, plus a fifth of ${pay(total)} in pay</small></div><ul>${join(rows.map(([name, years, rate]) => `<li><span>${name}</span>${years ? `${years} ${years === 1 ? "year" : "years"} × ${pay(rate)} = <b>${pay(years * rate)}</b>` : "No public salary"}</li>`)) || "<li>Pick a role to start earning.</li>"}</ul>`;
+  document.querySelectorAll("[data-money]").forEach((b) => {
+    const [i, j] = b.dataset.money.split("-").map(Number);
+    b.setAttribute("aria-pressed", moneyChoice[i] === j);
+    b.querySelector(".tags").innerHTML = join(
+      effectTags(moneyPolicies[i].options[j][2], savings).map(
+        ([text, good]) => `<em class="${good ? "good" : "bad"}">${text}</em>`,
+      ),
+    );
+  });
+  const primary = moneyEffect("primary", moneyChoice);
+  $("#moneySummary").innerHTML =
+    `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>+${pay(350 + moneyEffect("turn", moneyChoice))}</b> each turn</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(newsRisk(careerTraits(plan.career), moneyChoice) * 100)}%</b> chance of bad news</span>`;
 }
 // Experience, authenticity and baggage from 0 to 100. Null for careers played out in the game and older saves.
 function careerTraits(path) {
@@ -2021,7 +2155,8 @@ const badNews = (t) =>
   t ? clamp(0.5 + (t.baggage - 20) * 0.004, 0.4, 0.75) : 0.5;
 const plusMinus = (n, digits = 0) =>
   (+n.toFixed(digits) < 0 ? "−" : "+") + Math.abs(n).toFixed(digits);
-function traitRows(t, cash) {
+function traitRows(t, path, picks) {
+  const total = sum(path, ([job, years]) => careerJobs[job][5] * years);
   return [
     [
       "Experience",
@@ -2036,15 +2171,15 @@ function traitRows(t, cash) {
       "Higher for newcomers, activists, and shorter Washington tenures; boosts primary appeal.",
     ],
     [
-      "Money",
-      clamp(Math.round(cash / 70), 3, 100),
-      money(cash) + " to start",
-      "Starting campaign cash shaped by your style, career fundraising, business years, and launch timing.",
+      "Personal money",
+      clamp(Math.round(Math.sqrt(saved(total) / 4600) * 100), 3, 100),
+      `${pay(saved(total))} saved from ${pay(total)} in pay`,
+      "Your own savings: $50K plus a fifth of your pay from each job. You choose how much goes into the campaign.",
     ],
     [
       "Baggage",
       t.baggage,
-      `${Math.round(badNews(t) * 100)}% chance each turn’s news is bad`,
+      `${Math.round(newsRisk(t, picks) * 100)}% chance each turn’s news is bad`,
       "Rises with longer time in public office or extended business fortunes; increases negative-press risk.",
     ],
   ];
@@ -2135,11 +2270,11 @@ function yearSelect(i, edge) {
     list += `<option ${y === value ? "selected" : ""}>${y}</option>`;
   return `<select aria-label="${resumes[job][0]}, ${edge === "from" ? (isOffice(job) ? "took office" : "started") : "left"}" onchange="careerPick(${i},'${edge}',+this.value)">${list}</select>`;
 }
-function careerBox(funds) {
+function careerBox() {
   const last = careerPath.length - 1,
     end = runYear();
   if (last < 0)
-    return `<p class=careerEmpty>Tap a photo to start your timeline, then add up to ${careerLimit} roles in order. Need an idea? Borrow a president’s path below.</p>${presidentPaths()}`;
+    return `<p class=careerEmpty>Tap a photo to start your timeline, then add up to ${careerLimit} roles in order. Need an idea? Open the examples below.</p>${presidentPaths()}`;
   const range = careerAxis || careerRange(careerPath, end, 6),
     rich = careerPath.some(
       ([job, years]) => job === 9 && years > richYears,
@@ -2152,9 +2287,9 @@ function careerBox(funds) {
           i < last &&
           job !== newcomer &&
           careerPath[i + 1][0] !== newcomer;
-      return `<div class=careerRow><img src="card-${pathCards[job][0]}.webp" alt=""><div class=careerName><b>${name}</b><small>${job === newcomer ? "First run for office" : years + (years === 1 ? " year" : " years")}${i === last ? ' <span class=perkTag>Active perk</span>' : ""}</small></div><div class=careerTrack>${job === newcomer ? "" : careerBar(stop, range, `title="Drag bar to shift years, or drag either edge to resize." onpointerdown="careerDrag(event,${i})"`)}</div><div class=careerDates>${job === newcomer ? "" : `<span>${isOffice(job) ? "Took office" : "Started"}</span>${yearSelect(i, "from")}<span>Left</span>${yearSelect(i, "to")}`}</div><div class=stopTools>${canUp ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i},-1)">↑</button>` : ""}${canDown ? `<button type=button aria-label="Move ${name} later" title="Move later" onclick="careerMove(${i},1)">↓</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
+      return `<div class=careerRow><span class="careerNo job${job}">${i + 1}</span><div class=careerName><b>${name}</b><small>${job === newcomer ? "First run for office" : years + (years === 1 ? " year" : " years") + " · " + pay(careerJobs[job][5]) + "/yr"}${i === last ? ' <span class=perkTag>Active perk</span>' : ""}</small></div><div class=careerTrack>${job === newcomer ? "" : careerBar(stop, range, `title="Drag bar to shift years, or drag either edge to resize." onpointerdown="careerDrag(event,${i})"`)}</div><div class=careerDates>${job === newcomer ? "" : `<span>${isOffice(job) ? "Took office" : "Started"}</span>${yearSelect(i, "from")}<span>Left</span>${yearSelect(i, "to")}`}</div><div class=stopTools>${canUp ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i},-1)">↑</button>` : ""}${canDown ? `<button type=button aria-label="Move ${name} later" title="Move later" onclick="careerMove(${i},1)">↓</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
     });
-  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][3]}). You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), funds))}${presidentPaths()}`;
+  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][1]}). You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), careerPath, moneyChoice))}${presidentPaths()}`;
 }
 // Real careers before each president's first win: [job, years, first year].
 const presidents = [
@@ -2167,13 +2302,13 @@ const presidents = [
   ["outsider", "Donald Trump", 2016, [[9, 45, 1971]]],
   ["old-guard", "Joe Biden", 2020, [[1, 36, 1973], [7, 8, 2009]]],
 ];
-// Open until a career starts, unless the player opens or closes it.
+// Closed until the player opens it.
 let pathsOpen = null;
 function presidentPaths() {
-  return `<details class=presidents ${(pathsOpen ?? !careerPath.length) ? "open" : ""}><summary onclick="pathsOpen=!this.parentNode.open">How real presidents got there</summary><div class=presidentGrid>${join(
+  return `<details class=presidents ${pathsOpen ? "open" : ""}><summary onclick="pathsOpen=!this.parentNode.open">Need an example? Copy a real president’s path</summary><div class=presidentGrid>${join(
     presidents.map(([photo, name, won, path], i) => {
       const range = careerRange(path, won);
-      return `<div class=president><img src="card-${photo}.webp" alt=""><div><b>${name}</b><small>First elected ${won}</small></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years, start]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${start}–${start + years}</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
+      return `<div class=president><img src="card-${photo}.webp" alt=""><div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
     }),
   )}</div><p>Main roles only, matched to this game’s job types. Using a path moves its years up to your race.</p></details>`;
 }
@@ -2306,23 +2441,23 @@ function randomCareer() {
 }
 // Setup photo cards, in the same order as resumes: file, person, year they ran, short perk.
 const pathCards = [
-  ["governor", "George W. Bush", 2000, "+3 pts at home"],
-  ["senator", "Barack Obama", 2008, "+$500K"],
-  ["general", "Dwight D. Eisenhower", 1952, "+3 momentum"],
-  ["activist", "Jesse Jackson", 1984, "+12% county turnout"],
-  ["representative", "Shirley Chisholm", 1972, "+8 pts home county"],
-  ["mayor", "Pete Buttigieg", 2020, "+18% county turnout"],
-  ["cabinet", "Hillary Clinton", 2016, "Free debate prep"],
-  ["vice-president", "Richard Nixon", 1960, "+4 momentum, −$250K"],
-  ["legislator", "Abraham Lincoln", 1860, "+5 pts home county"],
-  ["business", "Herbert Hoover", 1928, "+$450K, −2 momentum"],
-  ["newcomer", "Andrew Yang", 2020, "+2 momentum, +$100K"],
+  ["governor", "+3 pts at home"],
+  ["senator", "+$500K campaign cash"],
+  ["general", "+3 momentum"],
+  ["activist", "+12% county turnout"],
+  ["representative", "+8 pts home county"],
+  ["mayor", "+18% county turnout"],
+  ["cabinet", "Free debate prep"],
+  ["vice-president", "+4 momentum, −$250K"],
+  ["legislator", "+5 pts home county"],
+  ["business", "+$450K, −2 momentum"],
+  ["newcomer", "+2 momentum, +$100K"],
 ];
 // Styles in the same order as standings.
 const styleCards = [
-  ["old-guard", "Old Guard", "Joe Biden", 2020, "+$2M and +5 points. Early losses hurt more."],
-  ["new-hope", "New Hope", "Barack Obama", 2008, "Even footing. Standard money and momentum."],
-  ["outsider", "Outsider", "Donald Trump", 2016, "−$1.4M and −6 points. Early wins help more."],
+  ["old-guard", "Old Guard", "+$2M and +5 points. Early losses hurt more."],
+  ["new-hope", "New Hope", "Even footing. Standard money and momentum."],
+  ["outsider", "Outsider", "−$1.4M and −6 points. Early wins help more."],
 ];
 // Vertical focus for faces that sit low or high in the crop.
 const cardFocus = {
@@ -2339,8 +2474,8 @@ const cardFocus = {
   "new-hope": 8,
   "old-guard": 20,
 };
-function photoCard(cls, file, title, who, year, note, act) {
-  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><img src="card-${file}.webp" alt="" width=480 height=432 style="object-position:50% ${cardFocus[file] ?? 30}%"><span class=cardText><b>${title}</b><small>${who} · ${year}</small><i>${note}</i></span></button>`;
+function photoCard(cls, file, title, note, act) {
+  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><img src="card-${file}.webp" alt="" width=480 height=432 style="object-position:50% ${cardFocus[file] ?? 30}%"><span class=cardText><b>${title}</b><i>${note}</i></span></button>`;
 }
 function resumeGrid() {
   careerPath = [];
@@ -2348,8 +2483,8 @@ function resumeGrid() {
   careerYear = 0;
   pathsOpen = null;
   return `<select id=resume hidden><option value=""></option>${join(resumes.map((r, i) => `<option value="${i}">${r[0]}</option>`))}</select><div class=pathGrid>${join(
-    pathCards.map(([file, who, year, perk], i) =>
-      photoCard("pathCard", file, resumes[i][0], who, year, perk, `pickResume(${i})`),
+    pathCards.map(([file, perk], i) =>
+      photoCard("pathCard", file, resumes[i][0], perk, `pickResume(${i})`),
     ),
   )}<button type=button class="pathCard pathRandom" onclick="randomCareer()"><span class=dice>⚄</span><span class=cardText><b>Surprise me</b><small>Build a random career</small></span></button></div><div id=careerBox></div>`;
 }
@@ -2358,8 +2493,8 @@ function styleGrid() {
     standings.map((x) => x[0]),
     1,
   )}</select><div class=styleGrid>${join(
-    styleCards.map(([file, title, who, year, note], i) =>
-      photoCard("styleCard", file, title, who, year, note, `pickStyle(${i})`),
+    styleCards.map(([file, title, note], i) =>
+      photoCard("styleCard", file, title, note, `pickStyle(${i})`),
     ),
   )}</div>`;
 }
@@ -2454,7 +2589,7 @@ function showPicks(career, funds) {
           : `Add ${resumes[i][0]}`;
   });
   if (!career) {
-    $("#careerBox").innerHTML = careerBox(funds);
+    $("#careerBox").innerHTML = careerBox();
     $("#careerQuestion").textContent = careerQuestion();
   } else {
     const localIdx = $("#local").selectedIndex,
@@ -2481,20 +2616,7 @@ function showPicks(career, funds) {
   document
     .querySelectorAll(".styleCard")
     .forEach((b, i) => b.setAttribute("aria-pressed", i === style));
-  const photo = $("#launchPhoto");
-  if (career) {
-    const dc = states[$("#origin").value].code === "DC",
-      careerFile = $("#office").selectedIndex
-        ? "senator"
-        : dc
-          ? "mayor"
-          : "governor";
-    photo.hidden = false;
-    photo.src = `card-${careerFile}.webp`;
-  } else {
-    photo.hidden = picked === "";
-    if (picked !== "") photo.src = `card-${pathCards[picked][0]}.webp`;
-  }
+  showMoney(launchPlan(), funds);
   const dc = states[$("#origin").value].code === "DC",
     careerLabel = $("#office").selectedIndex
       ? "Senate path"
@@ -2505,7 +2627,7 @@ function showPicks(career, funds) {
     $("#who").value.trim() || "Alex Carter",
     career ? careerLabel : picked === "" ? "" : resumes[picked][0],
     styleCards[style][1],
-    money(funds) + " to start",
+    money(funds) + " campaign cash",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -2528,8 +2650,14 @@ function cardCredits() {
   )}`;
 }
 // Political history shown on the candidate profile.
+function moneyRecord() {
+  const picks = g.launchPlan?.money;
+  return picks
+    ? `<h3>Money policies</h3><p>${moneyPolicies.map((p, i) => p.options[picks[i]][1]).join(" · ")}</p>`
+    : "";
+}
 function careerRecord() {
   const path = g.launchPlan?.career;
   if (!path?.length) return "";
-  return `<h3>Political history</h3><p>${path.map(([job, years, from]) => resumes[job][0] + (years ? ", " + (from ? from + "–" + (from + years) : years + " years") : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), 0).filter(([name]) => name !== "Money"))}`;
+  return `<h3>Political history</h3><p>${path.map(([job, years, from]) => resumes[job][0] + (years ? ", " + (from ? from + "–" + (from + years) : years + " years") : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), path, g.launchPlan.money))}`;
 }

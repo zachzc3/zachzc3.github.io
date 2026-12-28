@@ -204,6 +204,7 @@ function model(s, c) {
   share +=
     alignment(c) +
     careerSupport(careerTraits(g.launchPlan?.career), general()) +
+    (general() ? 0 : moneyEffect("primary") / 100) +
     (skill(4) - 1) * 0.003 +
     (g.settings[2] - 1) * 0.007 +
     (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04 +
@@ -725,7 +726,7 @@ function setup(settings = false) {
   pause();
   dialog.close();
   $("main").innerHTML = `<section class=setupScreen><div id=setupForm>
- <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Build your candidate</h1><div class=tools><button id=pickCandidate onclick="setupPage(false)">Candidate</button><button id=pickRules onclick="setupPage(true)">Campaign settings</button></div></div>
+ <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Build your candidate</h1><div class=tools><button id=pickCandidate onclick="setupPage(0)">1 · Candidate</button><button id=pickMoneyPage onclick="setupPage(2)">2 · Money &amp; policies</button><button id=pickRules onclick="setupPage(true)">Campaign settings</button></div></div>
  <div id=candidatePage>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
  <div id=resumeCards><h2 id=careerQuestion aria-live=polite></h2><p class=careerSub>Stack up to 5 roles to shape your record. Your <b>latest role</b> grants its card perk.</p>${resumeGrid()}</div>
@@ -742,8 +743,9 @@ function setup(settings = false) {
  <button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Your home state gets a polling boost. Your home county gets 6 more points before vote adjustments.</p>
  <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label><p id=perk></p>
  <p><button type=button class=link onclick="setupPage(true)">Edit skills, role &amp; rules in Campaign settings →</button></p></details></div></div></div>
+ <div id=moneyPage hidden>${moneyPage()}</div>
  <div id=rulesPage hidden><h2>Campaign settings</h2>${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div>
- <div class=launch><img id=launchPhoto alt="" hidden><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button class=gold id=announce onclick="launch()">Launch campaign →</button></div></div></section>`;
+ <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button class=gold id=announce onclick="setupStep ? launch() : setupPage(2)">Launch campaign →</button></div></div></section>`;
   launchCounties();
   $("#setupForm").onchange = previewCandidate;
   platformOptions();
@@ -834,7 +836,7 @@ function profile() {
     b = backgrounds[g.bg ?? 0];
   modal(
     g.name,
-    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${careerRecord()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${careerRecord()}${moneyRecord()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
   );
 }
 const tactics = [
@@ -966,14 +968,14 @@ const clean = (id, fallback) =>
     .trim() || fallback;
 function scenarioForm() {
   return `<div class="options worldForm"><label>World model<select id=worldType onchange="describeWorld()"><option>2024 baseline</option><option>Remixed coalitions</option><option>Rebuilt America</option></select></label><label>World seed<input id=worldSeed type=number value="${Math.floor(Math.random() * 999999) + 1}"></label><p id=worldHelp>Keep 2024 county returns and electoral votes. The 2028 scenario starts with a December 2026 officeholder snapshot. All outcomes are simulated.</p></div><div class=options><label>Scenario<select id=era><option>2028</option><option>2008 · Recession</option><option>2016 · Trade backlash</option><option>2032 · Green transition</option></select></label></div>
-${expandedForm()}<details><summary>Sandbox rules &amp; platform</summary><div class=options>
+${expandedForm()}<details><summary>Sandbox rules</summary><div class=options>
 <label>Delegate rules<select id=rules><option>Party rules</option><option>Proportional</option><option>Winner takes all</option><option>Ranked choice</option><option>Districts & filing deadlines</option></select></label>
 <label>General election<select id=third><option>Two parties</option><option>Independent challenge</option><option>Ranked choice runoff</option></select></label>
 <label>Party label<input id=partyLabel maxlength=22 placeholder="Use party default"></label>
 <label>Primary calendar<select id=calendarMode><option>Auto · follow world</option><option>Shuffled by seed</option><option>Classic · Iowa first</option><option>Regional sweep</option><option>National primary</option></select></label>
 <label>State formats<select id=stateRules><option>U.S. inspired</option><option>Randomized by seed</option><option>All open primaries</option><option>All closed caucuses</option></select></label>
 <label>Play mode<select id=watch><option>Manage campaign</option><option>Observe AI</option></select></label>
-<label>Starting age<input type=number min=35 max=80 value=46 id=age></label></div><p>Alternate years use fictional conditions and modern boundaries. Custom labels retain the selected party’s voter base.</p>${planks(issues.map(() => 0))}</details>`;
+<label>Starting age<input type=number min=35 max=80 value=46 id=age></label></div><p>Alternate years use fictional conditions and modern boundaries. Custom labels retain the selected party’s voter base.</p></details>`;
 }
 function planks(values) {
   return (
@@ -2111,7 +2113,7 @@ function war() {
           i === 3
             ? pollOrder(stateIndex)
             : button(
-                v + (prices[i] ? " · " + money(prices[i]) : ""),
+                v + (i === 6 && refusesPacs() ? " · ruled out by your pledge" : "") + (prices[i] ? " · " + money(prices[i]) : ""),
                 "work(" + i + ")",
                 g.watch ||
                   !g.ap ||
@@ -2120,12 +2122,14 @@ function war() {
                   g.staff.includes(i) ||
                   (i === 4 && (g.prepared || g.t > 17)) ||
                   (i === 3 && !canSurvey(states[stateIndex])) ||
+                  (i === 6 && refusesPacs()) ||
                   (i === 8 && county < 0),
               ),
         ),
       ),
   );
 }
+const refusesPacs = () => g.launchPlan?.money?.[0] === 0;
 function canSurvey(s) {
   return !(general() ? g.final : g.primary)[s.code] && !surveyWave(s).internal;
 }
@@ -2139,6 +2143,7 @@ function work(i, tier = 1) {
       g.watch)
   )
     return;
+  if (i === 6 && refusesPacs()) return;
   let s = states[stateIndex];
   g.cash -= i === 3 ? pollTiers[tier][1] : prices[i];
   g.ap--;
@@ -2318,6 +2323,7 @@ function settle() {
     recap.rivalAd = g.rival + " launches a heavy ad blitz in " + s.name + ".";
     report += g.rival + " buys ads in " + s.name + ". ";
   }
+  recap.outsideAd = outsideAds();
   const eventLabels = [
     "Union endorsement",
     "Strong interview",
@@ -2325,7 +2331,7 @@ function settle() {
     "Finance scandal",
   ];
   let event =
-    (Math.random() < badNews(careerTraits(g.launchPlan?.career)) ? 2 : 0) +
+    (Math.random() < newsRisk(careerTraits(g.launchPlan?.career)) ? 2 : 0) +
     Math.floor(Math.random() * 2);
   const softened = event > 1 && g.staff.includes(2);
   const rawDelta = [2, 3, -2, -3][event] + (softened ? 2 : 0);
@@ -2335,7 +2341,7 @@ function settle() {
   g.m = clamp(g.m + rawDelta - fatigueDrain(g.m + rawDelta), -12, 14);
   g.news.push(dates[g.t] + " · " + report + eventLabels[event]);
   g.fatigue = Math.max(0, g.fatigue - 3);
-  g.cash += 350;
+  g.cash += 350 + moneyEffect("turn");
   g.ap = g.staff.includes(0) ? 5 : 4;
   recap.mDelta = g.m - startMomentum;
   recap.mEnd = g.m;
@@ -2390,6 +2396,7 @@ function showTurnRecap() {
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
+    r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd}</div>` : "",
     r.eventLabel
       ? `<div class="recapNote ${r.eventDelta >= 0 ? "good" : "bad"}"><b>Campaign wire · ${r.eventLabel}:</b> ${r.eventDelta >= 0 ? "+" : ""}${r.eventDelta} momentum${r.softened ? " (softened by Communications Director)" : ""}.</div>`
       : "",
@@ -3815,12 +3822,18 @@ function photoCredits() {
     `<p>Browse all ${catalog.length} photographs. Each opening draws 18 public appearances and two portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}${cardCredits()}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
   );
 }
-function setupPage(settings) {
-  $("#candidatePage").hidden = settings;
-  $("#rulesPage").hidden = !settings;
-  $("#pickCandidate").className = settings ? "" : "gold";
-  $("#pickRules").className = settings ? "gold" : "";
-  photoAt(settings ? 3 : 0);
+// Setup pages: 0 candidate, 1 campaign settings, 2 money and policies.
+let setupStep = 0;
+function setupPage(page) {
+  setupStep = +page;
+  ["#candidatePage", "#rulesPage", "#moneyPage"].forEach(
+    (id, i) => ($(id).hidden = i !== setupStep),
+  );
+  ["#pickCandidate", "#pickRules", "#pickMoneyPage"].forEach(
+    (id, i) => ($(id).className = i === setupStep ? "gold" : ""),
+  );
+  previewCandidate();
+  photoAt([0, 3, 2][setupStep]);
   window.scrollTo(0, 0);
 }
 function openingQuote(next) {
