@@ -1524,6 +1524,7 @@ function breakDeal(d) {
   );
 }
 function checkPledges() {
+  checkSignatures();
   for (const d of commitments())
     if (d.kind === "policy" && g.platform[d.issue] !== d.side) breakDeal(d);
 }
@@ -2127,7 +2128,7 @@ function moneyPage() {
    ),
  )}</div>
  <div id=moneySummary class=ladderPreview role=status></div>
- <h2>Where you stand on the issues</h2><p class=careerSub>Counties that agree with you give you more support.</p>${planks(issues.map(() => 0))}
+ ${issueCards()}
  <p><button type=button onclick="setupPage(0)">← Back to candidate</button></p>`;
 }
 function pickMoney(i, j) {
@@ -2673,6 +2674,7 @@ function showPicks(career, funds) {
     .querySelectorAll(".styleCard")
     .forEach((b, i) => b.setAttribute("aria-pressed", i === style));
   showMoney(launchPlan(), funds);
+  showIssues();
   const dc = states[$("#origin").value].code === "DC",
     careerLabel = $("#office").selectedIndex
       ? "Senate path"

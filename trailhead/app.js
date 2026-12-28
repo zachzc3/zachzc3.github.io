@@ -328,7 +328,7 @@ function render() {
   let projected = sum(ps, (r) => r.won);
   $("main").innerHTML =
     `<div class="hero row"><div><div class=label>★ &nbsp; ${g.year} &nbsp; / &nbsp; ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} · ${g.done ? "Race complete" : "Campaign HQ"}</h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div><div class=row><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} &nbsp; →</button></div></div>
-${dealAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
@@ -839,7 +839,7 @@ function profile() {
     b = backgrounds[g.bg ?? 0];
   modal(
     g.name,
-    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${biography()}${careerRecord()}${moneyRecord()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${biography()}${careerRecord()}${moneyRecord()}${signatureNote()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
   );
 }
 const tactics = [
@@ -1020,7 +1020,8 @@ function configuration() {
     third: $("#third").selectedIndex,
     watch: !!$("#watch").selectedIndex,
     partyLabel: clean("#partyLabel", $("#party").value),
-    platform: positions(),
+    platform: setupPlatform(),
+    signatures: issuePicks.map((x) => ({ ...x })),
   };
 }
 function universe(config) {
@@ -1110,7 +1111,7 @@ function alignment(c) {
     g.platform.reduce(
       (a, v, i) =>
         a +
-        v *
+        (signatureOn(i) ? 0 : v) *
           c.preferences[i] *
           ((g.year === 2016 && i === 7) ||
           (g.year === 2032 && i === 5) ||
@@ -1118,7 +1119,7 @@ function alignment(c) {
             ? 0.014
             : 0.004),
       0,
-    ) + (g.year === 2008 ? (g.p ? -0.018 : 0.018) : 0)
+    ) + signatureSupport(c) + (g.year === 2008 ? (g.p ? -0.018 : 0.018) : 0)
   );
 }
 function demographics() {
@@ -1305,6 +1306,7 @@ const original = counties.map((c, i) => ({
   source: i,
 }));
 function world() {
+  issueSpread = null;
   initMore();
   setCalendar();
   let seed = g.worldSeed || 1,
@@ -2076,8 +2078,9 @@ function platform() {
           " · Reversing costs their support and 3 momentum.</p>",
       )
       .join("") +
+      signatureNote() +
       planks(g.platform) +
-      "<p>Changes cost one action and one momentum point per changed position. Voters remember reversals.</p>" +
+      "<p>Changes cost one action and one momentum point per changed position. Reversing a signature issue costs a point everywhere for the rest of the campaign.</p>" +
       button("Save positions", "revise()", g.watch || !g.ap || g.done),
   );
 }
@@ -2200,6 +2203,7 @@ function settle() {
   newsRound();
   g.dealAttack = null;
   if (wasGeneral || g.t % 2 === 1) attackDeal();
+  signatureAttack();
   if (g.watch) {
     let s = wasGeneral
       ? states
@@ -2445,8 +2449,16 @@ const debateTopics = [
   ["Trade", "A local factory is closing. What do you tell the workers?", 7],
 ];
 function debateTopic(t) {
-  const i = debateSlots.indexOf(t);
-  return debateTopics[(i + (g.world ? Math.abs(g.worldSeed) % 5 : 0)) % 5];
+  const i = debateSlots.indexOf(t),
+    // Your signature issues come up in the first, third and last debates.
+    owned = [0, 2, 4].slice(0, g.signatures?.length || 0),
+    own = g.signatures?.[owned.indexOf(i)];
+  if (own) return [issues[own.issue][0], debateQuestions[own.issue], own.issue];
+  const first = g.world ? Math.abs(g.worldSeed) % 5 : 0,
+    rest = debateTopics
+      .map((_, k) => debateTopics[(first + k) % 5])
+      .filter((x) => !signatureOn(x[2]));
+  return rest[i - owned.filter((k) => k < i).length];
 }
 function debateDesk() {
   const next = debateSlots.find((t) => t >= g.t && g.debated !== t);
@@ -2481,7 +2493,7 @@ function openDebate() {
   if (choice == null)
     return modal(
       topic + " · Opening answer",
-      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. Changing course costs credibility. Pivoting raises $250K.</p>` +
+      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm scores +3. Reversing scores −3 and costs a point everywhere." : "Changing course costs credibility."} Pivoting raises $250K.</p>` +
         join(options.map((x, i) => button(x, "answerDebate(" + i + ")"))),
     );
   modal(
@@ -2510,7 +2522,7 @@ function debate(choice, tactic = 0) {
       ? null
       : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0];
   let score =
-    (choice === 3 ? -2 : g.platform[k] === choice - 1 ? 2 : -1) +
+    (choice === 3 ? -2 : g.platform[k] === choice - 1 ? (signatureOn(k) ? 3 : 2) : signatureOn(k) ? -3 : -1) +
     (g.prepared ? 2 : 0) -
     Math.min(3, Math.floor(g.fatigue / 3));
   score += skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
@@ -3224,6 +3236,7 @@ function legislate(choice) {
 function cycle(bonus = 0) {
   g.matchups = null;
   g.opponentShift = 0;
+  renewSignatures();
   g.pitched = null;
   g.pitchTurn = null;
   g.ideology = archetype()[1];
