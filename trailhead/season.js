@@ -21,6 +21,10 @@ function broadWinner(s) {
       (g.season && ["FL", "OH"].includes(s.code)))
   );
 }
+// Republican winner-take-all states need this share of the vote. Otherwise they split delegates.
+const sweepShare = () => (g.season ? 0.5 : 0);
+// Offsets the Republican district and winner-take-all rules, which punish a crowded field.
+const partyEdge = () => (g.season && g.p && !g.rules && !general() ? 0.01 : 0);
 const levels = [
   "Political Fantasy",
   "Casual",
@@ -37,7 +41,7 @@ function fieldSetup() {
           "<option " + (i === 2 ? "selected" : "") + ">" + l + "</option>",
       )
       .join("") +
-    "</select></label><p>Higher levels reduce support and weekly income. Realistic uses the standard campaign budget. Ironman also autosaves each move and disables universe export.</p>"
+    "</select></label><p>Higher levels reduce support and weekly income. Realistic uses the standard campaign budget. Every level saves after each move. Ironman is the toughest and turns off universe export.</p>"
   );
 }
 function fieldStart() {
@@ -204,25 +208,27 @@ function biography() {
   );
 }
 function buildAccount(plan) {
-  const i = document.querySelector("#wealth")?.selectedIndex || 0;
-  const base = plan.savings;
-  const [label, assets, home, debt, extra] = [
-    ["Salary saver", 0, 80, 0, 0],
-    ["Student loans", 0, 0, 90, -35],
-    ["Investor", 240, 175, 40, 60],
-    ["Inherited estate", 850, 400, 0, 300],
-  ][i];
+  const [label, , effects] = moneyPolicies[4].options[plan.money[4]],
+    [assets, home, debt] = [
+      [0, 80, 0],
+      [0, 0, 90],
+      [240, 175, 40],
+      [850, 400, 0],
+    ][plan.money[4]];
   plan.account = { label, assets, home, debt };
-  plan.savings = base + extra;
+  plan.savings += effects.savings || 0;
 }
-function interimOffice(i) {
-  const jobs = ["State legislature", "US House", "Governor"];
-  const odds = clamp(
+// Momentum for winning. It beats the safe cabinet post only if you win.
+const interimGain = [3, 5, 7];
+const interimOdds = (i) =>
+  clamp(
     0.72 - i * 0.16 + Math.min(0.15, score() / 10000) + g.m * 0.01,
     0.15,
     0.95,
   );
-  const win = Math.random() < odds;
+function interimOffice(i) {
+  const jobs = ["State legislature", "US House", "Governor"];
+  const win = Math.random() < interimOdds(i);
   g.history.push(
     g.year +
       2 +
@@ -233,13 +239,24 @@ function interimOffice(i) {
       states[g.origin].name,
   );
   if (win) g.interim = { job: jobs[i], year: g.year + 2, bonus: i + 1 };
-  cycle(win ? i + 1 : 0);
+  // Losing a bigger race hurts more.
+  cycle(win ? interimGain[i] : -i - 1);
 }
 function interimChoices() {
   return (
-    "<h3>Run in the midterms</h3><p>Risk a local defeat or return in four years with extra momentum and a stronger home base.</p>" +
+    "<h3>Run in the midterms</h3><p>Win and you return in four years with extra momentum and a stronger home state. Lose and you start the next race behind.</p>" +
     ["State legislature", "US House", "Governor"]
-      .map((n, i) => button(n, "interimOffice(" + i + ")"))
+      .map((n, i) => button(
+          n +
+            " · " +
+            Math.round(interimOdds(i) * 100) +
+            "% chance · win +" +
+            interimGain[i] +
+            ", lose −" +
+            (i + 1) +
+            " momentum",
+          "interimOffice(" + i + ")",
+        ))
       .join("")
   );
 }

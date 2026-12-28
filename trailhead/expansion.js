@@ -2042,11 +2042,21 @@ const moneyPolicies = [
       ["Keep them private", "Keeps tax returns private", { risk: 8, momentum: 3 }, "A clean launch, but reporters keep digging."],
     ],
   },
+  {
+    title: "Where you started",
+    about: "What did you have before your career paid off?",
+    options: [
+      ["Salary saver", "Salary saver", {}, "No bonus or penalty."],
+      ["Student loans", "Student loans", { savings: -35, primary: 0.5 }, "Voters with debt relate to you."],
+      ["Investor", "Investor", { savings: 60, risk: 2 }, "Reporters check your trades."],
+      ["Inherited estate", "Inherited estate", { savings: 300, risk: 4, primary: -0.5 }, "Harder to look like an ordinary voter."],
+    ],
+  },
 ];
-const defaultMoney = [1, 1, 1, 1];
+const defaultMoney = [1, 1, 1, 1, 0];
 let moneyChoice = defaultMoney.slice();
 const moneyEffect = (kind, picks = g.launchPlan?.money || defaultMoney) =>
-  moneyPolicies.reduce((n, p, i) => n + (p.options[picks[i]][2][kind] || 0), 0);
+  moneyPolicies.reduce((n, p, i) => n + (p.options[picks[i] ?? defaultMoney[i]][2][kind] || 0), 0);
 // Cash the plan adds at launch: donors plus the candidate's own share.
 const planCash = (plan) =>
   moneyEffect("start", plan.money) +
@@ -2093,6 +2103,7 @@ function scandalCause() {
 const effectTags = (f, savings) =>
   [
     f.own != null && [f.own ? "+" + money(Math.round(savings * f.own)) + " campaign cash" : "No cash added", !!f.own],
+    f.savings && [(f.savings > 0 ? "+" : "−") + pay(Math.abs(f.savings)) + " savings", f.savings > 0],
     f.start && [(f.start > 0 ? "+" : "−") + pay(Math.abs(f.start)) + " at launch", f.start > 0],
     f.turn && [(f.turn > 0 ? "+" : "−") + pay(Math.abs(f.turn)) + " each turn", f.turn > 0],
     f.ads && ["Free outside ads", true],
@@ -2103,11 +2114,11 @@ const effectTags = (f, savings) =>
 function moneyPage() {
   moneyChoice = defaultMoney.slice();
   return `<h2>Money &amp; policies</h2><p class=careerSub>Decide how you’ll pay for this campaign and where you stand. Every choice has a trade-off.</p>
- <label>Personal finances<select id=wealth onchange="previewCandidate()"><option>Salary saver</option><option>Student loans · −$35K savings</option><option>Investor · +$60K savings</option><option>Inherited estate · +$300K savings</option></select></label><div id=payBox></div>
+ <div id=payBox></div>
  <div class=moneyGrid>${join(
    moneyPolicies.map(
      (p, i) =>
-       `<section class=moneyPolicy><h3>${p.title}</h3><p>${p.about}</p><div class=moneyOptions>${join(
+       `<section class="moneyPolicy ${p.options.length > 3 ? "wide" : ""}"><h3>${p.title}</h3><p>${p.about}</p><div class=moneyOptions>${join(
          p.options.map(
            ([name, , , note], j) =>
              `<button type=button class=ladderCard data-money="${i}-${j}" onclick="pickMoney(${i},${j})"><b>${name}</b><span class=tags></span>${note ? `<span>${note}</span>` : ""}</button>`,
@@ -2188,7 +2199,7 @@ const badNews = (t) =>
   t ? clamp(0.5 + (t.baggage - 20) * 0.004, 0.4, 0.75) : 0.5;
 const plusMinus = (n, digits = 0) =>
   (+n.toFixed(digits) < 0 ? "−" : "+") + Math.abs(n).toFixed(digits);
-function traitRows(t, path, picks) {
+function traitRows(t, path, picks, savings) {
   const total = sum(path, ([job, years]) => careerJobs[job][5] * years);
   return [
     [
@@ -2204,10 +2215,10 @@ function traitRows(t, path, picks) {
       "Higher for newcomers, activists, and shorter Washington tenures; boosts primary appeal.",
     ],
     [
-      "Base savings",
-      clamp(Math.round(Math.sqrt(saved(total) / 4600) * 100), 3, 100),
-      `${pay(saved(total))} saved from ${pay(total)} in pay`,
-      "Your own savings: $50K plus a fifth of your pay from each job. You choose how much goes into the campaign.",
+      "Personal money",
+      clamp(Math.round(Math.sqrt((savings ?? saved(total)) / 4600) * 100), 3, 100),
+      `${pay(savings ?? saved(total))} saved · ${pay(total)} in career pay`,
+      "Your own savings: $50K, a fifth of your pay from each job, and any head start or debt. You choose how much goes into the campaign.",
     ],
     [
       "Baggage",
@@ -2322,7 +2333,7 @@ function careerBox() {
           careerPath[i + 1][0] !== newcomer;
       return `<div class=careerRow><span class="careerNo job${job}">${i + 1}</span><div class=careerName><b>${name}</b><small>${job === newcomer ? "First run for office" : years + (years === 1 ? " year" : " years") + " · " + pay(careerJobs[job][5]) + "/yr"}${i === last ? ' <span class=perkTag>Active perk</span>' : ""}</small></div><div class=careerTrack>${job === newcomer ? "" : careerBar(stop, range, `title="Drag bar to shift years, or drag either edge to resize." onpointerdown="careerDrag(event,${i})"`)}</div><div class=careerDates>${job === newcomer ? "" : `<span>${isOffice(job) ? "Took office" : "Started"}</span>${yearSelect(i, "from")}<span>Left</span>${yearSelect(i, "to")}`}</div><div class=stopTools>${canUp ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i},-1)">↑</button>` : ""}${canDown ? `<button type=button aria-label="Move ${name} later" title="Move later" onclick="careerMove(${i},1)">↓</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
     });
-  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][1]}). You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), careerPath, moneyChoice))}${presidentPaths()}`;
+  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][1]}). You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), careerPath, moneyChoice, launchPlan().savings))}${presidentPaths()}`;
 }
 // Real careers before each president's first win: [job, years, first year].
 const presidents = [
@@ -2346,12 +2357,16 @@ const presidents = [
 // Closed until the player opens it.
 let pathsOpen = null;
 function presidentPaths() {
-  return `<details class=presidents ${pathsOpen ? "open" : ""}><summary onclick="pathsOpen=!this.parentNode.open">Need an example? Copy a presidential candidate’s path</summary><div class=presidentGrid>${join(
-    presidents.map(([photo, name, won, path], i) => {
+  return `<details class=presidents ${pathsOpen ? "open" : ""}><summary onclick="pathsOpen=!this.parentNode.open">Need an example? Copy a presidential candidate’s path</summary>${pathGroup(0, 8)}<details class=morePaths><summary>Show ${presidents.length - 8} presidents</summary>${pathGroup(8)}</details><p>Selected roles only, with years rounded. Business and Cabinet roles include approximate equivalents. Using a path moves its years up to your race.</p></details>`;
+}
+function pathGroup(from, to = presidents.length) {
+  return `<div class=presidentGrid>${join(
+    presidents.slice(from, to).map(([photo, name, won, path], k) => {
+      const i = from + k;
       const range = careerRange(path, won);
-      return `<div class=president>${photo?`<img src="${name==="Ross Perot"?"perot.jpg":name==="Hillary Clinton"?"card-cabinet.webp":"card-"+photo+".webp"}" alt="">`:`<div style="font:700 24px Georgia;color:#163653;background:#e8eff4;padding:16px;text-align:center">${name.split(" ").map(n=>n[0]).join("")}</div>`}<div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
+      return `<div class=president>${photo?`<img src="${name==="Ross Perot"?"perot.jpg":name==="Hillary Clinton"?"card-cabinet.webp":"card-"+photo+".webp"}" alt="">`:`<div class=initials>${name.split(" ").map(n=>n[0]).join("")}</div>`}<div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
     }),
-  )}</div><p>Selected roles only, with years rounded. Business and Cabinet roles include approximate equivalents. Using a path moves its years up to your race.</p></details>`;
+  )}</div>`;
 }
 function borrowPath(i) {
   const [, name, won, path] = presidents[i],
@@ -2695,11 +2710,11 @@ function cardCredits() {
 function moneyRecord() {
   const picks = g.launchPlan?.money;
   return picks
-    ? `<h3>Money policies</h3><p>${moneyPolicies.map((p, i) => p.options[picks[i]][1]).join(" · ")}</p>`
+    ? `<h3>Money policies</h3><p>${moneyPolicies.map((p, i) => p.options[picks[i] ?? defaultMoney[i]][1]).join(" · ")}</p>`
     : "";
 }
 function careerRecord() {
   const path = g.launchPlan?.career;
   if (!path?.length) return "";
-  return `<h3>Political history</h3><p>${path.map(([job, years, from]) => resumes[job][0] + (years ? ", " + (from ? from + "–" + (from + years) : years + " years") : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), path, g.launchPlan.money))}`;
+  return `<h3>Political history</h3><p>${path.map(([job, years, from]) => resumes[job][0] + (years ? ", " + (from ? from + "–" + (from + years) : years + " years") : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), path, g.launchPlan.money, g.launchPlan.savings))}`;
 }

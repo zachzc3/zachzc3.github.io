@@ -210,6 +210,7 @@ function model(s, c) {
     (g.settings[2] - 1) * 0.007 +
     (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04 +
     g.tailwind + (g.season ? [0.042,0.018,0,-0.012,-0.019][g.challenge] : 0) +
+    partyEdge() +
     (general() && g.ticket === s.code ? 0.035 : 0);
   let n =
     c.n *
@@ -631,7 +632,7 @@ function guide() {
     `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win ${fmt(majority())} delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
 <h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
 <p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains 25% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
-<h3>Simulation rules</h3><p>Fictional primary calendar and candidates. ${delegateNote()} The default uses a 15% threshold except for Republican winner-take-all contests from March 21. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
+<h3>Simulation rules</h3><p>Fictional primary calendar and candidates. ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from March 21 a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
   );
 }
@@ -1189,7 +1190,7 @@ function allocation(s, v) {
     general() ||
     ranked ||
     g.rules === 2 ||
-    (!g.rules && broadWinner(s))
+    (!g.rules && broadWinner(s) && v[winner] >= sum(v, (x) => x) * sweepShare())
   )
     a[winner] = n;
   else {
@@ -1418,7 +1419,7 @@ function format(s) {
     caucus,
     access,
     rule: [
-      districtRace(s) ? (g.p ? "District winners + statewide winner" : "District & statewide · 15%") : wta ? "Winner takes all" : g.p && g.season ? "20% threshold" : "15% threshold",
+      districtRace(s) ? (g.p ? "District winners + statewide winner" : "District & statewide · 15%") : wta ? (g.season ? "Winner takes all above 50%" : "Winner takes all") : g.p && g.season ? "20% threshold" : "15% threshold",
       "Proportional",
       "Winner takes all",
       "Ranked runoff",
@@ -3897,7 +3898,7 @@ function menuHelp() {
     `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
  <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
  <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. All polling is simulated.</p>
- <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and winner-take-all states. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
+ <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
  ${button("Back to menu", "dialog.close()")}`,
   );
 }
