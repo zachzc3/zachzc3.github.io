@@ -203,6 +203,7 @@ function model(s, c) {
       : 0);
   share +=
     alignment(c) +
+    careerSupport(careerTraits(g.launchPlan?.career), general()) +
     (skill(4) - 1) * 0.003 +
     (g.settings[2] - 1) * 0.007 +
     (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04 +
@@ -699,6 +700,7 @@ function platformOptions() {
   $("#ideology").selectedIndex = choice;
 }
 function previewCandidate() {
+  $("#resume").value = careerPath.length ? String(careerPath.at(-1)[0]) : "";
   let rank = $("#standing").selectedIndex,
     career = $(".routes button:last-child").classList.contains("active");
   let senate = career && $("#office").selectedIndex === 1;
@@ -722,7 +724,7 @@ function setup(settings = false) {
  <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Build your candidate</h1><div class=tools><button id=pickCandidate onclick="setupPage(false)">Candidate</button><button id=pickRules onclick="setupPage(true)">Campaign settings</button></div></div>
  <div id=candidatePage>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
- <div id=resumeCards><h2>Choose an office or background</h2>${resumeGrid()}</div>
+ <div id=resumeCards><h2>Build your political history</h2>${resumeGrid()}</div>
  <div id=branch class=options hidden><label>First office<select id=local><option>Local council</option><option>State legislature</option></select></label><label>Second office<select id=office><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select></label></div>
  <div class=setupSplit><div><h2>Pick your style</h2>${styleGrid()}</div>
  <div><h2>Make it yours</h2><div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
@@ -826,7 +828,7 @@ function profile() {
     b = backgrounds[g.bg ?? 0];
   modal(
     g.name,
-    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${careerRecord()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
   );
 }
 const tactics = [
@@ -997,7 +999,11 @@ function configuration() {
     worldSeed: Math.trunc(+$("#worldSeed").value) || 1,
     name: clean("#who", "Alex Carter"),
     year: parseInt($("#era").value),
-    age: clamp(+$("#age").value, 35, 80),
+    age: clamp(
+      Math.max(+$("#age").value, $("#branch").hidden ? careerAge(careerPath) : 0),
+      35,
+      80,
+    ),
     localOffice: $("#local").value,
     rules: $("#rules").selectedIndex,
     third: $("#third").selectedIndex,
@@ -2312,7 +2318,9 @@ function settle() {
     "Campaign leak",
     "Finance scandal",
   ];
-  let event = Math.floor(Math.random() * 4);
+  let event =
+    (Math.random() < badNews(careerTraits(g.launchPlan?.career)) ? 2 : 0) +
+    Math.floor(Math.random() * 2);
   const softened = event > 1 && g.staff.includes(2);
   const rawDelta = [2, 3, -2, -3][event] + (softened ? 2 : 0);
   recap.eventLabel = eventLabels[event];
@@ -2478,7 +2486,7 @@ function debate(choice, tactic = 0) {
     (choice === 3 ? -2 : g.platform[k] === choice - 1 ? 2 : -1) +
     (g.prepared ? 2 : 0) -
     Math.min(3, Math.floor(g.fatigue / 3));
-  score += skill(1) - 1;
+  score += skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
   score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
   if (choice === 3) g.cash += 250;
   else g.platform[k] = choice - 1;

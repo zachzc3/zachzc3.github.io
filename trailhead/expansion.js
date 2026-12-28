@@ -850,7 +850,7 @@ const resumes = [
     0,
     1,
   ],
-  ["Business owner", "Self-fund $850K and lose 2 momentum.", 850, -2],
+  ["Business owner", "Self-fund $450K and lose 2 momentum.", 450, -2],
   [
     "Political newcomer",
     "A grassroots announcement adds 2 momentum and $100K.",
@@ -920,6 +920,7 @@ function launchPlan() {
           ? 5
           : 0
       : +$("#resume").value,
+    career: career ? null : careerPath.map((x) => x.slice()),
     place: $("#launchState").selectedIndex,
     county: +$("#launchCounty").value,
     timing: $("#timing").selectedIndex,
@@ -945,7 +946,7 @@ function planPreview(career) {
         ? r[1] + " Launching replaces your saved campaign."
         : r[1];
   }
-  return r[2] + t[2] + ($("#role").selectedIndex === 3 ? 3000 : 0);
+  return r[2] + t[2] + careerCash(plan.career) + ($("#role").selectedIndex === 3 ? 3000 : 0);
 }
 function announceRun() {
   if (!g.launchPlan || g.stage || g.announcement) return;
@@ -965,7 +966,7 @@ function announceRun() {
   if (resume === 5) g.field[town.id] = 0.18;
   if (resume === 6) g.prepared = true;
   if (resume === 8) bump(town.id, 0.05);
-  g.cash += r[2] + t[2];
+  g.cash += r[2] + t[2] + careerCash(g.launchPlan.career);
   g.m += r[3] + t[3];
   g.fatigue += t[4];
   g.lastStop = place;
@@ -1767,7 +1768,7 @@ const quickPicks = [
     name: "Alex Carter",
     party: 0,
     archetype: 1,
-    resume: 0,
+    career: [[0, 4]],
     background: 0,
     home: "IA",
     town: "Polk",
@@ -1777,7 +1778,7 @@ const quickPicks = [
     name: "Jordan Reyes",
     party: 0,
     archetype: 2,
-    resume: 3,
+    career: [[3, 8]],
     background: 0,
     home: "NV",
     town: "Clark",
@@ -1787,7 +1788,10 @@ const quickPicks = [
     name: "Casey Whitfield",
     party: 1,
     archetype: 2,
-    resume: 1,
+    career: [
+      [4, 6],
+      [1, 6],
+    ],
     background: 1,
     home: "SC",
     town: "Greenville",
@@ -1797,7 +1801,7 @@ const quickPicks = [
     name: "Morgan Hale",
     party: 1,
     archetype: 1,
-    resume: 2,
+    career: [[2, 20]],
     background: 3,
     home: "NH",
     town: "Hillsborough",
@@ -1833,7 +1837,7 @@ function quickLaunch(i) {
   platformOptions();
   $("#ideology").selectedIndex = q.archetype;
   $("#background").selectedIndex = q.background;
-  $("#resume").value = String(q.resume);
+  careerPath = q.career.map((x) => x.slice());
   $("#origin").value = String(home);
   towns();
   $("#launchState").selectedIndex = home;
@@ -1948,6 +1952,157 @@ function focusState() {
   el.focus({ preventScroll: true });
 }
 
+// Career builder. Stops run from first job to latest, each [job, years].
+let careerPath = [];
+const newcomer = 10;
+const isOffice = (job) => [0, 1, 4, 5, 6, 7, 8].includes(job);
+// Per year served: experience, authenticity, baggage. Then default years, longest run, $K per year.
+const careerJobs = [
+  [5, -1.2, 1.8, 4, 12, 15],
+  [3.5, -1.2, 1.6, 6, 36, 15],
+  [2, 0.2, 0.4, 20, 36, 0],
+  [1, 1.2, 0.3, 8, 30, 0],
+  [3, -1.2, 1.5, 6, 36, 15],
+  [3.5, -0.4, 1.2, 4, 16, 0],
+  [5, -1.5, 2, 4, 8, 15],
+  [6, -1.5, 1.8, 4, 8, 15],
+  [2, -0.4, 0.8, 6, 20, 0],
+  [0.8, 0, 0.4, 8, 36, 50],
+  [0, 0, 0, 0, 0, 0],
+];
+// Past this many years in business, voters start to distrust the fortune.
+const richYears = 12;
+function careerCash(path) {
+  return path ? sum(path, ([job, years]) => careerJobs[job][5] * years) : 0;
+}
+// Experience, authenticity and baggage from 0 to 100. Null for careers played out in the game and older saves.
+function careerTraits(path) {
+  if (!path?.length) return null;
+  let learned = 6,
+    authentic = 60,
+    baggage = 10;
+  for (const [job, years] of path) {
+    const [exp, real, risk] = careerJobs[job];
+    learned += exp * years;
+    authentic += real * years;
+    baggage += risk * years;
+    if (job === newcomer) {
+      authentic += 20;
+      baggage -= 5;
+    }
+    if (job === 9) {
+      const excess = Math.max(0, years - richYears);
+      authentic -= 2 * excess;
+      baggage += excess;
+    }
+  }
+  return {
+    experience: Math.round(100 * (1 - Math.exp(-learned / 60))),
+    authenticity: Math.round(clamp(authentic, 5, 95)),
+    baggage: Math.round(clamp(baggage, 0, 95)),
+  };
+}
+const debateEdge = (t) =>
+  !t || (t.experience >= 25 && t.experience < 60)
+    ? 0
+    : t.experience < 25
+      ? -1
+      : t.experience < 80
+        ? 1
+        : 2;
+// Authenticity moves primary voters. Experience moves general election voters.
+const careerSupport = (t, gen) =>
+  !t
+    ? 0
+    : gen
+      ? (t.experience - 40) * 0.00025
+      : (t.authenticity - 55) * 0.0005;
+const badNews = (t) =>
+  t ? clamp(0.5 + (t.baggage - 20) * 0.004, 0.4, 0.75) : 0.5;
+const plusMinus = (n, digits = 0) =>
+  (+n.toFixed(digits) < 0 ? "−" : "+") + Math.abs(n).toFixed(digits);
+function traitRows(t, cash) {
+  return [
+    [
+      "Experience",
+      t.experience,
+      `${plusMinus(careerSupport(t, true) * 100, 1)} pts in the general election · ${debateEdge(t) ? plusMinus(debateEdge(t)) : "No change"} in debates`,
+    ],
+    [
+      "Authenticity",
+      t.authenticity,
+      `${plusMinus(careerSupport(t, false) * 100, 1)} pts in primaries`,
+    ],
+    ["Money", clamp(Math.round(cash / 70), 3, 100), money(cash) + " to start"],
+    [
+      "Baggage",
+      t.baggage,
+      `${Math.round(badNews(t) * 100)}% chance each turn’s news is bad`,
+    ],
+  ];
+}
+const careerAge = (path) => 24 + (path ? sum(path, (x) => x[1]) : 0);
+function careerBox(funds) {
+  if (!careerPath.length)
+    return "<p class=careerEmpty><b>Build a career of up to three jobs.</b> Tap photos in the order you held them, then set the years. Long careers bring experience and baggage.</p>";
+  const last = careerPath.length - 1,
+    rich = careerPath.some(([job, years]) => job === 9 && years > richYears),
+    stops = careerPath.map(([job, years], i) => {
+      const name = resumes[job][0],
+        cap = careerJobs[job][4];
+      return `<div class=careerStop><img src="card-${pathCards[job][0]}.webp" alt=""><div><b>${i + 1}. ${name}</b><small>${i === last ? "Latest job" : years > 1 ? "Earlier job" : ""}</small>${
+        cap
+          ? `<span class=years><button type=button aria-label="Fewer years as ${name}" onclick="careerYears(${i},-2)" ${years <= 2 ? "disabled" : ""}>−</button><span>${years} years</span><button type=button aria-label="More years as ${name}" onclick="careerYears(${i},2)" ${years >= cap || careerAge(careerPath) >= 78 ? "disabled" : ""}>+</button></span>`
+          : "<span class=years><span>First run for office</span></span>"
+      }</div><div class=stopTools>${i && job !== newcomer ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i})">←</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
+    });
+  return `<div class=careerGrid><div><h3>Your career</h3><div class=careerStops>${join(stops)}</div><p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big." : last < 2 ? "Tap another photo to add a job. Your latest job gives its card’s bonus." : "Your latest job gives its card’s bonus."} You’ll be ${configuration().age} at launch.</p></div><div><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), funds))}</div></div>`;
+}
+function traitMeters(rows) {
+  return `<div class=traitMeters>${join(
+    rows.map(
+      ([name, value, effect]) =>
+        `<div class="meter ${name.toLowerCase()}"><b>${name}</b><span class=bar><i style="width:${value}%"></i></span><small>${effect}</small></div>`,
+    ),
+  )}</div>`;
+}
+function careerNote(text) {
+  $("#careerNote").textContent = text;
+}
+// Redrawing replaces the buttons, so put keyboard focus back.
+function careerRedraw(label) {
+  previewCandidate();
+  const button = [...document.querySelectorAll("#careerBox button")].find(
+    (b) => b.getAttribute("aria-label") === label,
+  );
+  if (button && !button.disabled) button.focus({ preventScroll: true });
+}
+function careerYears(i, change) {
+  const stop = careerPath[i];
+  stop[1] = clamp(stop[1] + change, 2, careerJobs[stop[0]][4]);
+  careerRedraw(
+    (change > 0 ? "More" : "Fewer") + " years as " + resumes[stop[0]][0],
+  );
+}
+function careerMove(i) {
+  careerPath.splice(i - 1, 0, careerPath.splice(i, 1)[0]);
+  careerRedraw("Move " + resumes[careerPath[i - 1][0]][0] + " earlier");
+}
+function randomCareer() {
+  const jobs = resumes
+    .map((_, i) => i)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 1 + Math.floor(Math.random() * 3));
+  careerPath = [];
+  for (const job of jobs) pickResume(job);
+  for (const stop of careerPath)
+    if (stop[1])
+      stop[1] =
+        2 *
+        (1 +
+          Math.floor((Math.random() * Math.min(16, careerJobs[stop[0]][4])) / 2));
+  previewCandidate();
+}
 // Setup photo cards, in the same order as resumes: file, person, year they ran, short perk.
 const pathCards = [
   ["governor", "George W. Bush", 2000, "+3 pts at home"],
@@ -1959,7 +2114,7 @@ const pathCards = [
   ["cabinet", "Hillary Clinton", 2016, "Free debate prep"],
   ["vice-president", "Richard Nixon", 1960, "+4 momentum, −$250K"],
   ["legislator", "Abraham Lincoln", 1860, "+5 pts home county"],
-  ["business", "Herbert Hoover", 1928, "+$850K, −2 momentum"],
+  ["business", "Herbert Hoover", 1928, "+$450K, −2 momentum"],
   ["newcomer", "Andrew Yang", 2020, "+2 momentum, +$100K"],
 ];
 // Styles in the same order as standings.
@@ -1987,11 +2142,12 @@ function photoCard(cls, file, title, who, year, note, act) {
   return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><img src="card-${file}.webp" alt="" width=480 height=432 style="object-position:50% ${cardFocus[file] ?? 30}%"><span class=cardText><b>${title}</b><small>${who} · ${year}</small><i>${note}</i></span></button>`;
 }
 function resumeGrid() {
+  careerPath = [];
   return `<select id=resume hidden><option value=""></option>${join(resumes.map((r, i) => `<option value="${i}">${r[0]}</option>`))}</select><div class=pathGrid>${join(
     pathCards.map(([file, who, year, perk], i) =>
       photoCard("pathCard", file, resumes[i][0], who, year, perk, `pickResume(${i})`),
     ),
-  )}<button type=button class="pathCard pathRandom" onclick="pickResume(Math.floor(Math.random()*resumes.length))"><span class=dice>⚄</span><span class=cardText><b>Surprise me</b><small>Pick one at random</small></span></button></div>`;
+  )}<button type=button class="pathCard pathRandom" onclick="randomCareer()"><span class=dice>⚄</span><span class=cardText><b>Surprise me</b><small>Build a random career</small></span></button></div><div id=careerBox></div>`;
 }
 function styleGrid() {
   return `<select id=standing hidden>${options(
@@ -2004,7 +2160,17 @@ function styleGrid() {
   )}</div>`;
 }
 function pickResume(i) {
-  $("#resume").value = String(i);
+  const at = careerPath.findIndex(([job]) => job === i);
+  if (at >= 0) careerPath.splice(at, 1);
+  else {
+    // A newcomer has never held office, so the two replace each other.
+    if (i === newcomer) careerPath = careerPath.filter(([j]) => !isOffice(j));
+    else if (isOffice(i))
+      careerPath = careerPath.filter(([j]) => j !== newcomer);
+    if (careerPath.length === 3) return careerNote("Three jobs is the limit. Remove one first.");
+    careerPath.push([i, i === newcomer ? 0 : careerJobs[i][3]]);
+    careerPath.sort((a, b) => (a[0] === newcomer) - (b[0] === newcomer));
+  }
   previewCandidate();
 }
 function pickStyle(i) {
@@ -2015,9 +2181,12 @@ function pickStyle(i) {
 function showPicks(career, funds) {
   const picked = career ? "" : $("#resume").value,
     style = $("#standing").selectedIndex;
-  document
-    .querySelectorAll(".pathCard:not(.pathRandom)")
-    .forEach((b, i) => b.setAttribute("aria-pressed", String(i) === picked));
+  document.querySelectorAll(".pathCard:not(.pathRandom)").forEach((b, i) => {
+    const at = careerPath.findIndex(([job]) => job === i);
+    b.setAttribute("aria-pressed", at >= 0);
+    b.dataset.stop = at + 1;
+  });
+  if (!career) $("#careerBox").innerHTML = careerBox(funds);
   document
     .querySelectorAll(".styleCard")
     .forEach((b, i) => b.setAttribute("aria-pressed", i === style));
@@ -2049,4 +2218,10 @@ function cardCredits() {
       congress("O000167", "Barack Obama as a senator"),
     ].map((x) => "<p>" + x + "</p>"),
   )}`;
+}
+// Political history shown on the candidate profile.
+function careerRecord() {
+  const path = g.launchPlan?.career;
+  if (!path?.length) return "";
+  return `<h3>Political history</h3><p>${path.map(([job, years]) => resumes[job][0] + (years ? ", " + years + " years" : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), 0).filter(([name]) => name !== "Money"))}`;
 }
