@@ -9,6 +9,7 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const scripts = [
   "data.js",
+  "cities.js",
   "officials.js",
   "snapshot.js",
   "expansion.js",
@@ -636,6 +637,31 @@ test("Career artwork preserves the candidate and uses local state flag assets", 
   assert.ok(!c.eval('portrait("",42,[4,1,3,1,1],true,"governor")').includes("263d37"));
 });
 
+test("Mayoral recognition follows city size and protects home-state support", () => {
+  const c=loadGame();
+  c.eval(`start(0,0,0,28,5); g.seed=127; g.launchPlan={career:[[5,4]],resume:5,mayor:{name:"Reno",population:281714,state:"NV"}};
+    const homeNV=states[28], awayIA=states[15];
+    const localResult=poll(homeNV), awayResult=poll(awayIA);
+  `);
+  assert.equal(c.eval("mayorCities['28-5'][0][0]"),"Reno");
+  assert.equal(c.eval("mayorReach()"),.02);
+  assert.ok(c.eval("mayorTier(111520)[1]<mayorReach()"));
+  c.eval("g.mayorWins=1;g.mayorDebates=1");
+  assert.ok(Math.abs(c.eval("mayorReach()")-.13)<1e-9);
+  c.eval("g.launchPlan.career.push([1,6])");
+  assert.equal(c.eval("mayorReach()"),1);
+  c.eval("g.launchPlan.career.pop();g.launchPlan.mayor.population=2390125");
+  assert.equal(c.eval("poll(homeNV).y"),c.eval("localResult.y"));
+  assert.ok(c.eval("awayResult.q < poll(awayIA).q *.021"));
+  assert.ok(c.eval("awayResult.n === poll(awayIA).n && sum(awayResult.v,x=>x)===awayResult.n"));
+  c.eval("g.launchPlan.mayor.population=24999;g.mayorWins=30;g.t=18;g.m=14");
+  assert.equal(c.eval("mayorReach()"),.001);
+  assert.ok(c.eval("states.filter(s=>s!==homeNV).every(s=>poll(s,true).q<.03)"));
+  c.eval("g.launchPlan.mayor.population=2390125");
+  assert.equal(c.eval("mayorReach()"),1);
+  c.eval("delete g.launchPlan.mayor");
+  assert.equal(c.eval("mayorReach()"),1);
+});
 test("UI copy formatting: electorate, world atlas, map captions, and wizard hint", () => {
   const c = loadGame();
   c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); county = -1; demographics();");

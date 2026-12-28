@@ -287,6 +287,7 @@ function campaignEffects() {
       partyEdge();
   return {
     gen,
+    reach: mayorReach(),
     career,
     money,
     shared,
@@ -456,8 +457,8 @@ function render() {
   let next = gen ? "Election Day" : roundTitle(g.t);
   let projected = sum(ps, (r) => r.won);
   $("main").innerHTML =
-    `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div></div>
-${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+    `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div></div>
+${mayorStatus()}${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
@@ -867,6 +868,7 @@ function previewCandidate() {
   $("#resume").value = careerPath.length ? String(careerPath.at(-1)[0]) : "";
   let rank = $("#standing").selectedIndex,
     career = $(".routes button:last-child").classList.contains("active");
+  mayorPicker(career);
   let senate = career && $("#office").selectedIndex === 1;
   let funds =
     planPreview(career) +
@@ -912,6 +914,14 @@ function setup(settings = false) {
  <div class=homeStrip><img id=homeFlag alt=""><div><b id=identityName></b><div id=identityTown></div></div><button class=link onclick="setupPage(0)">Edit character</button></div>
  <div id=resumeCards><h2 id=careerQuestion aria-live=polite></h2><p class=careerSub>Stack up to 5 roles to shape your record. Your <b>latest role</b> grants its card perk.</p>${resumeGrid()}</div>
  <div id=branch hidden>${branchGrid()}</div>
+ <section id=mayorPicker hidden><h2>Where were you mayor?</h2>
+ <div class=fields><label>City or town<select id=mayorCity></select></label>
+ <label id=townNameField hidden>Town name<input maxlength=40 id=townName oninput="previewCandidate()"></label>
+ <div><b id=mayorLocation></b> <button class=link onclick="setupPage(0)">Change county</button></div></div>
+ <div id=mayorWarning role=status></div>
+ <div id=mayorOptions hidden><button type=button onclick="pickResume(0)">Add Governor</button> <button type=button onclick="pickResume(1)">Add U.S. senator</button></div>
+ ${pathHistory()}
+ <small>2024 U.S. Census Bureau population estimates. Recognition is a game rule. Towns under 25,000 face the impossible first-run challenge.</small></section>
  <div class=setupSplit><section><h2>Pick your style</h2>${styleGrid()}</section>
  <section><h2>Campaign launch</h2>
  <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label>
@@ -986,6 +996,14 @@ function launch(confirmed = false) {
   let career = +!$("#branch").hidden;
   if (!$("#age").checkValidity()) { setupPage(false); $("#age").reportValidity(); return; }
   if (!career && $("#resume").value === "") return;
+  const plan=launchPlan();
+  if (localProfile(plan) && mayorTier(plan.mayor.population)[1]<.5 && !confirmed) {
+    const impossible=plan.mayor.population<25000;
+    if (!window.confirm(mayorTitle(plan.mayor)+" · "+(impossible
+        ? "A first-run presidential win is impossible."
+        : "Your national profile is very low. You start with "+pct(mayorTier(plan.mayor.population)[1])+" of normal support outside your state.")+
+      " Run anyway? Cancel to return to your career.")) return setupPage(1);
+  }
   if (
     g.people &&
     !confirmed &&
@@ -1438,6 +1456,7 @@ function poll(s, resolve = false) {
   const effects = campaignEffects(),
     st = stateEffects(s, effects),
     gen = effects.gen,
+    reach = st.isOrigin ? 1 : effects.reach,
     isCaucus = !gen && st.caucusMult === 2,
     roundIdx = !gen && g.rules === 4 ? rounds.findIndex((l) => l.includes(s.code)) : -1,
     missedFiling = !gen && g.rules === 4 && resolve && !g.filed?.[roundIdx];
@@ -1455,6 +1474,7 @@ function poll(s, resolve = false) {
         ? Math.round(n * (0.06 + 0.12 * c.demo.u + 0.04 * noise(i)))
         : 0;
       let y = Math.round(clamp(q, 0.01, 0.99) * (n - third));
+      y = Math.round(y * reach);
       v = [y, n - third - y, third].slice(0, g.third ? 3 : 2);
       if (g.role === 3) {
         let ind = Math.round(
@@ -1468,6 +1488,7 @@ function poll(s, resolve = false) {
               0.93,
             ),
         );
+        ind = Math.round(ind * reach);
         let major = Math.round((n - ind) * (g.p ? c.d : 1 - c.d));
         v = [ind, major, n - ind - major];
       }
@@ -1489,6 +1510,12 @@ function poll(s, resolve = false) {
         ex = Math.round(raw.extra),
         baseQ = raw.baseShare + shift + countyNoise;
       let baseY = Math.round(bn * clamp(base + (baseQ - 0.49) * 0.85, 0.02, 0.97));
+      if (reach < 1) {
+        // Convert unrecognized supporters to rival votes without changing turnout.
+        baseY = Math.round((baseY + ex) * reach);
+        bn += ex;
+        ex = 0;
+      }
       v = [baseY, ...weights.map((w) => Math.floor(((bn - baseY) * w) / total))];
       v[leaderIndex(weights) + 1] += bn - sum(v, (x) => x);
       v[0] += ex;
@@ -2514,6 +2541,7 @@ function settle() {
       });
     }
     let wins = list.filter((s) => primaryWinner(g.primary[s.code]) === 0).length;
+    if (localProfile(g.launchPlan)) g.mayorWins=(g.mayorWins||0)+wins;
     recap.wins = wins;
     recap.totalContests = list.length;
     recap.totalDel = score();
@@ -2829,6 +2857,7 @@ function debate(choice, tactic = 0, closing = null) {
   score += skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
   score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
   score += closingEffect(closing,rival,choice,k);
+  if (score >= 5 && localProfile(g.launchPlan)) g.mayorDebates=(g.mayorDebates||0)+1;
   if (score >= 5) award("stage");
   if (choice === 3) g.cash += 250;
   else g.platform[k] = choice - 1;

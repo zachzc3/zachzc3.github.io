@@ -994,6 +994,7 @@ function launchPlan() {
           ? 5
           : 0
       : +$("#resume").value,
+    mayor: chosenCity(),
     career: career ? null : careerPath.map((x) => x.slice()),
     place: $("#launchState").selectedIndex,
     county: +$("#launchCounty").value,
@@ -1007,6 +1008,7 @@ function planPreview(career) {
   const plan = launchPlan(),
     r = resumes[plan.resume],
     t = launchTimes[plan.timing];
+  mayorPreview(plan);
   $("#resumeCards").hidden = career;
   $("#timingNote").textContent = t[1];
   const missingResume = setupStep === 1 && !career && $("#resume").value === "";
@@ -1054,9 +1056,7 @@ function announceRun() {
       timeZone: "UTC",
     }) +
     " · " +
-    r[0] +
-    " " +
-    g.name +
+    (resume===5 && g.launchPlan.mayor ? g.name + ", " + mayorTitle(g.launchPlan.mayor) + "," : r[0] + " " + g.name) +
     " launches in " +
     c.name +
     ", " +
@@ -2227,7 +2227,7 @@ const effectTags = (f, savings) =>
   ].filter(Boolean);
 function moneyPage() {
   moneyChoice = defaultMoney.slice();
-  return `<h2>Money &amp; policies</h2><p class=careerSub>Decide how you’ll pay for this campaign and where you stand. Every choice has a trade-off.</p>
+  return `<div id=mayorSummary hidden></div><h2>Money &amp; policies</h2><p class=careerSub>Decide how you’ll pay for this campaign and where you stand. Every choice has a trade-off.</p>
  <div id=payBox></div>
  <div class=moneyGrid>${join(
    moneyPolicies.map(
@@ -2441,7 +2441,7 @@ function careerBox() {
     ),
     rows = careerPath.map((stop, i) => {
       const [job, years] = stop,
-        name = resumes[job][0],
+        name = job===5 && chosenCity() ? mayorTitle(chosenCity()) : resumes[job][0],
         canUp = i > 0 && job !== newcomer,
         canDown =
           i < last &&
@@ -2618,7 +2618,7 @@ const pathCards = [
   ["general", "+3 momentum"],
   ["activist", "+12% county turnout"],
   ["representative", "+8 pts home county"],
-  ["mayor", "+18% county turnout"],
+  ["mayor", "+18% county turnout · City size matters"],
   ["cabinet", "Free debate prep"],
   ["vice-president", "+4 momentum, −$250K"],
   ["legislator", "+5 pts home county"],
@@ -2684,6 +2684,7 @@ function pickResume(i) {
     card.addEventListener("blur", settle, { once: true });
   }
   previewCandidate();
+  if (i===5 && at<0) $("#mayorPicker").scrollIntoView({block:"center"});
 }
 function pickStyle(i) {
   $("#standing").selectedIndex = i;
@@ -2783,7 +2784,7 @@ function showPicks(career, funds) {
         : "Governor path";
   $("#launchSummary").textContent = [
     $("#who").value.trim() || "Alex Carter",
-    career ? careerLabel : picked === "" ? "" : resumes[picked][0],
+    career ? careerLabel : picked === "" ? "" : picked==="5" && chosenCity() ? mayorTitle(chosenCity()) : resumes[picked][0],
     styleCards[style][1],
     money(funds) + " campaign cash",
   ]
@@ -2800,5 +2801,96 @@ function moneyRecord() {
 function careerRecord() {
   const path = g.launchPlan?.career;
   if (!path?.length) return "";
-  return `<h3>Political history</h3><p>${path.map(([job, years, from]) => resumes[job][0] + (years ? ", " + (from ? from + "–" + (from + years) : years + " years") : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), path, g.launchPlan.money, g.launchPlan.savings))}`;
+  return `<h3>Political history</h3><p>${path.map(([job, years, from]) => (job===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : resumes[job][0]) + (years ? ", " + (from ? from + "–" + (from + years) : years + " years") : "")).join(" → ")}</p>${traitMeters(traitRows(careerTraits(path), path, g.launchPlan.money, g.launchPlan.savings))}`;
+}
+
+// These recognition levels are game balance settings, not survey estimates.
+function mayorTier(pop) {
+  if (pop < 25000) return ["Impossible", .001];
+  const scale=(from,to,min,max)=>Math.round(10*(min+(max-min)*(pop-from)/(to-from)))/1000;
+  if (pop < 100000) return ["Extreme long shot", scale(25000,100000,.2,.6)];
+  if (pop < 350000) return ["Extreme long shot", scale(100000,350000,.6,2.5)];
+  if (pop < 500000) return ["Long shot", scale(350000,500000,2.5,50)];
+  if (pop < 1000000) return ["Uphill race", scale(500000,1000000,50,80)];
+  if (pop < 2000000) return ["Competitive", scale(1000000,2000000,80,100)];
+  return ["National profile", 1];
+}
+function localProfile(plan) {
+  return plan?.mayor && !plan.career?.some(([job])=>[0,1,2,4,6,7].includes(job));
+}
+function mayorReach() {
+  const plan=g.launchPlan;
+  if (!localProfile(plan) || g.year!==g.startYear) return 1;
+  const [tier,base]=mayorTier(plan.mayor.population);
+  if (tier==="Impossible") return base;
+  const earned=(g.mayorWins||0)*.08+(g.mayorDebates||0)*.03;
+  return Math.min(1,base+earned);
+}
+function mayorTitle(city) {
+  return "Mayor of "+city.name+", "+city.state;
+}
+function mayorPicker(career) {
+  const box=$("#mayorPicker"), sel=$("#mayorCity");
+  const state=states[$("#origin").selectedIndex], county=state.cs[+$("#town").value];
+  const enabled=career ? state.code==="DC" && !$("#office").selectedIndex : careerPath.some(([job])=>job===5);
+  // Keep the city choice next to the roles, above the editable timeline.
+  const parent=career ? $("#branch") : $("#resumeCards");
+  if (box.parentNode!==parent) parent.insertBefore(box,career ? null : $("#careerBox"));
+  box.hidden=!enabled;
+  if (!enabled) return;
+  const key=county.id;
+  if (sel.dataset.county!==key) {
+    sel.dataset.county=key;
+    const choices=mayorCities[key]||[];
+    sel.innerHTML=choices.map(([name,pop],i)=>`<option value="${i}">${name} · ${fmt(pop)}</option>`).join("")+
+      '<option value="-1">Other small town · under 25,000</option>';
+    $("#townName").value="";
+  }
+  $("#townNameField").hidden=sel.value!=="-1";
+  $("#mayorLocation").textContent=county.name+" · "+state.name;
+}
+function chosenCity() {
+  const box=$("#mayorPicker");
+  if (!box || box.hidden) return null;
+  const sel=$("#mayorCity"), state=states[$("#origin").selectedIndex];
+  const [name,population]=mayorCities[sel.dataset.county]?.[+sel.value] ||
+    [clean("#townName","Small town in "+state.cs[+$("#town").value].name),0];
+  return {name,population,state:state.code};
+}
+function pathHistory() {
+  return `<aside class=pathHistory><b>How presidents got there</b>
+    <p>Of the 21 people who first became U.S. president from 1901 through 2025, <b>8 had been state governors</b> and <b>7 had served in the U.S. Senate</b>.</p>
+    <p>Calvin Coolidge started in local politics. After serving as mayor of Northampton, he went on to the Massachusetts Senate, lieutenant governor, governor and vice president.</p>
+    <details><summary>Who’s counted? See sources</summary>
+    <p>Each person counts once, including presidents who took office by succession. Only earlier service counts.</p>
+    <p><b>State governors</b> · Theodore Roosevelt, Woodrow Wilson, Calvin Coolidge, Franklin Roosevelt, Jimmy Carter, Ronald Reagan, Bill Clinton and George W. Bush.</p>
+    <p><b>U.S. senators</b> · Warren Harding, Harry Truman, John Kennedy, Lyndon Johnson, Richard Nixon, Barack Obama and Joe Biden.</p>
+    <a href="https://www.senate.gov/senators/SenatorsWhoBecamePresident.htm" target="_blank" rel="noopener">U.S. Senate</a> ·
+    <a href="https://millercenter.org/president" target="_blank" rel="noopener">Miller Center presidential biographies</a> ·
+    <a href="https://millercenter.org/president/coolidge/life-before-the-presidency" target="_blank" rel="noopener">Coolidge’s career</a></details></aside>`;
+}
+function mayorPreview(plan) {
+  const summary=$("#mayorSummary");
+  summary.hidden=!plan.mayor;
+  if (!plan.mayor) return;
+  const city=plan.mayor, [tier,base]=mayorTier(city.population);
+  const local=localProfile(plan), low=local && base<.5;
+  const heading=low ? "Warning · Your national profile is too small" : mayorTitle(city);
+  const detail=!local ? "Your higher-profile role removes the mayoral recognition penalty." :
+    base===1 ? "Your city gives you national visibility. No recognition penalty applies." :
+    tier==="Impossible" ? "You cannot win the presidency on your first run from a town under 25,000. Even a strong debate cannot lift your out-of-state reach above "+pct(base)+" of normal support." :
+    `Outside your home state, you start with <b>${pct(base)} of your usual support</b>. A candidate who would poll at 20% there starts near ${pct(base*.2)}. Each primary win restores 8 points of reach and a debate score of +5 or better restores 3.`;
+  const html=`<strong>${heading}</strong><p>${low ? mayorTitle(city)+" · "+tier+". " : ""}${detail}</p>
+    ${low ? "<p>Keep Mayor on your résumé and add Governor or U.S. senator before running to remove the penalty. You can also run now to build experience.</p>" : ""}`;
+  const options=$("#mayorOptions");
+  options.hidden=!low || !plan.career || plan.career.length>=careerLimit || city.state==="DC";
+  for(const el of [$("#mayorWarning"),summary]) {
+    el.className="mayorNotice"+(local && base<.5?" severe":"");
+    if(el.innerHTML!==html) el.innerHTML=html;
+  }
+}
+function mayorStatus() {
+  if (!localProfile(g.launchPlan) || g.year!==g.startYear) return "";
+  return `<div class=dispatch><b>National name recognition · ${pct(mayorReach())} reach</b>
+    ${mayorTier(g.launchPlan.mayor.population)[0]==="Impossible"?"Small-town challenge · First run cannot win":"Primary wins +8 · Strong debates +3 · Maximum 100%"} · No home-state penalty</div>`;
 }
