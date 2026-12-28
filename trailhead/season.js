@@ -67,9 +67,10 @@ function fieldSetup() {
     "</div><p>Higher levels reduce support and turn income. Realistic uses the standard campaign budget. Every level saves after each move.</p>"
   );
 }
-function fieldStart() {
+function fieldStart(slot=null) {
   if (!g.season) return;
   g.people.forEach((p, i) => {
+    if(slot!==null && i!==slot) return;
     const roll = (n) => Math.floor((noise(i * 113 + n) + 0.5) * 10000);
     p.name = officialName(800 + i + roll(2) * 32);
     if (p.name === g.name) p.name += " Jr.";
@@ -196,7 +197,7 @@ function biography() {
     "<p>" +
     g.name +
     " · " +
-    g.age +
+    currentAge() +
     " years old · " +
     s.name +
     " · " +

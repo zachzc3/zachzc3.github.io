@@ -456,7 +456,7 @@ function render() {
   let next = gen ? "Election Day" : roundTitle(g.t);
   let projected = sum(ps, (r) => r.won);
   $("main").innerHTML =
-    `<div class="hero row"><div><div class=label>★ &nbsp; ${g.year} &nbsp; / &nbsp; ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} · ${g.done ? "Race complete" : "Campaign HQ"}</h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div><div class=row><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} &nbsp; →</button></div></div>
+    `<div class="hero row"><div>${playerPortrait()}<div class=label>★ &nbsp; ${g.year} &nbsp; / &nbsp; ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} · ${g.done ? "Race complete" : "Campaign HQ"}</h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div><div class=row><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} &nbsp; →</button></div></div>
 ${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
@@ -869,31 +869,34 @@ function previewCandidate() {
     ($("#background").selectedIndex === 1 ? 1200 : 0) +
     (career ? (senate ? 500 : 1000) : 0);
   showPicks(career, funds);
+  refreshIdentity(career);
   $("#typeHelp").textContent = typeNote(
     campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
   );
 }
 function setup(settings = false) {
-  stopReel();
   pause();
   dialog.close();
   $("main").innerHTML = `<section class=setupScreen><div id=setupForm>
  <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1>Build your candidate</h1><div class=tools><button id=pickCandidate onclick="setupPage(0)">1 · Candidate</button><button id=pickMoneyPage onclick="setupPage(2)">2 · Money &amp; policies</button><button id=pickRules onclick="setupPage(true)">Campaign settings</button></div></div>
  <div id=candidatePage>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
+ <div class=identity><div id=portrait></div><div><div class=fields><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
+ <label>Starting age<input type=number required min=35 max=80 value=46 id=age oninput="previewCandidate()"></label>
+ <label>Education<select id=education><option>High school</option><option>Trade school</option><option selected>College</option><option>Graduate school</option><option>Law school</option></select></label> <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label></div>
+ <p id=ageNote aria-live=polite></p><p id=perk></p><div class=fields>${editor()}</div></div></div>
  <div id=resumeCards><h2 id=careerQuestion aria-live=polite></h2><p class=careerSub>Stack up to 5 roles to shape your record. Your <b>latest role</b> grants its card perk.</p>${resumeGrid()}</div>
  <div id=branch hidden>${branchGrid()}</div>
  <div class=setupSplit><div><h2>Pick your style</h2>${styleGrid()}</div>
- <div><h2>Make it yours</h2><div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
+ <div><h2>Political identity</h2><div class=options>
  <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
  <label>Political lane<select id=ideology><option></option><option selected></option></select></label>
  <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label></div>
  <p id=typeHelp></p>
- <details class=moreSetup><summary>More options · launch plan, hometown, background</summary>
+ <details class=moreSetup><summary>More options · launch plan and hometown</summary>
  ${launchPanel()}
  <div class=options><label>Home county<select id=town></select></label><label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label></div>
  <button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Your home state gets a polling boost. Your home county gets 6 more points before vote adjustments.</p>
- <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label><p id=perk></p>
  <p><button type=button class=link onclick="setupPage(true)">Edit skills, role &amp; rules in Campaign settings →</button></p></details></div></div></div>
  <div id=moneyPage hidden>${moneyPage()}</div>
  <div id=rulesPage hidden><h2>Campaign settings</h2>${fieldSetup()}${scenarioForm()}<button onclick="setupPage(false)">← Candidate setup</button></div>
@@ -949,7 +952,6 @@ function perk() {
   $("#perk").textContent = backgrounds[$("#background").selectedIndex][1];
 }
 function route(i) {
-  photoAt(i ? 1 : 0);
   document
     .querySelectorAll(".routes button")
     .forEach((b, j) => b.classList.toggle("active", i === j));
@@ -958,6 +960,7 @@ function route(i) {
 }
 function launch(confirmed = false) {
   let career = +!$("#branch").hidden;
+  if (!$("#age").checkValidity()) { setupPage(false); $("#age").reportValidity(); return; }
   if (!career && $("#resume").value === "") return;
   if (
     g.people &&
@@ -989,7 +992,7 @@ function profile() {
     b = backgrounds[g.bg ?? 0];
   modal(
     g.name,
-    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${biography()}${careerRecord()}${moneyRecord()}${signatureNote()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+    `${playerPortrait()}<h3>${["High school","Trade school","College","Graduate school","Law school"][g.education] || "Career record"} · ${b[0]}</h3>${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${biography()}${careerRecord()}${moneyRecord()}${signatureNote()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
   );
 }
 const tactics = [
@@ -1014,7 +1017,7 @@ function career() {
         : g.senate
           ? "U.S. Senate"
           : "Governor",
-    year = g.year - (local ? 8 : 4);
+    year = g.year - g.age + currentAge();
   let bonus = (i) =>
     [local ? 2.8 : 1.1, 1.9, 2, 2.2, 3, 1.8, 2, 2][i] + (i === g.bg ? 2 : 0);
   let rows = s.cs.map((x) => {
@@ -1043,7 +1046,7 @@ function career() {
     : sum(rows, (r) => r.q * r.n) / sum(rows, (r) => r.n);
   let remaining = limit - g.moves.length;
   $("main").innerHTML =
-    `<section class=career><div class="hero row"><div><div class=label>★ ${year} · Political career · Step ${g.stage} of 3</div><h1>${office} campaign</h1><button class=link onclick="profile()">${g.name} · ${backgrounds[g.bg][0]} →</button></div><button class=gold id=vote ${remaining ? "disabled" : ""}>Election night →</button></div>
+    `<section class=career><div class="hero row"><div>${playerPortrait()}<div class=label>★ ${year} · Age ${currentAge()} · Step ${g.stage} of 3</div><h1>${office} campaign</h1><button class=link onclick="profile()">${g.name} · ${backgrounds[g.bg][0]} →</button></div><button class=gold id=vote ${remaining ? "disabled" : ""}>Election night →</button></div>
  <section class=grid><article><div class="pad row"><h2>${local ? c.name + ", " + s.code : s.name}</h2><b>${pct(q)} support</b></div><div class=map><svg id=region>${s.cs.map((x, i) => `<path d="${x.path}" fill="${local && x !== c ? "#dae2e4" : shade(rows[i].q)}" stroke="white" vector-effect="non-scaling-stroke"><title>${x.name} · ${pct(rows[i].q)}</title></path>`).join("")}<path d="${c.path}" fill="none" stroke="#172c3b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>
  <div class=pad><h2>Road to the White House</h2><p>${local ? "Win a seat in your home community to advance." : "Your local record gives you four extra points in your home county. Win statewide to unlock your presidential launch bonus."}</p><hr><p>Win more than 50% of the vote. Election night can shift support by up to three points in either direction.</p></div></article>
  <article class=pad><div class=row><h2>Campaign plan</h2><span class=badge>${remaining} moves left</span></div><p>${remaining ? "Choose a tactic each turn." : "Your campaign is ready. Select Election night."}</p><div class=actions>${tactics.map((t, i) => `<button onclick="g.moves.push(${i});render()" ${!remaining || g.moves.includes(i) ? "disabled" : ""}><div>${t}<p>${g.moves.includes(i) ? "Completed" : i === g.bg ? "Background bonus included" : i === 6 ? "Stronger in small counties" : i === 7 ? "Stronger in large counties" : i === 5 ? "Stronger on friendly turf" : "All voters"}</p></div><b>+${bonus(i).toFixed(1)}${i >= 5 ? "*" : ""}</b></button>`).join("")}</div><p>* Base points vary by county.</p></article></section></section>`;
@@ -1057,6 +1060,7 @@ function career() {
     let share = q + (Math.random() - 0.5) * 0.06,
       win = share > 0.5;
     g.moves = [];
+    if (!win) g.history.push(year+" · Lost "+office+" with "+pct(share));
     if (win) {
       g.history.push(year + " · " + office + " won with " + pct(share));
       g.stage = local ? 2 : 0;
@@ -1128,7 +1132,7 @@ ${expandedForm()}<details><summary>Sandbox rules</summary><div class=options>
 <label>Primary calendar<select id=calendarMode><option>Auto · follow world</option><option>Shuffled by seed</option><option>Classic · Iowa first</option><option>Regional sweep</option><option>National primary</option></select></label>
 <label>State formats<select id=stateRules><option>U.S. inspired</option><option>Randomized by seed</option><option>All open primaries</option><option>All closed caucuses</option></select></label>
 <label>Play mode<select id=watch><option>Manage campaign</option><option>Observe AI</option></select></label>
-<label>Starting age<input type=number min=35 max=80 value=46 id=age></label></div><p>Alternate years use fictional conditions and modern boundaries. Custom labels retain the selected party’s voter base.</p></details>`;
+</div><p>Alternate years use fictional conditions and modern boundaries. Custom labels retain the selected party’s voter base.</p></details>`;
 }
 function planks(values) {
   return (
@@ -1160,16 +1164,10 @@ function configuration() {
     worldSeed: Math.trunc(+$("#worldSeed").value) || 1,
     name: clean("#who", "Alex Carter"),
     year: parseInt($("#era").value),
-    age: clamp(
-      Math.max(
-        Number.isFinite(+$("#age").value) && +$("#age").value > 0
-          ? +$("#age").value
-          : 46,
-        $("#branch").hidden ? careerAge(careerPath) : 0,
-      ),
-      35,
-      80,
-    ),
+    look: appearance(),
+    education: $("#education").selectedIndex,
+    firstAge: +$("#age").value,
+    age: $("#branch").hidden ? Math.max(35,+$("#age").value,careerAge(careerPath)) : Math.max(35,+$("#age").value+8),
     localOffice: $("#local").value,
     rules: $("#rules").selectedIndex,
     third: $("#third").selectedIndex,
@@ -1536,7 +1534,6 @@ function world() {
       sharedTV.find(([label, areas]) =>
         areas[code]?.split("|").includes(c.name),
       )?.[0] || code + " · " + original[i].zone;
-
     c.marketId = Array.from(c.tv).reduce(
       (n, x) => (31 * n + x.charCodeAt(0)) >>> 0,
       0,
@@ -2243,7 +2240,6 @@ function visitStop(i, index = 0) {
     `<h3>${a.label}</h3><p>${a.note}</p><p>${stopEffect(a)}</p>${button("View " + e.state.name, "dialog.close()")}`,
   );
 }
-
 function toolbar() {
   return `<div class=dispatch><span><b>${["2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · </b>${g.news.at(-1) || g.partyLabel + " · " + (g.watch ? "Observer mode" : "Choose a state to plan your first moves.")}</span>${g.lastRecap ? '<button class=link onclick="showTurnRecap()">Last turn recap →</button>' : ""}</div>`;
 }
@@ -2324,7 +2320,7 @@ function war() {
           i === 3
             ? pollOrder(stateIndex)
             : button(
-                (i === 5 ? oppoEffectLabel() : v) +
+                (i < 3 || i===6 || i===9 ? portrait(v) : "") + (i === 5 ? oppoEffectLabel() : v) +
                   (i === 6 && refusesPacs() ? " · ruled out by your pledge" : "") +
                   (i === 5 && g.oppoTurn === g.t ? " · used this turn" : "") +
                   (prices[i] ? " · " + money(prices[i]) : ""),
@@ -2478,7 +2474,6 @@ function settle() {
         topCounty: s.cs[topIdx]?.name || "",
       });
     }
-
     let wins = list.filter((s) => primaryWinner(g.primary[s.code]) === 0).length;
     recap.wins = wins;
     recap.totalContests = list.length;
@@ -2759,7 +2754,7 @@ function openDebate() {
   if (choice == null)
     return modal(
       topic + " · Opening answer",
-      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm scores +3. Reversing scores −3 and costs " + issueWeight.broken + " points everywhere." : "Changing course costs credibility."} Pivoting raises $250K.</p>` +
+      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p>${portrait("Moderator")}<small>DEBATE MODERATOR</small><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm scores +3. Reversing scores −3 and costs " + issueWeight.broken + " points everywhere." : "Changing course costs credibility."} Pivoting raises $250K.</p>` +
         join(options.map((x, i) => button(x, "answerDebate(" + i + ")"))),
     );
   modal(
@@ -2896,7 +2891,7 @@ function officials(i = stateIndex) {
  ${join(
    list.map((x, j) => {
      const t = termsFor(i, j);
-     return `<div class="row line"><span><b>${x.name} (${x.party})</b><br>${x.role} · ${x.backing ? "Endorsed in game" : x.walked ? "Withdrew support" : (x.contact || 0) + " / " + (threshold(x) + 1) + " trust"}<p>${t.policy}${t.favor ? " · Aligned pledge" : ""}</p></span>${button(x.contact ? "Negotiate" : "Meet · 1 action", (x.contact ? "offerPanel(" : "meet(") + i + "," + j + ")", locked || !canTalk(x) || (!x.contact && !g.ap))}</div>`;
+     return `<div class="row line"><span>${portrait(x.name)}<b>${x.name} (${x.party})</b><br>${x.role} · ${x.backing ? "Endorsed in game" : x.walked ? "Withdrew support" : (x.contact || 0) + " / " + (threshold(x) + 1) + " trust"}<p>${t.policy}${t.favor ? " · Aligned pledge" : ""}</p></span>${button(x.contact ? "Negotiate" : "Meet · 1 action", (x.contact ? "offerPanel(" : "meet(") + i + "," + j + ")", locked || !canTalk(x) || (!x.contact && !g.ap))}</div>`;
    }),
  )}`,
   );
@@ -3029,7 +3024,7 @@ function convention() {
     settled = Math.max(...a) >= majority(),
     rivalWon = settled && leaderIndex(a) !== 0;
   $("main").innerHTML =
-    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><p>First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises.</p><h2>${settled ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : "Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands."}</p>${!settled ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)") : join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div></article>`;
+    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><p>First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises.</p><h2>${settled ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : "Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands."}</p>${!settled ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)") : join(g.people.map((p, i) => button(portrait(p.name,p.age) + p.name + " · " + p.home + " · " + a[i + 1] + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div></article>`;
 }
 // A rival who won more delegates than you won't hand them over.
 const leadsYou = (i) => totals()[i + 1] > totals()[0];
@@ -3441,7 +3436,7 @@ function government() {
     "Supreme Court vacancy",
   ];
   $("main").innerHTML =
-    `<div class=hero><div class=label>Term ${g.terms} · ${g.year + g.termYear}</div><h1>President ${g.name}</h1></div><article class=pad><div class=tools><b>Approval ${g.approval}%</b><b>Growth ${g.growth}%</b><b>House ${g.house}/435</b><b>Senate ${g.senators}/100</b>${button("Congress", "legislature()")}${button("Promises", "dealBook()")}${button("History", "historyBook()")}</div><hr>
+    `<div class=hero><div class=label>Term ${g.terms} · ${g.year + g.termYear}</div>${playerPortrait()}<h1>President ${g.name}</h1></div><article class=pad><div class=tools><b>Approval ${g.approval}%</b><b>Growth ${g.growth}%</b><b>House ${g.house}/435</b><b>Senate ${g.senators}/100</b>${button("Congress", "legislature()")}${button("Promises", "dealBook()")}${button("History", "historyBook()")}</div><hr>
  ${g.termYear > 4 ? "<h2>Legacy score · " + (g.approval + g.laws.length * 8 + g.judges * 5) + "</h2>" + (g.terms < 2 ? button("Run for reelection", "cycle(Math.round((g.approval-50)/3))") : g.role === 5 ? button("Pass the torch", "successor()") : button("Retire and review", "historyBook()")) : `<h2>${events[g.termYear - 1]}</h2><p>Choose an annual priority. A compromise wins more votes but costs two approval points. Midterms follow year two.</p><div class=tools><select id=bill>${join(issues.map((x) => "<option>" + x[0] + "</option>"))}</select>${button("Push party bill", "legislate(0)")}${button("Negotiate compromise", "legislate(1)")}${button(["Cut spending", "Stimulus package", "Negotiate ceasefire", "Appoint justice"][g.termYear - 1], "legislate(2)")}</div>`}</article><article class="pad hero"><h2>Presidential record</h2>${join(
    g.history
      .slice(-7)
@@ -3587,6 +3582,14 @@ function cycle(bonus = 0) {
   g.delegateCounts = null;
   g.season=true
   g.challenge??=2;g.callLog=[]
+  // Retain returning rivals and give retiring candidates a new generation of challengers.
+  g.people.forEach((p,i)=>{
+    if (p.age < 76) return;
+    const retired = p.name;
+    g.people[i] = {active:p.active, power:p.power, record:[], relation:0, trust:60};
+    fieldStart(i);
+    g.history.push(g.year+" · "+retired+" retired. "+g.people[i].name+" entered the field.");
+  });
   if(g.interim?.year===g.year-2)g.boost[states[g.origin].code]=g.interim.bonus*.018
   for(const p of g.people)if(p.reason){p.warChest=1600+Math.floor(Math.random()*2200);p.exposed=false}
   g.legacyPool = false;
@@ -3669,339 +3672,6 @@ function exportVotes() {
     }
   download(lines.join("\n"), "county-results.csv");
 }
-const archives = [
-  [
-    "barack-obama.webp",
-    "2012",
-    "Barack Obama delivers the State of the Union",
-    "Washington, D.C.",
-    50,
-    34,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p012412ps-0716.jpg",
-  ],
-  [
-    "bill-clinton.webp",
-    "1993\u20132001",
-    "Bill Clinton",
-    "42nd president",
-    49,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Bill_Clinton.jpg",
-  ],
-  [
-    "donald-trump.webp",
-    "2017\u201321 & 2025\u2013",
-    "Donald Trump",
-    "45th & 47th president",
-    50,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Official_Presidential_Portrait_of_President_Donald_J._Trump_%282025%29.jpg",
-  ],
-  [
-    "joe-biden.webp",
-    "2021\u201325",
-    "Joe Biden speaks at the White House",
-    "46th president",
-    52,
-    30,
-    "https://bidenwhitehouse.archives.gov/wp-content/uploads/2025/01/Hero-Photo-30001.jpg",
-  ],
-  [
-    "john-f-kennedy.webp",
-    "1961\u201363",
-    "John F. Kennedy",
-    "35th president",
-    45,
-    9,
-    "https://commons.wikimedia.org/wiki/File:John_F._Kennedy%2C_White_House_color_photo_portrait.jpg",
-  ],
-  [
-    "dallas.jpg",
-    "1984",
-    "Ronald Reagan and George H. W. Bush at the Republican convention",
-    "Dallas",
-    51,
-    30,
-    "https://commons.wikimedia.org/wiki/File:President_Reagan_and_Vice-President_Bush_at_the_Republican_National_Convention%2C_Dallas%2C_TX_-_NARA_-_198555.jpg",
-  ],
-  [
-    "ronald-reagan.webp",
-    "1981\u201389",
-    "Ronald Reagan",
-    "40th president",
-    55,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Official_Portrait_of_President_Reagan_1981.jpg",
-  ],
-  [
-    "franklin-d-roosevelt.webp",
-    "1933\u201345",
-    "Franklin D. Roosevelt",
-    "32nd president",
-    54,
-    9,
-    "https://commons.wikimedia.org/wiki/File:FDR-1944-Campaign-Portrait_%283x4_retouched%2C_cropped%29.jpg",
-  ],
-  [
-    "george-w-bush.webp",
-    "2001\u201309",
-    "George W. Bush",
-    "43rd president",
-    50,
-    9,
-    "https://commons.wikimedia.org/wiki/File:George-W-Bush.jpeg",
-  ],
-  [
-    "jimmy-carter.webp",
-    "1977\u201381",
-    "Jimmy Carter",
-    "39th president",
-    50,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Jimmy_Carter_%28cropped%29.jpg",
-  ],
-  [
-    "george-h-w-bush.webp",
-    "1989\u201393",
-    "George H. W. Bush",
-    "41st president",
-    47,
-    9,
-    "https://commons.wikimedia.org/wiki/File:George_H._W._Bush_presidential_portrait_%28cropped_5%29.jpg",
-  ],
-  [
-    "lyndon-b-johnson.webp",
-    "1963\u201369",
-    "Lyndon B. Johnson",
-    "36th president",
-    48,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Lyndon_B._Johnson%2C_photo_portrait%2C_color_%283x4_cropped%29%282%29.jpg",
-  ],
-  [
-    "richard-nixon.webp",
-    "1969\u201374",
-    "Richard Nixon",
-    "37th president",
-    53,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Richard_Nixon_presidential_portrait_%282%29.jpg",
-  ],
-  [
-    "gerald-ford.webp",
-    "1974\u201377",
-    "Gerald Ford",
-    "38th president",
-    54,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Gerald_Ford_presidential_portrait_%28cropped%29.jpg",
-  ],
-  [
-    "dwight-d-eisenhower.webp",
-    "1953\u201361",
-    "Dwight D. Eisenhower",
-    "34th president",
-    50,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Dwight_D._Eisenhower%2C_official_photo_portrait%2C_May_29%2C_1959.jpg",
-  ],
-  [
-    "harry-s-truman.webp",
-    "1945\u201353",
-    "Harry S. Truman",
-    "33rd president",
-    48,
-    9,
-    "https://commons.wikimedia.org/wiki/File:TRUMAN_58-766-06_%28cropped%29.jpg",
-  ],
-  [
-    "herbert-hoover.webp",
-    "1929\u201333",
-    "Herbert Hoover",
-    "31st president",
-    56,
-    9,
-    "https://commons.wikimedia.org/wiki/File:President_Hoover_portrait.jpg",
-  ],
-  [
-    "calvin-coolidge.webp",
-    "1923\u201329",
-    "Calvin Coolidge",
-    "30th president",
-    48,
-    9,
-    "https://commons.wikimedia.org/wiki/File:President_Calvin_Coolidge%2C_1924_portrait_photograph_%283x4_cropped_2%29.jpeg",
-  ],
-];
-const trailScenes = [
-  [
-    "turkey-leg.webp",
-    "2019",
-    "Andrew Yang takes on a turkey leg at the Iowa State Fair",
-    "Des Moines, Iowa",
-    44,
-    22,
-    "https://www.flickr.com/photos/gageskidmore/48540358281/",
-    "Gage Skidmore",
-  ],
-  [
-    "pierce.webp",
-    "1984",
-    "Ronald Reagan makes his closing pitch at Pierce College the day before the election",
-    "Woodland Hills, California",
-    80,
-    40,
-    "https://www.reaganlibrary.gov/sites/default/files/2025-09/40-whpo-c25845-22.jpg",
-    "Ronald Reagan Presidential Library \u00b7 C25845-22",
-  ],
-  [
-    "football.webp",
-    "2023",
-    "Tim Scott plays catch with fairgoers",
-    "Des Moines, Iowa",
-    62,
-    43,
-    "https://www.flickr.com/photos/gageskidmore/53130758194/",
-    "Gage Skidmore",
-  ],
-  [
-    "hot-dog.webp",
-    "2011",
-    "Barack Obama joins Mayor Michael Bell for lunch at Rudy\u2019s Hot Dog",
-    "Toledo, Ohio",
-    56,
-    45,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p060311ps-0331a.jpg",
-    "Pete Souza \u00b7 Official White House photo",
-  ],
-  [
-    "lincoln.webp",
-    "1984",
-    "An Abraham Lincoln impersonator joins a Reagan\u2013Bush rally",
-    "Springfield, Illinois",
-    55,
-    37,
-    "https://www.reaganlibrary.gov/sites/default/files/2025-09/40-whpo-c25710-09a.jpg",
-    "Ronald Reagan Presidential Library \u00b7 C25710-09A",
-  ],
-  [
-    "scrum.webp",
-    "2019",
-    "Joe Biden fields questions as cameras close in at the state fair",
-    "Des Moines, Iowa",
-    50,
-    38,
-    "https://www.flickr.com/photos/gageskidmore/48537984072/",
-    "Gage Skidmore",
-  ],
-  [
-    "skydiver.webp",
-    "1984",
-    "A skydiver descends over the Reagan\u2013Bush campaign kickoff on Labor Day",
-    "Cupertino, California",
-    67,
-    21,
-    "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c24014-11a.jpg",
-    "Ronald Reagan Presidential Library \u00b7 C24014-11A",
-  ],
-  [
-    "soapbox.webp",
-    "2023",
-    "Will Hurd takes the Des Moines Register\u2019s Political Soapbox",
-    "Des Moines, Iowa",
-    31,
-    31,
-    "https://www.flickr.com/photos/gageskidmore/53133034063/",
-    "Gage Skidmore",
-  ],
-  [
-    "ice-cream.webp",
-    "2012",
-    "Barack Obama greets the crowd outside Deb\u2019s Ice Cream & Deli",
-    "Cedar Rapids, Iowa",
-    40,
-    35,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p071012ps-0848.jpg",
-    "Pete Souza \u00b7 Official White House photo",
-  ],
-  [
-    "chicago.webp",
-    "1984",
-    "George H. W. Bush and Ronald Reagan wave to a crowd at Rosemont Horizon",
-    "Chicago area, Illinois",
-    51,
-    39,
-    "https://www.reaganlibrary.gov/sites/default/files/2025-09/40-whpo-c25790-16a.jpg",
-    "Ronald Reagan Presidential Library \u00b7 C25790-16A",
-  ],
-  [
-    "cattle.webp",
-    "2023",
-    "Joni Ernst and Tim Scott meet a cow at the Iowa State Fair",
-    "Des Moines, Iowa",
-    47,
-    39,
-    "https://www.flickr.com/photos/gageskidmore/53130964110/",
-    "Gage Skidmore",
-  ],
-  [
-    "buttigieg.webp",
-    "2019",
-    "Pete Buttigieg speaks from the Political Soapbox at the Iowa State Fair",
-    "Des Moines, Iowa",
-    45,
-    25,
-    "https://www.flickr.com/photos/gageskidmore/48546131031/",
-    "Gage Skidmore",
-  ],
-  [
-    "heartland.webp",
-    "1984",
-    "Ronald Reagan stops for a meal aboard the Heartland Special on his whistle-stop tour",
-    "Ohio",
-    30,
-    43,
-    "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c25106-31.jpg",
-    "Ronald Reagan Presidential Library \u00b7 C25106-31",
-  ],
-  [
-    "pizza.webp",
-    "2011",
-    "Barack and Michelle Obama order pizza on a three-day jobs bus tour",
-    "Hampton, Virginia",
-    45,
-    42,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p101911ps-0624.jpg",
-    "Pete Souza \u00b7 Official White House photo",
-  ],
-  [
-    "airport.webp",
-    "1984",
-    "Air Force One serves as the backdrop for an airport rally",
-    "Cedar Rapids, Iowa",
-    51,
-    43,
-    "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c24442-25.jpg",
-    "Ronald Reagan Presidential Library \u00b7 C24442-25",
-  ],
-];
-const catalog = [...trailScenes, ...archives];
-const portraits = archives.filter((_, i) => ![0, 3, 5].includes(i));
-let reelPhotos = [];
-function newReel() {
-  const scenes = [...trailScenes, archives[0], archives[3], archives[5]];
-  const last = localStorage.driveLastPhoto;
-  for (let i = scenes.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [scenes[i], scenes[j]] = [scenes[j], scenes[i]];
-  }
-  if (scenes[0][0] === last) [scenes[0], scenes[1]] = [scenes[1], scenes[0]];
-  localStorage.driveLastPhoto = scenes[0][0];
-  const offset = Math.floor(Math.random() * portraits.length);
-  scenes.splice(6, 0, portraits[offset]);
-  scenes.splice(16, 0, portraits[(offset + 7) % portraits.length]);
-  return scenes;
-}
 const lines = [
   [
     "The vice presidency isn’t worth a bucket of warm spit.",
@@ -4024,60 +3694,6 @@ const lines = [
     "Ronald Reagan · First inaugural address, 1981",
   ],
 ];
-function archivePhoto(i) {
-  const [file, year, title, place] = archives[i];
-  return `<figure class=archivePhoto><img src="${file}" style="object-position:${archives[i][4]}% ${archives[i][5]}%" alt="${title}"><figcaption><small>${place} &nbsp; / &nbsp; ${year}</small>${title}</figcaption></figure>`;
-}
-let reelTimer = null,
-  frame = 0;
-function stopReel() {
-  clearInterval(reelTimer);
-  reelTimer = null;
-}
-function playReel() {
-  stopReel();
-  if (typeof window.setInterval !== "function") return;
-  reelTimer = window.setInterval(() => {
-    if (!document.hidden && !dialog.open)
-      photoAt((frame + 1) % reelPhotos.length);
-  }, 8000);
-}
-function toggleReel() {
-  if (reelTimer) stopReel();
-  else playReel();
-  $("#pauseReel").textContent = reelTimer ? "Pause" : "Play";
-}
-function photoAt(i) {
-  const reel = $("#reel");
-  if (reel) {
-    frame = (i + reelPhotos.length) % reelPhotos.length;
-    const n = frame;
-    const img = reel.querySelectorAll("img")[n];
-    const reveal = () => {
-      if (n !== frame || !reel.isConnected) return;
-      reel
-        .querySelectorAll("img")
-        .forEach((el, k) => el.classList.toggle("lit", n === k));
-      $("#reelCaption").innerHTML = captionFor(n);
-      $("#frameCount").textContent = n + 1 + " / " + reelPhotos.length;
-      const next = (n + 1) % reelPhotos.length;
-      reel.querySelectorAll("img")[next].src ||= reelPhotos[next][0];
-    };
-    img.onload = reveal;
-    if (!img.getAttribute("src")) img.src = reelPhotos[n][0];
-    if (img.complete && img.naturalWidth) reveal();
-    return;
-  }
-  const box = $("#archive");
-  if (box && box.dataset.slide !== String(i)) {
-    box.innerHTML = archivePhoto(i);
-    box.dataset.slide = i;
-  }
-}
-function captionFor(i) {
-  const [, year, title, place] = reelPhotos[i];
-  return `<small>${place} &nbsp; / &nbsp; ${year}</small>${title}`;
-}
 function mainMenu() {
   pause();
   dialog.close();
@@ -4098,71 +3714,20 @@ function mainMenu() {
               : launchWindow()
                 ? "Launch"
                 : "Primaries";
-  reelPhotos = newReel();
-  frame = 0;
-  const reduced = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   $("main").innerHTML = `<section class="startScreen driveMenu">
- <div id=reel aria-hidden="true">${reelPhotos.map(([file, , , place, x, y], i) => `<img class="${i === 0 ? "lit" : ""} ${portraits.includes(reelPhotos[i]) ? "portrait" : "scene"}" style="--fx:${x}%;--fy:${y}%" ${i < 2 ? 'src="' + file + '"' : ""} ${i === 0 ? 'fetchpriority="high"' : ""} alt="">`).join("")}</div>
+ <div class=poster aria-hidden=true>${["Mara","Eli","Harper"].map((key,i)=>portrait(key,[49,63,38][i],[[3,2,0,2,1],[1,3,0,1,0],[2,1,1,0,0]][i],true)).join("")}</div>
  <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
  <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
  <h1><span>The Drive to</span>1600</h1>
  ${saveWarning ? `<div class="saveAlert" role="alert">${saveWarning}${localStorage.trailRecovery ? ' <button type=button class=link onclick="downloadRecovery()">Download saved copy</button>' : ""}</div>` : ""}
  <div class=startChoices>
- ${saved ? `<button class=gold onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="openingQuote(resumeRun)">Continue campaign →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
- <button class="${saved ? "" : "gold"}" onmouseenter="photoAt(3)" onfocus="photoAt(3)" onclick="quickStart()">Quick start <b>→</b><span>Pick a ready-made candidate</span></button>
- <button onmouseenter="photoAt(3)" onfocus="photoAt(3)" onclick="setup()">Single Player <b>→</b><span>Build your own campaign</span></button>
- <button onmouseenter="photoAt(2)" onfocus="photoAt(2)" onclick="setup(true)">Campaign settings <b>→</b></button>
- <button onmouseenter="photoAt(1)" onfocus="photoAt(1)" onclick="photoAt(2);menuHelp()">How to play <b>?</b></button>
- </div></div>
- <div class=driveBottom><button class=link onclick="photoCredits()">Photo archive & sources ↗</button>
- <div><div id=reelCaption>${captionFor(0)}</div>
- <div class=reelButtons><button aria-label="Previous photograph" onclick="photoAt(frame-1);if(reelTimer)playReel()">←</button><span id=frameCount>1 / ${reelPhotos.length}</span><button aria-label="Next photograph" onclick="photoAt(frame+1);if(reelTimer)playReel()">→</button><button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
-  stopReel();
-  if (!reduced) playReel();
-  window.scrollTo(0, 0);
+ ${saved ? `<button class=gold onclick="openingQuote(resumeRun)">Continue Career →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
+ <button class="${saved ? "" : "gold"}" onclick="setup()">Create a Politician →<span>Choose your look and build a résumé</span></button>
+ <button onclick="quickStart()">Quick Election →<span>Run with a ready-made candidate</span></button>
+ <button onclick="setup(true)">Settings</button></div></div>
+ <div><button class=link onclick="menuHelp()">How to play</button></div></section>`;
+ window.scrollTo(0,0);
 }
-function photoByline(a) {
-  const credit =
-    a[7] ||
-    (a === archives[0]
-      ? "Pete Souza · Official White House photo"
-      : a === archives[3]
-        ? "Biden White House archive"
-        : a === archives[5]
-          ? "National Archives · 198555"
-          : a[0] === "franklin-d-roosevelt.webp"
-            ? "FDR Presidential Library & Museum"
-            : "Wikimedia Commons");
-  const license =
-    credit === "Gage Skidmore"
-      ? ' · <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a> · WebP copy under the same license'
-      : a[0] === "franklin-d-roosevelt.webp"
-        ? ' · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> · WebP copy of cropped portrait'
-        : "";
-  return (
-    credit +
-    license +
-    ' · <a href="' +
-    a[6] +
-    '" target="_blank" rel="noopener">Source ↗</a>'
-  );
-}
-function viewArchive(i) {
-  const a = catalog[i];
-  modal(
-    "Campaign archive",
-    `<img style="width:100%;max-height:50vh;object-fit:contain" src="${a[0]}" alt="${a[2]}"><h3>${a[2]}</h3><p>${a[3]} · ${a[1]}</p><p>${photoByline(a)}</p><div class=tools>${button("← Previous", "viewArchive(" + ((i + catalog.length - 1) % catalog.length) + ")")}${button("All photos", "photoCredits()")}${button("Next →", "viewArchive(" + ((i + 1) % catalog.length) + ")")}</div>`,
-  );
-}
-function photoCredits() {
-  modal(
-    "Campaign archive",
-    `<p>Browse all ${catalog.length} photographs. Each opening draws 18 public appearances and two portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}${cardCredits()}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
-  );
-}
-// Setup pages: 0 candidate, 1 campaign settings, 2 money and policies.
 let setupStep = 0;
 function setupPage(page) {
   setupStep = +page;
@@ -4173,16 +3738,14 @@ function setupPage(page) {
     (id, i) => ($(id).className = i === setupStep ? "gold" : ""),
   );
   previewCandidate();
-  photoAt([0, 3, 2][setupStep]);
   window.scrollTo(0, 0);
 }
 function openingQuote(next) {
-  stopReel();
   const i = Number(localStorage.trailQuote || 0) % lines.length;
   localStorage.trailQuote = (i + 1) % lines.length;
   const [quote, by] = lines[i];
   $("main").innerHTML =
-    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div>${archivePhoto([7, 7, 4, 16, 6][i])}</div><div class=startFoot>Preparing your campaign…</div></section>`;
+    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div><div class=quoteArt>${portrait(by)}</div></div><div class=startFoot>Preparing your campaign…</div></section>`;
   window.scrollTo(0, 0);
   let done = false;
   function finish() {
@@ -4196,7 +3759,6 @@ function openingQuote(next) {
   $("#skipQuote").focus({ preventScroll: true });
 }
 function resumeRun() {
-  stopReel();
   if (!g.people) return;
   if (layer === 1) layer = homeLayer();
   render();
@@ -4212,7 +3774,6 @@ function menuHelp() {
  ${button("Back to menu", "dialog.close()")}`,
   );
 }
-
 if (g) {
   try {
     if (!g.people) {

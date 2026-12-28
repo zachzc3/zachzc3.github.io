@@ -14,6 +14,7 @@ const scripts = [
   "expansion.js",
   "season.js",
   "issues.js",
+  "portraits.js",
   "app.js",
 ];
 
@@ -158,8 +159,25 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 5, "Expected 5 versioned assets in index.html");
+  assert.equal(matches.length, 6, "Expected 6 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
+});
+
+test("career ages, appearance and retiring opponents persist across elections", () => {
+  const c = loadGame();
+  c.eval(`
+    start(0,0,0,15,0,0,1,1,false,{age:35,firstAge:22,look:[1,2,3,0,1]});
+    g.stage=1;
+  `);
+  assert.equal(c.eval("currentAge()"),22);
+  assert.equal(c.eval("g.stage=2;currentAge()"),31);
+  c.eval("g.stage=0; g.people[0].age=75; g.people[1].age=45");
+  const old = c.eval("g.people[0].name");
+  c.eval("cycle()");
+  assert.notEqual(c.eval("g.people[0].name"),old);
+  assert.equal(c.eval("g.people[1].age"),49);
+  assert.equal(c.eval("currentAge()"),39);
+  assert.equal(c.eval("g.look.join()"),"1,2,3,0,1");
 });
 
 test("save recovery handles malformed JSON, partial saves, and legacy 6-element settings", () => {

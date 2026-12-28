@@ -414,7 +414,7 @@ function newsroom() {
     "Newsroom",
     `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2><p>Respond before the next vote. Matching your platform earns two momentum points. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
  <h3>Interview invitations</h3><p>One action per appearance. Pick one outlet per turn.</p>
- ${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(v, "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}
+ ${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(portrait(v)+v, "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}
  <hr>${join(g.clips.slice(0, 24).map(([d, o, h]) => "<small>" + d + " · " + o + "</small><h3>" + h + "</h3>")) || "<p>Headlines arrive after your first turn.</p>"}`,
   );
 }
@@ -519,7 +519,7 @@ function profiles(tab = 0) {
   const a = totals();
   const fieldHtml = `${general() ? "" : "<p>When rivals quit, they back whoever is winning delegates, shares their politics and has built rapport with them. Their delegates follow at a contested convention.</p>"}
  <div class=options>${join(skillsList.map((n, i) => '<div class="row line">' + n + "<b>" + [40, 60, 80, 95][skill(i)] + "</b></div>"))}</div>
- ${join(g.people.map((p, i) => `<hr><h3>${p.name} · ${p.home}${general() ? "" : " · " + fmt(a[i + 1]) + " delegates"}</h3>${dossier(p)}<p>${p.character} · ${p.job} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}${p.record.length ? " · " + p.record.join(" · ") : ""}</p>${button("Joint appearance · +1 rapport, +" + (p.charm > 70 ? 2 : 1) + " mom · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`;
+ ${join(g.people.map((p, i) => `<hr>${portrait(p.name,p.age)}<h3>${p.name} · ${p.home}${general() ? "" : " · " + fmt(a[i + 1]) + " delegates"}</h3>${dossier(p)}<p>${p.character} · ${p.job} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}${p.record.length ? " · " + p.record.join(" · ") : ""}</p>${button("Joint appearance · +1 rapport, +" + (p.charm > 70 ? 2 : 1) + " mom · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`;
   const wireHtml =
     join(
       g.news
@@ -779,6 +779,8 @@ function successor() {
   g.history.push(g.year + " · " + g.name + " retires");
   g.name = officialName(g.year).split(" ")[0] + " " + family;
   g.age = 34;
+  g.look = likeness(g.name);
+  delete g.education;
   g.terms = 0;
   g.laws = [];
   g.judges = 0;
@@ -1896,7 +1898,7 @@ function quickStart() {
       quickPicks.map((q, i) =>
         q.party !== party
           ? ""
-          : `<button class="quickPick ${party ? "rep" : "dem"}" onclick="quickLaunch(${i})"><b>${q.name}</b><small>${campaignTypes[party][q.archetype][0]}</small><span>${q.pitch}</span></button>`,
+          : `<button class="quickPick ${party ? "rep" : "dem"}" onclick="quickLaunch(${i})">${portrait(q.name)}<b>${q.name}</b><small>${campaignTypes[party][q.archetype][0]}</small><span>${q.pitch}</span></button>`,
       ),
     );
   modal(
@@ -1915,11 +1917,13 @@ function quickLaunch(i) {
   const home = codes.indexOf(q.home),
     town = states[home].cs.findIndex((c) => c.name === q.town);
   $("#who").value = q.name;
+  document.querySelectorAll(".feature").forEach((el,j)=>el.selectedIndex=likeness(q.name)[j]);
   $("#party").selectedIndex = q.party;
   platformOptions();
   $("#ideology").selectedIndex = q.archetype;
   $("#background").selectedIndex = q.background;
   careerPath = dateCareer(q.career);
+  $("#age").value=Math.max(46,careerAge(careerPath));
   $("#origin").value = String(home);
   towns();
   $("#launchState").selectedIndex = home;
@@ -2461,7 +2465,7 @@ function pathGroup(from, to = presidents.length) {
     presidents.slice(from, to).map(([photo, name, won, path], k) => {
       const i = from + k;
       const range = careerRange(path, won);
-      return `<div class=president>${photo?`<img src="${name==="Ross Perot"?"perot.jpg":name==="Hillary Clinton"?"card-cabinet.webp":"card-"+photo+".webp"}" alt="">`:`<div class=initials>${name.split(" ").map(n=>n[0]).join("")}</div>`}<div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
+      return `<div class=president>${portrait(name)}<div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
     }),
   )}</div>`;
 }
@@ -2592,7 +2596,7 @@ function randomCareer() {
   careerPath = dateCareer(careerPath);
   previewCandidate();
 }
-// Setup photo cards, in the same order as resumes: file, person, year they ran, short perk.
+// Role portrait keys and perks in résumé order.
 const pathCards = [
   ["governor", "+3 pts at home"],
   ["senator", "+$500K campaign cash"],
@@ -2612,23 +2616,8 @@ const styleCards = [
   ["new-hope", "New Hope", "Even footing. Standard money and momentum."],
   ["outsider", "Outsider", "−$1.4M and −6 points. Early wins help more."],
 ];
-// Vertical focus for faces that sit low or high in the crop.
-const cardFocus = {
-  governor: 60,
-  senator: 65,
-  general: 60,
-  "vice-president": 65,
-  activist: 12,
-  mayor: 45,
-  legislator: 45,
-  business: 25,
-  newcomer: 25,
-  outsider: 55,
-  "new-hope": 8,
-  "old-guard": 20,
-};
-function photoCard(cls, file, title, note, act) {
-  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}"><img src="${file==="activist"?"williamson.jpg":file==="business"?"perot.jpg":"card-"+file+".webp"}" alt="" width=480 height=432 style="object-position:50% ${cardFocus[file] ?? 30}%"><span class=cardText><b>${title}</b><i>${note}</i></span></button>`;
+function roleCard(cls, file, title, note, act) {
+  return `<button type=button class="${cls}" aria-pressed=false onclick="${act}">${portrait(file)}<span class=cardText><b>${title}</b><i>${note}</i></span></button>`;
 }
 function resumeGrid() {
   careerPath = [];
@@ -2637,7 +2626,7 @@ function resumeGrid() {
   pathsOpen = null;
   return `<select id=resume hidden><option value=""></option>${join(resumes.map((r, i) => `<option value="${i}">${r[0]}</option>`))}</select><div class=pathGrid>${join(
     pathCards.map(([file, perk], i) =>
-      photoCard("pathCard", file, resumes[i][0], perk, `pickResume(${i})`),
+      roleCard("pathCard", file, resumes[i][0], perk, `pickResume(${i})`),
     ),
   )}<button type=button class="pathCard pathRandom" onclick="randomCareer()"><span class=dice>⚄</span><span class=cardText><b>Surprise me</b><small>Build a random career</small></span></button></div><div id=careerBox></div>`;
 }
@@ -2647,7 +2636,7 @@ function styleGrid() {
     1,
   )}</select><div class=styleGrid>${join(
     styleCards.map(([file, title, note], i) =>
-      photoCard("styleCard", file, title, note, `pickStyle(${i})`),
+      roleCard("styleCard", file, title, note, `pickStyle(${i})`),
     ),
   )}</div>`;
 }
@@ -2692,16 +2681,16 @@ function branchGrid() {
   <div class=ladderStep>
     <h3>1 · First office</h3>
     <div class=ladderCards>
-      <button type=button class=ladderCard data-local=0 aria-pressed=true onclick="pickBranch('local',0)"><b>Local council</b><span>You start 2 points higher, with 4 campaign moves.</span></button>
-      <button type=button class=ladderCard data-local=1 aria-pressed=false onclick="pickBranch('local',1)"><b>State legislature</b><span>Adds $300K and a 5th campaign move, but you start 2 points lower.</span></button>
+      <button type=button class=ladderCard data-local=0 aria-pressed=true onclick="pickBranch('local',0)">${portrait("Local council")}<b>Local council</b><span>You start 2 points higher, with 4 campaign moves.</span></button>
+      <button type=button class=ladderCard data-local=1 aria-pressed=false onclick="pickBranch('local',1)">${portrait("State legislature")}<b>State legislature</b><span>Adds $300K and a 5th campaign move, but you start 2 points lower.</span></button>
     </div>
   </div>
   <div class=ladderArrow aria-hidden="true">→</div>
   <div class=ladderStep>
     <h3>2 · Statewide office</h3>
     <div class=ladderCards>
-      <button type=button class=ladderCard data-office=0 aria-pressed=true onclick="pickBranch('office',0)"><b id=execOfficeTitle>Governor</b><span id=execOfficePerk></span></button>
-      <button type=button class=ladderCard data-office=1 id=senateCard aria-pressed=false onclick="pickBranch('office',1)"><b>U.S. Senate</b><span>+$1M launch cash, +4 momentum, +3 pts at home.</span></button>
+      <button type=button class=ladderCard data-office=0 aria-pressed=true onclick="pickBranch('office',0)">${portrait("Governor")}<b id=execOfficeTitle>Governor</b><span id=execOfficePerk></span></button>
+      <button type=button class=ladderCard data-office=1 id=senateCard aria-pressed=false onclick="pickBranch('office',1)">${portrait("U.S. Senate")}<b>U.S. Senate</b><span>+$1M launch cash, +4 momentum, +3 pts at home.</span></button>
     </div>
   </div>
 </div>
@@ -2785,24 +2774,6 @@ function showPicks(career, funds) {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-function cardCredits() {
-  const link = (url, text) =>
-    `<a href="${url}" target="_blank" rel="noopener">${text} ↗</a>`;
-  const loc = (id, text) =>
-    `${text} · Library of Congress, no known restrictions · ${link("https://hdl.loc.gov/loc.pnp/" + id, "Source")}`;
-  const congress = (id, text) =>
-    `${text} · Official congressional portrait · ${link("https://bioguide.congress.gov/search/bio/" + id, "Source")}`;
-  return `<hr><h3>Candidate cards</h3><p>The cards are cropped copies. These six appear only there. The others come from the photographs above and keep the same licenses.</p>${join(
-    [
-      loc("ppmsca.55937", "Shirley Chisholm announces her candidacy, 1972 · Thomas J. O’Halloran"),
-      link("https://commons.wikimedia.org/wiki/File:Marianne_Williamson_5_19_2014_-13_(14041888).jpg","Marianne Williamson · Justin Higuchi")+" · "+link("https://creativecommons.org/licenses/by/2.0/","CC BY 2.0"),
-      link("https://commons.wikimedia.org/wiki/File:Ross_Perot_on_13_January_1983,_from-_Reagan_Contact_Sheet_C12397_(cropped).jpg","Ross Perot · Reagan White House · public domain"),
-      loc("cph.3a53289", "Abraham Lincoln, 1863"),
-      congress("C001041", "Hillary Clinton"),
-      congress("O000167", "Barack Obama as a senator"),
-    ].map((x) => "<p>" + x + "</p>"),
-  )}`;
 }
 // Political history shown on the candidate profile.
 function moneyRecord() {
