@@ -33,3 +33,7 @@ Rebuild leagues/records.js with `python build_sports.py` using the sibling City 
 Sports Universe reads other same-mode browser saves when you start or resume a league. The most recent recorded lineup up to the simulated opening year drives market competition. Historical lineups fill gaps before the first saved snapshot. Other saves never advance automatically.
 
 The Venues tab uses primary home names by season opening year from leagues/venues.js. Midyear renames, alternate sites and split seasons are simplified. This hand-maintained reference is independent of simulated construction and relocations. No sponsor artwork or team logos are used.
+
+## Commissioner's Office & Calendar View
+
+`office.js` and `office.css` add an interactive Commissioner's Office room alongside the original Classic layout, plus a 1-year Calendar pace (`Office · 1-Year` vs `Classic · 3-Year` on the setup screen, and an `Office` / `Classic` toggle in the top bar). In Office view, click objects around the room to run the league: the framed Wall Map (live team pins, expansion bids, stadiums and relocations), the current-year Wall Calendar (12-month schedule showing only the current year), the Desk Telephone (answer urgent owner calls or dial any club owner directly), the Office TV (season broadcast recaps, TV reach and standings), the Desk Inbox (league memos), the League Ledger (finances and score preview) and the Archives shelf. The TV and telephone styles update as your career moves across eras.

@@ -112,26 +112,27 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);colo
 #venueYear{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 #venueRows td{white-space:normal;overflow-wrap:anywhere}
 #venueRows table{min-width:0}
-</style><link rel="stylesheet" href="clubhouse.css">
+</style><link rel="stylesheet" href="clubhouse.css"><link rel="stylesheet" href="office.css?v=1">
 </head><body>
 <div id="app"></div>
 <footer class="wrap mut sm">The Commissioner is an independent sports simulation. Team, league and venue names belong to their respective owners. This project is not affiliated with, sponsored by or endorsed by any league, team or commercial sponsor.</footer>
 <div id="live" class="sr" aria-live="polite"></div><dialog id="practice" aria-labelledby="lesson"></dialog><dialog id="dlg"></dialog>
 <script defer src="/projects.js" data-project="Co"></script>
 <script>const LEAGUES={};</script>
-<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=6"></script><script src="tutorial.js"></script>
+<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=7"></script><script src="tutorial.js"></script><script src="office.js?v=1"></script>
 <script>
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Each league keeps its own saved game
-let sandbox=false,founder=false;
+let sandbox=false,founder=false,officeMode=true,calPace=true;
 try{founder=localStorage.getItem('commissioner_mode')==='founder';sandbox=localStorage.getItem('commissioner_mode')==='sandbox'}catch(e){}
+try{const v=localStorage.getItem('commissioner_view');if(v==='classic')officeMode=false;const p=localStorage.getItem('commissioner_pace');if(p==='term')calPace=false}catch(e){}
 const keyOf=id=>founder?'commissioner_'+id+'_founder_v1':sandbox?'commissioner_'+id+'_sandbox_v1':id==='nba'?'commissioner_v1':`commissioner_${id}_v1`;
 const lastLeague=()=>{try{const l=localStorage.getItem('commissioner_league');return LEAGUES[l]?l:'nba'}catch(e){return 'nba'}};
-let G,S=null,sel=null,view='all',tab='teams',at=null,showReal=false,pushing=false;
+let G,S=null,sel=null,view='all',tab='teams',at=null,showReal=false,pushing=false,station=null,calFocusIdx=null,phoneTeamId=null,lastCallMsg=null,freshRecap=false;
 const save=()=>{try{localStorage.setItem(keyOf(G.L.id),JSON.stringify(S))}catch(e){}};
 const load=(id=G.L.id)=>{try{const s=JSON.parse(localStorage.getItem(keyOf(id)));return s?.v===1&&s.league===id?s:null}catch(e){return null}};
-function setLeague(id){G=makeGame(LEAGUES[id],WORLD,founder);S=null;sel=null;at=null;showReal=false;pushing=false;view='all';tab='teams';document.documentElement.dataset.league=id;try{localStorage.setItem('commissioner_league',id)}catch(e){}}
+function setLeague(id){G=makeGame(LEAGUES[id],WORLD,founder);S=null;sel=null;at=null;showReal=false;pushing=false;station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;view='all';tab='teams';document.documentElement.dataset.league=id;try{localStorage.setItem('commissioner_league',id)}catch(e){}}
 let universe=false;
 try{universe=localStorage.getItem('commissioner_universe')==='on'}catch(e){}
 function prepareGame(){
@@ -258,7 +259,7 @@ function tabBody(){
  return S.log.length?`<ul class="log">${S.log.slice().reverse().map(l=>`<li><b>${G.slab(l.y)}</b><div>${esc(l.text)}${l.really?`<div class="sm mut">Really: ${esc(l.really)}</div>`:''}</div></li>`).join('')}</ul>`:'<p class="mut">Your decisions will be listed here.</p>';
 }
 const tabs=()=>`<div class="tabs" id="records" role="tablist">${[['teams','Teams'],['venues','Venues'],['champs','Champions'],['riv','Rivalries'],['story','Your history']].map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}</button>`).join('')}</div><div role="tabpanel">${tabBody()}</div>`;
-const head=()=>`<header><div class="wrap bar"><a href="https://zachzc3.github.io/">← All projects</a><span class="brand">The Commissioner${S&&founder?" · Founder":S&&sandbox?" · Sandbox":""}</span><div class="r"><button data-help>Tutorial</button><button data-theme-btn>Theme</button>${S?'<button data-home>Leagues</button><button data-new>New game</button>':''}</div></div></header>`;
+const head=()=>`<header><div class="wrap bar"><a href="https://zachzc3.github.io/">← All projects</a><span class="brand">The Commissioner${S&&founder?" · Founder":S&&sandbox?" · Sandbox":""}</span><div class="r">${S?`<div class="view-pill" role="group" aria-label="View style"><button data-ui="office" aria-pressed="${officeMode}">Office</button><button data-ui="classic" aria-pressed="${!officeMode}">Classic</button></div>`:''}<button data-help>Tutorial</button><button data-theme-btn>Theme</button>${S?'<button data-home>Leagues</button><button data-new>New game</button>':''}</div></div></header>`;
 app.addEventListener('change',e=>{
  if(e.target.id!=='universe')return;
  universe=e.target.checked;
@@ -296,6 +297,10 @@ function titleView(){const sv=load(),L=G.L;
  <button data-mode="sandbox" aria-pressed="${sandbox}"><b>Sandbox</b><span>Fresh events</span></button>
  <button data-mode="founder" aria-pressed="${founder}"><b>Founding Father</b><span>Start in 1900</span></button>
  </div><p aria-live="polite">${founder?'Play with original clubs and unscripted events. Market estimates use 1950 populations before 1950 and 2024 populations after 2024.':sandbox?'Start in 1950 with real teams. New dilemmas and simulated results create a different history.':'Start in 1950. Real events land in your inbox, and past records influence results. You decide what changes.'}</p>
+ <span class="kicker">03 · Office &amp; calendar</span><div class="pickl" role="group" aria-label="Office layout">
+ <button data-pace="office" aria-pressed="${calPace}"><b>Office · 1-Year</b><span>Current-year calendar, phone &amp; TV</span></button>
+ <button data-pace="classic" aria-pressed="${!calPace}"><b>Classic · 3-Year</b><span>Original multi-year dashboard</span></button>
+ </div>
  <details ${universe?'open':''}><summary>Optional · Sports Universe</summary><label class="universe"><input type="checkbox" id="universe" ${universe?'checked':''}><span><strong>Link markets across sports</strong><br>Compete for fans with your other saves in this mode. Each sport uses its latest lineup up to that year, or historical teams if no save covers it.</span></label></details>
  ${founder?charterForm():''}
  <div class="row" style="margin-top:20px">${sv?`<button class="go" data-cont>Continue (${sv.phase==='end'?'finished':G.slab(sv.season)})</button><button data-start>Start over in ${founder?1900:1950}</button>`:`<button class="go" data-start>${founder?'Found the league →':'Start '+L.name+' career →'}</button>`}</div><p class="sm mut">Autosaved on this device. Each sport and mode has its own save.</p></div>
@@ -329,18 +334,33 @@ function termGuide(left){
 }
 function render(){
  if(!S){app.innerHTML=titleView();return}
+ if(officeMode&&window.OFFICE_UI){
+  app.innerHTML=head()+OFFICE_UI.renderOfficeView({G,S,esc,M,sg,word,ppl,mk,fxText,homeLine,teamBtn,mapCard,cityCard,inboxCard,officeCard,tabs,guide,endView,station,calFocusIdx,phoneTeamId,lastCallMsg,freshRecap,pushing});
+  return;
+ }
  const end=S.phase==='end',left=S.inbox.filter(i=>!i.done).length;
  app.innerHTML=head()+`<main class="wrap">${meters()}${end?endView():termGuide(left)+guide()}<div class="main"><div><div id="mapbox">${mapCard()}</div><div id="citybox">${cityCard()}</div></div><div>${reportCard()}${end?'':(S.report?'':`<section class="card report"><h2>Your first term</h2><p>Keep owner support at 12 or higher. Grow your audience, keep clubs solvent and think twice before moving a team.</p><button data-help>Try a practice term</button></section>`)+(S.inbox.length?`<h2 style="margin:20px 0 12px">Inbox · ${left?left+' left':'Complete'}</h2>`:'')+S.inbox.map(inboxCard).join('')+officeCard()}</div></div>${tabs()}</main>
- ${end?'<div style="height:40px"></div>':`<div class="play"><div class="wrap"><span class="mut">${left?`${left} ${left===1?'decision':'decisions'} left`:'Expansion and spending are optional'}</span><button class="go" id="play">${left?`Next decision (${left} left)`:`Play ${G.slab(S.season)} to ${G.slab(G.endOf(S))}`}</button></div></div>`}`;
+ ${end?'<div style="height:40px"></div>':`<div class="play"><div class="wrap"><span class="mut">${left?`${left} ${left===1?'decision':'decisions'} left`:'Expansion and spending are optional'}</span><button class="go" id="play">${left?`Next decision (${left} left)`:`Play ${G.slab(S.season)}${G.endOf(S)>S.season?' to '+G.slab(G.endOf(S)):''}`}</button></div></div>`}`;
 }
-const keep=f=>{const y=scrollY;f();render();scrollTo(0,y)};
+const keep=f=>{const y=scrollY,sb=$('.station-body')?.scrollTop||0;f();render();scrollTo(0,y);const sb2=$('.station-body');if(sb2&&sb)sb2.scrollTop=sb};
 const say=t=>{$('#live').textContent=t};
 function ask(msg,yes,label){const d=$('#dlg');d.innerHTML=`<p style="margin-top:0">${esc(msg)}</p><div class="row"><button class="go" id="dy">${esc(label)}</button><button id="dn">Cancel</button></div>`;d.showModal();$('#dy').onclick=()=>{d.close();yes()};$('#dn').onclick=()=>d.close()}
-function pick(c){sel=c;pushing=false;at=null;showReal=false;keep(()=>{});const e=$('#city');if(e){const r=e.getBoundingClientRect();if(r.top>innerHeight*.75||r.top<0)e.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+function pick(c){sel=c;pushing=false;at=null;showReal=false;if(officeMode)station='map';keep(()=>{});const e=$('#city');if(e){const r=e.getBoundingClientRect();if(r.top>innerHeight*.75||r.top<0)e.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+function openStation(st){station=st;if(st==='tv')freshRecap=false;if(st!=='calendar')calFocusIdx=null;render();const p=$('.station-panel');if(p){p.tabIndex=-1;p.focus({preventScroll:true})}}
 app.addEventListener('click',e=>{
+ const closeSt=e.target.closest('[data-close-station]');
+ if(closeSt&&(closeSt.tagName==='BUTTON'||e.target===closeSt)){station=null;calFocusIdx=null;render();return}
+ const stEl=e.target.closest('[data-station]');
+ if(stEl&&S&&!(stEl.tagName==='BUTTON'&&stEl.disabled)){openStation(stEl.dataset.station);return}
  const g=e.target.closest('[data-city]'),b=e.target.closest('button');
  if(g&&S&&!(b&&b.disabled)){pick(g.dataset.city);return}
  if(!b||b.disabled)return;const d=b.dataset;
+ if(d.ui){officeMode=d.ui==='office';station=null;calFocusIdx=null;try{localStorage.setItem('commissioner_view',d.ui)}catch(x){}render();return}
+ if(d.pace){calPace=d.pace==='office';officeMode=calPace;try{localStorage.setItem('commissioner_pace',calPace?'year':'term');localStorage.setItem('commissioner_view',officeMode?'office':'classic')}catch(x){}render();$(`[data-pace="${d.pace}"]`)?.focus({preventScroll:true});return}
+ if(d.calItem!=null){calFocusIdx=+d.calItem;render();const cf=$('.cal-focus');if(cf)cf.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if('calClear' in d){calFocusIdx=null;render();return}
+ if(d.phoneTeam){keep(()=>{phoneTeamId=d.phoneTeam;pushing=false});return}
+ if(d.callOwner){keep(()=>{const r=G.callOwner(S,d.callOwner,d.callKind);if(r){lastCallMsg={id:d.callOwner,say:r.say};say(r.say);save()}});return}
  if(d.jump){const target=document.getElementById(d.jump);target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});return}
  if('help' in d){tutorial(LEAGUES[G.L.id],WORLD);return}
  if('themeBtn' in d){const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches,t=dark?'light':'dark';setTheme(t);try{localStorage.setItem('commissioner_theme',t)}catch(x){}return}
@@ -354,14 +374,14 @@ app.addEventListener('click',e=>{
   if(founder&&(new Set(draft.map(t=>t.city)).size!==8||draft.some(t=>!t.nickname.trim()))){
    $('#issue').textContent='Choose eight different cities and name every club.';return
   }
-  const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft);sel=null;at=null;showReal=false;view='all';tab='teams';save();render();scrollTo(0,0)};load()&&load().phase!=='end'?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
- if('cont' in d){prepareGame();S=load();render();scrollTo(0,0);return}
+  const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;showReal=false;view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;save();render();scrollTo(0,0)};load()&&load().phase!=='end'?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
+ if('cont' in d){prepareGame();S=load();station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;render();scrollTo(0,0);return}
  if(d.league){if(d.league!==G.L.id){setLeague(d.league);sportLink(d.league);render();$(`[data-league=${d.league}]`)?.focus({preventScroll:true});say(G.L.full)}return}
  if('home' in d){setLeague(G.L.id);render();scrollTo(0,0);return}
  if('new' in d&&founder){setLeague(G.L.id);render();scrollTo(0,0);return}
- if('new' in d){const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft);sel=null;at=null;showReal=false;view='all';tab='teams';save();render();scrollTo(0,0)};S.phase==='end'?go():ask('Start a new league? This one will be replaced.',go,'New game');return}
- if(d.view){view=d.view;$('#mapbox').innerHTML=mapCard();return}
- if(d.real){showReal=d.real==='1';$('#mapbox').innerHTML=mapCard();return}
+ if('new' in d){const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;showReal=false;view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;lastCallMsg=null;freshRecap=false;save();render();scrollTo(0,0)};S.phase==='end'?go():ask('Start a new league? This one will be replaced.',go,'New game');return}
+ if(d.view){view=d.view;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
+ if(d.real){showReal=d.real==='1';if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
  if(d.tab){keep(()=>{tab=d.tab;venueSeason=null});$(`[data-tab=${tab}]`)?.focus({preventScroll:true});return}
  if('close' in d){keep(()=>{sel=null});return}
  if('copy' in d){const t=G.story(S);(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>{b.textContent='Copied'},()=>{const D=$('#dlg');D.innerHTML=`<p style="margin-top:0">Copy this text:</p><textarea readonly rows="9" style="width:100%;font:16px Barlow,sans-serif">${esc(t)}</textarea><div class="row"><button id="dn">Close</button></div>`;D.showModal();D.querySelector('textarea').select();$('#dn').onclick=()=>D.close()});return}
@@ -371,12 +391,22 @@ app.addEventListener('click',e=>{
  if(d.build){keep(()=>{G.build(S,S.teams[d.build]);save()});return}
  if(d.push){keep(()=>{pushing=pushing===d.push?false:d.push});return}
  if(d.to){keep(()=>{const t=G.push(S,S.teams[d.pt],d.to);pushing=false;if(t){sel=t.city;save()}});return}
- if(b.id==='play'){const i=S.inbox.findIndex(x=>!x.done);if(i>=0){const c=$('#it'+i);c.scrollIntoView({behavior:'smooth',block:'center'});c.querySelector('button:not(:disabled)')?.focus({preventScroll:true});return}
-  if(G.play(S)){sel=null;at=null;showReal=false;pushing=false;if(S.phase==='end'){tab='champs';view='all'}save();render();if(innerWidth<=900&&S.phase!=='end'){$('.report')?.scrollIntoView({block:'start'})}else scrollTo(0,0);say('Seasons played')}}
+ if(b.id==='play'||'play' in d){const i=S.inbox.findIndex(x=>!x.done);if(i>=0){
+   if(officeMode&&window.OFFICE_UI){
+    if(station==='calendar'){calFocusIdx=i;render();$('.cal-focus')?.scrollIntoView({behavior:'smooth',block:'start'});return}
+    openStation(OFFICE_UI.isPhoneItem(S.inbox[i])?'phone':'inbox');return;
+   }
+   const c=$('#it'+i);c.scrollIntoView({behavior:'smooth',block:'center'});c.querySelector('button:not(:disabled)')?.focus({preventScroll:true});return}
+  if(G.play(S)){sel=null;at=null;showReal=false;pushing=false;calFocusIdx=null;lastCallMsg=null;freshRecap=true;if(S.phase==='end'){tab='champs';view='all';station=null}else if(officeMode){station='tv';freshRecap=false}save();render();if(!officeMode){if(innerWidth<=900&&S.phase!=='end'){$('.report')?.scrollIntoView({block:'start'})}else scrollTo(0,0)}say('Season played')}}
 });
-app.addEventListener('input',e=>{if(e.target.id==='time'){const v=+e.target.value;at=v===S.snaps.length-1?null:v;const f=document.activeElement===e.target;$('#mapbox').innerHTML=mapCard();if(f)$('#time').focus({preventScroll:true})}});
-app.addEventListener('keydown',e=>{const g=e.target.closest?.('g[data-city]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();if(S)pick(g.dataset.city)}if(e.key==='Enter'&&e.target.id==='tname')$('[data-add]')?.click()});
-let W0=innerWidth;addEventListener('resize',()=>{if(Math.abs(innerWidth-W0)<40)return;W0=innerWidth;if(!S)render();else if(S.phase==='end')keep(()=>{});else $('#mapbox').innerHTML=mapCard()});
+app.addEventListener('input',e=>{if(e.target.id==='time'){const v=+e.target.value;at=v===S.snaps.length-1?null:v;const f=document.activeElement===e.target;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();if(f)$('#time').focus({preventScroll:true})}});
+app.addEventListener('keydown',e=>{
+ const st=e.target.closest?.('[data-station]');if(st&&st.tagName!=='BUTTON'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();if(S)openStation(st.dataset.station);return}
+ const g=e.target.closest?.('g[data-city]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();if(S)pick(g.dataset.city)}
+ if(e.key==='Enter'&&e.target.id==='tname')$('[data-add]')?.click();
+ if(e.key==='Escape'&&station){station=null;calFocusIdx=null;render()}
+});
+let W0=innerWidth;addEventListener('resize',()=>{if(Math.abs(innerWidth-W0)<40)return;W0=innerWidth;if(!S)render();else if(S.phase==='end')keep(()=>{});else if($('#mapbox'))$('#mapbox').innerHTML=mapCard()});
 render();
 </script>
 </body></html>
