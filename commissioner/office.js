@@ -63,7 +63,7 @@ const SPORT_CAL={
 
 const isPhoneItem=it=>it.k==='broke'||it.k==='move'||it.k==='arena';
 const isHotlineItem=it=>it.k==='rival';
-const eraOf=y=>y<1972?{id:'classic',label:'Classic Era · Mid-Century Office'}:y<2000?{id:'retro',label:'Network Era · Executive Suite'}:{id:'modern',label:'Modern Era · League HQ'};
+const eraOf=y=>y<1927?{id:'classic',label:'Founding Era · Early League Office'}:y<1950?{id:'classic',label:'Radio Era · League Office'}:y<1972?{id:'classic',label:'Classic Era · Mid-Century Office'}:y<2000?{id:'retro',label:'Network Era · Executive Suite'}:{id:'modern',label:'Modern Era · League HQ'};
 
 // What sits on the credenza: a news wire until national radio (1927), a radio until TV (1950)
 const mediaOf=y=>y<1927?{kind:'wire',title:'Wire Desk',nav:'Wire',icon:'WIRE',reach:'Media reach',short:'Media',recap:'Wire Report',sub:'Season results by telegraph, reach & standings'}:
@@ -189,7 +189,29 @@ function sportKeepsakeSVG(id){
  </g>`;
 }
 
-function phoneSVG(eraId,ringCount){
+// Upright phone with a separate earpiece, used before desk sets arrived in the late 1920s
+function candlestickSVG(x,c){
+ return `<g class="phone-body" transform="translate(${x},0)">
+  <ellipse cx="0" cy="534" rx="52" ry="12" fill="rgba(0,0,0,.28)"/>
+  <path d="M-38 530C-38 516 -20 510 0 510S38 516 38 530C38 540 -38 540 -38 530Z" fill="${c.body}" stroke="${c.line}" stroke-width="2.5"/>
+  <ellipse cx="0" cy="513" rx="19" ry="5" fill="var(--brass)"/>
+  <rect x="-6.5" y="452" width="13" height="61" rx="4" fill="${c.body}" stroke="${c.line}" stroke-width="2"/>
+  <rect x="-9" y="470" width="18" height="6" rx="2" fill="var(--brass)"/>
+  <path d="M-8 473H-30V466" fill="none" stroke="var(--brass)" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M-8 440L20 430V458L-8 452Z" fill="${c.body}" stroke="${c.line}" stroke-width="2"/>
+  <ellipse cx="21" cy="444" rx="8" ry="17" fill="${c.lite}" stroke="${c.line}" stroke-width="2.5"/>
+  <ellipse cx="22.5" cy="444" rx="4" ry="10" fill="${c.line}"/>
+  <path d="M-33 516C-52 520 -56 532 -40 533" fill="none" stroke="${c.line}" stroke-width="2.5"/>
+  <g class="phone-handset">
+   <path d="M-37 462H-23L-25 506H-35Z" fill="${c.body}" stroke="${c.line}" stroke-width="2"/>
+   <path d="M-35 463L-42 450H-18L-25 463Z" fill="${c.lite}" stroke="${c.line}" stroke-width="2"/>
+   <rect x="-36" y="502" width="12" height="7" rx="2.5" fill="var(--brass)"/>
+  </g>
+ </g>`;
+}
+
+function phoneSVG(eraId,ringCount,year){
+ if(year<1927)return candlestickSVG(112,{body:'#1b1f26',lite:'#323947',line:'#0c0e12'});
  if(eraId==='classic')return `<g class="phone-body" transform="translate(-52,0)">
   <ellipse cx="170" cy="532" rx="68" ry="15" fill="rgba(0,0,0,.28)"/>
   <path d="M118 525L131 468C134 458 142 452 153 452H187C198 452 206 458 209 468L222 525C224 532 218 538 210 538H130C122 538 116 532 118 525Z" fill="#1b1f26" stroke="#0c0e12" stroke-width="2.5"/>
@@ -226,7 +248,8 @@ function phoneSVG(eraId,ringCount){
  </g>`;
 }
 
-function redHotlineSVG(active){
+function redHotlineSVG(active,year){
+ if(year<1927)return (active?'<circle cx="258" cy="488" r="50" fill="rgba(220,38,38,.22)" class="pulse-dot"/>':'')+candlestickSVG(256,{body:active?'#c81e1e':'#8f2323',lite:active?'#ef4444':'#b23a3a',line:'#4f0a0a'});
  return `<g transform="translate(-22,0)">
   <ellipse cx="296" cy="534" rx="58" ry="13" fill="rgba(0,0,0,.28)"/>
   ${active?`<circle cx="296" cy="488" r="52" fill="rgba(220,38,38,.22)" class="pulse-dot"/>`:''}
@@ -470,16 +493,16 @@ function officeRoomSVG(ctx){
   <!-- STATION 4: OWNER DESK TELEPHONE -->
   <g class="ohot ${pendingCalls.length?'ringing':''}" data-station="phone" role="button" tabindex="0" aria-label="Owner Phone: Call ${esc(G.L.name)} owners${pendingCalls.length?`, ${pendingCalls.length} incoming calls`:''}">
    <rect class="glow" x="30" y="406" width="172" height="176" rx="16" fill="none" stroke="#ffd98c" stroke-width="5"/>
-   ${phoneSVG(era.id,pendingCalls.length)}
+   ${phoneSVG(era.id,pendingCalls.length,yrNum)}
    <rect x="38" y="556" width="154" height="25" rx="12.5" class="tag-bg"/>
    <text x="115" y="573" class="tag-tx">OWNERS PHONE</text>
-   ${pendingCalls.length?`<g><rect x="124" y="404" width="76" height="26" rx="13" class="badge-bg"/><text x="162" y="421" class="badge-tx">${pendingCalls.length} ${pendingCalls.length===1?'CALL':'CALLS'}</text></g>`:`<g><rect x="136" y="404" width="60" height="24" rx="12" class="badge-bg ok"/><text x="166" y="420" class="badge-tx">DIAL</text></g>`}
+   ${pendingCalls.length?`<g><rect x="124" y="404" width="76" height="26" rx="13" class="badge-bg"/><text x="162" y="421" class="badge-tx">${pendingCalls.length} ${pendingCalls.length===1?'CALL':'CALLS'}</text></g>`:`<g><rect x="136" y="404" width="60" height="24" rx="12" class="badge-bg ok"/><text x="166" y="420" class="badge-tx">${yrNum<1927?'CALL':'DIAL'}</text></g>`}
   </g>
 
   <!-- STATION 5: RED HOTLINE PHONE (RIVAL LEAGUE: AFL / ABA) -->
   <g class="ohot ${rivalActive||pendingHot.length?'ringing':''}" data-station="hotline" role="button" tabindex="0" aria-label="Red Hotline Phone to rival league ${esc(rivalName)}${rivalActive?', active rival league':', standby'}">
    <rect class="glow" x="206" y="406" width="136" height="176" rx="16" fill="none" stroke="#ff8a80" stroke-width="5"/>
-   ${redHotlineSVG(rivalActive||pendingHot.length>0)}
+   ${redHotlineSVG(rivalActive||pendingHot.length>0,yrNum)}
    <rect x="206" y="556" width="136" height="25" rx="12.5" class="tag-bg" style="${rivalActive?'fill:#991b1b':''}"/>
    <text x="274" y="573" class="tag-tx">RED LINE · ${esc(rivalName)}</text>
    ${rivalActive?`<g><rect x="266" y="404" width="76" height="26" rx="13" class="badge-bg"/><text x="304" y="421" class="badge-tx">${pendingHot.length?'HOTLINE!':`${S.rival.teams.length} CLUBS`}</text></g>`:`<g><rect x="272" y="404" width="68" height="24" rx="12" class="badge-bg gold"/><text x="306" y="420" class="badge-tx">WATCH</text></g>`}
