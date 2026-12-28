@@ -2324,6 +2324,7 @@ function settle() {
     report += g.rival + " buys ads in " + s.name + ". ";
   }
   recap.outsideAd = outsideAds();
+  recap.moneyNote = moneyNote();
   const eventLabels = [
     "Union endorsement",
     "Strong interview",
@@ -2338,6 +2339,7 @@ function settle() {
   recap.eventLabel = eventLabels[event];
   recap.eventDelta = rawDelta;
   recap.softened = softened;
+  recap.cause = event === 3 ? scandalCause() : "";
   g.m = clamp(g.m + rawDelta - fatigueDrain(g.m + rawDelta), -12, 14);
   g.news.push(dates[g.t] + " · " + report + eventLabels[event]);
   g.fatigue = Math.max(0, g.fatigue - 3);
@@ -2396,9 +2398,10 @@ function showTurnRecap() {
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
-    r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd}</div>` : "",
+    r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +4 points there.</div>` : "",
+    r.moneyNote ? `<div class=recapNote><b>Your money choices:</b> ${r.moneyNote}</div>` : "",
     r.eventLabel
-      ? `<div class="recapNote ${r.eventDelta >= 0 ? "good" : "bad"}"><b>Campaign wire · ${r.eventLabel}:</b> ${r.eventDelta >= 0 ? "+" : ""}${r.eventDelta} momentum${r.softened ? " (softened by Communications Director)" : ""}.</div>`
+      ? `<div class="recapNote ${r.eventDelta >= 0 ? "good" : "bad"}"><b>Campaign wire · ${r.eventLabel}:</b> ${r.eventDelta >= 0 ? "+" : ""}${r.eventDelta} momentum${r.softened ? " (softened by Communications Director)" : ""}.${r.cause ? " " + r.cause : ""}</div>`
       : "",
     r.dealExposed
       ? `<div class="recapNote bad"><b>Leaked deal:</b> ${r.dealExposed}</div>`

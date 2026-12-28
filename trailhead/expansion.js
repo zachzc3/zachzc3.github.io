@@ -2002,36 +2002,36 @@ const moneyPolicies = [
     title: "Super PACs",
     about: "Outside groups can raise unlimited money, but they can’t coordinate their ads with you.",
     options: [
-      ["Reject them", "Rejects super PACs", { primary: 0.5, turn: -50 }, "Also rules out PAC receptions in the war room."],
+      ["Reject them", "Rejects super PACs", { primary: 1, turn: -200 }, "Also rules out PAC receptions in the war room."],
       ["Keep your distance", "Keeps its distance from super PACs", {}, "They stay out of your race."],
-      ["Welcome them", "Welcomes super PACs", { primary: -0.5, risk: 3, ads: 1 }, "Their ads add 2 points in a key state every turn."],
+      ["Welcome them", "Welcomes super PACs", { primary: -1, risk: 6, ads: 1 }, "Their ads add 4 points in a key state every turn."],
     ],
   },
   {
     title: "Campaign donors",
     about: "Who pays for your campaign?",
     options: [
-      ["Small donors only", "Small donors only", { start: -500, turn: 50 }, "Slow start, steady money later."],
+      ["Small donors only", "Small donors only", { start: -1000, turn: 125 }, "Slow start, steady money later."],
       ["A mix", "Small and large donors", {}, "No bonus or penalty."],
-      ["Big donors first", "Big donors first", { start: 900, turn: -25, primary: -0.5 }, "Fast start, but fewer small gifts."],
+      ["Big donors first", "Big donors first", { start: 2000, turn: -75, primary: -0.5 }, "Fast start, but fewer small gifts."],
     ],
   },
   {
     title: "Your personal money",
     about: "How much of your savings goes into the campaign?",
     options: [
-      ["Keep it separate", "Spends no personal money", { own: 0, risk: -1 }, ""],
+      ["Keep it separate", "Spends no personal money", { own: 0, risk: -4 }, ""],
       ["Put in half", "Puts in half of personal savings", { own: 0.5 }, ""],
-      ["Go all in", "Puts in all personal savings", { own: 1, risk: 2 }, ""],
+      ["Go all in", "Puts in all personal savings", { own: 1, risk: 5 }, ""],
     ],
   },
   {
     title: "Tax returns",
     about: "What will you show voters about your finances?",
     options: [
-      ["Release them all", "Releases all tax returns", { risk: -3, momentum: -1 }, "A rough first week, then fewer surprises."],
+      ["Release them all", "Releases all tax returns", { risk: -8, momentum: -3 }, "A rough first week, then fewer surprises."],
       ["Share a summary", "Shares a tax summary", {}, "No bonus or penalty."],
-      ["Keep them private", "Keeps tax returns private", { risk: 3, momentum: 1 }, "A clean launch, but reporters keep digging."],
+      ["Keep them private", "Keeps tax returns private", { risk: 8, momentum: 3 }, "A clean launch, but reporters keep digging."],
     ],
   },
 ];
@@ -2044,7 +2044,7 @@ const planCash = (plan) =>
   moneyEffect("start", plan.money) +
   Math.round(personalMoney(plan) * moneyEffect("own", plan.money));
 const newsRisk = (t, picks) =>
-  clamp(badNews(t) + moneyEffect("risk", picks) / 100, 0.35, 0.8);
+  clamp(badNews(t) + moneyEffect("risk", picks) / 100, 0.25, 0.85);
 // Super PAC ads run in the biggest state voting next, or the closest one in November.
 function outsideAds() {
   if (!moneyEffect("ads")) return "";
@@ -2054,8 +2054,33 @@ function outsideAds() {
         .map((code) => states[codes.indexOf(code)])
         .sort((a, b) => b.del - a.del);
   if (!next.length) return "";
-  g.boost[next[0].code] = (g.boost[next[0].code] || 0) + 0.02;
+  g.boost[next[0].code] = (g.boost[next[0].code] || 0) + 0.04;
   return "A super PAC backing you runs ads in " + next[0].name + ".";
+}
+// How the money policies moved this turn's cash.
+function moneyNote() {
+  const turn = moneyEffect("turn"),
+    [pac, donors] = g.launchPlan?.money || defaultMoney;
+  if (!turn) return "";
+  return (
+    [
+      donors === 0 && "Small donors keep giving.",
+      donors === 2 && "Few small gifts are coming in.",
+      pac === 0 && "Saying no to super PACs costs you some donors.",
+    ]
+      .filter(Boolean)
+      .join(" ") + ` ${turn > 0 ? "+" : "−"}${pay(Math.abs(turn))} this turn.`
+  );
+}
+// Names a risky money policy behind a finance scandal.
+function scandalCause() {
+  const [pac, , own, taxes] = g.launchPlan?.money || defaultMoney,
+    causes = [
+      pac === 2 && "Reporters trace who funds your super PAC.",
+      own === 2 && "Critics say you are buying the election.",
+      taxes === 2 && "Reporters keep asking for your tax returns.",
+    ].filter(Boolean);
+  return causes.length ? causes[Math.floor(Math.random() * causes.length)] : "";
 }
 const effectTags = (f, savings) =>
   [
