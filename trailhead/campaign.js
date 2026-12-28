@@ -156,6 +156,13 @@ function sendAlly(i) {
 }
 
 const honors = {
+  kingmaker:["The Kingmaker","Back the eventual nominee before the convention."],
+  second:["Second in Command","Take office as vice president."],
+  cabinetAlly:["A Seat at the Table","Join an administration as an appointee."],
+  longGame:["Playing the Long Game","Become president after leaving a presidential race."],
+  passed:["The Betrayal","Get passed over after a private assurance."],
+  cityHall:["From City Hall to Washington","Earn an appointment after serving as mayor."],
+  heartbeat:["A Heartbeat Away","Succeed a president as vice president."],
   stage:["Commanding performance","Score at least 5 momentum in a debate."],
   coalition:["Shared stage","Earn a surrogate visit from an ally."],
   nominee:["Top of the ticket","Win the nomination."],

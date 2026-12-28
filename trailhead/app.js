@@ -255,6 +255,7 @@ function initializeCampaign(
     done: false,
   };
   universe({season:true,challenge:2,...config});
+  g.goal=config.goal||0;
   g.worldSeed ??= 1; fieldStart();
   world();
   stateIndex = codes.indexOf(rounds[g.t]?.[0] || "PA");
@@ -497,6 +498,7 @@ function shade(q) {
 }
 function render() {
   localStorage.trail = JSON.stringify(g);
+  if(g.ally)return allyPage();
   if (g.gov) return government();
   if (g.night != null) {
     layer = 0;
@@ -521,7 +523,7 @@ function render() {
       : [];
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div></div>
-${g.dossier?`<div class=brandLine style="--brand:${g.dossier.brand.color}">${g.dossier.brand.mark} &nbsp; ${g.dossier.brand.slogan}${g.dossier.brand.hq?` <span class=brandHq>· HQ: ${g.dossier.brand.hq}</span>`:""}</div>`:""}${mayorStatus()}${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${g.dossier?`<div class=brandLine style="--brand:${g.dossier.brand.color}">${g.dossier.brand.mark} &nbsp; ${g.dossier.brand.slogan}${g.dossier.brand.hq?` <span class=brandHq>· HQ: ${g.dossier.brand.hq}</span>`:""}</div>`:""}${allyLink()}${mayorStatus()}${challengeBar()}${dealAlert()}${signatureAlert()}${coach()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 <section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
@@ -1048,7 +1050,7 @@ function setup(settings = false) {
  <p id=typeHelp></p></section>
  <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label>${issueCards()}</div>
  <div id=moneyPage hidden>${moneyPage()}</div>
- <div id=brandPage class=paper hidden>${brandFields()}</div>
+ <div id=brandPage class=paper hidden>${goalField()}${brandFields()}</div>
  <div id=reviewPage class=paper hidden><div id=mayorSummary hidden></div><div id=reviewBody></div></div>
  <section id=assessment hidden></section>
  <div id=rulesPage hidden><h2>Campaign settings</h2>${fieldSetup()}${scenarioForm()}</div>
@@ -1155,7 +1157,7 @@ function draftChoices(quick=false) {
     !!career && $("#office").selectedIndex === 1,
     {
       ...configuration(),
-      seed:draftSeed, dossier:quick?null:dossierData(),
+      seed:draftSeed, goal:quick?0:$("#ambition").selectedIndex, dossier:quick?null:dossierData(),
       challenge: $("#challenge").selectedIndex,
       archetype: $("#ideology").selectedIndex,
       launchPlan: launchPlan(),
@@ -3371,6 +3373,8 @@ function nominate(i, auto = false) {
     zoom = false;
     county = -1;
   } else {
+    g.partyWinner=leaderIndex(a.slice(1));
+    g.failedBid=true;
     g.done = true;
     g.news.push(g.history.at(-1));
   }
@@ -3570,6 +3574,7 @@ function certify() {
   g.certifiedResult = g.history.at(-1);
   g.news.push(g.certifiedResult);
   g.won = g.settings[7] === 1 ? nationalWinner() : ev >= 270;
+  if(!g.won)g.failedBid=true;
   downBallot();
   historicRecord();
   if (g.won) award("victory");
@@ -3605,16 +3610,14 @@ function nextChapter() {
             "Switch parties & run",
             'g.p=1-g.p;g.partyLabel=g.p?"Republican":"Democratic";cycle()',
           ) +
-          button(
-            "Accept cabinet post · +2 momentum",
-            'g.history.push(g.year+" · Cabinet appointment");cycle(2)',
-          )) +
+          allyLink()) +
       (g.role === 5 ? button("Pass the torch", "successor()") : "") +
       button("Review history", "historyBook()"),
   );
 }
 function inaugurate() {
   dialog.close();
+  if(g.failedBid)award("longGame");
   g.gov = true;
   for (const d of commitments())
     if (!d.broken && d.kind === "role") {
@@ -3751,6 +3754,7 @@ function legislate(choice) {
   render();
 }
 function cycle(bonus = 0) {
+  g.partyWinner=null;
   g.certifiedResult=null;
   g.floorPlan=null;
   if (g.scenario) { g.scenario=null; g.third=0; }

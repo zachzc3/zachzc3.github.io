@@ -18,6 +18,7 @@ const scripts = [
   "portraits.js",
   "campaign.js",
   "builder.js",
+  "allies.js",
   "app.js",
 ];
 
@@ -162,7 +163,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 8, "Expected 8 versioned assets in index.html");
+  assert.equal(matches.length, 9, "Expected 9 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -716,6 +717,40 @@ test("TV markets tooltip, yard sign suffixes, Breaking News stance cue, persiste
   assert.equal(c.eval("globalThis._undoOk"), true, "Undo should restore cash and AP on Realistic");
   c.eval("g.challenge = 4; const cash1 = g.cash; action(3); undoLastAction(); globalThis._ironBlocked = (g.cash > cash1);");
   assert.equal(c.eval("globalThis._ironBlocked"), true, "Undo must remain disabled on Ironman");
+});
+
+test("Withdrawing persists, committee vetting leads to VP service and a comeback",()=>{
+ const c=loadGame();
+ c.eval("start();g.people[0].power=10;joinAlly(0,0);allyMove(5);allyMove(5)");
+ assert.equal(c.eval("g.ally.turns"),1);
+ const d=loadGame(c.eval("localStorage.trail"));
+ d.eval("resumeRun();allyMove(3)");
+ assert.equal(d.eval("g.ally.phase"),"shortlist");
+ d.eval("Math=Object.create(Math);Math.random=()=>0;allyChoice('yes')");
+ assert.equal(d.eval("g.ally.phase"),"vp");
+ d.eval("allyChoice('yes');Math.random=()=>.99;allyMove(4);allyMove(2);allyMove(7)");
+ assert.equal(d.eval("g.ally.post"),0);
+ d.eval("const firstYear=g.year;for(let i=0;i<4;i++)allyChoice('no');allyChoice('yes')");
+ assert.ok(d.eval("!g.ally&&g.year===firstYear+4&&g.m>=8&&g.medals.second"));
+});
+test("Cabinet assurances, Senate votes, betrayal and succession",()=>{
+ const c=loadGame();
+ c.eval("start();Math=Object.create(Math);Math.random=()=>.99;g.people[0].relation=6;joinAlly(0,5);allyElection()");
+ assert.equal(c.eval("g.ally.phase"),"offer");
+ c.eval("allyChoice('yes');allyChoice('yes')");
+ assert.ok(c.eval("g.ally.post===5&&g.medals.cabinetAlly"));
+ c.eval("g.ally.offer=0;g.ally.phase='fall';betrayed();allyChoice('no')");
+ assert.ok(c.eval("g.ally.phase==='end'&&g.medals.passed"));
+ c.eval("appoint(0);Math.random=()=>0.01;allyChoice('no')");
+ assert.ok(c.eval("g.gov&&g.medals.heartbeat&&!g.ally"));
+});
+
+test("Second term and nomination loss",()=>{
+ const c=loadGame();
+ c.eval("start();Math=Object.create(Math);Math.random=()=>.99;g.partyWinner=0;g.done=true;joinAlly(0,5);appoint(5);for(let j=0;j<4;j++)allyChoice('no');allyChoice('reelect');allyMove(2);allyMove(4);allyMove(7)");
+ assert.ok(c.eval("g.ally.job===1&&g.ally.phase==='offer'"));
+ c.eval("allyChoice('yes');allyChoice('yes');for(let j=0;j<4;j++)allyChoice('no');allyChoice('yes')");
+ assert.ok(c.eval("g.year===2036&&!g.ally"));
 });
 
 if (process.exitCode) {
