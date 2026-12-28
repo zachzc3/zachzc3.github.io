@@ -1,0 +1,1649 @@
+const skillsList = [
+  "Charisma",
+  "Debate",
+  "Policy",
+  "Fundraising",
+  "Authenticity",
+  "Media",
+  "Stamina",
+  "Connections",
+];
+const traits = [
+  "All-rounder",
+  "Outsider",
+  "Political dynasty",
+  "Broadcast veteran",
+];
+const roles = [
+  "Candidate",
+  "Campaign manager",
+  "Party chair",
+  "Independent",
+  "Observer",
+  "Political family",
+];
+const skill = (i) => g.skills?.[i] ?? 1;
+const options = (items, pick = 0) =>
+  items
+    .map(
+      (s, i) =>
+        "<option " + (i === pick ? "selected" : "") + ">" + s + "</option>",
+    )
+    .join("");
+function expandedForm() {
+  return `<details><summary>Candidate skills, role & personality</summary><div class=options><label>Role<select id=role>${options(roles)}</select></label><label>Trait<select id=trait>${options(traits)}</select></label></div>
+<p>Outsiders gain local support. Dynasties gain connections. Broadcast veterans gain press coverage. Managers receive a free organizer, party chairs start with stronger relationships, independents enter November as a third candidate and political families can pass the campaign to an heir.</p>
+<h3 id=points>8 points assigned · 8 available</h3><div class=options>${skillsList.map((x, i) => `<label>${x}<select class=rating onchange="rateSkills(this)">${options(["40 · Rookie", "60 · Skilled", "80 · Expert", "95 · Elite"], 1)}</select></label>`).join("")}</div></details>
+<details><summary>Political landscape</summary><div class=options>${[
+    ["Polarization", "Competitive", "Standard", "Polarized"],
+    ["Urban growth", "Rural shift", "Steady", "City boom"],
+    ["Economy", "Recession", "Stable", "Boom"],
+    ["Media", "Local", "Mixed", "National"],
+    ["Regional voting", "Weak", "Medium", "Strong"],
+    ["Volatility", "Stable", "Normal", "Chaotic"],
+    ["Migration", "Off", "Observed pace", "Accelerated"],
+    [
+      "Election method",
+      "Electoral College",
+      "National plurality",
+      "Proportional EV",
+    ],
+  ]
+    .map(
+      ([label, ...v], i) =>
+        `<label>${label}<select class=setting>${options(v, i === 7 ? 0 : 1)}</select></label>`,
+    )
+    .join(
+      "",
+    )}</div><p>National plurality overrides ranked transfers. District and caucus rules are approximations.</p></details>`;
+}
+const selections = (s) =>
+  Array.from(document.querySelectorAll(s), (e) => e.selectedIndex);
+function rateSkills(input) {
+  let total = selections(".rating").reduce((a, b) => a + b);
+  if (total > 8) {
+    input.selectedIndex -= total - 8;
+    total = 8;
+  }
+  $("#points").textContent =
+    total + " points assigned · " + (8 - total) + " left";
+}
+function configureMore() {
+  return {
+    skills: selections(".rating"),
+    settings: selections(".setting"),
+    trait: $("#trait").selectedIndex,
+    role: $("#role").selectedIndex,
+  };
+}
+function initMore() {
+  g.settings ??= [1, 1, 1, 1, 1, 1, 1, 0];
+  g.skills ??= Array(8).fill(1);
+  g.trait ??= 0;
+  g.role ??= 0;
+  g.startYear ??= g.year;
+  g.clips ??= [];
+  g.trend ??= [];
+  g.plans ??= [];
+  g.stories ??= [];
+  g.library ??= [];
+  g.people.forEach((p, i) => {
+    p.character ??= [
+      "Pragmatist",
+      "Firebrand",
+      "Dealmaker",
+      "Wonky reformer",
+      "Retail campaigner",
+      "Party elder",
+    ][i];
+    p.signature ??= [1, 2, 0, 9, 5, 7][i];
+    p.charm ??= Math.round(70 + noise(i * 41) * 40);
+    p.trust ??= Math.round(60 + noise(i * 53) * 50);
+    p.friends ??= [];
+    p.grudges ??= [];
+  });
+  if (!g.assignedRole) {
+    g.assignedRole = true;
+    if (g.role === 1) {
+      g.staff.push(0);
+      g.ap++;
+    }
+    if (g.role === 2) g.people.forEach((p) => p.relation++);
+    if (g.role === 3) {
+      g.t = 12;
+      g.third = 1;
+      g.cash += 3000;
+      g.rival = g.p ? "Democratic nominee" : "Republican nominee";
+    }
+    if (g.role === 4) g.watch = true;
+  }
+}
+function applyBaseline(c, i) {
+  let x = snapshot.county[c.source],
+    y = g.startYear;
+  let votes = y === 2008 ? x[7] : y === 2016 ? x[8] : null;
+  if (!votes?.[0] && !votes?.[1])
+    votes = x[3] ? [x[1], x[2], Math.max(0, x[3] - x[1] - x[2])] : null;
+  if (votes && votes[0] + votes[1] > 0) {
+    c.n = votes[0] + votes[1] + (votes[2] || 0);
+    c.d = votes[1] / (votes[0] + votes[1]);
+  }
+  c.d = clamp(0.5 + (c.d - 0.5) * [0.68, 1, 1.25][g.settings[0]], 0.012, 0.988);
+  let d = snapshot.states[i],
+    net = sum(d[6], (x) => x) - sum(d[7], (x) => x);
+  let cycles = Math.max(0, (g.year - g.startYear) / 4);
+  let delta = clamp(
+    net / Math.max(100000, states[i].referencePop),
+    -0.06,
+    0.06,
+  );
+  let factor = Math.pow(
+    clamp(
+      1 + delta * g.settings[6] + (g.settings[1] - 1) * (c.demo.u - 0.5) * 0.14,
+      0.8,
+      1.2,
+    ),
+    cycles,
+  );
+  c.pop = Math.round(c.pop * factor);
+  c.n = Math.max(1, Math.round(c.n * factor));
+}
+const sourceLinks =
+  '<p>Source snapshots · <a target="_blank" rel=noopener href="https://zachzc3.github.io/politics/">Zach’s election atlas</a> · <a target="_blank" rel=noopener href="https://zachzc3.github.io/state-migration/?state=AZ">U.S. State Atlas</a>. Migration uses Census ACS annual estimates. Political changes after the starting year are simulated.</p>';
+function dataDesk(i = stateIndex, j = i === stateIndex ? county : -1) {
+  let s = states[i],
+    d = snapshot.states[i],
+    c = s.cs[j],
+    x = c ? snapshot.county[counties.indexOf(c)].slice(1) : d;
+  const incoming = sum(d[6], (v) => v),
+    outgoing = sum(d[7], (v) => v);
+  const gap = (k) => (100 * (x[k + 1] - x[k])) / x[k + 2];
+  const lean = (n) => (n > 0 ? "D +" : "R +") + Math.abs(n).toFixed(2);
+  const flows = (a) =>
+    a
+      .map((v, k) => ({ v, k }))
+      .sort((a, b) => b.v - a.v)
+      .slice(0, 5)
+      .map(
+        (o) =>
+          '<div class="row line">' +
+          codes[o.k] +
+          "<b>" +
+          fmt(o.v) +
+          "</b></div>",
+      )
+      .join("");
+  modal(
+    "Election & migration atlas",
+    `<div class=options><label>State<select onchange="dataDesk(this.selectedIndex,-1)">${options(
+      states.map((x) => x.name),
+      i,
+    )}</select></label><label>County<select onchange="dataDesk(${i},this.selectedIndex-1)">${options(["Statewide", ...s.cs.map((z) => z.name)], j + 1)}</select></label></div>
+ <p>Historical returns for the original geography</p>
+ ${x[2] ? "<h2>2024 · " + lean(gap(0)) + "</h2><p>Republican " + fmt(x[0]) + " · Democratic " + fmt(x[1]) + " · Total " + fmt(x[2]) + "</p>" : "<p>County results unavailable on this boundary.</p>"}
+ ${x[5] && x[2] ? "<p>2020 · " + lean(gap(3)) + " · Swing " + lean(gap(0) - gap(3)) + " points</p>" : ""}
+ <hr><h3>${s.name} · 2021–24 interstate moves</h3><p>${fmt(incoming)} in · ${fmt(outgoing)} out · Net ${fmt(incoming - outgoing)}</p>
+ <div class=options><div><b>Top origins</b>${flows(d[6])}</div><div><b>Top destinations</b>${flows(d[7])}</div></div>
+ <p>The game scales future turnout and population using four years of net moves and your growth settings. The model caps net movement at 6% before applying the speed setting. Migration estimates do not measure party preference.</p>
+ ${sourceLinks}${button("View in campaign", "dialog.close();choose(" + i + "," + j + ")")}`,
+  );
+}
+const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const dayParts = ["Morning", "Afternoon", "Evening"];
+const tasks = [
+  "Rally",
+  "Town hall",
+  "Interview",
+  "Fundraiser",
+  "Rest",
+  "Canvass",
+  "Flight",
+  "Policy speech",
+];
+function planner(slot = 0) {
+  let plan = g.plans.find((x) => x.slot === slot);
+  modal(
+    "Campaign week",
+    `<p>${dates[g.t]} · ${g.ap} actions left · ${money(g.cash)} · Fatigue ${g.fatigue}</p>
+ <div class=week><b></b>${join(dayParts.map((n) => "<small>" + n + "</small>"))}${join(
+   weekday.map(
+     (day, d) =>
+       "<b>" +
+       day +
+       "</b>" +
+       join(
+         dayParts.map((_, h) => {
+           let z = 3 * d + h,
+             p = g.plans.find((x) => x.slot === z);
+           return (
+             '<button class="' +
+             (slot === z ? "selected" : "") +
+             '" onclick="planner(' +
+             z +
+             ')">' +
+             (p ? tasks[p.job] + " " + codes[p.i] : "＋") +
+             "</button>"
+           );
+         }),
+       ),
+   ),
+ )}</div>
+ <h3>${weekday[Math.floor(slot / 3)]} · ${dayParts[slot % 3]}</h3>
+ ${
+   plan
+     ? button("Cancel & refund", "unschedule(" + slot + ")")
+     : `<div class=options><label>Activity<select id=task>${options(tasks)}</select></label><label>Location<select id=where>${options(
+         states.map((s) => s.name),
+         stateIndex,
+       )}</select></label></div>${button("Book slot", "bookSlot(" + slot + ")", !g.ap || g.done || g.watch)}`
+ }
+ <div id=conflict></div><p>Each slot spends one action. Rallies cost $100K, town halls $50K, interviews $75K, canvassing $60K and policy speeches $90K. Flights cost $120K. Rest and fundraising are free. Leave an open slot for long trips or fly to the next stop. The itinerary runs before ballots close. Immediate HQ actions use the same budget.</p>`,
+  );
+}
+function bookSlot(slot) {
+  let job = $("#task").selectedIndex,
+    i = $("#where").selectedIndex,
+    cost = [100, 50, 75, 0, 0, 60, 120, 90][job];
+  let conflict = g.plans.some(
+    (p) =>
+      Math.abs(slot - p.slot) === 1 &&
+      p.job !== 6 &&
+      job !== 6 &&
+      distance(p.i, i) > 230,
+  );
+  if (
+    conflict ||
+    cost > g.cash ||
+    (!general() && g.primary[codes[i]] && [0, 1, 5, 7].includes(job))
+  ) {
+    $("#conflict").textContent = conflict
+      ? "Travel conflict. Leave a slot open or schedule a flight."
+      : cost > g.cash
+        ? "Insufficient funds."
+        : "That primary has ended.";
+    return;
+  }
+  g.plans.push({ slot, job, i, cost });
+  g.cash -= cost;
+  g.ap--;
+  render();
+  planner(slot);
+}
+const distance = (i, j) =>
+  Math.hypot(...states[i].pos.map((x, k) => x - states[j].pos[k]));
+function unschedule(slot) {
+  let p = g.plans.find((x) => x.slot === slot);
+  g.cash += p.cost;
+  g.ap++;
+  g.plans = g.plans.filter((x) => x !== p);
+  render();
+  planner(slot);
+}
+function runWeek() {
+  let last = g.lastStop ?? g.origin;
+  for (let p of g.plans.sort((a, b) => a.slot - b.slot)) {
+    let key = codes[p.i],
+      job = p.job,
+      far = distance(last, p.i) > 230;
+    if (far && job !== 6) g.fatigue += 2;
+    last = p.i;
+    if (job === 6) continue;
+    if (job === 4) {
+      g.fatigue = Math.max(0, g.fatigue - 6);
+      continue;
+    }
+    if (job === 3) g.cash += 400 + 100 * skill(3);
+    if (job === 2) g.m += skill(5) + g.settings[3] + (g.trait === 3 ? 1 : 0);
+    if ([0, 1, 5, 7].includes(job)) {
+      let gain =
+        job === 0
+          ? 1.4 + 0.45 * skill(0)
+          : job === 1
+            ? 1 + 0.4 * skill(4)
+            : job === 5
+              ? 1.7
+              : 1 + 0.5 * skill(2);
+      if (noise(g.t * 71 + p.slot) < -0.38) {
+        gain *= 0.5;
+        g.news.push("Heavy rain cut attendance in " + key);
+      }
+      g.boost[key] = (g.boost[key] || 0) + gain / 100;
+    }
+    g.fatigue += Math.max(0, 2 - skill(6));
+  }
+  g.lastStop = last;
+  g.plans = [];
+}
+const outlets = [
+  "Civic Wire",
+  "The County Ledger",
+  "Capitol Tonight",
+  "Open Mic",
+];
+const shocks = [
+  [
+    "A recession dominates the news",
+    0,
+    "Propose emergency rebates",
+    "Promise spending restraint",
+  ],
+  [
+    "Floods close major roads",
+    5,
+    "Suspend rallies to help",
+    "Address the nation",
+  ],
+  ["Shutdown talks collapse", 9, "Broker a compromise", "Demand a clean vote"],
+  [
+    "A court ruling divides the field",
+    3,
+    "Call for legislation",
+    "Defend state discretion",
+  ],
+  [
+    "An overseas crisis breaks overnight",
+    6,
+    "Back negotiations",
+    "Seek a stronger response",
+  ],
+  [
+    "A hospital network announces closures",
+    1,
+    "Offer federal aid",
+    "Back private investment",
+  ],
+  [
+    "New tariffs hit farm exports",
+    7,
+    "Seek exemptions",
+    "Protect local industry",
+  ],
+  [
+    "An ethics investigation shakes Congress",
+    9,
+    "Demand new rules",
+    "Wait for the inquiry",
+  ],
+];
+function newsRound() {
+  let rival = general()
+    ? g.rival
+    : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0]
+        .name;
+  let q = states.map((s) => surveyEstimate(s, 1)),
+    share = nationwide()?.q ?? sum(q, (r) => r.y) / sum(q, (r) => r.n);
+  let change = share - (g.trend.at(-1)?.q ?? share);
+  g.trend.push({ date: dates[g.t], q: share, gen: general() });
+  let outlet = outlets[(g.t + Math.abs(g.worldSeed)) % 4];
+  let headline =
+    change > 0.012
+      ? g.name + " gains ground against " + rival
+      : change < -0.012
+        ? rival + " seizes the initiative"
+        : g.name + " holds steady at " + pct(share);
+  g.clips.unshift([dates[g.t], outlet, headline]);
+  if ([0, 3, 6, 10, 13, 16].includes(g.t)) {
+    const id = Math.abs(g.worldSeed + g.year + g.t) % shocks.length;
+    g.crisis = id;
+    g.clips.unshift([dates[g.t], "Breaking", shocks[id][0]]);
+    g.m -= 1;
+    g.cash = Math.max(0, g.cash - (id === 0 ? 150 : 0));
+  } else g.crisis = null;
+}
+function newsroom() {
+  let x = shocks[g.crisis],
+    asked = g.interview === g.t || !g.ap || g.watch || g.done;
+  modal(
+    "Newsroom",
+    `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2><p>Respond before the next vote. Matching your platform earns two momentum points. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
+ <h3>Interview invitations</h3><p>One action per appearance. Pick one outlet per turn.</p>
+ ${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(v, "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}
+ <hr>${join(g.clips.slice(0, 24).map(([d, o, h]) => "<small>" + d + " · " + o + "</small><h3>" + h + "</h3>")) || "<p>Headlines arrive after your first turn.</p>"}`,
+  );
+}
+function respond(i) {
+  let x = shocks[g.crisis],
+    p = g.platform[x[1]],
+    gain = p === 0 ? 1 : p === i * 2 - 1 ? 2 : -1;
+  g.m += gain;
+  g.clips.unshift([
+    dates[g.t],
+    outlets[0],
+    g.name + " · " + x[2 + i] + " (" + gain + " momentum)",
+  ]);
+  g.crisis = null;
+  render();
+  newsroom();
+}
+function interview(i) {
+  if (!g.ap || g.interview === g.t) return;
+  g.ap--;
+  g.interview = g.t;
+  let gain =
+    [skill(2) + 1, skill(4), skill(5) + g.settings[3], skill(0)][i] +
+    (g.trait === 3 ? 1 : 0);
+  let note = gain + " momentum";
+  if (i === 1) {
+    let code = codes[stateIndex];
+    g.boost[code] = (g.boost[code] || 0) + 0.02;
+    note += " and a local endorsement in " + code;
+  }
+  if (i === 3) {
+    g.cash += 350;
+    note += " and $350K";
+  }
+  g.m += gain;
+  g.clips.unshift([dates[g.t], outlets[i], g.name + " earns " + note]);
+  render();
+  newsroom();
+}
+function forecasts(i = stateIndex) {
+  let ps = states.map((s) => surveyEstimate(s)),
+    r = ps[i];
+  nationwide();
+  let wins = 0,
+    mean = 0;
+  for (let k = 0; k < 300; k++) {
+    let tally = 0,
+      net = 0;
+    ps.forEach((a, j) => {
+      const s = states[j],
+        fixed = (general() ? g.final : g.primary)[s.code];
+      const err = fixed
+        ? 0
+        : (noise(k * 13) * 0.05 +
+            noise(k * 123 + Math.floor(s.pos[0] / 210)) * 0.035 +
+            noise(j + k * 73) * 0.05) *
+          (0.65 + 0.35 * g.settings[5]);
+      let votes = a.v.map((v, n) =>
+        n === 0
+          ? clamp(a.q + err) * a.n
+          : (v * (1 - clamp(a.q + err))) / Math.max(0.00001, 1 - a.q),
+      );
+      tally += fixed ? a.won : allocation(s, votes)[0];
+      net += votes[0] - Math.max(...votes.slice(1));
+    });
+    mean += tally;
+    if (
+      general() ? (g.settings[7] === 1 ? net > 0 : tally >= 270) : tally >= 1884
+    )
+      wins++;
+  }
+  modal(
+    "Polling desk",
+    `${pollingChart()}${matchupPanel()}<hr><h2>State polling</h2><select onchange="forecasts(this.selectedIndex)">${options(
+      states.map((s) => s.name),
+      i,
+    )}</select>
+ ${surveyList(i, r)}<hr>
+ <h2>${pct(wins / 300)} chance of ${general() ? "winning" : "a delegate majority"}</h2><p>Unpolled states use national support as a placeholder. 300 trials with shared national and regional errors · Mean ${fmt(mean / 300)} ${general() ? "EV" : "delegates"}. District scenarios use a statewide estimate in this forecast.</p>
+<h3>Closest uncalled contests</h3>${join(
+      ps
+        .map((x, j) => [x, j])
+        .filter(
+          ([x, j]) =>
+            !x.missing && !(general() ? g.final : g.primary)[codes[j]],
+        )
+        .sort(
+          ([a], [b]) =>
+            Math.abs(mapShare(a) - 0.5) - Math.abs(mapShare(b) - 0.5),
+        )
+        .slice(0, 6)
+        .map(([x, j]) =>
+          button(
+            codes[j] + " · " + ((100 * margin(x)) / x.n).toFixed(1) + " pts",
+            "dialog.close();choose(" + j + ")",
+          ),
+        ),
+    )}`,
+  );
+}
+function profiles() {
+  modal(
+    "Political network",
+    `<h3>${g.name} · ${roles[g.role]}</h3><p>${traits[g.trait]} · ${g.age} years old · ${g.partyLabel}</p>
+ <div class=options>${join(skillsList.map((n, i) => '<div class="row line">' + n + "<b>" + [40, 60, 80, 95][skill(i)] + "</b></div>"))}</div>
+ ${join(g.people.map((p, i) => `<hr><h3>${p.name} · ${p.home}</h3><p>${p.character} · ${p.job} · ${p.age} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")}</p>${button("Joint appearance · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`,
+  );
+}
+function networkMove(i, n) {
+  const p = g.people[i];
+  if (!g.ap) return;
+  g.ap--;
+  p.relation += n;
+  if (n === 1) {
+    g.m += p.charm > 70 ? 2 : 1;
+    p.trust = Math.min(100, p.trust + 1);
+  } else {
+    p.power *= p.trust < 65 ? 0.85 : 0.97;
+    p.trust = Math.max(0, p.trust - 4);
+    g.m -= p.trust > 70 ? 2 : 0;
+  }
+  p.record.push(
+    g.year + (n > 0 ? " · Joint event" : " · Public feud") + " with " + g.name,
+  );
+  render();
+  profiles();
+}
+function encyclopedia() {
+  modal(
+    "Election encyclopedia",
+    `<h3>United States · 1788–2024</h3><p>Historical electoral votes from the election atlas. Select a year to see the original map.</p>${sourceLinks}
+ <h3>Campaign records</h3>${join(g.library.map((a, k) => button(a.year + " · " + a.name + " · " + a.ev + " EV", "recordBook(" + k + ")"))) || "<p>Certify your first election to add a record.</p>"}
+ <hr>${join(
+   snapshot.records
+     .slice()
+     .reverse()
+     .map((r) => {
+       let labels = r.c?.map((c) => c.n) || [r.R, r.D, r.o || "Other"];
+       return (
+         '<a class=archiveRow target=_blank rel=noopener href="https://zachzc3.github.io/politics/#/history/' +
+         r.y +
+         '"><b>' +
+         r.y +
+         "</b><span>" +
+         r.ev
+           .map((v, i) => (v ? (labels[i] || "Other") + " " + v : ""))
+           .filter(Boolean)
+           .join(" · ") +
+         "</span></a>"
+       );
+     }),
+ )}`,
+  );
+}
+function recordBook(k) {
+  let a = g.library[k],
+    prev = g.library[k - 1];
+  modal(
+    a.year + " · " + a.name,
+    `<h3>${a.ev} electoral votes · ${pct(a.q)} popular vote</h3><p>Running mate ${a.vp || "Independent ticket"} · House ${a.house} · Senate ${a.senate}</p>
+ <p>State share and change from previous bid</p>${join(a.states.map((v, i) => '<div class="row line">' + states[i].name + "<b>" + pct(v) + (prev ? " · " + ((v - prev.states[i]) * 100).toFixed(1) + " pts" : "") + "</b></div>"))}`,
+  );
+}
+function historicRecord() {
+  let a = states.map((s) => g.final[s.code]);
+  g.library.push({
+    year: g.year,
+    ev: score(),
+    vp: g.mate,
+    name: g.name,
+    house: g.house,
+    senate: g.senators,
+    states: a.map((r) => r.q),
+    q: sum(a, (r) => r.y) / sum(a, (r) => r.n),
+  });
+}
+function moreTools() {
+  return `<div class=desk>${button("Weekly plan · " + g.plans.length, "planner()")}${button(g.crisis != null ? "● Breaking news" : "Newsroom", "newsroom()")}${button(general() ? "Polls & forecast" : "Polls & electability", "forecasts()")}${button("Political network", "profiles()")}${button("Votes & migration", "dataDesk()")}${button("Encyclopedia", "encyclopedia()")}</div>`;
+}
+function proportional(n, v, limit = 0) {
+  const max = leaderIndex(v),
+    total = sum(v, (x) => x);
+  if (!total) return v.map((_, i) => (i === 0 ? n : 0));
+  let eligible = v.map((x, i) => (i === max || x >= total * limit ? x : 0));
+  const scale = n / sum(eligible, (x) => x),
+    raw = eligible.map((x) => x * scale),
+    a = raw.map(Math.floor);
+  while (sum(a, (x) => x) < n) a[leaderIndex(raw.map((x, i) => x - a[i]))]++;
+  return a;
+}
+function districtSeats(s, rows, v) {
+  let count = Math.min(rows.length, Math.max(1, s.ev - 2));
+  let districts = Array.from({ length: count }, () => v.map(() => 0));
+  let groups = rows
+    .map((r, i) => ({ r, x: parseFloat(s.cs[i].path.slice(1)) }))
+    .sort((a, b) => a.x - b.x);
+  let n = sum(rows, (r) => r.n),
+    running = 0;
+  for (let { r } of groups) {
+    let d = Math.min(count - 1, Math.floor(((running + r.n / 2) * count) / n));
+    running += r.n;
+    r.v.forEach((v, j) => (districts[d][j] += v));
+  }
+  let seats = proportional(
+    Math.floor(s.del * 0.7),
+    districts.map((d) => sum(d, (x) => x)),
+  );
+  let a = proportional(s.del - sum(seats, (x) => x), v, 0.15);
+  districts.forEach((d, i) =>
+    proportional(seats[i], d, 0.15).forEach((x, j) => (a[j] += x)),
+  );
+  return a;
+}
+function realign(v) {
+  let n = sum(v, (x) => x),
+    eligible = v.map((x, i) => x >= 0.15 * n || i === leaderIndex(v));
+  const pos = (i) => (i ? g.people[i - 1].ideology : g.ideology);
+  v.forEach((x, i) => {
+    if (!eligible[i] && x) {
+      const move = proportional(
+        x,
+        v.map((w, j) =>
+          eligible[j] ? w / (1 + Math.abs(pos(i) - pos(j))) : 0,
+        ),
+      );
+      v[i] = 0;
+      move.forEach((y, j) => (v[j] += y));
+    }
+  });
+}
+function nationalWinner() {
+  const v = names().map((_, i) => sum(Object.values(g.final), (r) => r.v[i]));
+  return leaderIndex(v) === 0 && v[0] > Math.max(...v.slice(1));
+}
+function successor() {
+  const family = g.name.split(" ").at(-1);
+  g.history.push(g.year + " · " + g.name + " retires");
+  g.name = officialName(g.year).split(" ")[0] + " " + family;
+  g.age = 34;
+  g.terms = 0;
+  g.laws = [];
+  g.judges = 0;
+  g.trait = 2;
+  cycle(2);
+}
+function ballotDesk() {
+  modal(
+    "Ballot access",
+    `<p>Advanced district rules use simulated groups of counties and a 15% threshold. Caucus voters below viability realign by ideology. File by the contest turn or miss the ballot. One organizing action files every state on that date.</p>` +
+      join(
+        rounds.map((r, i) =>
+          button(
+            dates[i] +
+              " · " +
+              r.join(" ") +
+              " · " +
+              (g.filed?.[i] ? "Filed" : i < g.t ? "Missed" : "File"),
+            "fileRound(" + i + ")",
+            g.watch || !g.ap || i < g.t || g.filed?.[i],
+          ),
+        ),
+      ),
+  );
+}
+function fileRound(i) {
+  g.ap--;
+  (g.filed ??= {})[i] = true;
+  render();
+  ballotDesk();
+}
+function mandate() {
+  let pick = +$("#pledge").value;
+  if (g.pledge != null || !g.cash || g.cash < 500) return;
+  g.pledge = pick;
+  commitments().push({
+    kind: "role",
+    role: "Labor",
+    label: "Labor nomination",
+    code: g.people[pick].home,
+    name: g.people[pick].name,
+    primary: true,
+    convention: true,
+  });
+  g.cash -= 500;
+  g.people[pick].relation += 2;
+  g.history.push(g.year + " · Cabinet pledge to " + g.people[pick].name);
+  render();
+}
+function cabinetTalk() {
+  return `<hr><h3>Convention negotiations</h3><p>Before picking your running mate, pledge the Labor nomination. A $500K organizing push brings that candidate’s delegates on a contested ballot.</p>${g.pledge != null ? "<b>Agreement with " + g.people[g.pledge].name + "</b>" : "<select id=pledge>" + join(g.people.map((p, i) => '<option value="' + i + '">' + p.name + "</option>")) + "</select>" + button("Offer Labor nomination", "mandate()", g.cash < 500 || g.watch)}`;
+}
+function extraCalendar() {
+  if (g.calendarMode === 3)
+    return classicRounds.map((r, i) =>
+      codes
+        .slice()
+        .sort(
+          (a, b) =>
+            states[codes.indexOf(a)].pos[0] - states[codes.indexOf(b)].pos[0],
+        )
+        .slice(
+          classicRounds.slice(0, i).flat().length,
+          classicRounds.slice(0, i + 1).flat().length,
+        ),
+    );
+  if (g.calendarMode === 4)
+    return Array.from({ length: 12 }, (_, i) =>
+      i === 11 ? codes.slice() : [],
+    );
+}
+function nationalPoll() {
+  return names()
+    .map((n, i) => n + " " + fmt(sum(Object.values(g.final), (r) => r.v[i])))
+    .join(" · ");
+}
+
+// Presidential launch choices stay separate from occupation and primary standing.
+const resumes = [
+  [
+    "Governor",
+    "An established state organization adds 3 points at home.",
+    0,
+    0,
+  ],
+  ["U.S. senator", "A national donor list adds $500K.", 500, 0],
+  ["General", "A national security speech adds 3 momentum.", 0, 3],
+  [
+    "Activist",
+    "Volunteer teams mobilize 12% more voters in your launch county.",
+    0,
+    0,
+  ],
+  [
+    "U.S. representative",
+    "Your district adds 8 points in your home county and $200K.",
+    200,
+    0,
+  ],
+  [
+    "Mayor",
+    "A city organization mobilizes 18% more voters in your home county.",
+    0,
+    0,
+  ],
+  [
+    "Cabinet member",
+    "Policy experience gives you a free debate rehearsal.",
+    0,
+    0,
+  ],
+  [
+    "Vice president",
+    "National recognition adds 4 momentum. Your campaign spends $250K on security.",
+    -250,
+    4,
+  ],
+  [
+    "State legislator",
+    "Local connections add 5 points in your home county and 1 momentum.",
+    0,
+    1,
+  ],
+  ["Business owner", "Self-fund $850K and lose 2 momentum.", 850, -2],
+  [
+    "Political newcomer",
+    "A grassroots announcement adds 2 momentum and $100K.",
+    100,
+    2,
+  ],
+];
+const launchTimes = [
+  [
+    "Early · 9 months out",
+    "Build a donor network. Gain $800K and start with 4 fatigue.",
+    800,
+    0,
+    4,
+    9,
+  ],
+  [
+    "Traditional · 4 months out",
+    "Build steady support. Gain $300K and 1 momentum.",
+    300,
+    1,
+    0,
+    4,
+  ],
+  [
+    "Late · 1 month out",
+    "Make a splash. Gain 4 momentum but spend $350K on a rapid rollout.",
+    -350,
+    4,
+    0,
+    1,
+  ],
+];
+function launchPanel() {
+  return `<div class=launchPlan>
+ <label id=resumeLabel>What’s your political background?<select id=resume><option value="">Choose an office or background</option>${join(resumes.map(([title], i) => '<option value="' + i + '">' + title + "</option>"))}</select></label>
+ <p id=resumeEffect></p>
+ <div class=options><label>Launch state<select id=launchState onchange="launchCounties()">${options(
+   states.map((s) => s.name),
+   g?.origin ?? 15,
+ )}</select></label>
+ <label>Launch county<select id=launchCounty></select></label></div>
+ <p>Your announcement adds 2 points statewide and 5 more in the host county.</p>
+ <label>When will you announce?<select id=timing>${options(
+   launchTimes.map((x) => x[0]),
+   1,
+ )}</select></label><p id=timingNote></p></div>`;
+}
+function launchCounties() {
+  const s = states[$("#launchState").selectedIndex];
+  const largest = s.cs.reduce((a, b) => (a.n > b.n ? a : b));
+  $("#launchCounty").innerHTML = join(
+    s.cs
+      .map((c, j) => ({ c, j }))
+      .sort((a, b) => a.c.name.localeCompare(b.c.name))
+      .map(
+        ({ c, j }) =>
+          `<option value="${j}" ${c === largest ? "selected" : ""}>${c.name}</option>`,
+      ),
+  );
+}
+function launchPlan() {
+  const career = !$("#branch").hidden;
+  return {
+    resume: career
+      ? $("#office").selectedIndex
+        ? 1
+        : $("#origin").value === "8"
+          ? 5
+          : 0
+      : +$("#resume").value,
+    place: $("#launchState").selectedIndex,
+    county: +$("#launchCounty").value,
+    timing: $("#timing").selectedIndex,
+  };
+}
+function planPreview(career) {
+  const plan = launchPlan(),
+    r = resumes[plan.resume],
+    t = launchTimes[plan.timing];
+  $("#resumeLabel").hidden = career;
+  $("#resumeEffect").textContent = career
+    ? "After winning both races, announce as " + r[0] + ". " + r[1]
+    : $("#resume").value === ""
+      ? "Choose the experience you bring to the race."
+      : r[1];
+  $("#timingNote").textContent = t[1];
+  $("#announce").disabled = !career && $("#resume").value === "";
+  $("#announce").textContent = career
+    ? "Begin political career →"
+    : "Launch campaign →";
+  return r[2] + t[2] + ($("#role").selectedIndex === 3 ? 3000 : 0);
+}
+function announceRun() {
+  if (!g.launchPlan || g.stage || g.announcement) return;
+  const { resume, place, county: j, timing } = g.launchPlan,
+    s = states[place],
+    c = s.cs[j],
+    r = resumes[resume],
+    t = launchTimes[timing];
+  const home = states[g.origin],
+    town = home.cs[g.town];
+  const bump = (k, n) => (g.boost[k] = (g.boost[k] || 0) + n);
+  bump(s.code, 0.02);
+  bump(c.id, 0.05);
+  if (resume === 0) bump(home.code, 0.03);
+  if (resume === 3) g.field[c.id] = 0.12;
+  if (resume === 4) bump(town.id, 0.08);
+  if (resume === 5) g.field[town.id] = 0.18;
+  if (resume === 6) g.prepared = true;
+  if (resume === 8) bump(town.id, 0.05);
+  g.cash += r[2] + t[2];
+  g.m += r[3] + t[3];
+  g.fatigue += t[4];
+  g.lastStop = place;
+  const first = general() ? 18 : rounds.findIndex((a) => a.length);
+  const date = new Date(dates[first] + " " + g.year + " 12:00 UTC");
+  date.setUTCMonth(date.getUTCMonth() - t[5]);
+  g.announcement =
+    date.toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }) +
+    " · " +
+    r[0] +
+    " " +
+    g.name +
+    " launches in " +
+    c.name +
+    ", " +
+    s.code;
+  g.news.push(g.announcement);
+  g.history.push(g.announcement);
+  g.opening = true;
+  layer = 1;
+}
+function nextRaces() {
+  return rounds.flatMap((list, t) =>
+    t < g.t
+      ? []
+      : list
+          .map((code) => ({ s: states[codes.indexOf(code)], t }))
+          .sort((a, b) => b.s.del - a.s.del),
+  );
+}
+function contestType(s) {
+  return format(s).caucus ? "caucus" : "primary";
+}
+function briefing(ps) {
+  if (g.done || general()) return "";
+  const races = nextRaces(),
+    next = races[0];
+  if (!next) return "";
+  const major = races.reduce((a, b) => (a.s.del >= b.s.del ? a : b));
+  const picks = [next, races[1], major].filter(
+    (x, i, a) => x && a.indexOf(x) === i,
+  );
+  return `<section class=raceBar><button class=calendarLink onclick="campaignCalendar()">Campaign calendar ↗</button>${join(
+    picks.map(({ s, t }, j) => {
+      let i = codes.indexOf(s.code);
+      return `<button onclick="focusRace(${i})"><small>${j === 0 ? "Up next" : s === major.s ? "Most delegates" : "On deck"} · ${dates[t]}</small><b>${s.name} ${contestType(s)}</b><span>${s.del} delegates · ${ps[i].missing ? "No state poll" : "You " + pct(ps[i].q)}</span></button>`;
+    }),
+  )}</section>`;
+}
+function focusRace(i) {
+  dialog.close();
+  g.opening = false;
+  layer = 1;
+  choose(i, -1, false);
+}
+function campaignCalendar() {
+  const gen = general();
+  const title = gen ? "General election calendar" : "Primary calendar";
+  const intro = g.opening
+    ? "<div class=invitation><small>Campaign launched</small><h2>" +
+      g.announcement +
+      "</h2><p>" +
+      money(g.cash) +
+      " on hand · " +
+      g.m +
+      " momentum · " +
+      g.fatigue +
+      " fatigue</p></div>"
+    : "";
+  const schedule = rounds
+    .map((list, t) => {
+      if (!list.length) return "";
+      let contestants = list
+        .map((code) => states[codes.indexOf(code)])
+        .sort((a, b) => b.del - a.del);
+      return `<section class=calendarDay><small>${dates[t]} · ${g.year} · ${sum(contestants, (s) => s.del)} delegates${list.length > 4 ? " · " + roundTitle(t) : ""}</small>${join(contestants.map((s) => `<button onclick="focusRace(${codes.indexOf(s.code)})"><span><b>${s.name}</b> · ${format(s).access} ${contestType(s)}</span><span>${s.del} delegates →</span></button>`))}</section>`;
+    })
+    .join("");
+  modal(
+    title,
+    intro +
+      `<p>${gen ? "The nomination is settled." : "All 50 states and D.C. · 1,884 delegates to nominate. Select a state to see its polls."}</p>${gen ? "" : schedule}<h3>General election · Nov 7</h3><p>All states and D.C. vote. ${g.settings[7] === 1 ? "Win the national plurality." : "Reach 270 electoral votes."}</p><div class=launch>${button("Open state polling →", "focusRace(" + stateIndex + ")")}</div>`,
+  );
+  dialog.querySelector(".launch button").className = "gold";
+  dialog.onclose = () => {
+    dialog.onclose = null;
+    if (g.opening) {
+      g.opening = false;
+      localStorage.trail = JSON.stringify(g);
+    }
+  };
+}
+
+const surveyFirms = [
+  "NYT/Siena",
+  "Quinnipiac",
+  "Emerson College",
+  "Marist",
+  "CNN/SSRS",
+  "YouGov",
+];
+function launchWindow() {
+  return g.t === 0 && !g.firstReleases;
+}
+function nationwide() {
+  const key = [g.year, g.t, launchWindow() ? "launch" : "US"].join("-");
+  const book = (g.surveyBook ??= {});
+  if (!book[key]) {
+    const rows = states
+      .filter((s) => !(general() ? g.final : g.primary)[s.code])
+      .map((s) => poll(s));
+    if (!rows.length) return null;
+    const v = rows[0].v.map((_, j) => sum(rows, (r) => r.v[j])),
+      n = sum(v, (x) => x);
+    const reports = [0, 1, 2].map((j) =>
+      sampleSurvey(
+        { v, n, q: v[0] / n },
+        launchWindow() ? 53 : 52,
+        (g.t + j) % 6,
+        1200 + j * 300,
+      ),
+    );
+    const totals = v.map((_, j) => sum(reports, (a) => a.v[j]));
+    book[key] = { reports, v: totals, n: 4500, q: totals[0] / 4500 };
+  }
+  return book[key];
+}
+function surveyWave(s, baseline) {
+  const key = [g.year, g.t, s.code].join("-"),
+    book = (g.surveyBook ??= {});
+  const gap =
+    (general() ? 18 : rounds.findIndex((x) => x.includes(s.code))) - g.t;
+  const count = launchWindow() ? 0 : Math.max(0, 3 - gap);
+  const wave = (book[key] ??= { reports: [] });
+  if (wave.reports.length !== count) {
+    const raw = baseline || poll(s),
+      i = codes.indexOf(s.code);
+    wave.reports = Array.from({ length: count }, (_, j) => {
+      const firm = (i + g.t * 3 + j) % surveyFirms.length;
+      return sampleSurvey(raw, i, firm, [805, 967, 720, 1040, 850, 1200][firm]);
+    });
+  }
+  return wave;
+}
+function sampleSurvey(raw, i, firm, n) {
+  const seed = 100003 * i + g.t * 9173 + firm * 1949;
+  const bias =
+    firm < 0 ? 0 : [-0.006, 0.005, 0.009, -0.004, -0.002, 0.003][firm];
+  const v = raw.v.map(() => 0);
+  for (let k = 0; k < n; k++) {
+    let u = noise(seed + k) + 0.5;
+    const target = clamp(raw.q + bias, 0.001, 0.999);
+    let draw =
+      (u < target
+        ? (u * raw.q) / target
+        : raw.q + ((u - target) * (1 - raw.q)) / (1 - target)) * raw.n;
+    let j = 0;
+    while (j < v.length - 1 && draw >= raw.v[j]) draw -= raw.v[j++];
+    v[j]++;
+  }
+  return {
+    v,
+    n,
+    firm,
+    date: launchWindow() ? "Launch" : dates[g.t],
+    q: v[0] / n,
+  };
+}
+function surveyEstimate(s, mode = g.surveyMode) {
+  const raw = poll(s);
+  if ((general() ? g.final : g.primary)[s.code]) return raw;
+  const { reports, internal } = surveyWave(s, raw);
+  const used =
+    mode === 1 || !internal
+      ? reports
+      : mode === 2
+        ? [internal]
+        : reports.concat(internal);
+  const missing = !used.length,
+    base = missing ? nationwide() : null;
+  const n = missing ? base.n : sum(used, (x) => x.n),
+    v = raw.v.map(
+      (_, j) => ((missing ? base.v[j] : sum(used, (x) => x.v[j])) / n) * raw.n,
+    );
+  const rows = raw.rows.map((row) => ({ ...row, masked: true }));
+  const a = allocation(s, v);
+  return {
+    ...raw,
+    rows,
+    v,
+    y: v[0],
+    q: v[0] / raw.n,
+    a,
+    won: a[0],
+    missing,
+    sample: n,
+    used,
+  };
+}
+function surveyControls() {
+  return `<div class="pad row" style="flex-wrap:wrap;gap:8px;padding-block:10px;background:#edf6f3"><strong>Simulated polls · Gray = no state poll</strong><select aria-label="Polling source" style="width:auto;max-width:100%" onchange="g.surveyMode=+this.value;render()">${["Published + internal", "Published only", "Internal · public fallback"].map((x, i) => '<option value="' + i + '" ' + (g.surveyMode === i ? "selected" : "") + ">" + x + "</option>").join("")}</select><button class=link onclick="forecasts()">Poll releases →</button></div>`;
+}
+const pollTiers = [
+  ["Quick", 35, 350],
+  ["Standard", 80, 600],
+  ["Premium", 180, 1600],
+];
+function pollOrder(i) {
+  if (!canSurvey(states[i])) return "";
+  return (
+    "<h3>Private statewide poll · " +
+    states[i].name +
+    "</h3><p>One action per survey. Choose one per turn. A staff pollster quadruples the sample.</p>" +
+    pollTiers
+      .map(([name, cost, size], tier) => {
+        const n = size * (g.staff.includes(1) ? 4 : 1);
+        return button(
+          name +
+            " · " +
+            money(cost) +
+            " · " +
+            fmt(n) +
+            " voters · ±" +
+            (98 / Math.sqrt(n)).toFixed(1) +
+            " pts",
+          "commission(" + i + "," + tier + ")",
+          g.watch || !g.ap || g.cash < cost || g.done,
+        );
+      })
+      .join(" ")
+  );
+}
+function surveyList(i, r) {
+  const us = nationwide();
+  function line(a) {
+    return `<div class="row line"><div><b>${a.firm < 0 ? "Private · Campaign research" : surveyFirms[a.firm]}</b><p>${a.date} · n=${fmt(a.n)} · ±${(98 / Math.sqrt(a.n)).toFixed(1)} pts${r.used?.includes(a) ? " · In map" : ""}</p></div><b>${pct(a.q)}</b></div>`;
+  }
+  const national = us
+    ? `<h3>National polling · ${pct(us.q)}</h3><p>Simulated surveys of voters in remaining contests. All releases are fictional.</p>${us.reports.map(line).join("")}<hr>`
+    : "";
+  if (!r.used)
+    return (
+      national + "<h3>" + states[i].name + " · Final vote " + pct(r.q) + "</h3>"
+    );
+  const { reports, internal } = surveyWave(states[i]);
+  return (
+    national +
+    `<h3>${states[i].name} · ${r.missing ? "No selected state poll" : pct(r.q)}</h3>${reports.length ? "" : "<p>Public polling starts within two turns of voting, after launch.</p>"}${reports
+      .concat(internal || [])
+      .map(line)
+      .join(
+        "",
+      )}${pollOrder(i)}<p>Approximate maximum 95% sampling error. Polls refresh each turn. Private launch polls carry through the first voting date.</p>`
+  );
+}
+function commission(i, tier = 1) {
+  if (
+    !pollTiers[tier] ||
+    !canSurvey(states[i]) ||
+    g.watch ||
+    g.done ||
+    !g.ap ||
+    g.cash < pollTiers[tier][1]
+  )
+    return;
+  stateIndex = i;
+  county = -1;
+  zoom = false;
+  if (g.surveyMode === 1) g.surveyMode = 0;
+  work(3, tier);
+  forecasts(i);
+}
+// Geographic approximations for shared signals. Preserve original geography even in remixed worlds.
+const sharedTV = [
+  [
+    "Rochester–Mason City–Austin",
+    {
+      IA: "Cerro Gordo|Floyd|Franklin|Hancock|Howard|Kossuth|Mitchell|Winnebago|Worth",
+      MN: "Dodge|Fillmore|Freeborn|Houston|Mower|Olmsted|Steele|Wabasha|Waseca",
+    },
+  ],
+  [
+    "Omaha",
+    {
+      IA: "Pottawattamie|Mills|Harrison|Shelby|Fremont|Page",
+      NE: "Douglas|Sarpy|Cass|Saunders|Washington|Dodge",
+    },
+  ],
+  [
+    "Sioux City",
+    {
+      IA: "Woodbury|Plymouth|Sioux|Monona|Cherokee|Ida",
+      NE: "Dakota|Dixon|Thurston",
+      SD: "Union|Clay",
+    },
+  ],
+  [
+    "Quad Cities",
+    {
+      IA: "Scott|Muscatine|Clinton|Louisa|Des Moines",
+      IL: "Rock Island|Henry|Mercer|Whiteside|Knox",
+    },
+  ],
+  [
+    "Boston–Manchester",
+    {
+      NH: "Hillsborough|Rockingham|Merrimack|Strafford|Belknap|Cheshire",
+      MA: "Essex|Middlesex|Suffolk|Norfolk|Plymouth|Worcester",
+    },
+  ],
+  [
+    "Philadelphia",
+    {
+      PA: "Philadelphia|Bucks|Chester|Delaware|Montgomery",
+      NJ: "Camden|Gloucester|Burlington|Salem",
+      DE: "New Castle",
+    },
+  ],
+  [
+    "Kansas City",
+    {
+      MO: "Jackson|Clay|Platte|Cass|Ray",
+      KS: "Johnson|Wyandotte|Leavenworth|Miami",
+    },
+  ],
+  [
+    "St. Louis",
+    {
+      MO: "St. Louis|St. Louis city|St. Charles|Jefferson|Franklin",
+      IL: "Madison|St. Clair|Monroe|Jersey",
+    },
+  ],
+  [
+    "Washington",
+    {
+      DC: "District of Columbia",
+      MD: "Montgomery|Prince George's|Charles|Frederick",
+      VA: "Fairfax|Arlington|Loudoun|Prince William|Alexandria city",
+    },
+  ],
+];
+function tvBuy(s, c) {
+  const markets = new Set((c ? [c] : s.cs).map((x) => x.tv));
+  for (const other of states)
+    for (const x of other.cs)
+      if (markets.has(x.tv)) {
+        const gain = c ? 0.05 : other === s ? 0.024 : 0.012;
+        g.boost[x.id] = (g.boost[x.id] || 0) + gain;
+      }
+}
+function tvInfo(s, c) {
+  const markets = new Set((c ? [c] : s.cs).map((x) => x.tv));
+  const spill = states
+    .filter((o) => o !== s && o.cs.some((x) => markets.has(x.tv)))
+    .map((o) => o.code);
+  return (
+    (c ? c.tv + " (approx.)" : s.name) +
+    " · " +
+    (c ? "+5 pts in market" : "+2.4 pts statewide") +
+    (spill.length
+      ? " · " +
+        (c ? "Also reaches " : "+1.2 pts in shared markets in ") +
+        spill.join(", ")
+      : "")
+  );
+}
+
+// Fictional campaign negotiations, including when the roster uses a historical snapshot.
+const portfolios = [
+  "Treasury",
+  "Health and Human Services",
+  "Homeland Security",
+  "Education",
+  "Defense",
+  "Energy",
+  "State",
+  "Commerce",
+  "Justice",
+  "Transportation",
+];
+function commitments() {
+  return (g.commitments ??= []);
+}
+function termsFor(i, j) {
+  const x = g.offices[i][j],
+    issue = (i * 7 + j * 3 + Math.floor(g.seed)) % issues.length;
+  const side = x.party === "R" ? 1 : x.party === "D" ? -1 : g.p ? 1 : -1;
+  const role = portfolios[issue],
+    policy = issues[issue][side === 1 ? 2 : 1];
+  const favor = commitments().some(
+    (d) =>
+      !d.broken && d.kind === "policy" && d.issue === issue && d.side === side,
+  );
+  return { issue, side, role, policy, favor };
+}
+function logDeal(text, publicity = false) {
+  const when = g.gov
+    ? "Year " + g.termYear
+    : launchWindow()
+      ? "Launch"
+      : dates[g.t];
+  g.history.push(g.year + " · " + when + " · " + text);
+  g.news.push(text);
+  if (publicity) g.clips.unshift([when, "Simulation · Campaign desk", text]);
+}
+function canTalk(x) {
+  return (
+    !g.done &&
+    !g.watch &&
+    !g.gov &&
+    !x.backing &&
+    !x.walked &&
+    (general() || !g.primary[x.code])
+  );
+}
+function offerPanel(i, j) {
+  const x = g.offices[i][j],
+    t = termsFor(i, j),
+    needed = threshold(x) + 1;
+  const promised = commitments().find(
+    (d) => d.kind === "role" && d.role === t.role && !d.broken,
+  );
+  const change = g.platform[t.issue] !== t.side;
+  const conflict = commitments().filter(
+    (d) =>
+      !d.broken &&
+      d.kind === "policy" &&
+      d.issue === t.issue &&
+      d.side !== t.side,
+  );
+  const locked = !canTalk(x) || !x.contact;
+  const boost = endorsementGain(x) * 100;
+  modal(
+    "Endorsement talks · " + x.code,
+    `<small>Fictional negotiation</small><h2>${x.name} · ${x.role}</h2>
+ <p>Backing adds ${boost} points statewide${general() ? "" : ", with half carried into November"}. Relationship ${x.contact || 0}/${needed} for unconditional support. You can close a deal now or keep talking.</p>
+ <hr><h3>Private offer · ${t.role}</h3><p>${promised ? "Reserved for " + promised.name + "." : "Promise to nominate this official if elected. A leak could cost three momentum and make other officials harder to win over."}</p>
+ ${button("Promise the nomination", "signDeal(" + i + "," + j + ",1)", locked || !!promised)}
+ <hr><h3>Public pledge · ${issues[t.issue][0]}</h3><p>${t.policy} · ${change ? "Changes your platform immediately. −1 momentum." : "Matches your current platform."} Officials who agree become easier to recruit. Opponents on this issue require more trust. Opponents can use this pledge in attack ads. ${conflict.length ? "Breaks agreements with " + conflict.map((d) => d.name).join(", ") + "." : ""}</p>
+ ${button("Commit to " + t.policy, "signDeal(" + i + "," + j + ",2)", locked)}
+ <hr><div class=tools>${x.contact >= needed ? button("Accept unconditional support", "signDeal(" + i + "," + j + ",0)", locked) : button("Build trust · 1 action", "meet(" + i + "," + j + ")", locked || !g.ap)}${button("Leave talks", "officials(" + i + ")")}</div>`,
+  );
+}
+function endorsementGain(x) {
+  return x.role.startsWith("House")
+    ? 0.01
+    : x.role === "Senator"
+      ? 0.025
+      : 0.04;
+}
+function signDeal(i, j, type) {
+  const x = g.offices[i][j],
+    t = termsFor(i, j);
+  if (!canTalk(x) || !x.contact || (!type && x.contact < threshold(x) + 1))
+    return;
+  if (
+    type === 1 &&
+    commitments().some(
+      (d) => !d.broken && d.kind === "role" && d.role === t.role,
+    )
+  )
+    return;
+  if (type === 2 && g.platform[t.issue] !== t.side) {
+    g.platform[t.issue] = t.side;
+    g.m--;
+    checkPledges();
+  }
+  const gain = endorsementGain(x);
+  x.backing = true;
+  g.boost[x.code] = (g.boost[x.code] || 0) + gain;
+  if (type)
+    commitments().push({
+      ...t,
+      i,
+      j,
+      code: x.code,
+      name: x.name,
+      kind: type === 1 ? "role" : "policy",
+      label: type === 1 ? t.role + " nomination" : t.policy,
+      primary: !general(),
+      gain,
+    });
+  logDeal(
+    "Simulated endorsement · " +
+      x.name +
+      " (" +
+      x.code +
+      ") · +" +
+      gain * 100 +
+      " state points" +
+      (type === 2 ? " · " + t.policy : ""),
+    true,
+  );
+  render();
+  officials(i);
+}
+function breakDeal(d) {
+  if (d.broken) return;
+  d.broken = true;
+  if (d.convention) {
+    g.people[g.pledge].relation -= 4;
+    g.m -= 3;
+    logDeal("Convention promise withdrawn · Labor · −3 momentum", true);
+    return;
+  }
+  const x = g.offices[d.i][d.j];
+  x.walked = true;
+  x.backing = false;
+  g.boost[d.code] =
+    (g.boost[d.code] || 0) - d.gain * (general() && d.primary ? 0.5 : 1);
+  g.m -= 3;
+  logDeal(
+    d.name +
+      " withdraws support over a broken promise · " +
+      d.label +
+      " · −3 momentum",
+    true,
+  );
+}
+function checkPledges() {
+  for (const d of commitments())
+    if (d.kind === "policy" && g.platform[d.issue] !== d.side) breakDeal(d);
+}
+function attackDeal() {
+  const phase = general() ? "fallAttack" : "springAttack";
+  const d = commitments()
+    .filter((d) => !d[phase])
+    .sort((a, b) => Number(!!b.broken) - Number(!!a.broken))[0];
+  if (!d) return;
+  const rival = general()
+    ? g.rival
+    : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0]
+        ?.name;
+  if (!rival) return;
+  const loss = d.broken ? 4 : d.kind === "role" ? 3 : 2;
+  d[phase] = true;
+  d.exposed = true;
+  g.m -= loss;
+  const line =
+    rival +
+    (d.broken
+      ? " runs a broken-promises ad"
+      : d.kind === "role"
+        ? " airs a leaked staffing memo"
+        : " replays your pledge") +
+    " · " +
+    d.code +
+    " · " +
+    d.label +
+    " · −" +
+    loss +
+    " momentum";
+  logDeal(line, true);
+  g.dealAttack = { turn: g.t, index: commitments().indexOf(d), line, loss };
+}
+function dealAlert() {
+  if (!g.dealAttack || g.done) return "";
+  const { line } = g.dealAttack;
+  return `<section class="pad invitation"><small>Simulated attack ad</small><h3>${line}</h3><div class=tools>${button("Defend the deal · $150K", "answerDeal(1)", g.cash < 150 || g.watch)}${button("Let it run", "answerDeal(0)")}${button("Review promises", "dealBook()")}</div><p>Respond before ending this turn to recover up to two momentum points.</p></section>`;
+}
+function answerDeal(pay) {
+  const a = g.dealAttack;
+  if (!a || g.done || (pay && (g.cash < 150 || g.watch))) return;
+  if (pay) {
+    g.cash -= 150;
+    g.m += Math.min(2, a.loss);
+    logDeal("Campaign buys a response ad · " + commitments()[a.index].label);
+  }
+  g.dealAttack = null;
+  render();
+}
+function dealBook() {
+  modal(
+    "Campaign promises",
+    "<p>Fictional negotiations. Private offers can leak. Public pledges affect your platform and relationships. Breaking a deal costs the endorsement and three momentum points. Cabinet nominations are submitted at inauguration. Pass a law on each promised issue by the end of your term to earn one approval point per pledge. Each missed pledge costs two.</p>" +
+      (commitments()
+        .map(
+          (d, k) =>
+            `<hr><small>${d.code} · ${d.primary ? "Primary" : "General election"} · ${d.kind === "role" ? (d.exposed ? "Leaked" : "Private") : "Public"}</small><h3>${d.name} · ${d.label}</h3><p>${d.broken ? "Broken" : d.fulfilled ? "Kept" : d.missed ? "Unfulfilled" : "Outstanding"}${d.springAttack ? " · Primary attack" : ""}${d.fallAttack ? " · General election attack" : ""}</p>${!d.broken && !g.gov && !g.done && !g.watch ? button("Withdraw promise · −3 momentum", "withdrawDeal(" + k + ")") : ""}`,
+        )
+        .join("") ||
+        "<p>No commitments yet. Meet an official to open talks.</p>") +
+      (!g.gov ? button("Elected officials", "officials()") : ""),
+  );
+}
+function withdrawDeal(k) {
+  if (g.gov || g.done || g.watch) return;
+  breakDeal(commitments()[k]);
+  render();
+  dealBook();
+}
+
+// Name, ideological lane, primary adjustment, November adjustment, coalition.
+const campaignTypes = [
+  [
+    ["Moderate", 0, -1, 1.2, "swing"],
+    ["Mainstream Democrat", 1, 0, 0, "broad"],
+    ["Progressive", 2, 1, -0.5, "urban"],
+    ["Social Democrat", 2, 1.4, -1, "workers"],
+    ["Labor Democrat", 1, 0.4, 0.2, "workers"],
+    ["Blue Dog Democrat", 0, -1.2, 0.8, "rural"],
+  ],
+  [
+    ["Moderate", 0, -1, 1.2, "swing"],
+    ["Mainstream Republican", 1, 0, 0, "broad"],
+    ["Conservative", 2, 0.6, 0, "faith"],
+    ["MAGA", 2, 1.5, -1, "rural"],
+    ["Nationalist", 2, 1.1, -0.8, "workers"],
+    ["Compassionate Conservative", 1, -0.3, 0.6, "faith"],
+  ],
+];
+function archetype() {
+  return campaignTypes[g.p][g.archetype ?? g.ideology ?? 1];
+}
+function signed(n) {
+  return (n > 0 ? "+" : "") + Number(n.toFixed(1));
+}
+function typeNote(t) {
+  return (
+    t[0] +
+    " · " +
+    signed(t[2]) +
+    " primary pts · " +
+    signed(t[3]) +
+    " general pts before local adjustments. " +
+    {
+      swing: "Stronger in closely divided counties.",
+      broad: "No additional local bonus.",
+      urban: "Stronger in urban counties, weaker in rural areas.",
+      workers: "Stronger in lower-income counties, weaker in affluent areas.",
+      rural: "Stronger in rural counties, weaker in cities.",
+      faith: "Stronger in counties with higher religious participation.",
+    }[t[4]]
+  );
+}
+function typeEffect(c, base) {
+  const t = archetype(),
+    d = c.demo;
+  const local = {
+    swing: 1 - 5 * Math.abs(base - 0.5),
+    broad: 0,
+    urban: 2 * d.u - 1,
+    workers: (60 - d.income) / 30,
+    rural: 1 - 2 * d.u,
+    faith: 4 * (d.faith - 0.42),
+  }[t[4]];
+  return (t[general() ? 3 : 2] + 2 * clamp(local, -1, 1)) / 100;
+}
+function opponents() {
+  return (
+    g.p
+      ? ["Casey Monroe", "Jamie Ortiz", "Drew Kim"]
+      : ["Jordan Reed", "Avery Shaw", "Blair Hayes"]
+  ).map((name, i) => ({ name, type: campaignTypes[1 - g.p][[1, 3, 0][i]] }));
+}
+function matchupPoll() {
+  const key = g.year + "-" + (launchWindow() ? "launch" : g.t);
+  if (g.matchups?.key === key) return g.matchups;
+  const total = sum(counties, (c) => c.n),
+    base = sum(counties, (c) => c.n * (g.p ? 1 - c.d : c.d)) / total;
+  const field = [
+    { name: g.name, type: archetype() },
+    ...g.people
+      .map((p) => ({ ...p, type: campaignTypes[g.p][p.ideology] }))
+      .filter((p) => p.active),
+  ];
+  const rows = field.map((p, k) => {
+    const strength = k
+      ? (p.power - 1) * 0.018
+      : clamp(g.m, -10, 10) * 0.0015 +
+        sum(counties, (c) => c.n * alignment(c)) / total;
+    const margins = opponents().map((o, j) => {
+      const share =
+        base +
+        strength +
+        (p.type[3] - o.type[3]) / 100 +
+        noise(
+          8200 +
+            (launchWindow() ? 19 : g.t) * 100 +
+            names().indexOf(p.name) * 7 +
+            j,
+        ) *
+          0.035;
+      return Math.round(clamp(share, 0.1, 0.9) * 1200) / 6 - 100;
+    });
+    return { name: p.name, margins, avg: sum(margins, (x) => x) / 3 };
+  });
+  const delta =
+    rows[0].avg -
+    sum(rows.slice(1), (r) => r.avg) / Math.max(1, rows.length - 1);
+  return (g.matchups = { key, rows, delta, bonus: clamp(delta * 0.25, -2, 2) });
+}
+function matchupPanel() {
+  if (general() || g.done) return "";
+  const { rows, bonus, delta } = matchupPoll();
+  return `<section class=matchups><h2>Who can win in November?</h2><p>Simulated national head-to-heads against three possible ${g.p ? "Democratic" : "Republican"} nominees. Each cell shows the margin in a two-way race · 1,200 simulated voters per matchup. Under 2 points is a toss-up. A lead of 5 or more rates as likely.</p><div style="overflow:auto"><table><thead><tr><th>Primary field</th>${opponents()
+    .map((o) => `<th>${o.name}<br><small>${o.type[0]}</small></th>`)
+    .join(
+      "",
+    )}<th>Average</th></tr></thead><tbody>${rows.map((r) => `<tr><th>${r.name}</th>${[...r.margins, r.avg].map((m) => `<td style="color:${m > 0 ? "#086b60" : "#a3492f"}">${signed(m)}<br><small>${Math.abs(m) < 2 ? "Toss-up" : (Math.abs(m) < 5 ? "Lean " : "Likely ") + (m > 0 ? "win" : "loss")}</small></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+ <p>Your average margin runs ${Math.abs(delta).toFixed(1)} points ${delta >= 0 ? "ahead of" : "behind"} your primary rivals. Electability shifts your primary support by ${signed(bonus)} points before local adjustments.</p>
+ ${button("Campaign on electability · 1 action", "pitchNovember()", g.watch || !g.ap || g.pitchTurn === g.t)}
+ <p>${g.pitchTurn === g.t ? "Active pitch · " + signed(g.pitchExtra) + " extra points through this vote." : "Double the effect for this round. A weak comparison can backfire."} Released polls stay fixed.</p></section>`;
+}
+function pitchNovember() {
+  if (general() || g.done || !g.ap || g.watch || g.pitchTurn === g.t) return;
+  g.ap--;
+  g.pitchTurn = g.t;
+  g.pitchExtra = matchupPoll().bonus;
+  g.history.push(
+    "Electability pitch · " + signed(g.matchups.bonus) + " extra primary pts",
+  );
+  dialog.close();
+  render();
+}
+function pollingChart() {
+  const waves = [];
+  for (let t = general() ? 12 : -1; t <= (general() ? 18 : 11); t++) {
+    const w =
+      g.surveyBook?.[
+        [g.year, Math.max(0, t), t < 0 ? "launch" : "US"].join("-")
+      ];
+    if (w) waves.push(w);
+  }
+  if (!waves.length) return "";
+  const last = waves.at(-1),
+    labels = names().slice(0, last.v.length);
+  const top = Math.min(
+    100,
+    Math.max(
+      30,
+      Math.ceil(
+        Math.max(
+          ...waves.flatMap((w) =>
+            w.reports.flatMap((r) => r.v.map((v) => (100 * v) / r.n)),
+          ),
+        ) / 10,
+      ) * 10,
+    ),
+  );
+  const x = (i) =>
+      waves.length === 1 ? 398 : 66 + (i * 660) / (waves.length - 1),
+    y = (q) => 277 - (q * 25000) / top;
+  let svg = '<rect x="46" y="16" width="702" height="261" fill="#edf0f2"/>';
+  for (let n = 0; n <= top; n += 10)
+    svg += `<path d="M46 ${y(n / 100)}H748" stroke="white" stroke-width="2"/><text x="40" y="${y(n / 100) + 5}" text-anchor="end">${n}%</text>`;
+  waves.forEach((w, i) => {
+    svg += `<path d="M${x(i)} 16V277" stroke="white"/><text text-anchor="middle" x="${x(i)}" y="${i % 2 ? 314 : 295}">${w.reports[0].date}</text>`;
+  });
+  labels.forEach((name, k) => {
+    const color = palette[k % palette.length],
+      points = [];
+    waves.forEach((w, i) => {
+      if (!w.v[k]) return;
+      points.push([x(i), y(w.v[k] / w.n)]);
+      w.reports.forEach((a, j) => {
+        svg += `<circle cx="${x(i) + (j - 1) * 10}" cy="${y(a.v[k] / a.n)}" r="${Math.sqrt(a.n) / 8}" fill="${color}" fill-opacity=".48" stroke="${color}"><title>${name} · ${surveyFirms[a.firm]} · ${a.date} · ${pct(a.v[k] / a.n)} · n=${a.n}</title></circle>`;
+      });
+    });
+    if (!points.length) return;
+    let path = "M" + points[0].join(" ");
+    points.slice(1).forEach(([a, b], j) => {
+      const [c, d] = points[j],
+        mid = (a + c) / 2;
+      path += " C" + [mid, d, mid, b, a, b].join(" ");
+    });
+    svg += `<path d="${path}" fill="none" stroke="${color}" stroke-opacity=".12" stroke-width="10"/><path d="${path}" fill="none" stroke="${color}" stroke-width="3"/>`;
+  });
+  return `<section class=pollplot><h2>National ${general() ? "general election" : g.partyLabel + " primary"} polling · ${g.year}</h2><p>Simulated surveys · Larger dots represent larger samples. ${waves.length === 1 ? "Trend lines appear after the next release." : ""} Lines connect sample-weighted averages. Hover over a poll for details.</p><div style="overflow:auto"><svg role="img" aria-label="National polling by candidate and date" viewBox="0 0 760 325">${svg}</svg></div><div class=pollkey>${labels.map((name, k) => `<span><i class=dot style="background:${palette[k]}"></i>${name} <b>${last.v[k] ? pct(last.v[k] / last.n) : "Out"}</b></span>`).join("")}</div></section>`;
+}

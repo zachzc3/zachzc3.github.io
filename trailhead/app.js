@@ -1,0 +1,3130 @@
+const codes =
+  "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split(
+    " ",
+  );
+const votes = [
+  9, 3, 11, 6, 54, 10, 7, 3, 3, 30, 16, 4, 4, 19, 11, 6, 6, 8, 8, 4, 10, 11, 15,
+  10, 6, 10, 4, 5, 6, 4, 14, 5, 28, 16, 3, 17, 7, 8, 19, 4, 9, 3, 11, 40, 6, 3,
+  13, 12, 4, 10, 3,
+];
+const classicRounds = [
+  "IA",
+  "NH",
+  "NV SC",
+  "MI",
+  "CA TX AL AR CO MA ME MN NC OK TN UT VA VT",
+  "GA MS HI WA",
+  "AZ FL IL KS OH",
+  "LA MO ND WY",
+  "CT NY RI WI",
+  "PA DE MD",
+  "IN NE WV KY OR",
+  "NJ NM MT SD DC ID AK",
+].map((s) => s.split(" "));
+let rounds = classicRounds;
+function calendarFor(seed, year) {
+  let n = (seed ^ Math.imul(year, 2654435761)) >>> 0;
+  const take = (max) => {
+    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
+    return Math.floor((n / 4294967296) * max);
+  };
+  const pool = codes.slice();
+  const big = 4 + take(3);
+  const sizes = [1, 1, 1 + take(2), 1 + take(2), 3, 3, 3, 3, 3, 3, 3, 3];
+  sizes[big] = 11 + take(6);
+  for (
+    let remaining = pool.length - sizes.reduce((a, b) => a + b);
+    remaining > 0;
+    remaining--
+  ) {
+    let i = 4 + take(8);
+    if (i === big) i = 4 + ((i - 3) % 8);
+    sizes[i]++;
+  }
+  return sizes.map((size) =>
+    Array.from({ length: size }, () => pool.splice(take(pool.length), 1)[0]),
+  );
+}
+function setCalendar() {
+  // Preserve an in-progress legacy primary. Future cycles use its world settings.
+  const active =
+    g.calendarMode === 1 ||
+    (!g.calendarMode && (g.world > 0 || g.stateRules === 1));
+  if (!g.contests && Object.keys(g.primary).length) g.contests = classicRounds;
+  g.contests ??= extraCalendar();
+  g.contests ??= active ? calendarFor(g.worldSeed, g.year) : classicRounds;
+  rounds = g.contests;
+  g.calendarShuffled = JSON.stringify(rounds) !== JSON.stringify(classicRounds);
+  stateIndex = codes.indexOf(rounds[g.t]?.[0] || "PA");
+}
+function roundTitle(i) {
+  if (g.calendarMode === 4)
+    return i === 11 ? "National primary" : "National campaign";
+  const largest = Math.max(...rounds.map((r) => r.length));
+  return rounds[i].length === largest
+    ? "Super Tuesday · " + largest + " contests"
+    : rounds[i].length > 4
+      ? rounds[i].length + " contests"
+      : rounds[i].join(" + ") + " vote";
+}
+const dates = [
+  "Jan 17",
+  "Jan 25",
+  "Feb 12",
+  "Feb 27",
+  "Mar 7",
+  "Mar 14",
+  "Mar 21",
+  "Mar 28",
+  "Apr 4",
+  "Apr 25",
+  "May 16",
+  "Jun 6",
+  "Aug 1",
+  "Aug 15",
+  "Sep 1",
+  "Sep 15",
+  "Oct 1",
+  "Oct 15",
+  "Nov 7",
+];
+const states = data.map(([name, path, pos, cs], i) => ({
+  name,
+  path,
+  pos,
+  code: codes[i],
+  ev: votes[i],
+  del: votes[i] * 7,
+  cs: cs.map(([name, path, n, d], j) => ({
+    name,
+    path,
+    n,
+    d,
+    id: i + "-" + j,
+  })),
+}));
+const $ = (s) => document.querySelector(s),
+  dialog = $("dialog"),
+  sum = (a, f) => a.reduce((v, x) => v + f(x), 0),
+  pct = (x) => (100 * x).toFixed(1) + "%",
+  fmt = (n) => Math.round(n).toLocaleString("en-US"),
+  money = (n) =>
+    n >= 1000 ? "$" + (n / 1000).toFixed(2) + "M" : "$" + n + "K";
+let g = JSON.parse(localStorage.trail || "null"),
+  stateIndex = 15,
+  county = -1,
+  zoom = false,
+  layer = 1;
+function start(
+  p = 0,
+  style = 0,
+  bg = 0,
+  origin = 15,
+  town = 0,
+  stage = 0,
+  standing = 1,
+  ideology = 1,
+  senate = false,
+  config = {},
+) {
+  pause();
+  g = {
+    standing,
+    ideology,
+    senate,
+    p,
+    style,
+    bg,
+    origin,
+    town,
+    stage,
+    history: [],
+    moves: [],
+    t: 0,
+    cash: (bg === 1 ? 4400 : 3200) + standings[standing][1],
+    ap: 4,
+    m: 0,
+    boost: {},
+    field: {},
+    primary: {},
+    final: {},
+    seed: Math.random() * 500,
+    done: false,
+  };
+  universe(config);
+  world();
+  stateIndex = codes.indexOf(rounds[g.t]?.[0] || "PA");
+  county = -1;
+  zoom = false;
+  layer = 1;
+  announceRun();
+  if (!g.opening) dialog.close();
+  render();
+  if (g.opening) campaignCalendar();
+}
+const general = () => g.t >= 12,
+  opponent = () => (general() ? g.rival : "Other candidates"),
+  noise = (n) => {
+    let a = Math.sin(n + g.seed) * 43998;
+    return a - Math.floor(a) - 0.5;
+  };
+function model(s, c) {
+  let base = g.p ? 1 - c.d : c.d,
+    urban = Math.log10(c.n + 1) - 4;
+  let local = (g.boost[s.code] || 0) + (g.boost[c.id] || 0);
+  let affinity = [0, urban * 0.024, -urban * 0.024][g.style];
+  let share =
+    (general()
+      ? base + (g.p ? -0.015 : 0.015) + affinity * 0.38
+      : 0.49 +
+        noise(c.id.split("-")[1] * 71 + s.ev) * 0.092 +
+        noise(codes.indexOf(s.code) * 9) * 0.055 +
+        affinity +
+        urban * 0.013) +
+    lean(base) +
+    standings[g.standing ?? 1][2] * Math.max(0, 1 - g.t / 6) +
+    g.m * 0.002 +
+    local +
+    noise(c.marketId) * 0.02 +
+    typeEffect(c, base) +
+    (general()
+      ? -(g.opponentShift || 0)
+      : (matchupPoll().bonus + (g.pitchTurn === g.t ? g.pitchExtra : 0)) /
+        100) +
+    (s === states[g.origin] && c === s.cs[g.town] ? 0.06 : 0) +
+    (g.origin === codes.indexOf(s.code)
+      ? g.careerBonus
+        ? g.senate
+          ? 0.03
+          : 0.055
+        : 0.02
+      : 0);
+  share +=
+    alignment(c) +
+    (skill(4) - 1) * 0.003 +
+    (g.settings[2] - 1) * 0.007 +
+    (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04 +
+    g.tailwind +
+    (general() && g.ticket === s.code ? 0.035 : 0);
+  let n =
+    c.n *
+    (general() ? 1 : format(s).rate) *
+    (0.85 + c.demo.turnout * 0.23) *
+    (general() ? 1 : 0.09 + 0.28 * base);
+  let extra =
+    n * (!general() && format(s).caucus ? 2 : 1) * (g.field[c.id] || 0);
+  return { n: n + extra, y: n * Math.min(0.97, Math.max(0.03, share)) + extra };
+}
+function action(i) {
+  let s = states[stateIndex],
+    c = s.cs[county],
+    k = c?.id || s.code;
+  if (!g.ap || g.done || g.cash < cost(i)) return;
+  if (i === 0) g.fatigue += 2;
+  g.cash -= cost(i);
+  g.ap--;
+  if (i === 3) g.cash += (g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100;
+  else if (i === 2) g.field[k] = (g.field[k] || 0) + (g.bg === 0 ? 0.11 : 0.08);
+  else {
+    if (i === 1) {
+      tvBuy(s, null);
+      return render();
+    }
+    g.boost[k] =
+      (g.boost[k] || 0) +
+      (i === 1
+        ? 0.024
+        : (c ? 0.09 : 0.013) *
+          (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0)));
+  }
+  render();
+}
+function cost(i) {
+  return [g.bg === 3 ? 50 : 100, 200 + states[stateIndex].ev * 20, 150, 0][i];
+}
+const icons = [
+  "M2 6h20v13H2z M2 10h20 M6 15h4",
+  "M4 17l6-6 4 4 7-9 M14 6h7v7",
+  "M4 20v-5m6 5V9m6 11V4m5 16H2",
+  "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z",
+  "M3 10v5h5l12 5V4L8 10z M7 15l2 6",
+  "M2 5h20v13H2z M8 22h8",
+  "M3 21V8l9-6 9 6v13z M9 21v-8h6v8",
+];
+function icon(i) {
+  return (
+    '<span class=icon><svg width=21 height=21 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=1.8 stroke-linejoin=round stroke-linecap=round><path d="' +
+    icons[i] +
+    '"/></svg></span>'
+  );
+}
+function delegateNote() {
+  return (
+    "Simulation · 3,766 delegates across 50 states and D.C. " +
+    (g.legacyPool
+      ? "This saved race keeps seven delegates per electoral vote."
+      : g.p
+        ? "Republican weights use a state base, House districts and bonuses for modeled presidential wins and Republican governors and senators. D.C. has a separate weight."
+        : "Democratic weights split evenly between electoral votes and modeled Democratic presidential vote totals.") +
+    " Registration can affect eligibility. Actual convention rules vary by party and cycle."
+  );
+}
+let returnLayer = 1;
+function choose(i, j = -1, z = true) {
+  stateIndex = i;
+  county = j;
+  if (z && (layer === 1 || layer === 6)) {
+    returnLayer = layer;
+    layer = 0;
+  }
+  zoom = z;
+  render();
+}
+function home() {
+  if (zoom && layer === 0) layer = returnLayer;
+  dialog.close();
+  choose(stateIndex, -1, false);
+}
+const colors = [
+  "#aa4d2f",
+  "#d67b52",
+  "#efb18d",
+  "#f6dbbe",
+  "#c5e5de",
+  "#83c9be",
+  "#359e98",
+  "#096a69",
+];
+function shade(q) {
+  return colors[
+    [0.42, 0.46, 0.48, 0.5, 0.52, 0.54, 0.58].filter((x) => q >= x).length
+  ];
+}
+function render() {
+  localStorage.trail = JSON.stringify(g);
+  if (g.gov) return government();
+  if (g.night != null) {
+    layer = 0;
+    return night();
+  }
+  if (g.stage) return career();
+  if (g.convention) return convention();
+  if (!general() && !g.done) matchupPoll();
+  let s = states[stateIndex],
+    c = s.cs[county],
+    ps = states.map((s) => surveyEstimate(s)),
+    r = ps[stateIndex],
+    a = c && !r.used ? r.rows[county] : r,
+    gen = general(),
+    locked = (gen ? g.final : g.primary)[s.code],
+    national = nationwide()?.q ?? sum(ps, (r) => r.y) / sum(ps, (r) => r.n);
+  let next = gen ? "Election Day" : roundTitle(g.t);
+  let projected = sum(ps, (r) => r.won);
+  $("main").innerHTML =
+    `<div class="hero row"><div><div class=label>★ &nbsp; ${g.year} &nbsp; / &nbsp; ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} · ${g.done ? "Race complete" : "Campaign HQ"}</h1><button class=link onclick="profile()">${g.launchPlan ? resumes[g.launchPlan.resume][0] : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div><div class=row><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${launchWindow() ? "Advance to release early state polls" : g.done ? "Race complete" : next}</p></div><button class=gold onclick="advance()">${launchWindow() ? "First state polls" : g.done ? "Next chapter" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} &nbsp; →</button></div></div>
+${dealAlert()}${briefing(ps)}${moreTools()}${toolbar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : "1,884") + "</small>"][i]}</b></div></div>`).join("")}</section>
+<section class=grid><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
+${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1000 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
+<div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article>
+<article><aside class=pad><div class=row><small>Campaign focus</small><span class=badge>${gen ? s.ev + " EV" : s.del + " delegates"}</span></div>
+<select style="font-size:20px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
+<select onchange="choose(stateIndex,+this.value)"><option value=-1>All counties (${s.cs.length})</option>${s.cs.map((x, i) => "<option value=" + i + " " + (i === county ? "selected" : "") + ">" + x.name + "</option>").join("")}</select>
+${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate · </button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
+${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.ap} / ${g.staff.includes(0) ? 5 : 4} left</span></div><div class=actions>
+${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => `<button onclick="action(${i})" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${[c ? "+9 pts in county" : "+1.3 pts statewide", tvInfo(s, null), c ? "Mobilize " + (g.bg === 0 ? 11 : 8) + "% more voters" : "Select a county", "National donor call"][i]}</p></div><b>${i === 3 ? "+" + money((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100) : money(cost(i))}</b></button>`).join("")}${c && !locked ? button("Regional TV · $200K · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < 200) : ""}</div></aside></article></section>
+<footer class=row><b>${ps.some((r) => r.missing) ? "Projection using national support in unpolled states" : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Contest calendar →</button></footer>`;
+  localStorage.trail = JSON.stringify(g);
+  draw(ps);
+}
+const geographicColors = [
+  "#e1edea",
+  "#bddece",
+  "#77b69f",
+  "#3f9082",
+  "#125e60",
+  "#153748",
+];
+const formats = ["Open", "Mixed", "Closed", "Caucus"];
+function layerLegend() {
+  if (layer === 7)
+    return "Approximate TV markets · Select a county to highlight its market and buy regional ads.";
+  if (layer === 4)
+    return join(
+      formats.map(
+        (x, i) =>
+          '<span><i style="background:' +
+          palette[i] +
+          '"></i> ' +
+          x +
+          "</span>",
+      ),
+    );
+  return (
+    (layer === 3 ? "Small counties" : "3 EV") +
+    " <span>" +
+    join(geographicColors.map((x) => '<i style="background:' + x + '"></i>')) +
+    "</span> " +
+    (layer === 3 ? "1M+ people" : "40+ EV")
+  );
+}
+function paint(s, c, r) {
+  if (layer === 7)
+    return c.tv === states[stateIndex].cs[county]?.tv
+      ? "#faac3c"
+      : [
+          "#93bcc9",
+          "#f5d3a1",
+          "#a6cfc1",
+          "#ccaac2",
+          "#c1c8e9",
+          "#dfac9d",
+          "#b8ce99",
+        ][c.marketId % 7];
+  if (layer === 4) {
+    let f = format(s);
+    return palette[f.caucus ? 3 : formats.indexOf(f.access)];
+  }
+  if (layer === 3 || layer === 5)
+    return geographicColors[
+      (layer === 3
+        ? [10000, 40000, 100000, 400000, 1000000]
+        : [5, 9, 15, 25, 40]
+      ).filter((v) => (layer === 3 ? c.pop : s.ev) >= v).length
+    ];
+  if (!r.n || (layer !== 2 && (r.missing || r.masked))) return "#dce2e2";
+  return shade(layer === 2 ? (g.p ? 1 - c.d : c.d) : mapShare(r));
+}
+function delegateLayout() {
+  const nodes = states.map((s) => ({
+    x: s.pos[0],
+    y: s.pos[1],
+    r: 4.65 * Math.sqrt(s.del),
+  }));
+  for (let k = 0; k < 240; k++) {
+    for (const [i, a] of nodes.entries()) {
+      for (let j = 0; j < i; j++) {
+        const b = nodes[j],
+          dx = a.x - b.x,
+          dy = a.y - b.y,
+          d = Math.hypot(dx, dy) || 1;
+        const shift = Math.max(0, (a.r + b.r + 6 - d) / (2 * d));
+        a.x += dx * shift;
+        a.y += dy * shift;
+        b.x -= dx * shift;
+        b.y -= dy * shift;
+      }
+    }
+    for (const a of nodes) {
+      a.x = clamp(a.x, a.r, 975 - a.r);
+      a.y = clamp(a.y, a.r, 619 - a.r);
+    }
+  }
+  return nodes;
+}
+function draw(ps) {
+  let svg = $("#atlas"),
+    tip = $("#tip");
+  tip.style.display = "none";
+  const statewide = layer === 1 || layer === 6;
+  if (layer === 6) {
+    svg.innerHTML = delegateLayout()
+      .map(({ x, y, r }, i) => {
+        const s = states[i],
+          size = Math.min(21, r * 0.76);
+        return `<circle class="county" data-i="${i}" cx="${x}" cy="${y}" r="${r}" fill="${paint(s, null, ps[i])}" stroke="${i === stateIndex ? "#172c3b" : "white"}" stroke-width="3"/><text pointer-events="none" text-anchor="middle" x="${x}" y="${y - size * 0.1}" font-size="${size}" font-weight="700" fill="#193143" stroke="white" stroke-width="3" paint-order="stroke">${s.code}<tspan x="${x}" dy="${size}">${s.del}</tspan></text>`;
+      })
+      .join("");
+  } else {
+    svg.innerHTML = states
+      .map((s, i) =>
+        zoom && i !== stateIndex
+          ? ""
+          : statewide
+            ? `<path class="county" data-i="${i}" d="${s.path}" fill="${paint(s, null, ps[i])}" stroke="white" stroke-width="1.6"/>`
+            : `<g>${s.cs.map((c, j) => `<path class=county data-i="${i}" data-j="${j}" d="${c.path}" fill="${paint(s, c, layer === 1 ? ps[i] : ps[i].rows[j])}" stroke="#fff" stroke-opacity="${layer === 1 && !zoom ? 0 : 0.5}" stroke-width=".42" vector-effect="non-scaling-stroke"/>`).join("")}<path d="${s.path}" fill="none" pointer-events="none" stroke="white" stroke-width="1.6" vector-effect="non-scaling-stroke"/></g>`,
+      )
+      .join("");
+    let s = states[stateIndex];
+    svg.innerHTML +=
+      '<path pointer-events="none" fill="none" stroke="#172c3b" stroke-width="2.4" vector-effect="non-scaling-stroke" d="' +
+      (statewide ? s : s.cs[county] || s).path +
+      '"/>';
+    if (zoom) {
+      let { x, y, width: w, height: h } = svg.getBBox();
+      svg.setAttribute(
+        "viewBox",
+        [x - w * 0.06, y - h * 0.06, w * 1.12, h * 1.12].join(" "),
+      );
+    } else
+      svg.innerHTML += states
+        .map((s, i) =>
+          ["DC", "DE", "RI", "CT", "NJ", "MD", "MA", "VT", "NH", "HI"].includes(
+            s.code,
+          )
+            ? ""
+            : `<text x="${s.pos[0]}" y="${s.pos[1] + 4}" pointer-events="none" text-anchor="middle" font-family="I" font-size="13" font-weight="700" stroke="white" stroke-width="3" paint-order="stroke" fill="#193143">${s.code}${layer === 1 && !ps[i].missing && s.ev >= 5 && !["MD", "NJ", "MA", "CT", "DE", "RI"].includes(s.code) ? '<tspan x="' + s.pos[0] + '" dy="12" font-size="10">' + Math.round(ps[i].q * 100) + "%</tspan>" : ""}</text>`,
+        )
+        .join("");
+  }
+  svg.onclick = (e) => {
+    let { i, j } = e.target.dataset;
+    if (i != null)
+      choose(+i, zoom || layer === 7 ? +j : -1, layer !== 7 || zoom);
+  };
+  svg.onmousemove = (e) => {
+    let { i, j } = e.target.dataset;
+    if (i == null) {
+      tip.style.display = "none";
+      return;
+    }
+    let s = states[i],
+      c = s.cs[j],
+      r = statewide ? ps[i] : ps[i].rows[j],
+      f = format(s);
+    let info = statewide
+      ? (r.missing ? "No state poll" : pct(r.q) + " statewide") +
+        " · " +
+        s.del +
+        " delegates"
+      : [
+          r.masked
+            ? c.tv + " · TV market"
+            : r.n
+              ? pct(r.q) + " vote"
+              : "No returns",
+          pct(r.q) + " statewide",
+          pct(g.p ? 1 - c.d : c.d) + " party share",
+          fmt(c.pop) + " residents · " + (c.city || c.zone),
+          f.access + " " + (f.caucus ? "caucus" : "primary") + " · " + f.rule,
+          s.ev + " EV",
+          c.tv + " · Approximate TV market",
+        ][layer];
+    tip.textContent =
+      (statewide ? s.name : c.name + ", " + s.code) + " · " + info;
+    Object.assign(tip.style, {
+      display: "block",
+      left: Math.min(innerWidth - 240, e.clientX + 12) + "px",
+      top: e.clientY - 48 + "px",
+    });
+  };
+  svg.onmouseleave = () => (tip.style.display = "none");
+}
+function modal(title, body) {
+  dialog.onchange = null;
+  dialog.innerHTML =
+    "<div class=row><h2>" +
+    title +
+    '</h2><button onclick="dialog.close()">×</button></div><hr>' +
+    body;
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+function detail(i, primary) {
+  let s = states[i],
+    r = (primary ? g.primary : g.final)[s.code],
+    labels = primary
+      ? [g.name, ...g.people.map((p) => p.name)]
+      : [g.name, g.rival, "Taylor Park"];
+  modal(
+    s.name + " · " + (primary ? "Primary" : "General"),
+    "<p>" +
+      (primary
+        ? format(s).rule
+        : g.third === 2
+          ? "Ranked choice"
+          : "Winner takes all") +
+      " · " +
+      fmt(r.n) +
+      " votes</p>" +
+      join(
+        r.v.map((v, k) =>
+          v
+            ? '<div class="row line"><b>' +
+              labels[k] +
+              "</b><span>" +
+              pct(v / r.n) +
+              " · " +
+              r.a[k] +
+              (primary ? " delegates" : " EV") +
+              "</span></div>"
+            : "",
+        ),
+      ) +
+      button("Back to calendar", "results()") +
+      button("View current map", "dialog.close();choose(" + i + ")"),
+  );
+}
+function resultRow(s, r) {
+  return `<button class="row line" style="width:100%" onclick="${r ? "detail(" + codes.indexOf(s.code) + "," + (r === g.primary[s.code]) + ")" : "dialog.close();choose(" + codes.indexOf(s.code) + ")"}">${s.name}<span>${r ? pct(r.q) + " · " + r.won + " won" : general() ? s.ev + " EV" : s.del + " delegates"}</span></button>`;
+}
+function results() {
+  if (g.stage) return profile();
+  if (g.night != null) return pathDesk();
+  modal(
+    "Contest calendar",
+    "<p>" +
+      (g.calendarShuffled
+        ? "Shuffled · seed " + g.worldSeed
+        : "Classic order") +
+      " · " +
+      g.year +
+      "</p>" +
+      rounds
+        .map(
+          (rs, i) =>
+            "<small>" +
+            dates[i] +
+            " · " +
+            roundTitle(i) +
+            " · " +
+            sum(rs, (k) => states[codes.indexOf(k)].del) +
+            " delegates" +
+            "</small>" +
+            rs
+              .map((k) => {
+                let s = states[codes.indexOf(k)];
+                return resultRow(s, g.primary[k]);
+              })
+              .join(""),
+        )
+        .join("") +
+      "<h3>November 7 · General election</h3>" +
+      states.map((s) => resultRow(s, g.final[s.code])).join(""),
+  );
+}
+function guide() {
+  if (g.stage)
+    return modal(
+      "Career mode",
+      "<p>Pick four tactics for council or five for the legislature, then six statewide. Your background boosts one tactic. Win both elections to earn a presidential campaign bonus. A loss lets you retry the current race.</p>",
+    );
+  modal(
+    "How to play",
+    `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win 1,884 delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
+<h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
+<p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
+<h3>Simulation rules</h3><p>Fictional primary calendar and candidates. ${delegateNote()} The default uses a 15% threshold except for Republican winner-take-all contests from March 21. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
+<p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
+  );
+}
+function ledger(sort = 0) {
+  if (!(general() ? g.final : g.primary)[states[stateIndex].code])
+    return demographics();
+  let s = states[stateIndex],
+    r = surveyEstimate(s),
+    rows = s.cs.map((c, i) => ({
+      ...r.rows[i],
+      name: c.name,
+      i,
+      margin: margin(r.rows[i]),
+    }));
+  rows.sort(
+    [
+      (a, b) => b.n - a.n,
+      (a, b) => Math.abs(a.margin) - Math.abs(b.margin),
+      (a, b) => a.q - b.q,
+      (a, b) => a.name.localeCompare(b.name),
+    ][sort],
+  );
+  modal(
+    s.name + " counties",
+    `<p>${(general() ? g.final : g.primary)[s.code] ? "Final" : "Projected"} statewide margin &nbsp; <b>${fmt(margin(r))} votes</b></p><select onchange="ledger(this.selectedIndex)">${["Largest turnout", "Closest vote margin", "Lowest support", "County name"].map((n, i) => "<option " + (i === sort ? "selected" : "") + ">" + n + "</option>").join("")}</select>
+ <small class="ledger">County <span>Votes</span><span>You</span><span>Margin</span></small>${rows.map((x) => `<button class=ledger onclick="dialog.close();choose(stateIndex,${x.i})">${x.name}<span>${fmt(x.n)}</span><span>${pct(x.q)}</span><span style="color:${x.margin < 0 ? "#aa4d2f" : "#08766e"}">${x.margin > 0 ? "+" : ""}${fmt(x.margin)}</span></button>`).join("")}`,
+  );
+}
+const backgrounds = [
+  ["Community organizer", "Field offices mobilize 11% instead of 8%."],
+  ["Entrepreneur", "Start the presidential race with an extra $1.2M."],
+  ["Nonprofit director", "Fundraising calls bring in $850K instead of $600K."],
+  ["Veteran", "Rallies cost $50K instead of $100K."],
+];
+const standings = [
+  [
+    "Frontrunner",
+    2000,
+    0.05,
+    "+$2M and +5 points at launch. Early losses cost extra momentum.",
+  ],
+  ["Contender", 0, 0, "Even footing with standard fundraising and momentum."],
+  [
+    "Dark horse",
+    -1400,
+    -0.06,
+    "−$1.4M and −6 points at launch. Early wins earn extra momentum.",
+  ],
+];
+const ideologies = [
+  ["Moderate", "Mainstream Democrat", "Progressive"],
+  ["Moderate", "Mainstream Republican", "Conservative"],
+];
+const leanNotes = [
+  "Gain ground in opposition territory and give up support in party strongholds.",
+  "No adjustment to county support.",
+  "Gain ground in party strongholds and give up support in opposition territory.",
+];
+function lean(base) {
+  return ((g.ideology ?? 1) - 1) * (base - 0.5) * 0.1;
+}
+function platformOptions() {
+  let choice = Math.max(0, $("#ideology").selectedIndex);
+  $("#ideology").innerHTML = campaignTypes[$("#party").selectedIndex]
+    .map((t) => t[0])
+    .map((x) => "<option>" + x + "</option>")
+    .join("");
+  $("#ideology").selectedIndex = choice;
+}
+function previewCandidate() {
+  let rank = $("#standing").selectedIndex,
+    career = $(".routes button:last-child").classList.contains("active");
+  let senate = career && $("#office").selectedIndex === 1;
+  let funds =
+    planPreview(career) +
+    3200 +
+    (career && $("#local").selectedIndex ? 300 : 0) +
+    standings[rank][1] +
+    ($("#background").selectedIndex === 1 ? 1200 : 0) +
+    (career ? (senate ? 500 : 1000) : 0);
+  $("#description").innerHTML =
+    "<b>" +
+    money(funds) +
+    " presidential launch</b> · " +
+    (career ? "+" + (senate ? "3" : "5.5") : " +2") +
+    " points at home.<br>" +
+    standings[rank][3] +
+    " Polling effects fade over six primary rounds.<br>" +
+    typeNote(
+      campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
+    );
+  $("#typeHelp").textContent = typeNote(
+    campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
+  );
+}
+function setup() {
+  pause();
+  modal(
+    "Launch your campaign",
+    `<div class=routes>
+ <button class=active onclick="route(0)">Presidential run<p>Enter the presidential primaries.</p></button>
+ <button onclick="route(1)">Political career<p>Choose two offices before running for president.</p></button></div>
+ ${launchPanel()}<div id=branch class=options hidden><label>First office<select id=local><option>Local council</option><option>State legislature</option></select></label><label>Second office<select id=office><option>Governor · +$1M and stronger home support</option><option>U.S. Senate · +$500K and +4 momentum</option></select></label></div>
+ ${scenarioForm()}<div class=options><label>Primary standing<select id=standing><option>Frontrunner</option><option selected>Contender</option><option>Dark horse</option></select></label>
+ <label>Candidate archetype<select id=ideology><option></option><option selected></option></select></label>
+ <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
+ <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label>
+ <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
+ <label>Home county<select id=town></select></label></div>
+ <p id=typeHelp></p><div class=row><button type=button onclick="randomHometown()">⚄ Randomize hometown</button><p>Presidential support gets a home-state boost and an extra 6 points in your home county before vote adjustments. You can launch anywhere.</p></div>
+ <h3>Professional background</h3><select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select><p id=perk></p>
+ <p id=description></p><div class=launch><button class=gold id=announce onclick="launch()">Launch campaign →</button><p>Replaces your saved campaign</p></div>`,
+  );
+  launchCounties();
+  dialog.onchange = previewCandidate;
+  platformOptions();
+  towns();
+  perk();
+  route(0);
+}
+function randomHometown() {
+  const i = Math.floor(Math.random() * states.length);
+  $("#origin").value = String(i);
+  towns();
+  $("#town").value = String(Math.floor(Math.random() * states[i].cs.length));
+  previewCandidate();
+}
+function towns() {
+  let dc = states[$("#origin").value].code === "DC";
+  $("#office").options[0].textContent =
+    (dc ? "Mayor" : "Governor") + " · +$1M and stronger home support";
+  $("#office").options[1].disabled = dc;
+  if (dc) $("#office").selectedIndex = 0;
+  $("#town").innerHTML = states[$("#origin").value].cs
+    .map((c, i) => ({ name: c.name, i }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => `<option value="${c.i}">${c.name}</option>`)
+    .join("");
+}
+function perk() {
+  $("#perk").textContent = backgrounds[$("#background").selectedIndex][1];
+}
+function route(i) {
+  document
+    .querySelectorAll(".routes button")
+    .forEach((b, j) => b.classList.toggle("active", i === j));
+  $("#branch").hidden = !i;
+  previewCandidate();
+}
+function launch() {
+  let career = +!$("#branch").hidden;
+  if (!career && $("#resume").value === "") return;
+  start(
+    $("#party").selectedIndex,
+    $("#base").selectedIndex,
+    $("#background").selectedIndex,
+    +$("#origin").value,
+    +$("#town").value,
+    career,
+    $("#standing").selectedIndex,
+    campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex][1],
+    !!career && $("#office").selectedIndex === 1,
+    {
+      ...configuration(),
+      archetype: $("#ideology").selectedIndex,
+      launchPlan: launchPlan(),
+    },
+  );
+}
+function profile() {
+  let s = states[g.origin ?? 15],
+    b = backgrounds[g.bg ?? 0];
+  modal(
+    g.name,
+    `${g.announcement ? "<p>" + g.announcement + "</p>" : ""}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+  );
+}
+const tactics = [
+  "Knock on doors",
+  "Meet business leaders",
+  "Build a volunteer network",
+  "Hold a town hall",
+  "Debate your opponent",
+  "Seek a union endorsement",
+  "Tour rural communities",
+  "Run urban radio ads",
+];
+function career() {
+  let s = states[g.origin],
+    c = s.cs[g.town],
+    local = g.stage === 1,
+    limit = local ? (g.localOffice === "State legislature" ? 5 : 4) : 6,
+    office = local
+      ? g.localOffice
+      : g.origin === 8
+        ? "Mayor"
+        : g.senate
+          ? "U.S. Senate"
+          : "Governor",
+    year = g.year - (local ? 8 : 4);
+  let bonus = (i) =>
+    [local ? 2.8 : 1.1, 1.9, 2, 2.2, 3, 1.8, 2, 2][i] + (i === g.bg ? 2 : 0);
+  let rows = s.cs.map((x) => {
+    let urban = Math.log10(x.n + 1) - 4,
+      party = (g.p ? 1 - x.d : x.d) - 0.5;
+    let q =
+      alignment(x) * 0.4 +
+      lean(party + 0.5) * 0.4 +
+      (local
+        ? g.localOffice === "State legislature"
+          ? 0.402
+          : 0.424
+        : 0.398) +
+      party * (local ? 0.06 : 0.12) +
+      [0, 0.011, -0.011][g.style] * urban +
+      (!local && x === c ? 0.04 : 0);
+    for (let i of g.moves)
+      q +=
+        (bonus(i) +
+          (i === 6 ? -urban : i === 7 ? urban : i === 5 ? party * 4 : 0)) /
+        100;
+    return { q, n: x.n };
+  });
+  let q = local
+    ? rows[g.town].q
+    : sum(rows, (r) => r.q * r.n) / sum(rows, (r) => r.n);
+  let remaining = limit - g.moves.length;
+  $("main").innerHTML =
+    `<section class=career><div class="hero row"><div><div class=label>★ ${year} · Political career · Step ${g.stage} of 3</div><h1>${office} campaign</h1><button class=link onclick="profile()">${g.name} · ${backgrounds[g.bg][0]} →</button></div><button class=gold id=vote ${remaining ? "disabled" : ""}>Election night →</button></div>
+ <section class=grid><article><div class="pad row"><h2>${local ? c.name + ", " + s.code : s.name}</h2><b>${pct(q)} support</b></div><div class=map><svg id=region>${s.cs.map((x, i) => `<path d="${x.path}" fill="${local && x !== c ? "#dae2e4" : shade(rows[i].q)}" stroke="white" vector-effect="non-scaling-stroke"><title>${x.name} · ${pct(rows[i].q)}</title></path>`).join("")}<path d="${c.path}" fill="none" stroke="#172c3b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>
+ <div class=pad><h2>Road to the White House</h2><p>${local ? "Win a seat in your home community to advance." : "Your local record gives you four extra points in your home county. Win statewide to unlock your presidential launch bonus."}</p><hr><p>Win more than 50% of the vote. Election night can shift support by up to three points in either direction.</p></div></article>
+ <article class=pad><div class=row><h2>Campaign plan</h2><span class=badge>${remaining} moves left</span></div><p>${remaining ? "Choose a tactic each turn." : "Your campaign is ready. Select Election night."}</p><div class=actions>${tactics.map((t, i) => `<button onclick="g.moves.push(${i});render()" ${!remaining || g.moves.includes(i) ? "disabled" : ""}><div>${t}<p>${g.moves.includes(i) ? "Completed" : i === g.bg ? "Background bonus included" : i === 6 ? "Stronger in small counties" : i === 7 ? "Stronger in large counties" : i === 5 ? "Stronger on friendly turf" : "All voters"}</p></div><b>+${bonus(i).toFixed(1)}${i >= 5 ? "*" : ""}</b></button>`).join("")}</div><p>* Base points vary by county.</p></article></section></section>`;
+  let svg = $("#region"),
+    { x, y, width: w, height: h } = svg.getBBox();
+  svg.setAttribute(
+    "viewBox",
+    [x - w * 0.05, y - h * 0.05, w * 1.1, h * 1.1].join(" "),
+  );
+  $("#vote").onclick = () => {
+    let share = q + (Math.random() - 0.5) * 0.06,
+      win = share > 0.5;
+    g.moves = [];
+    if (win) {
+      g.history.push(year + " · " + office + " won with " + pct(share));
+      g.stage = local ? 2 : 0;
+      if (local && g.localOffice === "State legislature") g.cash += 300;
+      if (!local) {
+        g.cash += g.senate ? 500 : 1000;
+        if (g.senate) g.m = 4;
+        announceRun();
+        stateIndex = codes.indexOf(rounds[g.t]?.[0] || "PA");
+        zoom = false;
+        county = -1;
+      }
+    }
+    render();
+    if (g.opening) return campaignCalendar();
+    modal(
+      office + (win ? " victory" : " defeat"),
+      "<p>You received " +
+        pct(share) +
+        " of the vote. " +
+        (win
+          ? local
+            ? "Your next race covers your entire home jurisdiction."
+            : g.senate
+              ? "Senate victory earns $500K, +4 momentum and +3 points at home."
+              : "You enter the presidential primaries with an extra $1M and +5.5 points at home."
+          : "Try another campaign plan for this office.") +
+        '</p><button class=gold onclick="dialog.close()">' +
+        (win ? "Continue" : "Try again") +
+        "</button>",
+    );
+  };
+}
+const clamp = (x, l = 0, h = 1) => Math.max(l, Math.min(h, x));
+const issues = [
+  "Taxes|Raise top rates|Cut taxes",
+  "Health|Public coverage|Private plans",
+  "Immigration|Legalization|Enforcement",
+  "Abortion|Protect access|Restrict access",
+  "Guns|Regulation|Gun rights",
+  "Climate|Clean energy|Expand drilling",
+  "Foreign policy|Restraint|Intervention",
+  "Trade|Free trade|Tariffs",
+  "Justice|Rehabilitation|Longer sentences",
+  "Institutions|Reform|Continuity",
+].map((x) => x.split("|"));
+const palette = [
+  "#13877f",
+  "#dc8056",
+  "#6967b8",
+  "#b79a36",
+  "#508ac2",
+  "#bd6287",
+  "#87968a",
+];
+const join = (a) => a.join("");
+const button = (t, fn, d = false) =>
+  `<button ${d ? "disabled" : ""} onclick="${fn.replaceAll('"', "&quot;")}">${t}</button>`;
+const clean = (id, fallback) =>
+  $(id)
+    .value.replace(/[^a-zA-Z0-9 .'’-]/g, "")
+    .trim() || fallback;
+function scenarioForm() {
+  return `<div class="options worldForm"><label>World model<select id=worldType onchange="describeWorld()"><option>2024 baseline</option><option>Remixed coalitions</option><option>Rebuilt America</option></select></label><label>World seed<input id=worldSeed type=number value="${Math.floor(Math.random() * 999999) + 1}"></label><p id=worldHelp>Keep 2024 county returns and electoral votes. The 2028 scenario starts with a December 2026 officeholder snapshot. All outcomes are simulated.</p></div><div class=options><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label><label>Scenario<select id=era><option>2028</option><option>2008 · Recession</option><option>2016 · Trade backlash</option><option>2032 · Green transition</option></select></label></div>
+${expandedForm()}<details><summary>Sandbox rules &amp; platform</summary><div class=options>
+<label>Delegate rules<select id=rules><option>Party rules</option><option>Proportional</option><option>Winner takes all</option><option>Ranked choice</option><option>Districts & filing deadlines</option></select></label>
+<label>General election<select id=third><option>Two parties</option><option>Independent challenge</option><option>Ranked choice runoff</option></select></label>
+<label>Party label<input id=partyLabel maxlength=22 placeholder="Use party default"></label>
+<label>Primary calendar<select id=calendarMode><option>Auto · follow world</option><option>Shuffled by seed</option><option>Classic · Iowa first</option><option>Regional sweep</option><option>National primary</option></select></label>
+<label>State formats<select id=stateRules><option>U.S. inspired</option><option>Randomized by seed</option><option>All open primaries</option><option>All closed caucuses</option></select></label>
+<label>Play mode<select id=watch><option>Manage campaign</option><option>Observe AI</option></select></label>
+<label>Starting age<input type=number min=35 max=80 value=46 id=age></label></div><p>Alternate years use fictional conditions and modern boundaries. Custom labels retain the selected party’s voter base.</p>${planks(issues.map(() => 0))}</details>`;
+}
+function planks(values) {
+  return (
+    "<div class=options>" +
+    join(
+      issues.map(
+        ([title, l, r], i) =>
+          `<label>${title}<select class=plank>${[l, "Balanced", r].map((v, k) => `<option ${values[i] === k - 1 ? "selected" : ""}>${v}</option>`).join("")}</select></label>`,
+      ),
+    ) +
+    "</div>"
+  );
+}
+const positions = () =>
+  Array.from(document.querySelectorAll(".plank"), (e) => e.selectedIndex - 1);
+function describeWorld() {
+  $("#worldHelp").textContent = [
+    "Keep 2024 county returns and electoral votes. The 2028 scenario starts with a December 2026 officeholder snapshot. All outcomes are simulated.",
+    "Keep populations in place. Remix voting coalitions and shuffle the primary calendar.",
+    "Relocate county populations, including major cities. Shuffle coalitions, primary dates and electoral votes.",
+  ][$("#worldType").selectedIndex];
+}
+function configuration() {
+  return {
+    ...configureMore(),
+    calendarMode: $("#calendarMode").selectedIndex,
+    stateRules: $("#stateRules").selectedIndex,
+    world: $("#worldType").selectedIndex,
+    worldSeed: Math.trunc(+$("#worldSeed").value) || 1,
+    name: clean("#who", "Alex Carter"),
+    year: parseInt($("#era").value),
+    age: clamp(+$("#age").value, 35, 80),
+    localOffice: $("#local").value,
+    rules: $("#rules").selectedIndex,
+    third: $("#third").selectedIndex,
+    watch: !!$("#watch").selectedIndex,
+    partyLabel: clean("#partyLabel", $("#party").value),
+    platform: positions(),
+  };
+}
+function universe(config) {
+  Object.assign(g, {
+    world: 0,
+    worldSeed: 1,
+    name: "Alex Carter",
+    year: 2028,
+    age: 46,
+    partyLabel: g.p ? "Republican" : "Democratic",
+    localOffice: "Local council",
+    rules: 0,
+    third: 0,
+    platform: issues.map(() => 0),
+    news: [],
+    staff: [],
+    fatigue: 0,
+    tailwind: 0,
+    terms: 0,
+    careerBonus: !!g.stage,
+    rival: "Jordan Reed",
+    archive: [],
+    ...config,
+  });
+  g.people = [
+    "Morgan Ellis",
+    "Sam Rivera",
+    "Dana Brooks",
+    "Robin Patel",
+    "Lee Walker",
+    "Chris Bell",
+  ].map((name, i) => ({
+    name,
+    job: [
+      "Governor",
+      "Senator",
+      "Entrepreneur",
+      "Representative",
+      "Mayor",
+      "Governor",
+    ][i],
+    age: 44 + i * 4,
+    home: ["CA", "TX", "FL", "NY", "IL", "OH"][i],
+    ideology: i % 3,
+    ambition: 4 + i,
+    relation: 0,
+    active: i !== 5,
+    power: [1.28, 1.15, 1, 0.86, 0.74, 1][i],
+    record: [],
+  }));
+}
+let censusRow = 0;
+states.forEach((s, i) =>
+  s.cs.forEach((c, j) => {
+    let [degree, older, median, jobless, density] = census[censusRow++];
+    let u = clamp(Math.log10(density + 1) / 4),
+      education = degree / 100,
+      senior = older / 100,
+      income = median / 1000,
+      unemployment = jobless / 100;
+    let faith = clamp(0.56 - 0.25 * u + 0.12 * Math.sin(i * 831 + j * 33));
+    c.demo = {
+      u,
+      education,
+      senior,
+      faith,
+      income,
+      unemployment,
+      turnout: 0.52 + education * 0.31 + senior * 0.29,
+    };
+    c.preferences = [
+      income / 60 - 1 - unemployment * 3,
+      0.34 - senior * 2,
+      1 - 2 * u,
+      faith * 2 - 0.85,
+      0.9 - u * 2,
+      0.7 - education * 2,
+      senior * 3 - 0.5,
+      0.7 - u * 1.5,
+      0.55 - u,
+      education - 0.3,
+    ];
+  }),
+);
+function alignment(c) {
+  return (
+    g.platform.reduce(
+      (a, v, i) =>
+        a +
+        v *
+          c.preferences[i] *
+          ((g.year === 2016 && i === 7) ||
+          (g.year === 2032 && i === 5) ||
+          (g.year === 2008 && i === 0)
+            ? 0.014
+            : 0.004),
+      0,
+    ) + (g.year === 2008 ? (g.p ? -0.018 : 0.018) : 0)
+  );
+}
+function demographics() {
+  let s = states[stateIndex],
+    x = s.cs[county],
+    list = x ? [x] : s.cs,
+    avg = (k) => sum(list, (c) => c.n * c.demo[k]) / sum(list, (c) => c.n),
+    u = avg("u");
+  modal(
+    (x?.name || s.name) + " electorate",
+    `<p>Population ${fmt(sum(list, (c) => c.pop))} · ${x ? x.city || x.zone : ""} · Voter profile · ${u > 0.72 ? "Urban" : u > 0.48 ? "Suburban" : u > 0.24 ? "Exurban" : "Rural"} · ${x ? "Market " + x.zone : "State average"}</p>${Object.entries(
+      {
+        College: "education",
+        "Age 65+": "senior",
+        "Weekly worship": "faith",
+        Unemployment: "unemployment",
+        Turnout: "turnout",
+      },
+    )
+      .map(([l, k]) => `<div class="row line">${l}<b>${pct(avg(k))}</b></div>`)
+      .join(
+        "",
+      )}<p>Household income $ ${fmt(avg("income") * 1000)} · Baseline Democratic share ${pct(sum(list, (c) => c.n * c.d) / sum(list, (c) => c.n))}</p><p><a href="https://www.openintro.org/data/index.php?data=county_complete">OpenIntro</a> · 2019 bachelor’s degrees, seniors, median household income and unemployment. Density uses 2010 figures. State summaries weight counties by 2024 votes. Worship, turnout and issue preferences are simulated. Platform impact ${((100 * sum(list, (c) => c.n * alignment(c))) / sum(list, (c) => c.n)).toFixed(2)} points including scenario effects.</p>`,
+  );
+}
+const names = () =>
+  general()
+    ? [g.name, g.rival, ...(g.third ? ["Taylor Park"] : [])]
+    : [g.name, ...g.people.map((x) => x.name)];
+const leaderIndex = (v) => v.indexOf(Math.max(...v));
+const margin = (r) => r.y - Math.max(...r.v.slice(1));
+const mapShare = (r) => 0.5 + margin(r) / (2 * (r.n || 1));
+const score = () =>
+  sum(Object.values(general() ? g.final : g.primary), (r) => r.won);
+function allocation(s, v) {
+  if (general() && g.settings[7] === 2) return proportional(s.ev, v);
+  let n = general() ? s.ev : s.del,
+    a = v.map(() => 0),
+    winner = leaderIndex(v);
+  let ranked = general() ? g.third === 2 : g.rules === 3;
+  if (ranked) {
+    let remaining = v.map((x, i) => i).filter((i) => v[i]),
+      counts = v.slice();
+    while (remaining.length > 2) {
+      remaining.sort((i, j) => counts[i] - counts[j]);
+      let k = remaining.shift(),
+        weight = (i) =>
+          general()
+            ? i === 0
+              ? g.p
+                ? 0.43
+                : 0.57
+              : g.p
+                ? 0.57
+                : 0.43
+            : 1 /
+              (1 +
+                Math.abs(
+                  (g.people[k - 1]?.ideology ?? g.ideology) -
+                    (g.people[i - 1]?.ideology ?? g.ideology),
+                ));
+      let total = sum(remaining, weight);
+      for (let i of remaining) counts[i] += (counts[k] * weight(i)) / total;
+      counts[k] = 0;
+    }
+    winner = leaderIndex(counts);
+  }
+  if (
+    general() ||
+    ranked ||
+    g.rules === 2 ||
+    (!g.rules && g.p && rounds.findIndex((l) => l.includes(s.code)) >= 6)
+  )
+    a[winner] = n;
+  else {
+    let limit = g.rules === 1 ? 0 : sum(v, (x) => x) * 0.15;
+    let eligible = v.map((x, i) => (x >= limit || i === winner ? x : 0)),
+      total = sum(eligible, (x) => x);
+    let raw = eligible.map((x) => (n * x) / total);
+    a = raw.map(Math.floor);
+    while (sum(a, (x) => x) < n) a[leaderIndex(raw.map((x, i) => x - a[i]))]++;
+  }
+  return a;
+}
+function tally(rows, s) {
+  let v = rows[0].v.map((_, i) => sum(rows, (r) => r.v[i])),
+    n = sum(v, (x) => x),
+    a = n
+      ? !general() && g.rules === 4
+        ? districtSeats(s, rows, v)
+        : allocation(s, v)
+      : v;
+  return { rows, v, n, y: v[0], q: v[0] / (n || 1), a, won: a[0] };
+}
+function poll(s, resolve = false) {
+  let locked = (general() ? g.final : g.primary)[s.code];
+  if (locked) return locked;
+  let shift = resolve
+      ? noise(g.t * 67 + codes.indexOf(s.code)) *
+        0.05 *
+        (0.5 + 0.5 * g.settings[5])
+      : 0,
+    gen = general();
+  let rows = s.cs.map((c, i) => {
+    let raw = model(s, c),
+      n = Math.round(raw.n),
+      q = raw.y / raw.n + shift + (resolve ? noise(i * 27 + g.t) * 0.04 : 0),
+      v;
+    if (gen) {
+      let third = g.third
+        ? Math.round(n * (0.06 + 0.12 * c.demo.u + 0.04 * noise(i)))
+        : 0;
+      let y = Math.round(clamp(q, 0.01, 0.99) * (n - third));
+      v = [y, n - third - y, third].slice(0, g.third ? 3 : 2);
+      if (g.role === 3) {
+        let ind = Math.round(
+          n *
+            clamp(
+              0.24 + (q - (g.p ? 1 - c.d : c.d)) + 0.08 * noise(i),
+              0.02,
+              0.93,
+            ),
+        );
+        let major = Math.round((n - ind) * (g.p ? c.d : 1 - c.d));
+        v = [ind, major, n - ind - major];
+      }
+    } else {
+      let weights = g.people.map((p, k) =>
+        p.active
+          ? p.power *
+            (1 +
+              (p.home === s.code ? 0.85 : 0) +
+              0.32 * noise(k * 73 + i + s.ev) +
+              (p.ideology - 1) * (c.d - 0.5) * (g.p ? -1 : 1) +
+              (p.target === s.code ? 0.24 : 0))
+          : 0,
+      );
+      let total = sum(weights, (x) => x),
+        base = 1 / (1 + total);
+      let y = Math.round(n * clamp(base + (q - 0.49) * 0.85, 0.02, 0.97));
+      v = [y, ...weights.map((w) => Math.floor(((n - y) * w) / total))];
+      v[leaderIndex(weights) + 1] += n - sum(v, (x) => x);
+      if (g.rules === 4) {
+        const date = rounds.findIndex((l) => l.includes(s.code));
+        if (resolve && !g.filed?.[date]) {
+          v[leaderIndex(weights) + 1] += v[0];
+          v[0] = 0;
+        }
+        if (format(s).caucus) realign(v);
+      }
+    }
+    return { v, n, y: v[0], q: v[0] / n };
+  });
+  return tally(rows, s);
+}
+function shares(r) {
+  return (
+    "<div class=bar>" +
+    join(
+      r.v.map(
+        (v, i) =>
+          `<div style="background:${palette[i]};width:${pct(v / (r.n || 1))}"></div>`,
+      ),
+    ) +
+    "</div>" +
+    join(
+      names().map((n, i) =>
+        r.v[i]
+          ? `<div class="row line"><span><i class=dot style="background:${palette[i]}"></i>${n}</span><b>${pct(r.v[i] / r.n)}</b></div>`
+          : "",
+      ),
+    )
+  );
+}
+const counties = states.flatMap((s) => s.cs);
+const original = counties.map((c, i) => ({
+  n: c.n,
+  d: c.d,
+  pop: geography[i][0],
+  city: geography[i][1],
+  zone: geography[i][2],
+  demo: c.demo,
+  preferences: c.preferences,
+  source: i,
+}));
+function world() {
+  initMore();
+  setCalendar();
+  let seed = g.worldSeed || 1,
+    random = () =>
+      (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  let offset = 0;
+  states.forEach(
+    (s) => (s.referencePop = sum(s.cs, () => geography[offset++][0])),
+  );
+  let order = original.slice();
+  if (g.world === 2)
+    for (let i = order.length - 1; i > 0; i--) {
+      let j = Math.floor(random() * (i + 1));
+      [order[j], order[i]] = [order[i], order[j]];
+    }
+  seed = g.worldSeed || 1;
+  random();
+  let coefficients = Array.from({ length: 5 }, () => random() * 0.65 - 0.325);
+  g.coalition = coefficients;
+  counties.forEach((c, i) => {
+    let x = order[i],
+      d = x.demo;
+    Object.assign(c, x);
+    const code = codes[+c.id.split("-")[0]];
+    c.tv =
+      sharedTV.find(([label, areas]) =>
+        areas[code]?.split("|").includes(c.name),
+      )?.[0] || code + " · " + original[i].zone;
+
+    c.marketId = Array.from(c.tv).reduce(
+      (n, x) => (31 * n + x.charCodeAt(0)) >>> 0,
+      0,
+    );
+    applyBaseline(c, +c.id.split("-")[0]);
+    if (g.world)
+      c.d = clamp(
+        0.5 +
+          (c.d - 0.5) * 0.42 +
+          [
+            d.u - 0.4,
+            (d.education - 0.3) * 2,
+            (d.senior - 0.2) * 4,
+            (d.faith - 0.45) * 2,
+            (d.income - 60) / 65,
+          ].reduce((v, k, j) => v + k * coefficients[j], 0),
+        0.05,
+        0.95,
+      );
+  });
+  states.forEach((s, i) => {
+    s.ev = g.world === 2 ? 3 : votes[i];
+    s.pop = sum(s.cs, (c) => c.pop);
+  });
+  if (g.world === 2 || (g.year > g.startYear && g.settings[6])) {
+    states.forEach((s) => (s.ev = 3));
+    let priority = (s) =>
+      s.code === "DC" ? 0 : s.pop / Math.sqrt((s.ev - 2) * (s.ev - 1));
+    for (let n = 50; n < 435; n++)
+      states.reduce((a, b) => (priority(a) > priority(b) ? a : b)).ev++;
+  }
+  seedOffices();
+  if (!g.delegateCounts) {
+    if (Object.keys(g.primary || {}).length) {
+      g.legacyPool = true;
+      g.delegateCounts = states.map((s) => s.ev * 7);
+    } else {
+      const blue = states.map((s) => sum(s.cs, (c) => c.n * c.d)),
+        total = sum(blue, (x) => x);
+      const weights = states.map((s, i) => {
+        if (!g.p) return s.ev / 538 + blue[i] / total;
+        if (s.code === "DC") return 19;
+        const wins = g.offices[i].filter(
+          (o) => o.party === "R" && ["Governor", "Senator"].includes(o.role),
+        ).length;
+        return (
+          10 +
+          3 * (s.ev - 2) +
+          wins +
+          (blue[i] < sum(s.cs, (c) => c.n) / 2 ? 4 + 0.6 * s.ev : 0)
+        );
+      });
+      g.delegateCounts = proportional(3766, weights);
+    }
+  }
+  states.forEach((s, i) => (s.del = g.delegateCounts[i]));
+}
+function format(s) {
+  let inList = (list) => list.split(" ").includes(s.code);
+  let caucus = g.p ? inList("IA NV MO ND ID HI WY") : inList("WY ID ND");
+  let access = inList("AL AR GA IL IN MI MN MS MO MT ND OH SC TN TX VA VT WI")
+    ? "Open"
+    : inList("DE FL KY MD NV NY OR PA WY DC")
+      ? "Closed"
+      : "Mixed";
+  if (g.p && inList("CA ID OK SD UT")) access = "Closed";
+  if (g.p && inList("WA HI")) access = "Open";
+  let roll = Math.abs(Math.sin(g.worldSeed * 71 + states.indexOf(s) * 131));
+  if (g.stateRules === 1) {
+    access = ["Open", "Mixed", "Closed"][Math.floor(roll * 11) % 3];
+    caucus = roll < 0.23;
+  }
+  if (g.stateRules === 2) {
+    access = "Open";
+    caucus = false;
+  }
+  if (g.stateRules === 3) {
+    access = "Closed";
+    caucus = true;
+  }
+  let wta = !g.rules && g.p && rounds.findIndex((l) => l.includes(s.code)) >= 6;
+  return {
+    caucus,
+    access,
+    rule: [
+      wta ? "Winner takes all" : "15% threshold",
+      "Proportional",
+      "Winner takes all",
+      "Ranked runoff",
+      "District allocation",
+    ][g.rules],
+    rate:
+      (caucus ? 0.52 : 1) *
+      (access === "Open" ? 1.18 : access === "Closed" ? 0.87 : 1),
+  };
+}
+function atlas() {
+  let s = states[stateIndex],
+    f = format(s);
+  modal(
+    "United States · " + g.worldSeed,
+    `<p>${["2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · ${g.partyLabel} · ${s.name}</p>
+ <div class=tools>${[3, 4, 5, 2].map((v, i) => button(["Population", "Formats", "EV", "Party vote"][i], "dialog.close();layer=" + v + ";home()")).join("")}</div>
+ <p>${fmt(s.pop)} people · ${s.ev} EV (${s.ev - votes[stateIndex] >= 0 ? "+" : ""}${s.ev - votes[stateIndex]} vs. current map) · ${s.del} delegates</p>
+ <h3>${f.access} ${f.caucus ? "caucus" : "primary"} · ${f.rule}</h3><p>Open contests add 18% turnout. Closed contests reduce it by 13%. Mixed contests use the base. Caucuses draw 52% of that pool and double field organizing. Open allows voters from outside the party. Closed models party members only. Mixed approximates unaffiliated access. A caucus models a smaller organizing meeting. A primary models a ballot election. These are simplified game rules inspired by U.S. contests. Ranked transfers are estimated by ideology.</p>
+ ${g.world ? "<h3>Coalition shifts</h3><p>Democratic lean per normalized group unit. Negative numbers favor Republicans.</p>" + join(["Urban", "College", "Older", "Religious", "Higher income"].map((v, i) => '<div class="row line">' + v + "<b>" + (100 * g.coalition[i]).toFixed(1) + " pts</b></div>")) : ""}
+ <p>County vote weights from 2024 and 2019 populations from <a href="https://github.com/OpportunityInsights/EconomicTracker">Opportunity Insights</a>. Rebuilt America moves whole county populations, then reapportions 435 House seats by equal proportions. City labels refer to population origins.</p>
+ <h3>Find a city or county</h3><input id=citySearch maxlength=50 placeholder="Try Chicago" oninput="locateCity(this.value)"><div id=matches></div><h3>Largest population centers</h3>${join(
+   counties
+     .slice()
+     .sort((a, b) => b.pop - a.pop)
+     .slice(0, 15)
+     .map((c) => {
+       let [i, j] = c.id.split("-");
+       return button(
+         (c.city || c.zone) +
+           " → " +
+           c.name +
+           ", " +
+           codes[i] +
+           " · " +
+           fmt(c.pop),
+         "dialog.close();choose(" + i + "," + j + ")",
+       );
+     }),
+ )}
+ <h3>Contest directory</h3>${join(
+   states.map((x, i) => {
+     let y = format(x);
+     return button(
+       x.code +
+         " · " +
+         x.ev +
+         " EV · " +
+         y.access +
+         " " +
+         (y.caucus ? "caucus" : "primary") +
+         " · " +
+         y.rule,
+       "dialog.close();choose(" + i + ")",
+     );
+   }),
+ )}`,
+  );
+}
+function locateCity(value) {
+  let needle = value.trim().toLowerCase();
+  let hits = counties
+    .filter((c) =>
+      [c.city, c.zone, c.name].some((x) => x.toLowerCase().includes(needle)),
+    )
+    .sort((a, b) => b.pop - a.pop)
+    .slice(0, 12);
+  $("#matches").innerHTML = !needle
+    ? ""
+    : join(
+        hits.map((c) => {
+          let [i, j] = c.id.split("-");
+          return button(
+            (c.city || c.zone) +
+              " → " +
+              c.name +
+              ", " +
+              codes[i] +
+              " · " +
+              fmt(c.pop),
+            "dialog.close();layer=3;choose(" + i + "," + j + ")",
+          );
+        }),
+      ) || "<p>No matching city or county.</p>";
+}
+const totals = () =>
+  [0, ...g.people].map((_, i) => sum(Object.values(g.primary), (r) => r.a[i]));
+// One invitation per campaign round. Football dates are fictional campaign windows.
+const invitations = [
+  [
+    "IA",
+    "Polk",
+    "Des Moines",
+    "County party dinner",
+    "The keynote speaker missed a flight. The chair offers you the microphone just as the pie comes out.",
+    "dinner",
+  ],
+  [
+    "NH",
+    "Hillsborough",
+    "Manchester",
+    "First shift at the diner",
+    "A waitress hands you a coffee pot. The morning regulars want to know if you can take their orders without an aide.",
+  ],
+  [
+    "SC",
+    "Charleston",
+    "Charleston",
+    "Lowcountry oyster roast",
+    "The mayor wants a photo on the pier. The volunteers could use another hand at the shucking table.",
+  ],
+  [
+    "MI",
+    "Wayne",
+    "Detroit",
+    "Auto workers’ fish fry",
+    "A retired machinist invites you to sit with the night shift before the speeches begin.",
+  ],
+  [
+    "AL",
+    "Tuscaloosa",
+    "Tuscaloosa",
+    "Alabama football alumni dinner",
+    "A former player asks for your best game-day story. The booster club is passing the hat.",
+    "dinner",
+  ],
+  [
+    "GA",
+    "Fulton",
+    "Atlanta",
+    "Community supper",
+    "Local chefs are raising money for a neighborhood kitchen. The organizers offer you the closing toast.",
+    "dinner",
+  ],
+  [
+    "AZ",
+    "Maricopa",
+    "Phoenix",
+    "Spring training",
+    "A youth baseball team needs a first-base coach. A camera crew wants you in the broadcast booth.",
+  ],
+  [
+    "LA",
+    "Orleans",
+    "New Orleans",
+    "Crawfish boil",
+    "The brass band is warming up. A neighborhood association asks you to pull up a folding chair.",
+  ],
+  [
+    "WI",
+    "Milwaukee",
+    "Milwaukee",
+    "Bowling night",
+    "The league is one player short. A local sportscaster offers to call your first frame live.",
+  ],
+  [
+    "PA",
+    "Allegheny",
+    "Pittsburgh",
+    "Steelworkers’ banquet",
+    "The union hall is packed. The chair invites you to meet the apprentices before dessert.",
+    "dinner",
+  ],
+  [
+    "KY",
+    "Jefferson",
+    "Louisville",
+    "Derby week breakfast",
+    "The chefs are plating biscuits while the morning radio crew sets up near the entrance.",
+  ],
+  [
+    "NJ",
+    "Atlantic",
+    "Atlantic City",
+    "Boardwalk opening",
+    "Seasonal workers gather at the arcade. A local reporter challenges you to a round of skee-ball.",
+  ],
+  [
+    "OH",
+    "Franklin",
+    "Columbus",
+    "Ohio State Fair",
+    "The livestock auction is starting. The butter sculpture line stretches past the radio tent.",
+  ],
+  [
+    "IA",
+    "Polk",
+    "Des Moines",
+    "Iowa State Fair",
+    "You have twenty minutes before the bus leaves. There’s a line at the pork tent and an open mic at the soapbox.",
+  ],
+  [
+    "IA",
+    "Johnson",
+    "Iowa City",
+    "Cy-Hawk game",
+    "Hawkeyes and Cyclones fans surround your bus. A reporter holds up two caps and asks which one you’ll wear.",
+    "rivalry",
+  ],
+  [
+    "AL",
+    "Tuscaloosa",
+    "Tuscaloosa",
+    "Alabama football Saturday",
+    "The Quad is full of tailgaters. A student hands you a megaphone just as a booster invites you upstairs.",
+    "football",
+  ],
+  [
+    "TX",
+    "Dallas",
+    "Dallas",
+    "Red River weekend",
+    "Fans fill the fairgrounds ahead of kickoff. A student station offers you a guest spot on the pregame show.",
+  ],
+  [
+    "NY",
+    "New York",
+    "Manhattan",
+    "Charity gala",
+    "Your speechwriter has a risky opening joke. Your finance chair wants you to skip the podium and work the tables.",
+    "dinner",
+  ],
+  [
+    "PA",
+    "Philadelphia",
+    "Philadelphia",
+    "Election morning breakfast",
+    "Volunteers have been awake since four. The first canvassers are about to head out.",
+  ],
+];
+const eventThemes = {
+  sports: [
+    "A youth team needs a last-minute coach. A sports reporter wants a bold prediction before the cameras roll.",
+    "Coach the kids",
+    "Families stay for photos long after practice.",
+    "Predict a hometown victory",
+    "Your prediction leads the local sports bulletin.",
+    "Auction a signed jersey",
+  ],
+  food: [
+    "A judge just canceled. The kitchen crew also needs an extra pair of hands.",
+    "Join the serving line",
+    "The cooks put your photo above the counter.",
+    "Judge the finalists on air",
+    "A split decision keeps callers arguing until midnight.",
+    "Sell tickets for a second tasting",
+  ],
+  farm: [
+    "A grower offers you a ride around the grounds while the farm bureau sets up a microphone.",
+    "Ride along with a producer",
+    "You leave with an invitation to the next co-op meeting.",
+    "Take questions on farm radio",
+    "Your answers travel across the state before dawn.",
+    "Host a growers’ reception",
+  ],
+  work: [
+    "The shop steward wants you to hear from the night shift. A news crew is waiting at the gate.",
+    "Meet workers off camera",
+    "The crew signs up to knock on doors.",
+    "Speak at the gate",
+    "The shift-change speech leads the evening news.",
+    "Meet the local business council",
+  ],
+  music: [
+    "A local band is short a roadie. The host has also offered you the last minute of the live broadcast.",
+    "Help haul the gear",
+    "The musicians put a campaign sticker on the tour van.",
+    "Introduce the headliner",
+    "Your introduction gets a huge cheer on the live feed.",
+    "Host a backstage fundraiser",
+  ],
+  campus: [
+    "Students want an unscripted question period. The paper is holding its front page for an interview.",
+    "Stay for every question",
+    "Students start a volunteer chapter before you leave.",
+    "Sit down with the student press",
+    "The interview is picked up by papers statewide.",
+    "Meet alumni over coffee",
+  ],
+  outdoor: [
+    "The organizers need hands on the ground. A camera crew has a better view from the overlook.",
+    "Join the volunteer crew",
+    "Organizers share your volunteer signup link.",
+    "Record a trail-side interview",
+    "The landscape steals the show, but your message travels.",
+    "Hold an outdoor gear raffle",
+  ],
+  dinner: [
+    "A place opens up at the head table just as the volunteers ask for help with the first course.",
+  ],
+};
+const localTour =
+  `AL|Jefferson|Birmingham|work|Steel mill shift change|music|Gospel choir showcase
+AK|Anchorage|Anchorage|outdoor|Sled dog club fundraiser|food|Salmon bake
+AZ|Pima|Tucson|outdoor|Desert trail cleanup|campus|Wildcats student forum
+AR|Pulaski|Little Rock|food|River Market cook-off|work|River port tour
+CA|Los Angeles|Los Angeles|music|Eastside mariachi night|work|Longshore workers’ breakfast
+CO|Denver|Denver|farm|Western stock show reception|sports|Hockey watch party
+CT|New Haven|New Haven|food|Apizza tasting|campus|Yale student debate
+DE|New Castle|Wilmington|work|Amtrak workshop visit|dinner|Riverfront benefit dinner
+DC|District of Columbia|Washington|music|Go-go block party|campus|Howard student radio hour
+FL|Miami-Dade|Miami|food|Little Havana cafecito stop|sports|Youth soccer tournament
+GA|Clarke|Athens|sports|Bulldogs booster breakfast|music|College radio concert
+HI|Honolulu|Honolulu|outdoor|Waikiki beach cleanup|food|Plate lunch fundraiser
+ID|Ada|Boise|farm|Potato growers’ breakfast|sports|Blue turf alumni reunion
+IL|Cook|Chicago|work|South Side rail yard visit|food|Italian beef taste test
+IN|Marion|Indianapolis|sports|Speedway pit crew reunion|work|Engine plant open house
+IA|Story|Ames|farm|Corn growers’ pancake breakfast|campus|Iowa State student town hall
+KS|Sedgwick|Wichita|work|Aircraft assembly line walk|farm|Wheat growers’ roundtable
+KY|Fayette|Lexington|sports|Wildcats basketball watch party|farm|Thoroughbred farm tour
+LA|Orleans|New Orleans|music|Frenchmen Street jam|food|Gumbo cook-off
+ME|Cumberland|Portland|work|Lobster wharf morning shift|food|Clam chowder supper
+MD|Anne Arundel|Annapolis|food|Chesapeake crab feast|outdoor|Bay restoration day
+MA|Suffolk|Boston|sports|Fenway neighborhood baseball clinic|work|Harbor ferry crew meeting
+MI|Washtenaw|Ann Arbor|campus|Wolverine student senate|music|Folk club benefit
+MN|Hennepin|Minneapolis|sports|Pond hockey fundraiser|food|Hotdish showdown
+MS|Hinds|Jackson|music|Blues night on Farish Street|campus|Jackson State campus walk
+MO|Jackson|Kansas City|food|Pitmasters’ barbecue challenge|sports|Chiefs fans’ charity drive
+MT|Yellowstone|Billings|farm|Cattle auction|outdoor|Yellowstone River cleanup
+NE|Lancaster|Lincoln|sports|Huskers volleyball reunion|farm|Farm equipment expo
+NV|Clark|Las Vegas|work|Casino night shift breakfast|music|Stagehands’ benefit show
+NH|Merrimack|Concord|dinner|Granite State civic dinner|food|Maple syrup pancake line
+NJ|Essex|Newark|work|Port Newark truckers’ forum|music|Jazz club fundraiser
+NM|Bernalillo|Albuquerque|food|Red or green chile contest|outdoor|Balloon crew field day
+NY|Erie|Buffalo|sports|Bills fans’ snow bowl|food|Wing festival judging
+NC|Durham|Durham|campus|Duke student press night|sports|Tobacco Road hoops clinic
+ND|Cass|Fargo|farm|Sugar beet co-op meeting|sports|Bison football fan night
+OH|Cuyahoga|Cleveland|music|Rock hall benefit|work|Lakefront steelworkers’ lunch
+OK|Oklahoma|Oklahoma City|sports|Thunder basketball fan zone|farm|Stockyards auction
+OR|Multnomah|Portland|outdoor|Willamette bike ride|food|Food cart crawl
+PA|Centre|State College|sports|Nittany Lions alumni rally|campus|Penn State dorm forum
+RI|Providence|Providence|food|Federal Hill pasta night|campus|Student design exhibition
+SC|Greenville|Greenville|work|Textile workers’ reunion|outdoor|Swamp Rabbit Trail ride
+SD|Minnehaha|Sioux Falls|farm|Livestock producers’ meeting|outdoor|Big Sioux River cleanup
+TN|Davidson|Nashville|music|Songwriters’ round|food|Hot chicken challenge
+TX|Travis|Austin|music|Live music benefit|campus|Longhorns student assembly
+UT|Salt Lake|Salt Lake City|outdoor|Wasatch ski patrol fundraiser|sports|Jazz youth basketball camp
+VT|Chittenden|Burlington|farm|Dairy co-op breakfast|music|Church Street buskers’ night
+VA|Fairfax|Fairfax|campus|George Mason campus forum|dinner|Volunteer firehouse dinner
+WA|King|Seattle|work|Shipyard apprentices’ tour|food|Pike Place fish toss
+WV|Kanawha|Charleston|work|Coal miners’ pension forum|music|Mountain string band night
+WI|Dane|Madison|campus|Badgers student newspaper Q&A|farm|Dairy farmers’ cheese auction
+WY|Laramie|Cheyenne|farm|Rodeo committee breakfast|work|Railroad depot reunion`
+    .split("\n")
+    .map((line) => line.split("|"));
+const fallTour = `WI|Milwaukee|Milwaukee|music|Lakefront festival encore
+VA|Fairfax|Fairfax|dinner|County firefighters’ picnic
+CO|Denver|Denver|sports|Broncos training camp
+MN|Hennepin|Minneapolis|food|State fair food preview
+NV|Clark|Las Vegas|work|Hospitality union gathering
+ME|Cumberland|Portland|outdoor|Casco Bay regatta
+MI|Wayne|Detroit|work|Labor Day parade
+GA|Clarke|Athens|sports|Georgia football opening weekend
+NH|Hillsborough|Manchester|dinner|Labor council supper
+PA|Centre|State College|sports|Penn State whiteout tailgate
+AZ|Pima|Tucson|campus|Wildcats voter registration drive
+NC|Wake|Raleigh|music|Bluegrass street festival
+FL|Miami-Dade|Miami|sports|Hurricanes homecoming
+OH|Franklin|Columbus|sports|Buckeyes game day
+VT|Chittenden|Burlington|farm|Apple harvest open house
+WI|Dane|Madison|sports|Jump Around at Camp Randall
+OR|Multnomah|Portland|outdoor|Autumn river walk
+IA|Polk|Des Moines|dinner|Fall party banquet
+GA|Fulton|Atlanta|music|Election eve concert
+MI|Washtenaw|Ann Arbor|campus|Campus rides to the polls
+NV|Clark|Las Vegas|food|Sunrise canvasser cookout`
+  .split("\n")
+  .map((line) => line.split("|"));
+function offers(t) {
+  const list = [];
+  const add = ([code, countyName, city, kind, title]) =>
+    list.push([code, countyName, city, title, eventThemes[kind][0], kind]);
+  if (t >= 12 || !g.calendarShuffled || !rounds[t]?.length)
+    list.push(invitations[t]);
+  if (t < 12) {
+    for (const code of rounds[t]) {
+      const [st, c, city, a, x, b, y] = localTour[codes.indexOf(code)];
+      add([st, c, city, a, x]);
+      add([st, c, city, b, y]);
+      if (g.calendarShuffled)
+        list.push(...invitations.slice(0, 12).filter((row) => row[0] === code));
+    }
+  } else fallTour.slice((t - 12) * 3, (t - 11) * 3).forEach(add);
+  return list;
+}
+function stopInfo(t, index = 0) {
+  let [code, countyName, city, title, story, kind] = offers(t)[index];
+  if (kind === "rivalry" && g.year % 4 === 0) {
+    city = "Ames";
+    countyName = "Story";
+  }
+  const state = states[codes.indexOf(code)],
+    host = state.cs.find((c) => c.name === countyName);
+  return { code, city, title, story, kind, state, host };
+}
+function booked(t) {
+  return g.visits?.[g.year + "-" + t];
+}
+function itinerary(selected = 0) {
+  const t = g.t,
+    list = offers(t),
+    e = stopInfo(t, selected);
+  const pick = booked(t)
+    ? "<p>✓ " + booked(t) + "</p>"
+    : `
+ <p>Pick one stop this turn. Each visit uses one action and adds one fatigue. You have ${g.ap} actions and ${money(g.cash)}.</p>
+ <label class=picker>Invitations · ${list.length}<select id=stopPick onchange="itinerary(+this.value)">${join(list.map(([code, , city, title], i) => `<option value="${i}" ${selected === i ? "selected" : ""}>${code} · ${title} — ${city}</option>`))}</select></label>
+ <div class=invitation><small>${dates[t]} · ${e.city}, ${e.code}</small><h2>${e.title}</h2><p>${e.story}</p></div>
+ <div class=actions>${stopChoices(e)
+   .map(
+     (a, i) =>
+       `<button onclick="visitStop(${i},${selected})" ${!g.ap || g.cash + a.cash < 0 || g.watch ? "disabled" : ""}><div>${a.label}<p>${stopEffect(a)}</p></div></button>`,
+   )
+   .join("")}</div>`;
+  modal(
+    "Campaign events",
+    pick +
+      `<hr><h3>Tour calendar</h3><p>Open any date to scout the invitations. Unused stops expire when the turn ends.</p>${join(dates.map((date, i) => `<details class=tourDay><summary>${date} · ${i < 12 ? roundTitle(i) : "General"} · ${booked(i) ? "✓" : i < t ? "Passed" : i === t ? "Now" : offers(i).length + " stops"}</summary>${booked(i) || join(offers(i).map(([code, , city, title], j) => (i === t ? button(code + " · " + title, "itinerary(" + j + ")") : `<p>${city}, ${code} · ${title}</p>`)))}</details>`))}`,
+  );
+}
+function stopChoices(e) {
+  const { host, kind, state } = e;
+  const choice = (
+    label,
+    cash,
+    m,
+    local,
+    wide,
+    note,
+    target = host,
+    other = null,
+  ) => ({ label, cash, m, local, wide, note, target, other });
+  if (eventThemes[kind] && kind !== "dinner") {
+    const [, local, localNews, air, airNews, fund] = eventThemes[kind];
+    const [cost, boost, momentum, raised] = {
+      sports: [70, 11, 3, 550],
+      food: [20, 8, 2, 460],
+      campus: [35, 10, 3, 650],
+      work: [50, 12, 2, 700],
+      music: [90, 9, 4, 750],
+      farm: [30, 9, 2, 580],
+      outdoor: [10, 7, 3, 500],
+    }[kind];
+    return [
+      choice(local, -cost, 1, boost, 0, localNews),
+      choice(
+        air,
+        -cost - 85,
+        momentum,
+        0,
+        kind === "farm" ? 2.6 : 1.6,
+        airNews,
+      ),
+      choice(
+        fund,
+        raised,
+        raised >= 650 ? -1 : 1,
+        0,
+        0,
+        "The finance team reports " +
+          money(raised) +
+          " in new pledges from " +
+          e.city +
+          ".",
+      ),
+    ];
+  }
+  if (kind === "rivalry") {
+    let ia = state.cs.find((c) => c.name === "Johnson"),
+      isu = state.cs.find((c) => c.name === "Story");
+    return [
+      choice(
+        "Wear black and gold",
+        -40,
+        2,
+        10,
+        0,
+        "Hawkeye fans start a chant. The Cyclones student paper runs the photo on its front page.",
+        ia,
+        isu,
+      ),
+      choice(
+        "Wear cardinal and gold",
+        -40,
+        2,
+        10,
+        0,
+        "The Ames crowd erupts. Iowa City callers light up sports radio.",
+        isu,
+        ia,
+      ),
+      choice(
+        "Trade the hats for an Iowa corn cob",
+        -70,
+        1,
+        0,
+        2,
+        "Both fan bases laugh. Your corn cob makes the evening news.",
+      ),
+    ];
+  }
+  if (kind === "football")
+    return [
+      choice(
+        "Lead a Roll Tide chant on the Quad",
+        -60,
+        3,
+        8,
+        0,
+        "The student section picks up the chant before you finish.",
+      ),
+      choice(
+        "Visit the booster suite",
+        850,
+        -2,
+        0,
+        0,
+        "The checks roll in, but a photo of your empty seat in the stands goes viral.",
+      ),
+      choice(
+        "Walk the tailgates with the marching band",
+        -90,
+        1,
+        0,
+        2.5,
+        "A drumline follows you through the crowd and onto the statewide broadcast.",
+      ),
+    ];
+  if (kind === "dinner")
+    return [
+      choice(
+        "Take the keynote slot",
+        -80,
+        2,
+        0,
+        2,
+        "The room gives you a standing ovation. Local stations replay your closing line.",
+      ),
+      choice(
+        "Host a private donor reception",
+        950,
+        -2,
+        0,
+        0,
+        "You leave with a stack of pledges. Reporters ask why the doors were closed.",
+      ),
+      choice(
+        "Serve dinner with the volunteers",
+        0,
+        1,
+        8,
+        0,
+        "The kitchen crew signs up for your next canvass.",
+      ),
+    ];
+  return [
+    choice(
+      "Spend the day with locals",
+      -40,
+      1,
+      9,
+      0,
+      "Neighbors share photos from your visit all evening.",
+    ),
+    choice(
+      "Go live on local radio",
+      -120,
+      2,
+      0,
+      1.8,
+      "Clips from the interview run across the state.",
+    ),
+    choice(
+      "Collect small donations",
+      450,
+      1,
+      0,
+      0,
+      "Your volunteers fill the donation jar before the bus leaves.",
+    ),
+  ];
+}
+function stopEffect(a) {
+  return [
+    a.cash ? (a.cash > 0 ? "+" : "−") + money(Math.abs(a.cash)) : "Free",
+    (a.m > 0 ? "+" : "") + a.m + " momentum",
+    a.local ? "+" + a.local + " pts in " + a.target.name : "",
+    a.other ? "−4 pts in " + a.other.name : "",
+    a.wide ? "+" + a.wide + " pts statewide" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+function visitStop(i, index = 0) {
+  const e = stopInfo(g.t, index),
+    a = stopChoices(e)[i];
+  if (!g.ap || g.watch || g.done || booked(g.t) || g.cash + a.cash < 0) return;
+  g.ap--;
+  g.cash += a.cash;
+  g.fatigue++;
+  g.m += a.m;
+  const add = (k, n) => (g.boost[k] = (g.boost[k] || 0) + n / 100);
+  if (a.local) add(a.target.id, a.local);
+  if (a.wide) add(e.code, a.wide);
+  if (a.other) add(a.other.id, -4);
+  let line = e.city + ", " + e.code + " · " + e.title + " · " + a.label;
+  g.visits ??= {};
+  g.visits[g.year + "-" + g.t] = line;
+  g.history.push(g.year + " · " + line);
+  g.news.push(line + " · " + a.note);
+  stateIndex = codes.indexOf(e.code);
+  county = a.local ? e.state.cs.indexOf(a.target) : -1;
+  zoom = true;
+  layer = 0;
+  render();
+  modal(
+    e.title,
+    `<h3>${a.label}</h3><p>${a.note}</p><p>${stopEffect(a)}</p>${button("View " + e.state.name, "dialog.close()")}`,
+  );
+}
+
+function toolbar() {
+  return `<div class=tools>${!general() && g.rules === 4 ? button(g.filed?.[g.t] ? "Ballot access" : "File for ballot", "ballotDesk()") : ""}${g.done ? "" : `<button class=tour onclick="itinerary()">${booked(g.t) ? "✓ Events" : "Events · " + offers(g.t).length + " invitations"}</button>`}${button("World atlas", "atlas()")}${button("Debates", "debateDesk()")}${button("Officials", "officials()")}${button("Promises · " + commitments().length, "dealBook()")}${button("Field & news", "field()")}${button("Platform", "platform()")}${button("War room", "war()")}${button("History", "historyBook()")}${g.watch && !g.done ? button("Simulate race", "simulate()") : ""}</div><p class=dispatch><b>${["2024 baseline", "Remixed coalitions", "Rebuilt America"][g.world]} · </b>${g.news.at(-1) || g.partyLabel + " · " + (g.watch ? "Observer mode" : "Choose a state to plan your first moves.")}</p>`;
+}
+function field() {
+  let a = totals();
+  modal(
+    "Field & news",
+    `<p>${g.name} · ${a[0]} delegates · ${g.age} years old</p>${join(g.people.map((p, i) => `<h3>${p.name} · ${a[i + 1]}</h3><p>${p.job}, ${p.home} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.record.join(" · ")} ${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}</p>${!general() && p.active ? button("Build alliance · 1 action", "alliance(" + i + ")", !g.ap || g.done || g.watch) : ""}`))}<hr>${join(
+      g.news
+        .slice()
+        .reverse()
+        .map((n) => "<p>" + n + "</p>"),
+    )}`,
+  );
+}
+function alliance(i) {
+  g.people[i].relation++;
+  g.ap--;
+  render();
+  field();
+}
+function platform() {
+  modal(
+    "Policy platform",
+    commitments()
+      .filter((d) => !d.broken && d.kind === "policy")
+      .map(
+        (d) =>
+          "<p>Promised to " +
+          d.name +
+          " · " +
+          d.label +
+          " · Reversing costs their support and 3 momentum.</p>",
+      )
+      .join("") +
+      planks(g.platform) +
+      "<p>Changes cost one action and one momentum point per changed position. Voters remember reversals.</p>" +
+      button("Save positions", "revise()", g.watch || !g.ap || g.done),
+  );
+}
+function revise() {
+  let p = positions(),
+    flips = p.filter((v, i) => v !== g.platform[i]).length;
+  if (flips) {
+    g.platform = p;
+    checkPledges();
+    g.ap--;
+    g.m -= flips;
+    g.news.push("Platform revision · −" + flips + " momentum");
+  }
+  dialog.close();
+  render();
+}
+const jobs = [
+  "Campaign manager · 5 actions next turn",
+  "Pollster · 4× internal sample",
+  "Communications director · soften bad press",
+  "Internal poll · 600 voters (2,400 with pollster)",
+  "Debate rehearsal · next debate",
+  "Opposition research · target leader",
+  "PAC reception · +$1M, −2 momentum",
+  "Rest · reset fatigue",
+  "Regional ads · selected county market",
+  "Small donors · +$400K, +1 momentum",
+];
+const prices = [1100, 450, 650, 80, 180, 300, 0, 0, 200, 0];
+function war() {
+  modal(
+    "War room",
+    `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds two fatigue. Every three fatigue costs one momentum at turn end.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
+      join(
+        jobs.map((v, i) =>
+          i === 3
+            ? pollOrder(stateIndex)
+            : button(
+                v + (prices[i] ? " · " + money(prices[i]) : ""),
+                "work(" + i + ")",
+                g.watch ||
+                  !g.ap ||
+                  g.done ||
+                  prices[i] > g.cash ||
+                  g.staff.includes(i) ||
+                  (i === 4 && (g.prepared || g.t > 17)) ||
+                  (i === 3 && !canSurvey(states[stateIndex])) ||
+                  (i === 8 && county < 0),
+              ),
+        ),
+      ),
+  );
+}
+function canSurvey(s) {
+  return !(general() ? g.final : g.primary)[s.code] && !surveyWave(s).internal;
+}
+function work(i, tier = 1) {
+  if (
+    i === 3 &&
+    (!canSurvey(states[stateIndex]) ||
+      g.cash < pollTiers[tier][1] ||
+      !g.ap ||
+      g.done ||
+      g.watch)
+  )
+    return;
+  let s = states[stateIndex];
+  g.cash -= i === 3 ? pollTiers[tier][1] : prices[i];
+  g.ap--;
+  if (i < 3) g.staff.push(i);
+  if (i === 3) {
+    const a = (surveyWave(s).internal = sampleSurvey(
+      poll(s),
+      stateIndex,
+      -1,
+      pollTiers[tier][2] * (g.staff.includes(1) ? 4 : 1),
+    ));
+    g.pollText =
+      s.name +
+      " · " +
+      a.date +
+      " · " +
+      pct(a.q) +
+      " ± " +
+      (98 / Math.sqrt(a.n)).toFixed(1) +
+      " pts";
+  }
+  if (i === 4) g.prepared = true;
+  if (i === 5) {
+    if (general()) g.m += 4;
+    else
+      g.people
+        .filter((x) => x.active)
+        .sort((a, b) => b.power - a.power)[0].power *= 0.83;
+  }
+  if (i === 6) {
+    g.cash += 1000;
+    g.m -= 2;
+  }
+  if (i === 7) g.fatigue = 0;
+  if (i === 8 && county >= 0) tvBuy(s, s.cs[county]);
+  if (i === 9) {
+    g.cash += 400;
+    g.m++;
+  }
+  render();
+  war();
+}
+function settle() {
+  runWeek();
+  newsRound();
+  g.dealAttack = null;
+  if (general() || g.t % 2 === 1) attackDeal();
+  if (g.watch) {
+    let s = general()
+      ? states
+          .slice()
+          .sort(
+            (a, b) => Math.abs(poll(a).q - 0.5) - Math.abs(poll(b).q - 0.5),
+          )[0]
+      : states.find((s) => rounds[g.t].includes(s.code)) || states[0];
+    g.boost[s.code] = (g.boost[s.code] || 0) + 0.045;
+  }
+  let report =
+    g.debated === g.t && g.debateLog
+      ? g.debateLog.at(-1).split(" · ").slice(2).join(" · ") + " · "
+      : "";
+  if (!general()) {
+    let list = states.filter((s) => rounds[g.t].includes(s.code));
+    if (g.watch && g.rules === 4) (g.filed ??= {})[g.t] = true;
+    for (let s of list) g.primary[s.code] = poll(s, true);
+
+    let wins = list.filter((s) => leaderIndex(poll(s).v) === 0).length;
+    g.m =
+      Math.round(0.7 * g.m + 4 * (wins / (list.length || 1) - 0.35)) +
+      (g.t < 6
+        ? wins > list.length / 2 && g.standing === 2
+          ? 3
+          : wins < list.length / 2 && !g.standing
+            ? -3
+            : 0
+        : 0);
+    report +=
+      "Won " +
+      wins +
+      " of " +
+      list.length +
+      " contests · " +
+      score() +
+      " delegates. ";
+    let a = totals();
+    if (g.t === 1) {
+      g.people[5].active = true;
+      report += "Chris Bell enters the race. ";
+    }
+    if ([2, 3, 5, 7, 9].includes(g.t)) {
+      let p = g.people
+        .filter((p) => p.active)
+        .sort(
+          (x, y) =>
+            a[g.people.indexOf(x) + 1] +
+            x.ambition -
+            a[g.people.indexOf(y) + 1] -
+            y.ambition,
+        )[0];
+      p.active = false;
+      let allies = g.people
+        .filter((x) => x.active)
+        .sort(
+          (x, y) =>
+            Math.abs(x.ideology - p.ideology) -
+            Math.abs(y.ideology - p.ideology),
+        );
+      p.endorse =
+        p.relation > 0 ||
+        Math.abs(g.ideology - p.ideology) <
+          Math.abs(allies[0].ideology - p.ideology) ||
+        Math.random() < 0.28
+          ? 0
+          : g.people.indexOf(allies[0]) + 1;
+      if (!p.endorse) g.m += 4;
+      else allies[0].power *= 1.09;
+      report += p.name + " exits and endorses " + names()[p.endorse] + ". ";
+    }
+    for (let p of g.people.filter((p) => p.active)) {
+      let next = rounds[g.t + 1]?.length ? rounds[g.t + 1] : codes;
+      p.target = next[Math.floor(Math.random() * next.length)];
+      p.power *= 0.93 + Math.random() * 0.13;
+    }
+  } else {
+    let s = states
+      .slice()
+      .sort((a, b) => Math.abs(poll(a).q - 0.5) - Math.abs(poll(b).q - 0.5))[0];
+    g.boost[s.code] = (g.boost[s.code] || 0) - 0.025;
+    report += g.rival + " buys ads in " + s.name + ". ";
+  }
+  let event = Math.floor(Math.random() * 4);
+  g.m = clamp(
+    g.m +
+      [2, 3, -2, -3][event] +
+      (event > 1 && g.staff.includes(2) ? 2 : 0) -
+      Math.floor(g.fatigue / 3),
+    -12,
+    14,
+  );
+  g.news.push(
+    dates[g.t] +
+      " · " +
+      report +
+      [
+        "Union endorsement",
+        "Strong interview",
+        "Campaign leak",
+        "Finance scandal",
+      ][event],
+  );
+  g.fatigue = Math.max(0, g.fatigue - 2);
+  g.cash += 350;
+  g.ap = g.staff.includes(0) ? 5 : 4;
+  if (g.t === 11) {
+    g.convention = true;
+    return;
+  }
+  g.pollText = null;
+  g.t++;
+  if (layer >= 3) layer = 1;
+  stateIndex = general() ? 38 : codes.indexOf(rounds[g.t][0] || "PA");
+  county = -1;
+  zoom = false;
+}
+const debateSlots = [1, 4, 9, 14, 17];
+const debateTopics = [
+  [
+    "Health",
+    "What would you do for families whose insurance premiums just doubled?",
+    1,
+  ],
+  ["Guns", "What should change after another school shooting?", 4],
+  ["Institutions", "How would you restore trust in federal elections?", 9],
+  ["Taxes", "Who should pay for your first budget?", 0],
+  ["Trade", "A local factory is closing. What do you tell the workers?", 7],
+];
+function debateTopic(t) {
+  const i = debateSlots.indexOf(t);
+  return debateTopics[(i + (g.world ? Math.abs(g.worldSeed) % 5 : 0)) % 5];
+}
+function debateDesk() {
+  const next = debateSlots.find((t) => t >= g.t && g.debated !== t);
+  modal(
+    "Debate circuit",
+    `<p>Three primary debates and two general election debates. End the scheduled turn to go on stage. Preparation carries to the next debate.</p>
+ ${join(debateSlots.map((t) => `<div class="row line"><b>${dates[t]} · ${debateTopic(t)[0]}</b><span>${t === next ? "Up next" : t < g.t ? "Complete" : t < 12 ? "Primary" : "General"}</span></div>`))}
+ ${next != null && !g.done ? button(g.prepared ? "Prepared" : "Rehearse · $180K · 1 action", "work(4);debateDesk()", g.prepared || !g.ap || g.cash < 180 || g.watch) : ""}
+ <hr><h3>Scorecards</h3>${
+   join(
+     (g.debateLog || [])
+       .slice()
+       .reverse()
+       .map((s) => "<p>" + s + "</p>"),
+   ) || "<p>No debates yet.</p>"
+ }`,
+  );
+}
+function openDebate() {
+  let [topic, question, k] = debateTopic(g.t);
+  let rival = general()
+    ? g.rival
+    : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0]
+        .name;
+  let options = [
+    issues[k][1],
+    "Stay balanced",
+    issues[k][2],
+    "Pivot to fundraising",
+  ];
+  let choice = g.onStage;
+  if (choice == null)
+    return modal(
+      topic + " · Opening answer",
+      `<p>${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}</p><h3>${question}</h3><p>Your platform favors “${options[g.platform[k] + 1]}”. Changing course costs credibility. Pivoting raises $250K.</p>` +
+        join(options.map((x, i) => button(x, "answerDebate(" + i + ")"))),
+    );
+  modal(
+    "Rebuttal · " + rival,
+    `<p>You chose “${options[choice]}”.</p><h3>${choice === 3 ? "“Can you answer the question without asking for money?”" : choice !== g.platform[k] + 1 ? "“That isn’t what you promised voters last week. Which position should they believe?”" : "“Your plan sounds good on stage. How would you get it through Congress?”"}</h3>
+ <p>Rehearsal adds two points. High fatigue hurts delivery. A strong performance boosts momentum and helps win endorsements.</p><div class=actions>${join(["Explain the details · +2 if prepared, otherwise +0", "Go on offense · +4 or −3, lose rapport", "Offer a compromise · +1 and improve rapport"].map((v, i) => button(v, "debate(" + choice + "," + i + ")")))}</div>`,
+  );
+}
+function answerDebate(i) {
+  g.onStage = i;
+  localStorage.trail = JSON.stringify(g);
+  openDebate();
+}
+function debate(choice, tactic = 0) {
+  const [topic, , k] = debateTopic(g.t),
+    rival = general()
+      ? null
+      : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0];
+  let score =
+    (choice === 3 ? -2 : g.platform[k] === choice - 1 ? 2 : -1) +
+    (g.prepared ? 2 : 0) -
+    Math.min(3, Math.floor(g.fatigue / 3));
+  score += skill(1) - 1;
+  score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
+  if (choice === 3) g.cash += 250;
+  else g.platform[k] = choice - 1;
+  checkPledges();
+  if (rival) {
+    rival.relation += [0, -1, 1][tactic];
+    rival.power *= 1 - score * 0.012;
+  }
+  g.m += score;
+  g.debated = g.t;
+  g.onStage = null;
+  g.prepared = false;
+  let record =
+    g.year +
+    " · " +
+    dates[g.t] +
+    " · " +
+    topic +
+    " vs " +
+    (rival?.name || g.rival) +
+    " · " +
+    [issues[k][1], "Balanced", issues[k][2], "Pivot"][choice] +
+    " · " +
+    ["Details", "Attack", "Compromise"][tactic] +
+    " · " +
+    (score >= 0 ? "+" : "") +
+    score +
+    " momentum";
+  (g.debateLog ??= []).push(record);
+  g.history.push(record);
+  g.debateScore = score;
+  dialog.close();
+  advance();
+}
+function officialName(n) {
+  const first =
+    "Ari Avery Cameron Casey Drew Ellis Finley Frankie Harper Jamie Jo Jules Kai Kendall Lane Logan Marley Max Noel Parker Payton Quinn Reese Riley Robin Rowan Sage Sam Sidney Skyler Taylor Wesley".split(
+      " ",
+    );
+  const last =
+    "Abbott Adams Banks Bell Brooks Carter Chen Cole Davis Diaz Grant Green Hall Jones Khan Lee Lewis Lin Mills Nguyen Owens Park Patel Reed Reyes Shah Singh Stone Torres Walker Wilson Young".split(
+      " ",
+    );
+  let key = (n * 317 + g.worldSeed + g.year * 7) >>> 0;
+  return first[key % 32] + " " + last[Math.floor(key / 32) % 32];
+}
+function seedOffices() {
+  if (g.offices) return;
+  g.realStart = g.year === 2028 && !g.world;
+  let seq = 0;
+  g.offices = states.map((s, i) => {
+    let lean = sum(s.cs, (c) => c.d * c.n) / sum(s.cs, (c) => c.n);
+    let seats =
+      s.code === "DC"
+        ? ["Mayor"]
+        : [
+            "Governor",
+            "Senator",
+            "Senator",
+            ...Array.from({ length: s.ev - 2 }, (_, j) => "House " + (j + 1)),
+          ];
+    let rows = g.realStart
+      ? incoming[s.name]
+      : seats.map((role) => {
+          const n = seq++,
+            draw = Math.sin((g.worldSeed + 17) * 13 + n * 71) * 43531;
+          return [
+            role,
+            officialName(n),
+            draw - Math.floor(draw) < lean ? "D" : "R",
+          ];
+        });
+    return rows.map(([role, name, party], j) => ({
+      role,
+      name:
+        j && name === rows[0][1]
+          ? officialName(i + 600) + " (simulated successor)"
+          : name,
+      party,
+      code: s.code,
+      id: i + "-" + j,
+    }));
+  });
+}
+const allied = (x) =>
+  x.party === (g.p ? "R" : "D") || (!g.p && x.party === "I");
+function officials(i = stateIndex) {
+  const officials = g.offices[i],
+    s = states[i],
+    locked = g.done || g.watch || (!general() && g.primary[s.code]);
+  modal(
+    "Elected officials",
+    `<select style="width:100%" onchange="officials(+this.value)">${join(states.map((s, j) => '<option value="' + j + '" ' + (j === i ? "selected" : "") + ">" + s.name + "</option>"))}</select>
+ <p>${g.realStart ? 'Starting snapshot from the <a href="https://en.wikipedia.org/wiki/120th_United_States_Congress">incoming 120th Congress</a>, <a href="https://en.wikipedia.org/wiki/2026_United_States_gubernatorial_elections">2026 elections</a> and <a href="https://en.wikipedia.org/wiki/List_of_current_United_States_governors">governors list</a>. December 2026 sources, with later changes simulated.' : "Fictional officeholders generated for this world."} All endorsements, subsequent races and votes are simulated. Minnesota and Tennessee use fictional Senate successors for transitions.</p>
+ <p>${g.ap} actions left · All negotiations and requests are fictional. Meet once to open talks. Build trust for unconditional support or offer a commitment. Cross-party talks take longer.</p>
+ ${button("Review promises", "dealBook()")}
+ ${join(
+   officials.map((x, j) => {
+     const t = termsFor(i, j);
+     return `<div class="row line"><span><b>${x.name} (${x.party})</b><br>${x.role} · ${x.backing ? "Endorsed in game" : x.walked ? "Withdrew support" : (x.contact || 0) + " / " + (threshold(x) + 1) + " trust"}<p>${t.policy}${t.favor ? " · Aligned pledge" : ""}</p></span>${button(x.contact ? "Negotiate" : "Meet · 1 action", (x.contact ? "offerPanel(" : "meet(") + i + "," + j + ")", locked || !canTalk(x) || (!x.contact && !g.ap))}</div>`;
+   }),
+ )}`,
+  );
+}
+function threshold(x) {
+  const [i, j] = x.id.split("-").map(Number),
+    t = termsFor(i, j);
+  const cold = commitments().some(
+    (d) =>
+      !d.broken &&
+      d.kind === "policy" &&
+      d.issue === t.issue &&
+      d.side !== t.side,
+  );
+  const leak = commitments().some((d) => d.exposed && d.kind === "role");
+  return Math.max(
+    1,
+    (x.role.startsWith("House") ? 1 : x.role === "Senator" ? 2 : 3) +
+      (allied(x) ? 0 : 2) +
+      Number(leak) +
+      Number(cold) -
+      Number(t.favor),
+  );
+}
+function meet(i, j) {
+  let x = g.offices[i][j];
+  if (
+    !g.ap ||
+    x.backing ||
+    g.watch ||
+    g.done ||
+    (!general() && g.primary[x.code])
+  )
+    return;
+  g.ap--;
+  x.contact =
+    (x.contact || 0) +
+    (g.trait === 2 || skill(7) > 1 ? 1 : 0) +
+    (g.debateScore >= 4 ? 2 : 1);
+  render();
+  offerPanel(i, j);
+}
+function downBallot(midterm = false) {
+  let n = 0;
+  g.legislators = [];
+  for (let [i, s] of states.entries()) {
+    let prior = sum(s.cs, (c) => c.d * c.n) / sum(s.cs, (c) => c.n);
+    let presidential = g.final[s.code]?.q ?? (g.p ? 1 - prior : prior);
+    let lean = 0.5 * prior + 0.5 * (g.p ? 1 - presidential : presidential);
+    if (midterm) lean += (g.approval - 54) * 0.005 * (g.p ? -1 : 1);
+    for (let [j, x] of g.offices[i].entries()) {
+      let seat = n++;
+      let house = x.role.startsWith("House"),
+        senate = x.role === "Senator";
+      let up =
+        house ||
+        (senate
+          ? (i + j + g.year / 2 + (midterm ? 1 : 0)) % 3 === 0
+          : !!(i % 2) === midterm);
+      if (up) {
+        const vote =
+          lean +
+          (x.party === "R" ? -0.09 : 0.09) +
+          noise(seat * 11 + (midterm ? 5 : 0)) * (house ? 0.56 : 0.32);
+        if (vote >= 0.5 === (x.party === "R")) {
+          x.party = vote >= 0.5 ? "D" : "R";
+          x.name = officialName(seat + 300 + (midterm ? 87 : 0));
+          x.walked = false;
+          x.contact = 0;
+          x.backing = false;
+        }
+      }
+      if (house || senate)
+        g.legislators.push({ ...x, lean: Math.random(), loyal: Math.random() });
+    }
+  }
+  g.legislators.sort(
+    (a, b) =>
+      Number(a.role === "Senator") - Number(b.role === "Senator") ||
+      Number(allied(b)) - Number(allied(a)),
+  );
+  g.house = g.legislators.slice(0, 435).filter(allied).length;
+  g.senators = g.legislators.slice(435).filter(allied).length;
+  g.history.push(
+    g.year +
+      (midterm ? 2 : 0) +
+      " · Simulated Congress · " +
+      g.house +
+      " allied House seats and " +
+      g.senators +
+      " Senate seats",
+  );
+}
+function advance() {
+  if (launchWindow()) {
+    g.firstReleases = true;
+    g.ap = g.staff.includes(0) ? 5 : 4;
+    render();
+    return;
+  }
+  if (g.done) return nextChapter();
+  if (g.t === 18) {
+    runWeek();
+    return beginNight();
+  }
+  if (
+    !general() &&
+    g.rules === 4 &&
+    !g.watch &&
+    !g.filed?.[g.t] &&
+    rounds[g.t].length &&
+    g.waived !== g.t
+  )
+    return modal(
+      "Ballot deadline",
+      "<p>Ending this turn without filing gives you zero votes in these contests.</p>" +
+        button("File now", "ballotDesk()", !g.ap) +
+        button("Skip these contests", "g.waived=g.t;dialog.close();advance()"),
+    );
+  if (!g.watch && debateSlots.includes(g.t) && g.debated !== g.t)
+    return openDebate();
+  settle();
+  render();
+}
+function convention() {
+  let a = totals();
+  $("main").innerHTML =
+    `<div class=hero><div class=label>${g.year} · ${g.partyLabel}</div><h1>National convention</h1></div><article class=pad><h2>${Math.max(...a) >= 1884 ? names()[leaderIndex(a)] + " secured a majority" : "Contested convention"}</h2><p>Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick brings their delegates and adds 3.5 points in their home state. A majority on the first ballot stands.</p>${Math.max(...a) < 1884 ? cabinetTalk() : ""}<h3>${g.name} · ${a[0]}</h3><div class=actions>${join(g.people.map((p, i) => button(p.name + " · " + p.home + " · " + a[i + 1] + " delegates", "nominate(" + i + ")")))}</div></article>`;
+}
+function nominate(i, auto = false) {
+  let a = totals(),
+    p = g.people[i];
+  if (Math.max(...a) < 1884) {
+    if (g.pledge != null) {
+      a[0] += a[g.pledge + 1];
+      a[g.pledge + 1] = 0;
+    }
+    for (let j = 0; j < g.people.length; j++)
+      if (j !== i && g.people[j].endorse != null) {
+        let k = g.people[j].endorse;
+        while (k && g.people[k - 1].endorse != null && k !== i + 1)
+          k = g.people[k - 1].endorse;
+        a[k] += a[j + 1];
+        a[j + 1] = 0;
+      }
+    a[0] += a[i + 1];
+    a[i + 1] = 0;
+  }
+  g.convention = false;
+  while (Math.max(...a) < 1884) {
+    const running = a.map((v, i) => i).filter((i) => a[i] > 0);
+    if (running.length <= 2) break;
+    const out = running.sort((a1, b) => a[a1] - a[b])[0];
+    const transfer = proportional(
+      a[out],
+      a.map((v, i) =>
+        i === out ? 0 : v * (i === 0 ? 1 + skill(7) * 0.15 : 1),
+      ),
+    );
+    a[out] = 0;
+    transfer.forEach((x, i) => (a[i] += x));
+    g.history.push(
+      g.year + " · Convention ballot · " + names()[out] + " eliminated",
+    );
+  }
+  let win = a[0] >= 1884;
+  g.history.push(g.year + " nomination · " + names()[leaderIndex(a)]);
+  for (let x of g.people)
+    x.record.push(
+      g.year + " · " + totals()[g.people.indexOf(x) + 1] + " delegates",
+    );
+  if (win) {
+    g.mate = p.name;
+    g.ticket = p.home;
+    p.relation += 2;
+    g.news.push(p.name + " joins the ticket.");
+    const rivalPick = opponents()[Math.floor((noise(g.year + 77) + 0.5) * 3)];
+    g.rival = rivalPick.name;
+    g.opponentShift = rivalPick.type[3] / 100;
+    g.news.push("Opposing nominee · " + g.rival + " · " + rivalPick.type[0]);
+    g.t = 12;
+    g.cash += 6500;
+    g.boost = {};
+    g.offices.flat().forEach((x) => {
+      if (x.backing)
+        g.boost[x.code] =
+          (g.boost[x.code] || 0) +
+          (x.role.startsWith("House")
+            ? 0.005
+            : x.role === "Senator"
+              ? 0.0125
+              : 0.02);
+    });
+    g.m = clamp(g.m, -5, 6);
+    g.dealAttack = null;
+    attackDeal();
+    for (let k in g.field) g.field[k] *= 0.5;
+    stateIndex = 38;
+    zoom = false;
+    county = -1;
+  } else {
+    g.done = true;
+    g.news.push(g.history.at(-1));
+  }
+  if (!auto) render();
+}
+function simulate() {
+  while (!g.done && g.t < 18) {
+    if (g.convention) {
+      let a = totals().slice(1);
+      nominate(leaderIndex(a), true);
+    } else settle();
+  }
+  if (g.done) render();
+  else beginNight();
+}
+function pathDesk() {
+  pause();
+  night();
+  let ps = states.map(live);
+  let called = sum(ps, (r) => (r.called ? r.won : 0));
+  modal(
+    "Path to 270",
+    `<p>Test a combination of uncalled states. Your picks do not change the count.</p><h2 id=pathScore></h2><div class=options>${join(states.map((s, i) => (ps[i].called ? "" : "<label class=pick><input type=checkbox value=" + s.ev + " " + (ps[i].won ? "checked" : "") + ' onchange="pathScore(' + called + ')">' + s.code + " · " + s.ev + " EV</label>")))}</div>`,
+  );
+  pathScore(called);
+}
+function pathScore(called) {
+  let n =
+    called +
+    sum(
+      Array.from(document.querySelectorAll(".pick input:checked")),
+      (x) => +x.value,
+    );
+  $("#pathScore").textContent =
+    n + " EV · " + (n >= 270 ? "Majority" : 270 - n + " needed");
+}
+function beginNight() {
+  for (let s of states) g.final[s.code] = poll(s, true);
+  g.night = 0;
+  layer = 0;
+  zoom = false;
+  county = -1;
+  render();
+}
+let timer;
+function tick() {
+  g.night = Math.min(20, g.night + 1);
+  render();
+}
+function pause() {
+  clearInterval(timer);
+  timer = null;
+}
+function live(s) {
+  let result = g.final[s.code],
+    delay =
+      s.code === "AK" || s.code === "HI"
+        ? 9
+        : Math.round((950 - s.pos[0]) / 120);
+  let rows = result.rows.map((r, i) => {
+    let t = clamp((g.night - delay - (i % 4) * 0.6) / 9);
+    let mailFirst = states.indexOf(s) % 2 === 0;
+    let v = r.v.map((n, j) =>
+      Math.round(
+        n *
+          clamp(
+            t +
+              (j === 2
+                ? 0
+                : ((j === 0) !== !!g.p ? 1 : -1) *
+                  (mailFirst ? 1 : -1) *
+                  0.57 *
+                  t *
+                  (1 - t)),
+          ),
+      ),
+    );
+    let n = sum(v, (x) => x);
+    return { v, n, y: v[0], q: v[0] / (n || 1) };
+  });
+  let r = tally(rows, s),
+    left = result.n - r.n;
+  r.called =
+    (g.settings[7] !== 2 &&
+      r.n &&
+      Math.abs(margin(r)) > left &&
+      g.third !== 2) ||
+    !left;
+  r.left = left;
+  return r;
+}
+function night() {
+  let ps = states.map(live),
+    s = states[stateIndex],
+    r = ps[stateIndex],
+    a = county < 0 ? r : r.rows[county],
+    finished = g.night === 20;
+  let totals = names().map((_, i) => sum(ps, (r) => (r.called ? r.a[i] : 0)));
+  let total = sum(ps, (r) => r.n),
+    left = sum(ps, (r) => r.left),
+    unclaimed = 538 - sum(totals, (x) => x);
+  if (finished) pause();
+  let forecast =
+    Array.from({ length: 200 }, (_, k) =>
+      sum(ps, (r) => {
+        if (r.called) return r.won;
+        let index = ps.indexOf(r),
+          s = states[index],
+          reported = r.n / (r.left + r.n);
+        let prior =
+          sum(s.cs, (c) => c.n * (g.p ? 1 - c.d : c.d)) / sum(s.cs, (c) => c.n);
+        let edge =
+          (prior - 0.5) * (1 - reported) + (mapShare(r) - 0.5) * reported;
+        return edge +
+          (noise(k * 100 + index) * 0.2 + noise(k) * 0.06) * (1 - reported) >
+          0
+          ? s.ev
+          : 0;
+      }),
+    ).filter((v) => v >= 270).length / 200;
+  let needed = Math.ceil((r.left - margin(r) + 1) / 2);
+  $("main").innerHTML =
+    `<div class="hero row"><div><div class=label>${g.year} · Election desk · ET</div><h1>${(18 + Math.floor(g.night / 2)) % 24}:${g.night % 2 ? "30" : "00"} · ${pct(total / (total + left))} counted</h1></div><div class=tools>${finished ? button("Certify results", "certify()") : button(timer ? "Pause" : "Play", "toggleNight()") + button("+30 min", "tick()") + button("Path to 270", "pathDesk()") + button("Finish count", "g.night=20;render()")}</div></div>
+ <article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>${names()
+   .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])))
+   .join(
+     " · ",
+   )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed</span></div><progress max=538 value=${totals[0]}></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Calls wait until a lead exceeds remaining ballots. Ranked races wait for all returns.</p></article>
+ <section class=grid><article class=map><svg id=atlas viewBox="-12 -5 1000 632"></svg>${button("← National map", "home()")}</article>
+ <article class=pad><h2>${s.name} · ${s.ev} EV</h2><p>${r.called ? "Called for " + names()[leaderIndex(r.a)] : "Counting"} · ${fmt(r.left)} outstanding</p><select onchange="choose(stateIndex,+this.value)"><option value=-1>Statewide</option>${join(s.cs.map((c, i) => `<option value=${i} ${county === i ? "selected" : ""}>${c.name}</option>`))}</select>${shares(a)}<p>${fmt(a.n)} votes counted · ${fmt((county < 0 ? g.final[s.code] : g.final[s.code].rows[county]).n - a.n)} left</p>${r.left && !g.third ? "<p>To win this state you need " + (needed <= 0 ? "no more votes" : needed > r.left ? "more votes than remain" : pct(needed / r.left) + " of outstanding ballots") + ".</p>" : ""}<hr><h3>Closest reporting states</h3>${join(
+   states
+     .filter((s, i) => ps[i].n)
+     .sort(
+       (a, b) =>
+         Math.abs(mapShare(ps[states.indexOf(a)]) - 0.5) -
+         Math.abs(mapShare(ps[states.indexOf(b)]) - 0.5),
+     )
+     .slice(0, 6)
+     .map((s) =>
+       button(
+         s.code + " · " + fmt(margin(ps[states.indexOf(s)])),
+         "choose(" + states.indexOf(s) + ")",
+       ),
+     ),
+ )}</article></section>`;
+  draw(ps);
+}
+function toggleNight() {
+  if (timer) pause();
+  else timer = setInterval(tick, 1400);
+  render();
+}
+function certify() {
+  pause();
+  g.night = null;
+  g.done = true;
+  let close = states.filter(
+    (s) => Math.abs(margin(g.final[s.code])) / g.final[s.code].n < 0.005,
+  );
+  for (let s of close) {
+    let r = g.final[s.code],
+      x = r.rows.slice().sort((a, b) => b.n - a.n)[0],
+      delta = Math.round(noise(s.ev) * Math.min(r.n * 0.0004, x.v[0], x.v[1]));
+    x.v[0] += delta;
+    x.v[1] -= delta;
+    x.y = x.v[0];
+    x.q = x.y / x.n;
+    g.final[s.code] = tally(r.rows, s);
+  }
+  let ev = score();
+  if (g.settings[7] === 1)
+    g.history.push("National plurality · " + nationalPoll());
+  g.history.push(
+    g.year +
+      " presidential election · " +
+      ev +
+      " EV · " +
+      close.length +
+      (close.length === 1 ? " recount" : " recounts"),
+  );
+  g.news.push(g.history.at(-1));
+  g.won = g.settings[7] === 1 ? nationalWinner() : ev >= 270;
+  downBallot();
+  historicRecord();
+  render();
+  nextChapter();
+}
+function nextChapter() {
+  modal(
+    g.won
+      ? "Elected president"
+      : general()
+        ? "Presidential race lost"
+        : "Nomination lost",
+    "<p>" +
+      (general() ? g.history.slice(-2).join("<br>") : g.history.at(-1)) +
+      "</p>" +
+      (g.won
+        ? button("Take office", "inaugurate()")
+        : button("Plan a comeback", "cycle()") +
+          button(
+            "Switch parties & run",
+            'g.p=1-g.p;g.partyLabel=g.p?"Republican":"Democratic";cycle()',
+          ) +
+          button(
+            "Accept cabinet post · +2 momentum",
+            'g.history.push(g.year+" · Cabinet appointment");cycle(2)',
+          )) +
+      (g.role === 5 ? button("Pass the torch", "successor()") : "") +
+      button("Review history", "historyBook()"),
+  );
+}
+function inaugurate() {
+  dialog.close();
+  g.gov = true;
+  for (const d of commitments())
+    if (!d.broken && d.kind === "role") {
+      d.fulfilled = true;
+      logDeal("Nomination submitted · " + d.name + " · " + d.label);
+    }
+  g.terms++;
+  g.termYear = 1;
+  g.approval = 52 + (g.settings[2] - 1) * 5;
+  g.growth = 2;
+  g.laws ??= [];
+  g.judges ??= 0;
+  if (!g.legislators) downBallot();
+  render();
+}
+function legislature() {
+  modal(
+    "Congress · last roll call",
+    `<p>Simulated legislators · ${g.house} allied representatives and ${g.senators} allied senators. Select a chamber.</p><select id=chamber onchange="roster()"><option>House</option><option>Senate</option></select><div id=roll></div>`,
+  );
+  roster();
+}
+function roster() {
+  let senate = $("#chamber").selectedIndex;
+  $("#roll").innerHTML = join(
+    g.legislators
+      .slice(senate ? 435 : 0, senate ? 535 : 435)
+      .map(
+        (x, j) =>
+          '<div class="row line"><b>' +
+          x.name +
+          (x.code ? " · " + x.code + " (" + x.party + ")" : "") +
+          "</b><span>" +
+          (j < (senate ? g.senators : g.house) ? "Ally" : "Opposition") +
+          " · " +
+          (x.vote || "No vote") +
+          "</span></div>",
+      ),
+  );
+}
+function government() {
+  let events = [
+    "Budget deadline",
+    "Recession risk",
+    "Overseas crisis",
+    "Supreme Court vacancy",
+  ];
+  $("main").innerHTML =
+    `<div class=hero><div class=label>Term ${g.terms} · ${g.year + g.termYear}</div><h1>President ${g.name}</h1></div><article class=pad><div class=tools><b>Approval ${g.approval}%</b><b>Growth ${g.growth}%</b><b>House ${g.house}/435</b><b>Senate ${g.senators}/100</b>${button("Congress", "legislature()")}${button("Promises", "dealBook()")}${button("History", "historyBook()")}</div><hr>
+ ${g.termYear > 4 ? "<h2>Legacy score · " + (g.approval + g.laws.length * 8 + g.judges * 5) + "</h2>" + (g.terms < 2 ? button("Run for reelection", "cycle(Math.round((g.approval-50)/3))") : g.role === 5 ? button("Pass the torch", "successor()") : button("Retire and review", "historyBook()")) : `<h2>${events[g.termYear - 1]}</h2><p>Choose an annual priority. A compromise wins more votes but costs two approval points. Midterms follow year two.</p><div class=tools><select id=bill>${join(issues.map((x) => "<option>" + x[0] + "</option>"))}</select>${button("Push party bill", "legislate(0)")}${button("Negotiate compromise", "legislate(1)")}${button(["Cut spending", "Stimulus package", "Negotiate ceasefire", "Appoint justice"][g.termYear - 1], "legislate(2)")}</div>`}</article><article class="pad hero"><h2>Presidential record</h2>${join(
+   g.history
+     .slice(-7)
+     .reverse()
+     .map((h) => "<p>" + h + "</p>"),
+ )}</article>`;
+}
+function legislate(choice) {
+  let y = g.termYear,
+    i = $("#bill").selectedIndex,
+    policy = issues[i][0],
+    text = "";
+  if (choice < 2) {
+    let yes = g.legislators.map(
+      (l, j) =>
+        l.loyal <
+        ((j < 435 ? j < g.house : j - 435 < g.senators) ? 0.91 : 0.11) +
+          choice * 0.13 -
+          Math.abs(l.lean - (g.platform[i] + 1) / 2) * 0.1 +
+          (g.approval - 50) * 0.003,
+    );
+    g.legislators.forEach((x, j) => (x.vote = yes[j] ? "Yes" : "No"));
+    let h = yes.slice(0, 435).filter(Boolean).length,
+      s = yes.slice(435).filter(Boolean).length,
+      pass = h >= 218 && s >= 51;
+    text =
+      policy +
+      " " +
+      (pass ? "passed" : "failed") +
+      " · House " +
+      h +
+      " · Senate " +
+      s +
+      " · " +
+      g.legislators[0].name +
+      (yes[0] ? " voted yes" : " voted no");
+    if (pass) {
+      g.laws.push(policy);
+      for (const d of commitments())
+        if (!d.broken && d.kind === "policy" && d.issue === i && !d.fulfilled) {
+          d.fulfilled = true;
+          g.approval++;
+          logDeal("Pledge enacted · " + d.label + " · +1 approval");
+        }
+    }
+    g.approval += (pass ? 5 : -4) - 2 * choice;
+  } else {
+    text = [
+      "Spending cuts",
+      "Stimulus enacted",
+      "Ceasefire secured",
+      "Justice confirmed",
+    ][y - 1];
+    g.approval += [-2, 1, 5, 2][y - 1];
+    if (y === 4) g.judges++;
+  }
+  g.growth = +(
+    g.growth +
+    (y === 2 ? -3 : 0) +
+    (choice === 2 && y <= 2 ? 2 : 0) +
+    Math.random() * 2 -
+    1
+  ).toFixed(1);
+  g.approval = clamp(
+    g.approval + Math.round(g.growth - 2) - (y === 3 && choice !== 2 ? 4 : 0),
+    0,
+    100,
+  );
+  if (y === 2) {
+    downBallot(true);
+    text += " · Midterms " + g.house + " House / " + g.senators + " Senate";
+  }
+  g.history.push(g.year + y + " · " + text);
+  if (y === 4)
+    for (const d of commitments())
+      if (!d.fulfilled && !d.broken) {
+        d.missed = true;
+        g.approval = Math.max(0, g.approval - 2);
+        logDeal("Unfulfilled pledge · " + d.label + " · −2 approval");
+      }
+  g.termYear++;
+  render();
+}
+function cycle(bonus = 0) {
+  g.matchups = null;
+  g.opponentShift = 0;
+  g.pitched = null;
+  g.pitchTurn = null;
+  g.ideology = archetype()[1];
+  g.commitments = [];
+  g.dealAttack = null;
+  dialog.close();
+  g.archive.push({
+    year: g.year,
+    kind: general() ? "General election" : "Primary",
+    votes: states.map((s) => (g.final[s.code] || g.primary[s.code])?.q ?? null),
+  });
+  for (let p of g.people) {
+    p.age += 4;
+    p.active = p !== g.people[5];
+    p.power = 0.9 + Math.random() * 0.35;
+    delete p.endorse;
+    delete p.target;
+  }
+  Object.assign(g, {
+    year: g.year + 4,
+    age: g.age + 4,
+    gov: false,
+    won: false,
+    done: false,
+    t: 0,
+    primary: {},
+    final: {},
+    boost: {},
+    field: {},
+    ticket: null,
+    cash: 4200,
+    m: bonus,
+    ap: 4,
+    seed: Math.random() * 500,
+    tailwind: bonus * 0.003,
+    standing: g.gov ? 0 : 1,
+    staff: [],
+    fatigue: 0,
+    pollText: null,
+  });
+  if (g.role === 3) {
+    g.t = 12;
+    g.cash += 3000;
+  }
+  g.waived = null;
+  g.mate = null;
+  g.contests = null;
+  g.surveyBook = {};
+  g.firstReleases = false;
+  g.delegateCounts = null;
+  g.legacyPool = false;
+  g.trend = [];
+  g.plans = [];
+  g.crisis = null;
+  g.filed = {};
+  g.mate = null;
+  g.pledge = null;
+  g.interview = null;
+  g.lastStop = null;
+  g.debateScore = 0;
+  world();
+  g.debated = null;
+  g.onStage = null;
+  g.prepared = false;
+  g.debateScore = 0;
+  g.offices.flat().forEach((x) => {
+    x.walked = false;
+    x.contact = 0;
+    x.backing = false;
+  });
+  layer = 1;
+  g.news.push("New cycle · " + g.year);
+  home();
+}
+function archivedMap(i) {
+  let a = g.archive[i];
+  modal(
+    a.year + " · " + (a.kind || "State results"),
+    `<svg viewBox="-12 -5 1000 632">${join(states.map((s, j) => `<path d="${s.path}" stroke="white" fill="${a.votes[j] == null ? "#eee" : shade(a.votes[j])}"><title>${s.name} · ${a.votes[j] == null ? "No results" : pct(a.votes[j])}</title></path>`))}</svg><p>Teal indicates at least 50% of the vote for ${g.name}. Gray states have no returns.</p>` +
+      button("Back to history", "historyBook()"),
+  );
+}
+function historyBook() {
+  modal(
+    "Political history",
+    button("Encyclopedia", "encyclopedia()") +
+      button("Download county CSV", "exportVotes()") +
+      button("Export universe", 'download(JSON.stringify(g),"universe.json")') +
+      join(g.history.map((h) => "<p>" + h + "</p>")) +
+      join(
+        g.archive.map(
+          (a, i) =>
+            "<h3>" +
+            a.year +
+            " · State vote shares</h3>" +
+            button("View map", "archivedMap(" + i + ")") +
+            "<p>" +
+            a.votes
+              .map((v, i) => (v == null ? "" : codes[i] + " " + pct(v)))
+              .join(" ") +
+            "</p>",
+        ),
+      ),
+  );
+}
+function download(content, name) {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content]));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function exportVotes() {
+  let lines = ["Year,Stage,State,County,Candidate,Votes"];
+  for (let s of states)
+    for (let [stage, r, people] of [
+      ["primary", g.primary[s.code], [g.name, ...g.people.map((p) => p.name)]],
+      ["general", g.final[s.code], names()],
+    ]) {
+      if (!r) continue;
+      r.rows.forEach((x, j) =>
+        x.v.forEach((v, i) =>
+          lines.push(
+            [g.year, stage, s.code, s.cs[j].name, people[i], v].join(","),
+          ),
+        ),
+      );
+    }
+  download(lines.join("\n"), "county-results.csv");
+}
+if (g) {
+  if (!g.people) {
+    g.history ??= [];
+    g.origin ??= 15;
+    g.town ??= 0;
+    g.ideology ??= 1;
+    g.standing ??= 1;
+    let old = g;
+    localStorage.trailLegacy = JSON.stringify(old);
+    universe({ year: 2028 });
+    Object.assign(g, {
+      primary: {},
+      final: {},
+      t: 0,
+      done: false,
+      bg: g.bg ?? 0,
+    });
+    g.news.push(
+      "Upgraded to a multi-candidate field. Old results archived locally. Restarting the primary calendar.",
+    );
+  }
+  world();
+  render();
+  if (g.opening) campaignCalendar();
+} else {
+  g = { origin: 15 };
+  setup();
+  dialog.oncancel = (e) => {
+    if (!g.people) e.preventDefault();
+  };
+  dialog.querySelector("button").hidden = true;
+}
