@@ -43,6 +43,60 @@ for(const league of ['nba','nfl','mlb','nhl']){
 }
 const world=require('./world');
 const {mlb,nhl}=sports;
+// One-year pace, every sport and mode, several seeds
+for(const league of ['nba','nfl','mlb','nhl'])for(const mode of ['historical','sandbox','founder']){
+ const g=make(sports[league]||require('./leagues/'+league),world,mode==='founder');
+ const clubs=Object.keys(g.CITY).slice(0,8).map((city,i)=>({city,nickname:'Club '+i}));
+ for(let seed=1;seed<=8;seed++){
+  let s=g.start(seed*7919,mode==='sandbox',clubs,true),pick=seed;
+  while(s.phase!=='end'){
+   s=JSON.parse(JSON.stringify(s));
+   s.inbox.forEach((it,i)=>{
+    const open=g.describe(s,it).opts.map((o,j)=>o.off?-1:j).filter(j=>j>=0);
+    pick=pick*16807%2147483647;
+    assert(g.choose(s,i,open[pick%open.length]));
+   });
+   const offer=!s.tvDeal&&g.tvOffers(s)[0];
+   if(offer)assert(g.signTVDeal(s,offer.id));
+   assert(g.play(s));
+  }
+  assert(s.fired||s.season===g.L.last+1);
+  const crowned=s.champs.length;
+  assert.equal(g.play(s),null,'a finished career stays finished');
+  assert.equal(s.champs.length,crowned);
+ }
+ console.log(league,mode,'1-year pace');
+}
+// A 4-year deal pays exactly four fees at either pace
+for(const cal of [true,false]){
+ const g=make(require('./leagues/nfl'),world),run=deal=>{
+  const s=g.start(5,false,[],cal);
+  if(deal){const before=s.fund;g.signTVDeal(s,'cbs');assert.equal(s.fund,before);s.tvDeal.annual=1000}
+  const got=[];
+  while(s.season<1956){s.inbox=[];s.fund=0;got.push(g.play(s).income)}
+  return got.reduce((n,x)=>n+Math.floor((x+500)/1000),0);
+ };
+ assert.equal(run(true),4);assert.equal(run(false),0);
+}
+{// Networks only bid in years they existed
+ const g=make(require('./leagues/nfl'),world,true),clubs=Object.keys(g.CITY).slice(0,8).map(city=>({city,nickname:'Club'}));
+ const s=g.start(1,true,clubs,true),nets=y=>{s.season=y;return g.tvOffers(s).map(o=>o.net).join()};
+ assert.equal(nets(1900),'');
+ for(let y=1927;y<=2050;y++){
+  const n=nets(y);assert(n);
+  assert.equal(/Radio/.test(n),y<1950);
+  if(y<1934)assert(!/Mutual/.test(n));
+  if(y>=1956)assert(!/DuMont/.test(n));
+  if(y<1980)assert(!/ESPN/.test(n));
+ }
+}
+{// Boardroom votes bind: No blocks the option, Yes enacts it
+ const g=make(require('./leagues/nfl'),world),s=g.start(5,true,[],true),o=g.describe(s,s.inbox[0]).opts;
+ s.sup=0;const j=o.findIndex((x,k)=>!x.off&&g.boardVote(s,0,k).yes<=g.boardVote(s,0,k).no);
+ assert(j>=0);assert.equal(g.callVote(s,0,j).passed,false);assert(!s.inbox[0].done);assert.equal(g.callVote(s,0,j),null);
+ s.sup=100;for(const t of g.teams(s))s.called[t.id]='checkin';
+ const k=o.findIndex((x,n)=>n!==j&&!x.off);assert.equal(g.callVote(s,0,k).passed,true);assert(s.inbox[0].done);
+}
 assert.equal(make(mlb,world).realTeams(2025).length,30);
 assert.equal(make(nhl,world).realTeams(2026).length,32);
 const other={season:2001,teams:{x:{city:'Louisville'}},snaps:[{y:1998,t:[['x','Club','Buffalo']]}]};

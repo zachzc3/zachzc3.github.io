@@ -241,7 +241,7 @@ function redHotlineSVG(active){
 function tvSVG(eraId,G,S,hasRecap,staffTier){
  const lastChamp=S.champs.at(-1);
  const line1=hasRecap&&S.report?.champs?.at(-1)?S.report.champs.at(-1).n:S.tvDeal?S.tvDeal.net:lastChamp?lastChamp.n:`${G.L.name} NETWORK`;
- const line2=hasRecap?'NEW SEASON RECAP':S.tvDeal?`DEAL: $${S.tvDeal.annual}M/YR · TV ${Math.round(Math.min(100,S.tv))}`:`NO TV DEAL · REACH ${Math.round(Math.min(100,S.tv))}`;
+ const line2=hasRecap?'NEW SEASON RECAP':S.tvDeal?`DEAL: $${S.tvDeal.annual}M/YR · TV ${Math.round(Math.min(100,S.tv))}`:`${G.tvOffers(S).length?'NO NETWORK DEAL':'NO NETWORKS YET'} · REACH ${Math.round(Math.min(100,S.tv))}`;
  if(eraId==='classic')return `<g>
   <line x1="1040" y1="126" x2="996" y2="78" stroke="#9aa7b8" stroke-width="3" stroke-linecap="round"/>
   <line x1="1062" y1="126" x2="1106" y2="74" stroke="#9aa7b8" stroke-width="3" stroke-linecap="round"/>
@@ -303,7 +303,7 @@ function officeRoomSVG(ctx){
  const hqShort=G.CITY[S.hq]?.a||S.hq.slice(0,3).toUpperCase();
  const shelf=G.trophyShelf(S);
  const unlockedPlaques=shelf.plaques.filter(p=>p.unlocked).length;
- const noTVDeal=!S.tvDeal&&S.phase!=='end';
+ const noTVDeal=!S.tvDeal&&S.phase!=='end'&&G.tvOffers(S).length>0;
 
  const calDots=MONTH_NAMES.map((mn,i)=>{
   const col=i%4,row=Math.floor(i/4);
@@ -406,7 +406,7 @@ function officeRoomSVG(ctx){
    <rect class="glow" x="924" y="114" width="256" height="186" rx="14" fill="none" stroke="#ffd98c" stroke-width="5"/>
    ${tvSVG(era.id,G,S,freshRecap,staffTier)}
    <rect x="970" y="275" width="164" height="22" rx="11" class="tag-bg"/>
-   <text x="1052" y="290" class="tag-tx">OFFICE TV · ${S.tvDeal?'ON DEAL':'NEGOTIATE'}</text>
+   <text x="1052" y="290" class="tag-tx">OFFICE TV · ${S.tvDeal?'ON DEAL':noTVDeal?'NEGOTIATE':'STANDINGS'}</text>
    ${freshRecap?`<g><rect x="1102" y="106" width="76" height="25" rx="12.5" class="badge-bg"/><text x="1140" y="122" class="badge-tx">RECAP</text></g>`:noTVDeal?`<g><rect x="1096" y="106" width="82" height="25" rx="12.5" class="badge-bg gold"/><text x="1137" y="122" class="badge-tx">TV DEAL</text></g>`:''}
   </g>
 
@@ -565,6 +565,7 @@ function stationDock(ctx){
  const yr=G.slab(S.phase==='end'?S.season-1:S.season);
  const rivalName=S.rival?.name||G.L.rival?.id||'Rival';
  const staffLvl=Object.values(S.depts).reduce((a,b)=>a+b,0);
+ const canDeal=!S.tvDeal&&S.phase!=='end'&&G.tvOffers(S).length>0;
  const unlocked=G.trophyShelf(S).plaques.filter(p=>p.unlocked).length;
 
  const items=[
@@ -572,7 +573,7 @@ function stationDock(ctx){
   {id:'phone',k:'Desk',title:'Owners Phone',sub:calls?`${calls} ringing`:`${S.callsLeft??2} calls left`,pill:calls?`${calls}`:'',pillCls:'',urgent:calls>0},
   {id:'hotline',k:'Red Line',title:`${rivalName} Hotline`,sub:S.rival?`Str ${Math.round(S.rival.str)} · ${S.rival.teams.length} clubs`:'Rival watch',pill:S.rival?(hot?'LIVE':`${S.rival.teams.length}`):'Watch',pillCls:S.rival?'':'gold',urgent:!!S.rival},
   {id:'map',k:'Wall',title:`${G.L.name} Map`,sub:`${G.teams(S).length} clubs · Enemies`,pill:bids?`${bids} bids`:'',pillCls:'gold',urgent:false},
-  {id:'tv',k:'Credenza',title:'Office TV',sub:S.tvDeal?`${S.tvDeal.net}`:`Negotiate TV deal`,pill:freshRecap?'Recap':(!S.tvDeal?'Deal':''),pillCls:freshRecap?'info':'gold',urgent:false},
+  {id:'tv',k:'Credenza',title:'Office TV',sub:S.tvDeal?`${S.tvDeal.net}`:canDeal?'Negotiate a deal':'Recap & standings',pill:freshRecap?'Recap':(canDeal?'Deal':''),pillCls:freshRecap?'info':'gold',urgent:false},
   {id:'boardroom',k:'Door',title:'Boardroom',sub:totalLeft?`${totalLeft} vote items`:'Owners roll call',pill:totalLeft?`${totalLeft}`:'',pillCls:'info',urgent:false},
   {id:'inbox',k:'Desk',title:'Desk Inbox',sub:memos?`${memos} unread`:'All clear',pill:memos?`${memos}`:'',pillCls:'',urgent:memos>0},
   {id:'press',k:'Desk',title:'Daily Press',sub:'Headlines & pulse',pill:'',pillCls:'',urgent:false},
@@ -848,7 +849,7 @@ function renderTVBody(ctx){
    <p class="sm mut">Net broadcast &amp; league revenue added <b>${M(r.income)}</b> to the league fund.</p>`
   :`<h3>Welcome to the ${G.slab(S.season)} ${esc(G.L.name)} season</h3>
    <p>${esc(G.L.intro)}</p>
-   <p class="sm mut">Negotiate a 4-year network TV contract below, then play the ${G.slab(S.season)} season to watch the broadcast recap here.</p>`}
+   <p class="sm mut">${offers.length?'Negotiate a 4-year network contract below, then play':'Play'} the ${G.slab(S.season)} season to watch the broadcast recap here.</p>`}
  </div>
  ${lastTVMsg?`<div class="call-result">${esc(lastTVMsg)}</div>`:''}
 
@@ -856,11 +857,11 @@ function renderTVBody(ctx){
   <div class="row" style="justify-content:space-between">
    <div>
     <div class="kicker">TV Network Negotiations · 4-Year Contracts</div>
-    <h3 style="margin-top:3px">${S.tvDeal?`Active Partner: ${esc(S.tvDeal.net)}`:`Choose your ${esc(G.L.name)} broadcast network`}</h3>
+    <h3 style="margin-top:3px">${S.tvDeal?`Active Partner: ${esc(S.tvDeal.net)}`:offers.length?`Choose your ${esc(G.L.name)} broadcast network`:'No national networks yet'}</h3>
    </div>
    ${S.tvDeal?`<span class="era-tag">+$${S.tvDeal.annual}M/yr through ${esc(G.slab(S.tvDeal.until))}</span>`:''}
   </div>
-  ${S.tvDeal?`<p class="sm mut">Your 4-year deal with <b>${esc(S.tvDeal.net)}</b> (${esc(S.tvDeal.tag)}) pays <b>+$${S.tvDeal.annual}M every season</b> through ${esc(G.slab(S.tvDeal.until))}. New network bidders will arrive once it expires.</p>`:`<p class="sm mut">Sign a 4-year broadcast deal to boost annual income, TV reach, and popularity. Upgrading your Broadcast &amp; Media department raises future bids.</p>
+  ${S.tvDeal?`<p class="sm mut">Your 4-year deal with <b>${esc(S.tvDeal.net)}</b> (${esc(S.tvDeal.tag)}) pays <b>+$${S.tvDeal.annual}M every season</b> through ${esc(G.slab(S.tvDeal.until))}. New network bidders will arrive once it expires.</p>`:!offers.length?`<p class="sm mut">National radio networks start bidding in 1927. Until then, fans follow the league in newspapers and at the park.</p>`:`<p class="sm mut">Sign a 4-year broadcast deal, paid at the end of each season, to boost annual income, TV reach, and popularity. Upgrading your Broadcast &amp; Media department raises future bids.</p>
   <div class="deal-grid">${offers.map(o=>`<article class="deal-card">
    <span class="kicker">${esc(o.tag)}</span>
    <strong>${esc(o.net)}</strong>
@@ -935,11 +936,11 @@ function renderBoardroomBody(ctx){
  const openItems=S.inbox.map((it,idx)=>({it,idx})).filter(x=>!x.it.done);
  if(!openItems.length){
   const teams=G.teams(S);
-  return `<section class="card">
+  return `${lastCallMsg?`<div class="call-result">${esc(lastCallMsg.say)}</div>`:''}<section class="card">
    <span class="kicker">${esc(G.L.name)} Owners Boardroom · ${esc(G.slab(S.season))}</span>
-   <h3 style="margin-top:4px">All agenda items have been voted on</h3>
-   <p class="mut">Current boardroom support stands at <b>${Math.round(S.sup)}/100</b> across ${teams.length} franchise owners (finish above 12 to retain your job).</p>
-   <div class="row" style="margin-top:10px"><button class="go" data-play>Play ${esc(yearLabel(G,S))} Season →</button><button data-station="phone">Call Owners →</button></div>
+   <h3 style="margin-top:4px">${S.phase==='end'?'Your career is complete':'Nothing left on the agenda'}</h3>
+   <p class="mut">${S.phase==='end'?'Final':'Current'} boardroom support stands at <b>${Math.round(S.sup)}/100</b> across ${teams.length} franchise owners${S.phase==='end'?'':' (finish at 12 or higher to keep your job)'}.</p>
+   ${S.phase==='end'?'':`<div class="row" style="margin-top:10px"><button class="go" data-play>Play ${esc(yearLabel(G,S))} Season →</button><button data-station="phone">Call Owners →</button></div>`}
   </section>`;
  }
  const activeEntry=openItems.find(x=>x.idx===boardItemIdx)||openItems[0];
@@ -947,6 +948,7 @@ function renderBoardroomBody(ctx){
  const optIdx=d.opts[boardOptIdx]?boardOptIdx:0;
  const tally=G.boardVote(S,activeEntry.idx,optIdx);
  const total=Math.max(1,tally.rows.length);
+ const defeated=activeEntry.it.defeated?.includes(d.opts[optIdx].t);
  const callsLeft=S.callsLeft??2;
 
  return `<section class="card" style="margin-bottom:14px">
@@ -967,14 +969,14 @@ function renderBoardroomBody(ctx){
     <span class="kicker">Projected Roll Call for “${esc(tally.option)}”</span>
     <h3 style="margin-top:3px"><span class="up">${tally.yes} Yes</span> · <span style="color:var(--ball)">${tally.swing} Swing</span> · <span class="dn">${tally.no} No</span></h3>
    </div>
-   <button class="go" data-it="${activeEntry.idx}" data-j="${optIdx}" ${d.opts[optIdx].off?'disabled':''}>Call Vote &amp; Enact Option</button>
+   <button class="go" data-vote="${activeEntry.idx}" data-j="${optIdx}" ${d.opts[optIdx].off||defeated?'disabled':''}>${defeated?'Voted down':d.opts[optIdx].off?esc(d.opts[optIdx].why||'Not enough money'):'Call the vote'}</button>
   </div>
   <div class="vote-bar" aria-hidden="true">
    <span class="vy" style="width:${(tally.yes/total*100).toFixed(1)}%"></span>
    <span class="vs" style="width:${(tally.swing/total*100).toFixed(1)}%"></span>
    <span class="vn" style="width:${(tally.no/total*100).toFixed(1)}%"></span>
   </div>
-  <p class="sm mut">Lobby swing or hesitant owners directly from the table (${callsLeft} free personal ${callsLeft===1?'call':'calls'} left this year).</p>
+  <p class="sm mut">Yes must beat No to pass (Owners +1). A failed vote costs 1 owner support, and that option is off the table here. You can still decide alone from the inbox or phone. Lobby swing or hesitant owners directly from the table (${callsLeft} free personal ${callsLeft===1?'call':'calls'} left this year).</p>
   <div class="board-grid">
    ${tally.rows.map(r=>`<div class="seat-card">
     <div style="display:flex;align-items:center;gap:8px;min-width:0">
@@ -1048,9 +1050,9 @@ function renderStationModal(ctx){
      <div class="station-icon" style="${station==='hotline'?'background:#991b1b;color:#fff':''}" aria-hidden="true">${meta[0]}</div>
      <div><h2>${esc(meta[1])}</h2><p class="sm mut">${esc(meta[2])}</p></div>
     </div>
+    <button class="go station-back" data-close-station>Back to office</button>
     <div class="station-nav">
      ${nav.map(([id,lbl])=>`<button data-station="${id}" aria-pressed="${station===id}" style="${station===id?'border-color:var(--blue);background:var(--panel)':''}">${lbl}</button>`).join('')}
-     <button class="go" data-close-station>Back to office</button>
     </div>
    </div>
    <div class="station-body">${body}</div>

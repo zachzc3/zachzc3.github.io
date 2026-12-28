@@ -112,14 +112,14 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);colo
 #venueYear{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 #venueRows td{white-space:normal;overflow-wrap:anywhere}
 #venueRows table{min-width:0}
-</style><link rel="stylesheet" href="clubhouse.css"><link rel="stylesheet" href="office.css?v=3">
+</style><link rel="stylesheet" href="clubhouse.css"><link rel="stylesheet" href="office.css?v=4">
 </head><body>
 <div id="app"></div>
 <footer class="wrap mut sm">The Commissioner is an independent sports simulation. Team, league and venue names belong to their respective owners. This project is not affiliated with, sponsored by or endorsed by any league, team or commercial sponsor.</footer>
 <div id="live" class="sr" aria-live="polite"></div><dialog id="practice" aria-labelledby="lesson"></dialog><dialog id="dlg"></dialog>
 <script defer src="/projects.js" data-project="Co"></script>
 <script>const LEAGUES={};</script>
-<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=9"></script><script src="tutorial.js"></script><script src="office.js?v=3"></script>
+<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=10"></script><script src="tutorial.js"></script><script src="office.js?v=4"></script>
 <script>
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -344,7 +344,24 @@ function termGuide(left){
  ${warning?`<p class="dn">${warning}</p>`:''}</div>
  <button data-jump="mapbox">Map</button><button data-jump="office">League office</button><button data-jump="records">Records</button></section>`;
 }
+// Rebuilding the page drops keyboard focus, so put it back on the same control.
 function render(){
+ const old=document.activeElement,held=old&&app.contains(old)&&old!==app;
+ const mark=held&&(old.id?'#'+CSS.escape(old.id):old.tagName+[...old.attributes].filter(a=>a.name.startsWith('data-')).map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join(''));
+ const wasOpen=!!$('.station-panel');
+ draw();
+ const panel=$('.station-panel');
+ if(panel){
+  panel.tabIndex=-1;
+  const nav=$('.station-nav'),on=nav?.querySelector('[aria-pressed=true]');
+  if(on)nav.scrollLeft=on.offsetLeft-nav.offsetLeft-(nav.clientWidth-on.offsetWidth)/2;
+ }
+ if(!held&&!wasOpen)return;
+ const same=mark&&mark.includes('[')||mark&&mark[0]==='#'?[...(panel||app).querySelectorAll(mark)].find(e=>!e.disabled):null;
+ (same||panel)?.focus({preventScroll:true});
+}
+function closeStation(){const st=station;station=null;calFocusIdx=null;render();$(`.station-dock [data-station="${st}"]`)?.focus({preventScroll:true})}
+function draw(){
  if(!S){app.innerHTML=titleView();return}
  if(officeMode&&window.OFFICE_UI){
   app.innerHTML=head()+OFFICE_UI.renderOfficeView({G,S,esc,M,sg,word,ppl,mk,fxText,homeLine,teamBtn,mapCard,cityCard,inboxCard,officeCard,tabs,guide,endView,station,calFocusIdx,phoneTeamId,boardItemIdx,boardOptIdx,lastCallMsg,lastRedMsg,lastHQMsg,lastTVMsg,freshRecap,pushing});
@@ -361,7 +378,7 @@ function pick(c){sel=c;pushing=false;at=null;if(mapMode==='real')mapMode='yours'
 function openStation(st){station=st;if(st==='tv')freshRecap=false;if(st!=='calendar')calFocusIdx=null;render();const p=$('.station-panel');if(p){p.tabIndex=-1;p.focus({preventScroll:true})}}
 app.addEventListener('click',e=>{
  const closeSt=e.target.closest('[data-close-station]');
- if(closeSt&&(closeSt.tagName==='BUTTON'||e.target===closeSt)){station=null;calFocusIdx=null;render();return}
+ if(closeSt&&(closeSt.tagName==='BUTTON'||e.target===closeSt)){closeStation();return}
  const stEl=e.target.closest('[data-station]');
  if(stEl&&S&&!(stEl.tagName==='BUTTON'&&stEl.disabled)){openStation(stEl.dataset.station);return}
  const g=e.target.closest('[data-city]'),b=e.target.closest('button');
@@ -380,6 +397,7 @@ app.addEventListener('click',e=>{
  if(d.deptUp){keep(()=>{const r=G.upgradeDept(S,d.deptUp);if(r){lastHQMsg=`Expanded ${r.dept.name} to Level ${r.level} (${r.dept.ranks[r.level-1]}).`;say(lastHQMsg);save()}});return}
  if(d.deptDown){keep(()=>{const r=G.downgradeDept(S,d.deptDown);if(r){lastHQMsg=`Trimmed ${r.dept.name} to Level ${r.level}.`;say(lastHQMsg);save()}});return}
  if(d.signTv){keep(()=>{const o=G.signTVDeal(S,d.signTv);if(o){lastTVMsg=`Signed 4-year TV deal with ${o.net} (+$${o.annual}M/yr through ${G.slab(o.until)}).`;say(lastTVMsg);save()}});return}
+ if(d.vote!=null){keep(()=>{const r=G.callVote(S,+d.vote,+d.j);if(r){lastCallMsg={id:null,say:r.say};if(r.passed){boardItemIdx=null;boardOptIdx=0}say(r.say);save()}});return}
  if(d.boardItem!=null){keep(()=>{boardItemIdx=+d.boardItem;boardOptIdx=0});return}
  if(d.boardOpt!=null){keep(()=>{boardOptIdx=+d.boardOpt});return}
  if(d.jump){const target=document.getElementById(d.jump);target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});return}
@@ -425,7 +443,16 @@ app.addEventListener('keydown',e=>{
  const st=e.target.closest?.('[data-station]');if(st&&st.tagName!=='BUTTON'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();if(S)openStation(st.dataset.station);return}
  const g=e.target.closest?.('g[data-city]');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();if(S)pick(g.dataset.city)}
  if(e.key==='Enter'&&e.target.id==='tname')$('[data-add]')?.click();
- if(e.key==='Escape'&&station){station=null;calFocusIdx=null;render()}
+});
+// On the document, so it still works when nothing in the panel has focus
+document.addEventListener('keydown',e=>{
+ const panel=$('.station-panel');
+ if(!panel||$('dialog[open]'))return;
+ if(e.key==='Escape'){closeStation();return}
+ if(e.key!=='Tab')return;
+ const items=[...panel.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex="0"]')].filter(x=>!x.disabled&&x.getClientRects().length);
+ const now=document.activeElement,first=items[0],last=items.at(-1);
+ if(!panel.contains(now)||e.shiftKey&&(now===first||now===panel)||!e.shiftKey&&now===last){e.preventDefault();(e.shiftKey?last:first).focus()}
 });
 let W0=innerWidth;addEventListener('resize',()=>{if(Math.abs(innerWidth-W0)<40)return;W0=innerWidth;if(!S)render();else if(S.phase==='end')keep(()=>{});else if($('#mapbox'))$('#mapbox').innerHTML=mapCard()});
 render();
