@@ -677,6 +677,7 @@ function moreTools() {
       "State surveys, trend lines & November matchups",
       "forecasts()",
     ),
+    focusOpen() ? hqItem("Focus groups" + (focusMessages().length ? " · " + focusMessages().length : ""), "Study voter groups & run messages", "focusDesk()") : "",
     g.mood ? hqItem("National mood", "President’s approval & your distance", "moodDesk()") : "",
     hqItem("Results & calendar", "Completed returns & full contest schedule", "results()"),
     hqItem("Votes & migration", "2020/2024 county data & interstate moves", "dataDesk()"),

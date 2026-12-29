@@ -448,6 +448,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     st.originBonus +
     alignment(c, effects.sigSet, effects.year2008) +
     teamSupport(c, effects.gen) +
+    messageSupport(c) +
     effects.shared +
     st.regionNoise +
     st.ticketBonus;
@@ -1044,6 +1045,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Hold focus groups</h3><p>Open Focus groups from the Polls &amp; Data menu to study six kinds of voters. You’ll see roughly how much they support you and which issue could move them, then you can run up to two messages. Early readings can be wrong.</p>
 <h3>Choose a running mate</h3><p>Open the vice president shortlist from the Coalition menu once voting starts. Vetting shows whether a rival has a hidden problem, and an interview shows how they’ll do in the vice presidential debate. You make the pick at the convention.</p>
 <h3>Hire senior staff</h3><p>Add a press secretary, a political director and up to two voter liaisons. Each has a strength, a drawback and a salary you pay every turn.</p>
 <h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from ${calendarPlan().dates[g.sweepTurn ?? calendarPlan().sweepTurn]} a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
@@ -2979,6 +2981,7 @@ function settle() {
   recap.outsideAd = outsideAds();
   recap.moneyNote = moneyNote();
   recap.ticket = ticketNews();
+  recap.message = messageNews();
   const eventLabels = [
     "Union endorsement",
     "Strong interview",
@@ -3007,7 +3010,7 @@ function settle() {
       ),
   );
   const quit = payTeam();
-  for (const headline of [quit,recap.ticket,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
+  for (const headline of [quit,recap.ticket,recap.message,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
     const race=recap.contests.slice().sort((a,b)=>b.del-a.del)[0]
     const res = g.primary[race.code], winner = primaryWinner(res);
@@ -3069,6 +3072,7 @@ function showTurnRecap() {
     r.debateLine
       ? `<div class="recapNote ${r.debateScore >= 0 ? "good" : "bad"}"><b>Debate scorecard:</b> ${r.debateLine}</div>`
       : "",
+    r.message ? `<div class=recapNote><b>Campaign message:</b> ${r.message}</div>` : "",
     r.ticket ? `<div class=recapNote><b>Running mate:</b> ${r.ticket}</div>` : "",
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
@@ -3660,6 +3664,7 @@ function nominate(i, auto = false) {
     g.oppoCount = 0;
     g.oppoTurn = null;
     g.boost = {};
+    g.focus = null;
     g.aired = {};
     g.offices.flat().forEach((x) => {
       if (x.backing)
@@ -4155,6 +4160,7 @@ function cycle(bonus = 0, skipArchive = false) {
     staff: g.role === 1 ? [0] : [],
     team: null,
     vp: null,
+    focus: null,
     running: null,
     ap: g.role === 1 ? 5 : 4,
     fatigue: 0,

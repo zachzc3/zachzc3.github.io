@@ -27,6 +27,7 @@ const scripts = [
   "ownrace.js",
   "staff.js",
   "ticket.js",
+  "focus.js",
   "insider.js",
   "app.js",
 ];
@@ -172,7 +173,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 19, "Expected 19 versioned assets in index.html");
+  assert.equal(matches.length, 20, "Expected 20 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -668,6 +669,81 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Focus groups give a rough read and messages carry the real effect", () => {
+  const c = loadGame();
+  const begin = () => c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.cash = scaleCash(9000); g.ap = 9; g.m = 0; g.staff = []");
+  begin();
+  assert.equal(c.eval("messageSupport(counties[0]) + messageNews()"), "0");
+
+  // Every group has three issues, with one strong, one fair and one weak.
+  for (let k = 0; k < 6; k++) {
+    assert.equal(c.eval(`new Set(focusIssues(${k}).map((x) => x.issue)).size`), 3);
+    assert.equal(c.eval(`focusTruth(${k}).slice().sort().join()`), "0.15,0.5,1");
+  }
+  const orders = new Set();
+  for (let i = 0; i < 12; i++) {
+    begin();
+    orders.add(c.eval("focusTruth(0).join()"));
+  }
+  assert.ok(orders.size > 1, "The answer changes between campaigns");
+
+  // A message needs research first. Sessions cost an action and money.
+  begin();
+  c.eval("runMessage(0, 0)");
+  assert.equal(c.eval("focusMessages().length"), 0);
+  const cash = c.eval("g.cash");
+  c.eval("runFocus(0); runFocus(99)");
+  assert.equal(c.eval("g.ap"), 8);
+  assert.equal(cash - c.eval("g.cash"), c.eval("focusFee()"));
+
+  // One reading stays within its stated range. Repeats and a pollster narrow it.
+  const wide = c.eval("focusRead(0).blur");
+  assert.ok(c.eval("focusRead(0).strengths.every((x, i) => Math.abs(x - focusTruth(0)[i]) <= focusRead(0).blur)"));
+  assert.ok(c.eval("Math.abs(focusRead(0).q - groupSupport(0)) <= focusRead(0).wide"));
+  c.eval("runFocus(0)");
+  assert.ok(c.eval("focusRead(0).blur") < wide);
+  c.eval("g.staff = [1]; runFocus(1)");
+  assert.equal(c.eval("focusRead(1).blur"), wide / 2);
+  // A single session can point to the wrong issue.
+  let wrong = 0;
+  for (let i = 0; i < 60; i++) {
+    begin();
+    wrong += c.eval("runFocus(2); focusTruth(2)[leaderIndex(focusRead(2).strengths)] < 1 ? 1 : 0");
+  }
+  assert.ok(wrong > 0 && wrong < 30, wrong + " of 60 misled");
+
+  // A message on your own side costs no momentum. Switching sides does, and breaks a signature issue.
+  begin();
+  c.eval("g.signatures = []; runFocus(0); runFocus(1); runFocus(2); var pick0 = focusIssues(0)[0]; g.platform[pick0.issue] = pick0.side; runMessage(0, 0)");
+  assert.equal(c.eval("g.m + ' ' + switchCost(0, pick0)"), "0 null");
+  c.eval("var pick1 = focusIssues(1)[1]; g.platform[pick1.issue] = -pick1.side; g.signatures = [{ issue: pick1.issue, side: -pick1.side }]; var price1 = switchCost(1, pick1)");
+  assert.equal(c.eval("price1.signature && g.platform[pick1.issue] === -pick1.side"), true, "Looking at the cost changes nothing");
+  c.eval("focusDesk(); runMessage(1, 1)");
+  assert.equal(c.eval("g.m + ' ' + g.signatures[0].broken"), "-1 true");
+  c.eval("runMessage(2, 0); runMessage(0, 1)");
+  assert.equal(c.eval("focusMessages().length"), 2, "Two messages at most, one per group");
+
+  // Effects match the listed limits and reach the model.
+  assert.ok(c.eval("counties.every((x) => { const e = messageEffect(0, 1, x); return e <= 0.02 && e >= -0.006; })"));
+  begin();
+  c.eval("g.t = 12; g.rival = 'Jordan Reed'; runFocus(0); var wv = states[codes.indexOf('WV')]; var q0 = poll(wv).q; g.focus.messages = [{ k: 0, issue: 4, side: 1, strength: 1, turn: 12 }]");
+  assert.ok(c.eval("poll(wv).q > q0 + 0.008"));
+
+  // Results arrive once, a turn later. Messages end at the nomination and survive a reload until then.
+  assert.match(c.eval("messageNews()"), /is a hit with rural voters/);
+  assert.equal(c.eval("messageNews()"), "");
+  const again = loadGame(c.eval("render(); JSON.stringify(g)"));
+  assert.equal(again.eval("focusMessages().length"), 1);
+  again.eval("focusDesk(); dropMessage(0)");
+  assert.equal(again.eval("focusMessages().length"), 0);
+  begin();
+  c.eval(`g.focus = { reads: {}, messages: [{ k: 0, issue: 4, side: 1, strength: 1 }] }; g.t = 11; g.convention = true;
+    g.primary = { CA: { a: [3000, 766, 0, 0, 0, 0, 0], v: [3000, 766, 0, 0, 0, 0, 0], n: 3766, y: 3000, q: 0.8, won: 3000, rows: [] } }; nominate(0)`);
+  assert.equal(c.eval("g.t + ' ' + g.focus"), "12 null");
+  // Older saves have no focus groups.
+  c.eval("delete g.focus; settle(); render(); focusDesk()");
 });
 
 test("The vice presidential shortlist rewards homework", () => {
