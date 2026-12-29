@@ -33,6 +33,8 @@ const scripts = [
   "tour.js",
   "funds.js",
   "launchday.js",
+  "coalition-data.js",
+  "coalition.js",
   "insider.js",
   "app.js",
 ];
@@ -178,7 +180,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 25, "Expected 25 versioned assets in index.html");
+  assert.equal(matches.length, 27, "Expected 27 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -674,6 +676,68 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Voter coalitions use real figures, need upkeep and have rivals", () => {
+  const c = loadGame();
+  const near = (a, b, by = 1e-9) => assert.ok(Math.abs(a - b) < by, a + " is not " + b);
+  // The data lines up with the right counties.
+  c.eval("var spot = (code, name) => states[codes.indexOf(code)].cs.find((x) => x.name === name).demo");
+  assert.ok(c.eval("blocStateData.length === states.length && states.every((s, i) => s.cs.length === blocCounties[i].length)"));
+  assert.ok(c.eval("spot('TX', 'Webb').hispanic > 0.9 && spot('FL', 'Miami-Dade').hispanic > 0.6 && spot('MS', 'Hinds').black > 0.6 && spot('CA', 'Santa Clara').asian > 0.35 && spot('IA', 'Story').young > 0.35"));
+  assert.ok(c.eval("spot('AL', 'Jefferson').worship > spot('VT', 'Chittenden').worship"));
+  near(c.eval("sum(counties, (x) => x.n * x.demo.faith) / sum(counties, (x) => x.n)"), 0.394, 0.004);
+  near(c.eval("sum(counties, (x) => x.n * x.demo.young) / sum(counties, (x) => x.n)"), c.eval("tourRules.young[0]"), 0.02);
+
+  const begin = () => c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.cash = scaleCash(9000); g.ap = 9; g.m = 0; g.t = 5; g.platform = g.platform.map(() => -1)");
+  c.eval("render = () => {}");
+  begin();
+  assert.equal(c.eval("blocSupport(counties[0]) + blocTurnout(counties[0]) + blocNews()"), "0");
+  for (let k = 0; k < 12; k++) {
+    near(c.eval(`Math.max(...counties.map((x) => blocShare(${k}, x)))`), 1);
+    assert.equal(c.eval(`Math.min(...counties.map((x) => blocShare(${k}, x)))`), 0);
+    assert.equal(c.eval(`blocStates(${k}).split(', ').length`), 3);
+  }
+  // Up to three groups, one action each. Agreement sets the starting loyalty.
+  c.eval("recruitBloc(3); recruitBloc(5); recruitBloc(6); recruitBloc(0); recruitBloc(3)");
+  assert.equal(c.eval("blocMembers().map((x) => x.k + ':' + x.loyalty).join() + ' ' + g.ap"), "3:35,5:65,6:65 6");
+  // A visit builds loyalty once a turn and cools a member across the issue.
+  c.eval("visitBloc(5); visitBloc(5)");
+  assert.equal(c.eval("blocMembers().map((x) => x.loyalty).join() + ' ' + g.ap"), "27,90,65 5");
+  // Cold groups cost support and loyal ones add it. Rivals outside the coalition cool too.
+  assert.ok(c.eval("Math.min(...counties.map(blocSupport)) < 0 && Math.max(...counties.map(blocSupport)) > 0.005"));
+  begin();
+  c.eval("recruitBloc(3); blocMember(3).loyalty = 90; var gone = counties.reduce((a, b) => (blocShare(5, b) + blocShare(4, b) - blocShare(3, b) * 9 > blocShare(5, a) + blocShare(4, a) - blocShare(3, a) * 9 ? b : a))");
+  near(c.eval("blocSupport(gone)"), c.eval("0.007 * blocShare(3, gone) - 0.003 * (blocShare(5, gone) + blocShare(4, gone))"));
+
+  // Loyalty fades slower when you agree. Breaking with a group hurts, and at zero it leaves for good.
+  begin();
+  c.eval("recruitBloc(6); recruitBloc(7); var before = blocMembers().map((x) => x.loyalty), had = g.cash; blocNews()");
+  assert.equal(c.eval("blocMembers().map((x, i) => before[i] - x.loyalty).join()"), "5,11");
+  assert.ok(c.eval("g.cash > had"));
+  c.eval("g.platform[5] = 1; var held = blocMember(6).loyalty");
+  assert.match(c.eval("blocNews()"), /Young voters feel betrayed/);
+  assert.equal(c.eval("held - blocMember(6).loyalty"), 36);
+  c.eval("blocMember(6).loyalty = 5; g.m = 0");
+  assert.match(c.eval("blocNews()"), /Young voters walk away/);
+  assert.equal(c.eval("g.m + ' ' + canRecruit(6)"), "-2 false");
+  // No position sits between agreeing and disagreeing.
+  assert.equal(c.eval("[-1, 0, 1].map((v) => { g.platform[3] = v; return blocStart(3) + ':' + blocFade(3); }).join()"), "35:11,50:8,65:5");
+  // A matching liaison slows the fade.
+  c.eval("var slow = blocFade(7); g.team = { liaisons: [3] }");
+  assert.ok(c.eval("blocFade(7) < slow"));
+
+  // It reaches the model, survives a reload and the convention, and clears for the next campaign.
+  begin();
+  c.eval("g.t = 12; g.rival = 'Jordan Reed'; var nm = states[codes.indexOf('NM')], alone = poll(nm).q; recruitBloc(1); blocMember(1).loyalty = 100; g.matchups = null");
+  assert.ok(c.eval("poll(nm).q") > c.eval("alone"));
+  c.eval("coalitionDesk(); dropBloc(1); coalitionDesk()");
+  assert.equal(c.eval("blocMembers().length + ' ' + blocLeft(1)"), "0 true");
+  c.eval("recruitBloc(0)");
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("blocMembers().length"), 1);
+  again.eval("coalitionDesk(); settle(); delete g.blocs; settle(); coalitionDesk(); g.done = true; cycle()");
+  assert.equal(again.eval("g.blocs"), null);
 });
 
 test("Launch day swaps the usual launch for the player's choices", () => {

@@ -4,8 +4,8 @@ const tourRules = {
   bookBy: 3, // A book has to be out before this turn
   drives: 2,
   drive: 0.02, // Extra votes a campus drive finds where young voters are most common
-  driveCost: 0.004, // Support it costs where seniors are most common
-  young: [0.16, -0.042], // Young voters: places with fewer seniors than average
+  driveCost: 0.004, // Support it costs where young voters are rarest
+  young: [0.2045, 0.0388], // Average and spread of adults aged 18–29
 };
 const books = [
   { name: "Policy book", note: "Your plans, chapter by chapter.", advance: 100, m: 2, risk: 0, story: 0 },
@@ -28,7 +28,7 @@ const bookRisk = () => (g.book ? books[g.book.kind].risk : 0);
 const bookStory = () => (g.book ? books[g.book.kind].story : 0);
 const showOdds = (x) => clamp(x.odds + 0.08 * (skill(x.skill) - 1), 0.4, 0.95);
 const tourAppearances = () => g.tour?.shows || [];
-const youngShare = (c) => clamp((c.demo.senior - tourRules.young[0]) / tourRules.young[1], -1, 1);
+const youngShare = (c) => clamp((c.demo.young - tourRules.young[0]) / tourRules.young[1], -1, 1);
 const tourShare = (group, c) => Math.max(0, group === "young" ? youngShare(c) : groupShare(group, c));
 function tourSupport(c) {
   if (!g.tour) return 0;
@@ -125,8 +125,8 @@ function tourDesk(note = "") {
      }${label(button(past ? "✓ Done" : "Go on", `appear(${i})`, !canAppear(i)), past ? `${x.name}, done` : `Go on ${x.name}`)}</div>`;
    })
    .join("")}</div>
- <h3>Campus drives · ${drives} of ${tourRules.drives}</h3><p>Be the party of the young. Each drive finds ${(tourRules.drive * 100).toFixed(1)}% more votes for you where young voters are common, and costs ${(tourRules.driveCost * 100).toFixed(1)} points where seniors are.</p>${button(`Hold a campus drive · 1 action, ${money(driveFee())}`, "campusDrive()", !canDrive())}
+ <h3>Campus drives · ${drives} of ${tourRules.drives}</h3><p>Be the party of the young. Each drive finds ${(tourRules.drive * 100).toFixed(1)}% more votes for you where young voters are common, and costs ${(tourRules.driveCost * 100).toFixed(1)} points where they’re rare.</p>${button(`Hold a campus drive · 1 action, ${money(driveFee())}`, "campusDrive()", !canDrive())}
  ${early ? "" : bookSection}
- <p>All shows and hosts are made up. The game has no data on young voters, so it treats places with few seniors as young.</p>`,
+ <p>All shows and hosts are made up.</p>`,
   );
 }

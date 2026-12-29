@@ -685,6 +685,7 @@ function moreTools() {
     hqItem("World atlas", "Compare regions, cities & world shifts", "atlas()"),
   ].join("");
   const coalitionItems = [
+    blocsOpen() ? hqItem("Voter coalition" + (blocMembers().length ? " · " + blocMembers().length : ""), "Recruit voter groups & keep them loyal", "coalitionDesk()") : "",
     hqItem("Political relationships","Shared history & surrogate visits","relationsDesk()"),
     hqItem("Elected officials", "Meet governors, senators & House members", "officials()"),
     hqItem(

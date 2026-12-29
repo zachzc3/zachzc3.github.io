@@ -452,6 +452,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     messageSupport(c) +
     tourSupport(c) +
     launchSupport(c) +
+    blocSupport(c) +
     effects.shared +
     st.regionNoise +
     st.ticketBonus;
@@ -460,7 +461,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     st.rate *
     (0.85 + c.demo.turnout * 0.23) *
     (effects.gen ? 1 : 0.09 + 0.28 * base);
-  let extra = n * st.caucusMult * ((g.field[c.id] || 0) + tourTurnout(c));
+  let extra = n * st.caucusMult * ((g.field[c.id] || 0) + tourTurnout(c) + blocTurnout(c));
   let clamped = Math.min(0.97, Math.max(0.03, share));
   return { n: n + extra, y: n * clamped + extra, baseN: n, baseShare: clamped, extra };
 }
@@ -1044,6 +1045,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Build a voter coalition</h3><p>Open Voter coalition from the Coalition menu to recruit up to three groups. Loyal groups support you, turn out and donate. Loyalty fades each turn, so visit them. Agreeing with a group on its main issue slows that, and breaking with it later costs a lot. Groups on the other side of an issue may cool on you.</p>
 <h3>Launch your campaign</h3><p>After the midterms and party votes, choose the setting, state and timing of your launch. Each setting wins some voters and loses others. An early launch raises more money but brings fatigue and scrutiny. A late one brings momentum, but rivals reach party officials first, so endorsements take more trust.</p>
 <h3>Raise money fast</h3><p>Open Campaign money from the Campaign menu to take a loan, host donor events or publish a private poll. Loans are repaid with interest. Galas make you look out of touch, which hurts more when voters want change. A published poll that turns out wrong costs momentum.</p>
 <h3>Go on a media tour</h3><p>Open Media tour from the Media menu to publish a book, go on shows that reach different voters, or hold campus drives. You can do one show or newsroom interview per turn. A slip on air costs momentum.</p>
@@ -1582,6 +1584,8 @@ function universe(config) {
     record: [],
   }));
 }
+// National average and spread of weekly worship across counties, weighted by voters.
+const worshipScale = [0.2428, 0.0681];
 let censusRow = 0;
 states.forEach((s, i) =>
   s.cs.forEach((c, j) => {
@@ -1591,16 +1595,29 @@ states.forEach((s, i) =>
       senior = older / 100,
       income = median / 1000,
       unemployment = jobless / 100;
-    let faith = clamp(0.56 - 0.25 * u + 0.12 * Math.sin(i * 831 + j * 33));
+    const [black, hispanic, asian, young, smallbiz, groups] = blocCounties[i][j],
+      [worship, evangelical, jewish, lgbt] = blocStateData[i];
+    // The state's weekly worship rate, adjusted by how many religious organizations the county has.
+    const weekly = clamp((worship / 100) * Math.sqrt(groups / 100));
     c.demo = {
       u,
       education,
       senior,
-      faith,
+      worship: weekly,
+      black: black / 100,
+      hispanic: hispanic / 100,
+      asian: asian / 100,
+      young: young / 100,
+      smallbiz,
+      evangelical: evangelical / 100,
+      jewish: jewish / 100,
+      lgbt: lgbt / 100,
       income,
       unemployment,
       turnout: 0.52 + education * 0.31 + senior * 0.29,
     };
+    // Faith is worship on the scale the voter rules were tuned to.
+    const faith = (c.demo.faith = clamp(0.394 + ((weekly - worshipScale[0]) / worshipScale[1]) * 0.092));
     c.preferences = [
       income / 60 - 1 - unemployment * 3,
       0.34 - senior * 2,
@@ -1652,7 +1669,11 @@ function demographics() {
       {
         College: "education",
         "Age 65+": "senior",
-        "Weekly worship": "faith",
+        "Age 18–29": "young",
+        "Weekly worship": "worship",
+        Black: "black",
+        Hispanic: "hispanic",
+        "Asian American": "asian",
         Unemployment: "unemployment",
         Turnout: "turnout",
       },
@@ -1660,7 +1681,7 @@ function demographics() {
       .map(([l, k]) => `<div class="row line">${l}<b>${pct(avg(k))}</b></div>`)
       .join(
         "",
-      )}<p>Household income $${fmt(avg("income") * 1000)} · Baseline Democratic share ${pct(sum(list, (c) => c.n * c.d) / sum(list, (c) => c.n))}</p><p><a href="https://www.openintro.org/data/index.php?data=county_complete">OpenIntro</a> · 2019 bachelor’s degrees, seniors, median household income and unemployment. Density uses 2010 figures. State summaries weight counties by 2024 votes. Worship, turnout and issue preferences are simulated. Platform impact ${((100 * sum(list, (c) => c.n * alignment(c))) / sum(list, (c) => c.n)).toFixed(2)} points including scenario effects.</p>`,
+      )}<p>Household income $${fmt(avg("income") * 1000)} · Baseline Democratic share ${pct(sum(list, (c) => c.n * c.d) / sum(list, (c) => c.n))}</p><p><a href="https://www.openintro.org/data/index.php?data=county_complete">OpenIntro</a> · 2019 bachelor’s degrees, seniors, median household income and unemployment. Density uses 2010 figures. State summaries weight counties by 2024 votes. Race, ethnicity and age 18–29 are Census Bureau estimates for adults in 2020. Weekly worship is <a href="https://www.pewresearch.org/religious-landscape-study/">Pew Research Center’s</a> 2023–24 state figure, adjusted by each county’s number of religious organizations. Turnout and issue preferences are simulated. Platform impact ${((100 * sum(list, (c) => c.n * alignment(c))) / sum(list, (c) => c.n)).toFixed(2)} points including scenario effects.</p>`,
   );
 }
 const names = () =>
@@ -3006,6 +3027,7 @@ function settle() {
       ),
   );
   const quit = payTeam();
+  recap.blocs = blocNews();
   recap.funds = fundsNews();
   for (const headline of [quit,recap.ticket,recap.message,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
@@ -3077,6 +3099,7 @@ function showTurnRecap() {
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
     r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +2.5 points there.</div>` : "",
+    r.blocs ? `<div class=recapNote><b>Your coalition:</b> ${r.blocs}</div>` : "",
     r.funds ? `<div class=recapNote><b>Campaign money:</b> ${r.funds}</div>` : "",
     r.moneyNote ? `<div class=recapNote><b>Your money choices:</b> ${r.moneyNote}</div>` : "",
     r.eventLabel
@@ -4169,6 +4192,7 @@ function cycle(bonus = 0, skipArchive = false) {
     book: null,
     funds: null,
     launchDay: null,
+    blocs: null,
     tour: null,
     running: null,
     ap: g.role === 1 ? 5 : 4,
