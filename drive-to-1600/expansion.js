@@ -800,6 +800,7 @@ function successor() {
   g.name = officialName(g.year).split(" ")[0] + " " + family;
   g.age = 34;
   g.look = likeness(g.name);
+  g.person = null;
   delete g.education;
   g.terms = 0;
   g.laws = [];
@@ -1963,14 +1964,13 @@ function quickLaunch(i, confirmed = false) {
   const home = codes.indexOf(q.home),
     town = states[home].cs.findIndex((c) => c.name === q.town);
   $("#who").value = q.name;
-  document.querySelectorAll(".feature").forEach((el,j)=>el.selectedIndex=likeness(q.name)[j]??0);
+  document.querySelectorAll(".feature").forEach((el,j)=>el.selectedIndex=likeness(q.name)[j]??(j===7&&likeness(q.name)[1]===1?5:0));
   $("#party").selectedIndex = q.party;
   platformOptions();
   $("#ideology").selectedIndex = q.archetype;
   if (typeof seedLaneIssues === "function") seedLaneIssues(true);
   $("#background").selectedIndex = q.background;
   careerPath = dateCareer(q.career);
-  $("#age").value=Math.max(46,careerAge(careerPath));
   $("#origin").value = String(home);
   towns();
   $("#launchState").selectedIndex = home;
@@ -1996,7 +1996,7 @@ function openingBrief() {
         : `<b>Win 270 electoral votes</b> on November 7 across all 50 states and D.C.`;
   modal(
     "Campaign launched",
-    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p></div>
+    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p>${company(g.person, g.year) ? `<p>On stage with ${company(g.person, g.year)}.</p>` : ""}</div>
 <ol class=briefSteps><li>${step1}</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li></ol>
 <div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
   );

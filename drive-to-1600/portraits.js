@@ -29,12 +29,12 @@ function portrait(key, age=44, look=likeness(key), poster=false, role="") {
   <path fill="#fff9e9" d="M55 100L80 88l25 12-25 51z"/>
   <path fill="${skin}" d="M64 76h32v25l-16 13-16-13z"/><path fill="#542031" opacity=".35" d="M64 84h32v12l-16 12-16-9z"/>
   <path fill="#ffffff" opacity=".14" d="M55 99l-14 18 13 1-7 6 24 20h6zm50 0 14 18-13 1 7 6-24 20h-6z"/>
-  <g color="${role==="general"?"#131f27":lookTie[norm(safe[7],5)]}">${(cut!==1 || safe[7]>0) && safe[7]!==5 || role==="general"?'<path fill="currentColor" d="M80 112l7 5-4 6 5 21H72l5-21-4-6z"/>':''}</g>
-  ${safe[8] && (cut!==1 || safe[7]>0) && safe[7]!==5 && role!=="general" ? safe[8]===1?'<path stroke="#fff" opacity=".65" stroke-width="2" d="M76 129l7-3m-8 11 10-4m-11 11 12-5"/>':'<path stroke="#fff" stroke-width="2" stroke-linecap="round" d="M80 128h.1M78 135h.1M82 140h.1"/>':""}
+  <g color="${role==="general"?"#131f27":lookTie[norm(safe[7],5)]}">${(cut!==1 || safe[7]>0 || safe[11]) && safe[7]!==5 || role==="general"?'<path fill="currentColor" d="M80 112l7 5-4 6 5 21H72l5-21-4-6z"/>':''}</g>
+  ${safe[8] && (cut!==1 || safe[7]>0 || safe[11]) && safe[7]!==5 && role!=="general" ? safe[8]===1?'<path stroke="#fff" opacity=".65" stroke-width="2" d="M76 129l7-3m-8 11 10-4m-11 11 12-5"/>':'<path stroke="#fff" stroke-width="2" stroke-linecap="round" d="M80 128h.1M78 135h.1M82 140h.1"/>':""}
   <circle cx="119" cy="118" r="3" fill="#f7ca76"/>
   <g fill="${skin}"><ellipse cx="50" cy="63" rx="6" ry="10"/><ellipse cx="110" cy="63" rx="6" ry="10"/><path d="M49 48Q49 17 80 17T111 48L108 76Q105 86 89 96Q80 101 71 96Q55 86 52 76Z"/></g>
   <path fill="#682938" opacity=".18" d="M81 18Q111 16 111 49L108 76Q101 92 81 98l16-21 3-30zM80 54l-6 18 10 1z"/>
-  <path fill="${hair}" d="${['M48 62Q32 12 76 12Q124 3 111 62L101 37Q73 46 56 38Z','M46 69Q28 10 80 10Q122 7 114 79L85 29Q74 44 53 48Z','M47 65L43 28H115L112 62L101 36Q92 45 83 37Q67 45 58 37Z','M48 62Q34 11 80 14Q122 12 112 61L103 39Q83 27 57 39Z','M46 62Q37 2 80 12Q119 4 113 65L105 38Q92 29 80 38Q64 22 54 41Z','M47 58Q43 25 59 26L51 58ZM113 58Q119 25 101 26L109 58Z'][cut]}"/>
+  <path fill="${hair}" d="${['M48 62Q32 12 76 12Q124 3 111 62L101 37Q73 46 56 38Z','M46 69Q28 10 80 10Q122 7 114 79L85 29Q74 44 53 48Z','M47 65Q36 12 80 11Q124 12 112 62L101 36Q92 45 83 37Q67 45 58 37Z','M48 62Q34 11 80 14Q122 12 112 61L103 39Q83 27 57 39Z','M46 62Q37 2 80 12Q119 4 113 65L105 38Q92 29 80 38Q64 22 54 41Z','M47 58Q43 25 59 26L51 58ZM113 58Q119 25 101 26L109 58Z'][cut]}"/>
   ${safe[5]===1?`<path fill="${hair}" d="M51 66Q60 86 80 87Q100 86 109 66L106 84Q80 118 54 84Z"/>`:safe[5]===2?`<path fill="${hair}" d="M65 78Q80 66 95 78L80 76Z"/>`:safe[5]===3?`<path fill="${hair}" d="M67 87Q80 92 93 87L87 99H73Z"/>`:""}
   ${safe[10]===1?'<path fill="#b45742" opacity=".42" d="M56 62h12v6H56zm36 0h12v6H92z"/>':safe[10]===2?'<path stroke="#8a5038" stroke-linecap="round" stroke-width="2" d="M58 68h.1M63 71h.1M67 67h.1M93 67h.1M97 71h.1M102 68h.1"/>':""}
   <g stroke="${ink}" stroke-width="2.5" stroke-linecap="round" fill="none"><path d="M59 52q7-4 14-1m14 0q7-3 14 1M70 80q10 7 20 0"/><path stroke="${lookEyes[norm(safe[6],4)]}" stroke-width="5" d="M67 60v1m26-1v1"/>
@@ -51,14 +51,16 @@ function playerPortrait(){
   return portrait(g.name,currentAge(),g.look);
 }
 function editor(){
-  return [['Complexion','Light','Warm','Tan','Brown','Deep'],['Hair','Side part','Long','Curls','Crop','Waves','Receding'],['Hair color','Black','Brown','Blond','Auburn'],['Jacket','Navy','Burgundy','Teal','Charcoal','Tan'],['Eyewear','None','Glasses'],['Facial hair','None','Beard','Mustache','Goatee'],['Eyes','Dark','Blue','Green','Brown'],['Tie','Classic','Blue','Gold','Green','Purple','Open collar'],['Tie pattern','Solid','Stripes','Dots'],['Backdrop','Match jacket','Sky','Peach','Sage','Slate','Sand'],['Cheeks','Natural','Blush','Freckles']].map(([label,...options],i)=>`<div class="lookGroup ${lookSwatches(i)?"swatches":"thumbs"}" role=group aria-label="${label}"><div class=lookName>${label} <span></span></div><select class=feature hidden>${options.map((o,j)=>'<option '+(j===likeness('Alex Carter')[i]?'selected':'')+'>'+o+'</option>').join('')}</select><div class=lookOptions>${options.map((o,j)=>`<button type=button title="${o}" aria-label="${o}" onclick="pickLook(${i},${j})">${lookSwatches(i)?"":`<span class="lookThumb ${i===8?"chest":""}"><img alt=""></span>`}</button>`).join('')}</div></div>`).join('');
+  return [['Complexion','Light','Warm','Tan','Brown','Deep'],['Hair','Side part','Long','Curls','Crop','Waves','Receding'],['Hair color','Black','Brown','Blond','Auburn'],['Jacket','Navy','Burgundy','Teal','Charcoal','Tan'],['Eyewear','None','Glasses'],['Facial hair','None','Beard','Mustache','Goatee'],['Eyes','Dark','Blue','Green','Brown'],['Tie','Classic','Blue','Gold','Green','Purple','Open collar'],['Tie pattern','Solid','Stripes','Dots'],['Backdrop','Match jacket','Sky','Peach','Sage','Slate','Sand'],['Cheeks','Natural','Blush','Freckles']].map(([label,...options],i)=>`<div class="lookGroup ${lookSwatches(i)?"swatches":"thumbs"}" role=group aria-label="${label}"><div class=lookName>${label} <span></span></div><select class=feature hidden>${options.map((o,j)=>'<option '+(j===(i===7?5:likeness('Alex Carter')[i])?'selected':'')+'>'+o+'</option>').join('')}</select><div class=lookOptions>${options.map((o,j)=>`<button type=button title="${o}" aria-label="${o}" onclick="pickLook(${i},${j})">${lookSwatches(i)?"":`<span class="lookThumb ${i===8?"chest":""}"><img alt=""></span>`}</button>`).join('')}</div></div>`).join('');
 }
 // Colors get swatches. Shapes get small portraits of your own candidate.
 function lookSwatches(i){
   return {0:lookSkin,2:lookHair,3:lookCoat,6:lookEyes,7:[...lookTie,"open"],9:["match",...lookBack]}[i];
 }
 function pickLook(i,j){
-  const select=document.querySelectorAll('.feature')[i];
+  const all=document.querySelectorAll('.feature'), select=all[i];
+  lookTouched=true;
+  if(i===8&&all[7].selectedIndex===5)all[7].selectedIndex=0;
   select.selectedIndex=j;
   select.dispatchEvent(new Event('change',{bubbles:true}));
 }
@@ -68,7 +70,7 @@ function syncLooks(age){
   document.querySelectorAll('.lookGroup').forEach((group,i)=>{
     const colors=lookSwatches(i);
     group.querySelector('.lookName span').textContent=group.querySelector('select').options[look[i]].textContent+
-      (i===2&&age>=55?' · Grays with age':i===8&&look[8]&&(look[7]===5||look[1]===1&&!look[7])?' · Pick a tie color to show it':'');
+      (i===2&&age>=55?' · Grays with age':'');
     group.querySelectorAll('button').forEach((b,j)=>{
       b.setAttribute('aria-pressed',look[i]===j);
       if(colors){
@@ -78,31 +80,31 @@ function syncLooks(age){
       }
       const trial=look.slice();
       trial[i]=j;
-      if(i===8&&(trial[7]===5||trial[1]===1&&!trial[7]))trial[7]=1;
+      if(i===8&&trial[7]===5)trial[7]=0;
       b.querySelector('img').src=portraitSource(trial,age);
     });
   });
 }
 const portraitSource=(look,age)=>portrait('',age,look).match(/src="([^"]+)"/)[1];
 function appearance(){
-  return Array.from(document.querySelectorAll('.feature'),s=>s.selectedIndex);
+  // The last entry marks a tie the player chose, so it shows with any hairstyle.
+  return [...Array.from(document.querySelectorAll('.feature'),s=>s.selectedIndex),1];
 }
 function refreshIdentity(career){
-  const input=$('#age'), min=career?22:Math.max(35,careerAge(careerPath));
+  const input=$('#age'), min=career?22:35;
   input.min=min;
   const age=Math.max(min,Math.min(80,Math.floor(+input.value)));
   $('#portrait').innerHTML=portrait('',age,appearance());
   syncLooks(age);
-  $('#ageNote').textContent=(input.validity.valid?'':'Set your age to '+min+'–80. ')+(career?
+  $('#ageNote').textContent=(career||careerPath.length?'Age '+input.value+', set by your education and career. ':'Your education and career will set your age. ')+(career?
     'First race in '+(runYear()-Math.max(8,35-age))+' · Statewide at '+(Math.max(35,age+8)-4)+' · Presidential run at '+Math.max(35,age+8):
-    'Presidential run in '+runYear()+' · Minimum age '+min+(min>35?' for this résumé':''));
+    'Presidential run in '+runYear()+'.');
   if (!input.validity.valid && setupStep !== 7) {
     $('#announce').disabled=true;
-    if (setupStep !== 0) {
-      $('#launchHint').className="launchHint warn";
-      $('#launchHint').innerHTML='This résumé requires age '+min+'–80. <button class=link onclick="setupPage(0)">Edit age</button>';
-    }
+    $('#launchHint').className="launchHint warn";
+    $('#launchHint').innerHTML='This résumé would make you '+input.value+'. The limit is 80. <button class=link onclick="setupPage(2)">Shorten your career</button>';
   }
+  refreshFamily();
 }
 
 function roleAccessory(role) {
@@ -143,7 +145,7 @@ function updateRoleArt() {
   const home=states[$("#origin").selectedIndex], town=home.cs[+$("#town").value];
   const look=appearance(), age=Number($("#age").value);
   $("#identityName").textContent=clean("#who","Alex Carter");
-  $("#identityTown").textContent=[town?.name===home.name ? "" : town?.name,home.name,$("#party").value].filter(Boolean).join(" · ");
+  $("#identityTown").textContent=[careerPath.length?"Age "+age:"",town?.name===home.name ? "" : town?.name,home.name,$("#party").value].filter(Boolean).join(" · ");
   $("#homeFlag").src=flagFile(home.code);
   $("#homeFlag").alt=home.name+" flag";
   document.querySelectorAll("#careerPage .roleArt").forEach(el=>{

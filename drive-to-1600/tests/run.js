@@ -19,6 +19,7 @@ const scripts = [
   "campaign.js",
   "builder.js",
   "allies.js",
+  "family.js",
   "stage.js",
   "app.js",
 ];
@@ -164,7 +165,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 10, "Expected 10 versioned assets in index.html");
+  assert.equal(matches.length, 11, "Expected 11 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -686,6 +687,24 @@ test("Career age limits and launch preview preserve an active campaign", () => {
   assert.ok(c.eval("g===originalGame && localStorage.trail===savedTrail"));
   c.eval("start(...draft)");
   assert.ok(c.eval("projection.cash===g.cash && projection.poll===nationwide().q"));
+});
+
+test("Résumé sets age and families survive saves, growth and older campaigns", () => {
+  const c = loadGame();
+  assert.equal(c.eval("resumeAge(false,[[0,4,2024]],2,2028)"),46);
+  assert.ok(c.eval("resumeAge(false,[[9,8,2020]],4,2028)>resumeAge(false,[[9,8,2020]],0,2028)"));
+  assert.ok(c.eval("resumeAge(false,[[1,30,1998]],2,2028)<=80"));
+  assert.equal(c.eval("resumeAge(true,[],2,2028)"),27);
+  c.eval(`start(0,0,0,15,0,0,1,1,false,{person:{gender:1,inches:71,orientation:1,status:2,
+    partner:{name:"Theo",gender:1,job:"Teacher",look:[1,0,1,1,0],inches:70},
+    kids:[{name:"Maya",kind:0,born:2020,look:[1,1,1,1,0]},{name:"Kai",kind:2,born:2030,look:[1,1,1,1,0]}],pets:[{name:"Biscuit",kind:0,coat:0}]}})`);
+  assert.equal(c.eval("company(g.person,g.year)"),"husband Theo, one child and Biscuit the dog");
+  assert.ok(c.eval("familyLine(g.person,g.year).includes('Maya (8)')"));
+  c.eval("profile()");
+  c.eval("cycle()");
+  assert.ok(c.eval("familyLine(g.person,g.year).includes('Maya (12) and Kai (2)')"));
+  c.eval("start();profile();");
+  assert.equal(c.eval("homeLife()+company(g.person,g.year)"),"");
 });
 
 test("TV markets tooltip, yard sign suffixes, Breaking News stance cue, persistent honors, and action undo", () => {

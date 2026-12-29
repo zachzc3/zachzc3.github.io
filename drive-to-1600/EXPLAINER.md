@@ -33,6 +33,7 @@ The whole campaign is one global object, `g`. `render()` in `app.js` saves it to
 | `g.platform` | Ten positions: -1 first side, 0 balanced, 1 second side |
 | `g.signatures` | Up to three `{ issue, side, broken }` entries |
 | `g.launchPlan` | Career, money policies and savings chosen at setup |
+| `g.person` | Gender, height, orientation, partner, children and pets. Cosmetic, and missing from older saves |
 | `g.primary`, `g.final` | Locked results by state |
 | `g.season` | Marks campaigns that use the newer party rules |
 
