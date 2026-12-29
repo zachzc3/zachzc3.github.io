@@ -28,6 +28,7 @@ const scripts = [
   "staff.js",
   "ticket.js",
   "focus.js",
+  "rally.js",
   "insider.js",
   "app.js",
 ];
@@ -173,7 +174,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 20, "Expected 20 versioned assets in index.html");
+  assert.equal(matches.length, 21, "Expected 21 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -669,6 +670,64 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Rally crowds follow the place, the candidate and the weather", () => {
+  const c = loadGame();
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
+  const begin = (state = "PA") => c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.t = 12; g.rival = 'Jordan Reed'; g.cash = scaleCash(9000); g.ap = 9; g.m = 0; g.fatigue = 0; g.boost = {}; choose(codes.indexOf('${state}'))`);
+  begin();
+  const here = "states[stateIndex]";
+
+  // Interest grows with population and momentum, and a second rally in one turn draws less.
+  const base = c.eval(`rallyInterest(${here})`);
+  assert.ok(c.eval("rallyInterest(states[codes.indexOf('WY')])") < base);
+  c.eval("g.m = 8");
+  assert.ok(c.eval(`rallyInterest(${here})`) > base);
+  c.eval("g.m = 0; g.rallied = { turn: g.t, states: ['PA'] }");
+  near(c.eval(`rallyInterest(${here})`) / base, 0.7);
+  c.eval("g.rallied.turn = g.t - 1");
+  near(c.eval(`rallyInterest(${here})`), base);
+
+  // Full houses help, near-empty ones hurt, and small rooms make no news.
+  assert.equal(c.eval(`[0, 1, 2].map((v) => rallyResult(v, ${here}, null, 1e6).news).join()`), "0,1,2");
+  assert.equal(c.eval(`[0, 1, 2].map((v) => rallyResult(v, ${here}, null, 100).news + 0).join()`), "0,-1,-2");
+  assert.equal(c.eval(`rallyResult(2, ${here}, null, 9000).news`), 0);
+  assert.equal(c.eval(`rallyResult(0, ${here}, null, 1e6).crowd`), 1500);
+  // The same small crowd moves the same number of voters or fewer in a bigger room.
+  assert.ok(c.eval(`rallyResult(0, ${here}, null, 1500).gain >= rallyResult(2, ${here}, null, 1500).gain`));
+
+  // A rally charges once, pays out what it says and can't be undone.
+  const before = c.eval("[g.cash, g.ap, g.fatigue]");
+  c.eval("var realRandom = Math.random; Math.random = () => 0.5; rallyStorm = () => false; var plan = rallyResult(2, states[stateIndex], undefined, rallyInterest(states[stateIndex])); rallyDesk(); holdRally(2); Math.random = realRandom");
+  assert.equal(before[0] - c.eval("g.cash"), c.eval("venueCost(2)"));
+  assert.equal(c.eval("g.ap + ' ' + g.fatigue"), before[1] - 1 + " " + (before[2] + 2));
+  near(c.eval("g.boost.PA"), c.eval("plan.gain"));
+  assert.equal(c.eval("g.m"), c.eval("plan.news"));
+  assert.equal(c.eval("lastActionUndo"), null);
+
+  // Bad weather halves an outdoor crowd and leaves the arena alone.
+  begin("WY");
+  c.eval("var calm = JSON.stringify(g)");
+  const crowd = (v, storm) => {
+    c.eval(`g = JSON.parse(calm); rallyStorm = () => ${storm}; Math.random = () => 0.5; holdRally(${v}); Math.random = realRandom`);
+    return c.eval("g.boost.WY");
+  };
+  assert.ok(Math.abs(crowd(1, true) / crowd(1, false) - 0.5) < 0.001);
+  near(crowd(2, true), crowd(2, false));
+  assert.ok(c.eval("states.every((s) => { const f = rallyForecast(s); return f.chance >= 0.05 && f.chance <= 0.6; })"));
+
+  // County rallies stay local. No money, no moves or a finished vote means no rally.
+  begin();
+  c.eval("choose(stateIndex, 0); rallyDesk(); holdRally(0)");
+  assert.equal(c.eval("Object.keys(g.boost).join() === states[stateIndex].cs[0].id"), true);
+  begin();
+  c.eval("g.cash = 0; holdRally(0); g.cash = 1e6; g.ap = 0; holdRally(0); g.ap = 4; holdRally(9); g.final.PA = poll(states[stateIndex]); holdRally(0)");
+  assert.equal(c.eval("Object.keys(g.boost).length"), 0);
+
+  // Older saves have no rally record.
+  begin();
+  c.eval("delete g.rallied; rallyDesk(); action(0); settle(); render()");
 });
 
 test("Focus groups give a rough read and messages carry the real effect", () => {

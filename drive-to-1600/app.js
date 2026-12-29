@@ -508,17 +508,18 @@ function action(i) {
     c = s.cs[county],
     k = c?.id || s.code;
   if (!g.ap || g.done || g.cash < cost(i)) return;
+  // A rally without a chosen venue uses the fairgrounds.
+  if (i === 0) return holdRally(1);
   const spent = cost(i);
   const raised = fundraiseAmount();
   const label = [
-    `Held rally in ${c ? c.name + ", " + s.code : s.name} · −${money(spent)}`,
+    "",
     `Ran TV ads in ${s.name} · −${money(spent)}`,
     `Opened field office in ${c ? c.name + ", " + s.code : s.name} · −${money(spent)}`,
     `Fundraised +${money(raised)}`,
   ][i];
   lastActionUndo =
     g.challenge === 4 ? null : { state: JSON.stringify(g), label };
-  if (i === 0) g.fatigue += 2;
   g.cash -= spent;
   g.ap--;
   if (i === 3) g.cash += raised;
@@ -530,19 +531,13 @@ function action(i) {
       showToast(label, g.challenge !== 4);
       return;
     }
-    g.boost[k] =
-      (g.boost[k] || 0) +
-      (i === 1
-        ? 0.024
-        : persuasion() * (c ? 0.09 : 0.013) *
-          (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0)));
   }
   render();
   showToast(label, g.challenge !== 4);
 }
 function cost(i) {
   return [
-    genCash(g.bg === 3 ? 50 : 100, 2),
+    venueCost(0),
     genCash(200 + states[stateIndex].ev * 20, 3),
     genCash(150, 2),
     0,
@@ -642,7 +637,7 @@ ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" i
 <select id=stateSelect style="font-size:17px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
 <select id=countySelect onchange="choose(stateIndex,+this.value)"><option value=-1>All counties (${s.cs.length})</option>${s.cs.map((x, i) => "<option value=" + i + " " + (i === county ? "selected" : "") + ">" + x.name + "</option>").join("")}</select>
 ${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}${rivalsHere.length ? `<p class=rivalHere>Also campaigning here: <b>${rivalsHere.map((p) => p.name).join(", ")}</b></p>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.ap} / ${g.staff.includes(0) ? 5 : 4} left${g.plans.length ? " · " + g.plans.length + " planned" : ""}</span></div><div class=actions>
-${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { const rallyPts = (persuasion() * (c ? 9 : 1.3) * (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0))).toFixed(1); return `<button onclick="action(${i})" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${[c ? "+" + rallyPts + " pts in county" : "+" + rallyPts + " pts statewide", tvInfo(s, null), c ? "Mobilize " + Math.round((g.bg === 0 ? 11 : 8) + teamBonus("field") * 100) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
+${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { return `<button onclick="${i ? `action(${i})` : "rallyDesk()"}" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${["Choose a venue. Bigger crowds move more voters", tvInfo(s, null), c ? "Mobilize " + Math.round((g.bg === 0 ? 11 : 8) + teamBonus("field") * 100) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : (i ? "" : "from ") + money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
 ${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}</aside></article></section>
 <footer class=row><b>${ps.some((r) => r.missing) ? "Projection using national support in unpolled states" : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
   localStorage.trail = JSON.stringify(g);
@@ -1045,6 +1040,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Hold rallies</h3><p>Choose a town square, the fairgrounds or an indoor arena. A full house at a bigger venue adds momentum, but one under half full costs you. Bad weather halves outdoor crowds. Rallies can’t be undone.</p>
 <h3>Hold focus groups</h3><p>Open Focus groups from the Polls &amp; Data menu to study six kinds of voters. You’ll see roughly how much they support you and which issue could move them, then you can run up to two messages. Early readings can be wrong.</p>
 <h3>Choose a running mate</h3><p>Open the vice president shortlist from the Coalition menu once voting starts. Vetting shows whether a rival has a hidden problem, and an interview shows how they’ll do in the vice presidential debate. You make the pick at the convention.</p>
 <h3>Hire senior staff</h3><p>Add a press secretary, a political director and up to two voter liaisons. Each has a strength, a drawback and a salary you pay every turn.</p>
@@ -2739,7 +2735,7 @@ function war() {
   const pollBlock = pollOrder(stateIndex);
   modal(
     "War room",
-    `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds two fatigue and three wear off each turn. At turn end, every three fatigue costs one momentum, up to two. Fatigue can’t pull momentum below −6.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
+    `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds one or two fatigue and three wear off each turn. At turn end, every three fatigue costs one momentum, up to two. Fatigue can’t pull momentum below −6.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
       `<h3>Campaign staff</h3><div class=warGrid>${join([0, 1, 2].map(warBtn))}</div>${button("Press secretary, political director & liaisons →", "staffDesk()")}` +
       (pollBlock ? `<hr>${pollBlock}` : "") +
       `<hr><h3>Operations &amp; fundraising</h3><div class=warGrid>${join([4, 5, 6, 7, 8, 9].map(warBtn))}</div>`,
