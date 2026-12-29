@@ -411,6 +411,63 @@ test("delegate allocation invariants across 51,000+ cases, threshold ties, and R
   assert.ok(checked >= 51000, "Expected >= 51,000 allocation cases, ran " + checked);
 });
 
+test("Democratic rivals who quit give up statewide delegates, and Republicans keep theirs", () => {
+  const c = loadGame();
+  const run = (party, rules) => c.eval(`(() => {
+    start(${party}, 0, 0, 15, 0, 0, 1, 1, false, { rules: ${rules}, season: true });
+    g.people.forEach((p, i) => (p.active = i < 2));
+    g.primary = { CA: { v: [400, 300, 100, 200, 0, 0, 0], a: [40, 30, 0, 30, 0, 0, 0], n: 1000, y: 400, q: 0.4, won: 40, rows: [] } };
+    const gains = releaseDelegates(2), r = g.primary.CA;
+    return { gains, a: r.a, won: r.won, total: sum(r.a, (x) => x) };
+  })()`);
+  const d = run(0, 0);
+  assert.equal(d.a[3], 20, "keeps district delegates");
+  assert.equal(d.total, 100);
+  assert.equal(d.won, d.a[0]);
+  assert.ok(d.gains[0] > d.gains[1] && d.gains[1] > 0 && d.gains[2] === 0, "only candidates at 15% gain");
+  assert.equal(d.gains[0] + d.gains[1], 10);
+  for (const [party, rules] of [[1, 0], [0, 2], [0, 3]]) assert.equal(run(party, rules).a[3], 30);
+});
+
+test("Democratic rivals far behind quit from Super Tuesday on", () => {
+  const c = loadGame();
+  const res = c.eval(`(() => {
+    const out = [];
+    for (let k = 0; k < 4; k++) {
+      start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true });
+      while (g.t < 12 && !g.convention) {
+        const t = g.t;
+        settle();
+        if (t < calendarPlan().superTurn) continue;
+        const a = totals(), top = Math.max(...a), left = g.people.filter((p) => p.active);
+        out.push({
+          left: left.length,
+          behind: g.people.filter((p, i) => p.active && a[i + 1] < top * fieldRules.behind).length,
+          kept: sum(a, (x) => x) === sum(Object.keys(g.primary), (code) => states[codes.indexOf(code)].del),
+          score: score() === a[0],
+        });
+      }
+    }
+    return out;
+  })()`);
+  assert.ok(res.length >= 4);
+  for (const x of res) assert.ok((x.left === 1 || !x.behind) && x.left >= 1 && x.kept && x.score, JSON.stringify(x));
+});
+
+test("winning the night weakens Democratic rivals only", () => {
+  const c = loadGame();
+  const cut = (party, won) => c.eval(`(() => {
+    start(${party}, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true });
+    const p = g.people[0], before = p.power;
+    rallyBehind([0, 0, 0, 0, 0, 0, 0], ${won});
+    return +(p.power / before).toFixed(4);
+  })()`);
+  assert.equal(cut(0, "[9, 5, 0, 0, 0, 0, 0]"), 0.95);
+  assert.equal(cut(0, "[5, 9, 0, 0, 0, 0, 0]"), 1);
+  assert.equal(cut(0, "[0, 0, 0, 0, 0, 0, 0]"), 1);
+  assert.equal(cut(1, "[9, 5, 0, 0, 0, 0, 0]"), 1);
+});
+
 test("contested convention resolves Labor-pledge endorsement chains and rival ties", () => {
   const c = loadGame();
   // Case A: Rival 2 endorsed Rival 0, player pledged Labor to Rival 0 -> player wins Ballot 1 with 2800!

@@ -95,6 +95,11 @@ const calendars2028 = [
 const classicPlan = { rounds: classicRounds, dates: classicDates, superTurn: 4, exits: [2, 3, 5, 7, 9], sweepTurn: 6 };
 // g.calendar is missing from older saves, which finish on the calendar they started with.
 const calendarPlan = () => (g.calendar === 2028 ? calendars2028[g.p] : classicPlan);
+// Democrats split every state's delegates, so the field has to thin for anyone to reach a majority.
+// `behind` is the share of the leader's delegates a rival needs to stay in after Super Tuesday.
+// `statewide` is the share of a state's delegates won statewide, which a candidate who quits gives up.
+// `rally` is the support each rival loses when you win the most delegates of the night.
+const fieldRules = { behind: 0.6, statewide: 0.35, rally: 0.05 };
 let rounds = classicRounds;
 let dates = classicDates;
 function calendarFor(seed, year) {
@@ -2103,6 +2108,33 @@ function locateCity(value) {
         }),
       ) || "<p>No matching city or county.</p>";
 }
+// Voters rally to a winner. Rivals gain this way in rivalSurge(), so you do too.
+function rallyBehind(before, after) {
+  if (!splitsDelegates()) return;
+  const won = after.map((x, i) => x - before[i]);
+  if (won[0] > 0 && leaderIndex(won) === 0) for (const p of g.people) if (p.active) p.power *= 1 - fieldRules.rally;
+}
+// Democrats divide delegates by vote share unless a custom rule gives each state to one winner.
+const splitsDelegates = () => !g.p && ![2, 3].includes(g.rules);
+// Real Democratic rules: when a candidate quits, their statewide delegates are divided again among
+// the candidates still running who reached 15% there. They keep the ones won in House districts.
+// Returns how many each candidate gained.
+function releaseDelegates(k) {
+  const gains = names().map(() => 0);
+  if (!splitsDelegates()) return gains;
+  for (const [code, r] of Object.entries(g.primary)) {
+    const free = Math.floor(r.a[k + 1] * fieldRules.statewide),
+      votes = r.v.map((x, i) => ((!i || g.people[i - 1]?.active) && x >= r.n * 0.15 ? x : 0));
+    if (!free || !sum(votes, (x) => x)) continue;
+    r.a[k + 1] -= free;
+    proportional(free, votes, 0, codes.indexOf(code)).forEach((x, i) => {
+      r.a[i] += x;
+      gains[i] += x;
+    });
+    r.won = r.a[0];
+  }
+  return gains;
+}
 const totals = () =>
   [0, ...g.people].map((_, i) => sum(Object.values(g.primary), (r) => r.a[i]));
 // One invitation per campaign round. Football dates are fictional campaign windows.
@@ -2939,6 +2971,7 @@ function settle() {
       report += "National campaign week · " + score() + " delegates. ";
     }
     let a = totals();
+    const night = a;
     if (g.t === 1) {
       g.people[5].active = true;
       recap.entry = "" + g.people[5].name + " enters the race.";
@@ -2965,26 +2998,30 @@ function settle() {
       p.endorse = endorsementChoice(p, allies);
       if (!p.endorse) g.m += 4;
       else g.people[p.endorse - 1].power *= 1.09;
-      const msg = p.name + " exits the race and endorses " + names()[p.endorse] + ".";
+      const gains = releaseDelegates(g.people.indexOf(p)),
+        freed = sum(gains, (x) => x);
+      a = totals();
+      recap.totalDel = score();
+      const msg =
+        p.name + " exits the race and endorses " + names()[p.endorse] + "." +
+        (freed ? ` ${freed === 1 ? "1 statewide delegate is" : fmt(freed) + " statewide delegates are"} divided again. You gain ${fmt(gains[0])}.` : "");
       recap.exit = recap.exit ? recap.exit + " " + msg : msg;
       report += p.name + " exits and endorses " + names()[p.endorse] + ". ";
     };
     const votedCount = Object.keys(g.primary).length;
     if (calendarPlan().exits.includes(g.t) && votedCount > 0) {
       dropRival();
-      // In proportional primaries after Super Tuesday, a trailing rival under 6% also drops out so fields consolidate naturally.
-      const awarded = sum(a, (x) => x);
-      const stillActive = g.people.filter((p) => p.active);
-      if (g.t >= calendarPlan().superTurn && !g.p && awarded > 0 && stillActive.length >= 3) {
-        const trailing = stillActive.sort(
-          (x, y) => a[g.people.indexOf(x) + 1] - a[g.people.indexOf(y) + 1],
-        )[0];
-        if (a[g.people.indexOf(trailing) + 1] / awarded < 0.06) dropRival();
-      }
+    }
+    // Once Super Tuesday votes, Democratic rivals too far behind to win quit, as they do in real life.
+    if (splitsDelegates() && votedCount && g.t >= calendarPlan().superTurn) {
+      const behind = () =>
+        g.people.filter((p, i) => p.active && a[i + 1] < Math.max(...a) * fieldRules.behind).length;
+      while (behind() && g.people.filter((p) => p.active).length > 1) dropRival();
     }
     const next = rounds[g.t + 1]?.length ? rounds[g.t + 1] : codes;
     if (g.rivals) {
-      rivalSurge(delegatesBefore, a);
+      rivalSurge(delegatesBefore, night);
+      rallyBehind(delegatesBefore, night);
       planRivals(next);
     } else for (let p of g.people.filter((p) => p.active)) {
       delete p.target;
@@ -4897,7 +4934,7 @@ function menuHelp() {
     `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
  <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
  <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. All polling is simulated.</p>
- <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Tied Republican winners split the award evenly, with a draw for any remainder. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
+ <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Tied Republican winners split the award evenly, with a draw for any remainder. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. When a Democrat quits, their statewide delegates are divided again among those still running. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
  ${button("Back to menu", "dialog.close()")}`,
   );
 }
