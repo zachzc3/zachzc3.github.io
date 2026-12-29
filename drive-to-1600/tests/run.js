@@ -583,6 +583,23 @@ test("The year before the primaries runs month by month, and skipping it changes
   }
 });
 
+test("Quick-start candidates begin close together, and a third party-line issue adds less", () => {
+  const c = loadGame();
+  // Set-up as the form would build it, on the same map and with the same rivals.
+  c.eval(`var lane = (party, a, signatures) => { start(party, 0, 0, 15, 0, 0, 1, campaignTypes[party][a][1], false, { archetype: a, signatures: signatures || laneIssues[party][a].map(([issue, side]) => ({ issue, side })), platform: issues.map((_, i) => (signatures || laneIssues[party][a].map(([issue, side]) => ({ issue, side }))).find((x) => x.issue === i)?.side || 0) }); return runupPolls()[0]; }`);
+  const [mainD, prog, mainR, cons] = [[0, 1], [0, 2], [1, 1], [1, 2]].map(([p, a]) => c.eval(`lane(${p}, ${a})`));
+  assert.ok(Math.abs(prog - mainD) < 0.015, `Progressive ${prog} is close to Mainstream ${mainD}`);
+  assert.ok(Math.abs(cons - mainR) < 0.03, `Conservative ${cons} is close to Mainstream ${mainR}`);
+  // The third pick on the party line is worth less, whichever issue it is. The fall cost stays the same.
+  c.eval("var trio = [1, 5, 0].map((issue) => ({ issue, side: -1 }))");
+  const worth = (i, fall) => c.eval(`issueBase(trio[${i}], ${fall}, 0, trio)`);
+  assert.equal(worth(0, false), worth(1, false));
+  assert.ok(worth(2, false) > 0 && worth(2, false) < worth(0, false) / 2);
+  assert.equal(worth(2, true), worth(0, true));
+  // Taking the other side of an issue still costs the full amount.
+  assert.equal(c.eval("issueBase({ issue: 2, side: 1 }, false, 0, [...trio, { issue: 2, side: 1 }])"), c.eval("-issueWeight.primary"));
+});
+
 test("The fall budget costs money but no actions, and stops when you run out", () => {
   const c = loadGame();
   c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.t = 11; g.primary = { CA: { v: [9, 0, 0, 0, 0, 0, 0], a: [9999, 0, 0, 0, 0, 0, 0], n: 9, y: 9, q: 1, won: 9999, rows: [] } }");
@@ -2422,7 +2439,8 @@ test("Career age limits and launch preview preserve an active campaign", () => {
   c.eval("start(); const originalGame=g, savedTrail=localStorage.trail, draft=[0,0,1,15,0,0,1,1,false,{seed:77}], projection=forecastDraft(draft)");
   assert.ok(c.eval("g===originalGame && localStorage.trail===savedTrail"));
   c.eval("start(...draft)");
-  assert.ok(c.eval("projection.cash===g.cash && projection.poll===nationwide().q"));
+  // Each campaign draws its own political climate, which can move one respondent in a sample of 4,500.
+  assert.ok(c.eval("projection.cash===g.cash && Math.abs(projection.poll-nationwide().q)<0.001"));
 });
 
 test("Résumé sets age and families survive saves, growth and older campaigns", () => {

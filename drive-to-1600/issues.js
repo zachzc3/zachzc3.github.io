@@ -2,7 +2,7 @@
 const signatureLimit = 3;
 // Support points. A party-line stance rallies the base in primaries with a smaller November trade-off,
 // plus strong local county alignment and a +5% fundraising boost per unbroken issue.
-const issueWeight = { primary: 1.1, general: 0.45, local: 1.4, broken: 1.8 };
+const issueWeight = { primary: 1.1, general: 0.45, local: 1.4, broken: 1.8, third: 0.3 };
 // Default signature stances for each party & political lane (indices match campaignTypes).
 const laneIssues = [
   [
@@ -77,12 +77,15 @@ function issueLean(c, i) {
 }
 const partyLine = (party, { issue, side }) =>
   democraticSide[issue] * side * (party ? -1 : 1);
-// National effect in points, before any county differences.
-const issueBase = (pick, inGeneral, party) =>
+// A third party-line issue tells primary voters little they didn't know, so it adds only a share of the usual gain.
+const issueShare = (pick, party, list) =>
+  (list || []).filter((x) => !x.broken && partyLine(party, x) > 0).findIndex((x) => x.issue === pick.issue) >= 2 ? issueWeight.third : 1;
+// National effect in points, before any county differences. list holds every issue picked, in order.
+const issueBase = (pick, inGeneral, party, list = g?.signatures) =>
   pick.broken
     ? -issueWeight.broken
     : partyLine(party, pick) *
-      (inGeneral ? -issueWeight.general : issueWeight.primary);
+      (inGeneral ? -issueWeight.general : issueWeight.primary * issueShare(pick, party, list));
 const signatureOn = (i) => g.signatures?.find((x) => x.issue === i);
 // Broken picks still replace ordinary alignment, but lose debate privileges.
 const activeSignature = (i) => g.signatures?.some(x => x.issue === i && !x.broken);
@@ -135,8 +138,8 @@ const pts = (n) =>
   plusMinus(n, Math.abs(n % 1) > 0.01 ? (Math.abs((n * 10) % 1) > 0.01 ? 2 : 1) : 0) +
   (Math.abs(n) === 1 ? " pt" : " pts");
 function issueTags(pick, party) {
-  const primary = issueBase(pick, false, party),
-    fall = issueBase(pick, true, party);
+  const primary = issueBase(pick, false, party, issuePicks),
+    fall = issueBase(pick, true, party, issuePicks);
   if (!primary) return '<em class=good>Coalition issue · +5% fundraising</em>';
   return `<em class="${primary > 0 ? "good" : "bad"}">${pts(primary)} in primaries</em><em class="${fall > 0 ? "good" : "bad"}">${pts(fall)} in November</em>`;
 }
@@ -194,7 +197,7 @@ function showIssues() {
       ? `<div class=tags>${issueTags(pick, party)}</div>${issueStates(pick)}`
       : "";
   });
-  const total = (fall) => Number(sum(issuePicks, (x) => issueBase(x, fall, party)).toFixed(2));
+  const total = (fall) => Number(sum(issuePicks, (x) => issueBase(x, fall, party, issuePicks)).toFixed(2));
   const fundPct = issuePicks.length * 5;
   const actions = `<span class=issueActs><button type=button class=link onclick="seedLaneIssues(true)">Match lane</button>${issuePicks.length ? ' · <button type=button class=link onclick="clearIssues()">Clear</button>' : ""}</span>`;
   $("#issueSummary").innerHTML = issuePicks.length

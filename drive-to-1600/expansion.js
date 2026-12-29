@@ -1857,8 +1857,8 @@ function withdrawDeal(k) {
 const campaignTypes = [
   [
     ["Moderate", 0, -1, 1.2, "swing"],
-    ["Mainstream Democrat", 1, 0, 0, "broad"],
-    ["Progressive", 2, 1, -0.5, "urban"],
+    ["Mainstream Democrat", 1, 0.4, 0, "broad"],
+    ["Progressive", 2, -0.3, -0.8, "urban"],
     ["Social Democrat", 2, 1.4, -1, "workers"],
     ["Labor Democrat", 1, 0.4, 0.2, "workers"],
     ["Blue Dog Democrat", 0, -1.2, 0.8, "rural"],
@@ -1866,7 +1866,7 @@ const campaignTypes = [
   [
     ["Moderate", 0, -1, 1.2, "swing"],
     ["Mainstream Republican", 1, 0, 0, "broad"],
-    ["Conservative", 2, 0.6, 0, "faith"],
+    ["Conservative", 2, 1.2, 0, "faith"],
     ["MAGA", 2, 1.5, -1, "rural"],
     ["Nationalist", 2, 1.1, -0.8, "workers"],
     ["Compassionate Conservative", 1, -0.3, 0.6, "faith"],
@@ -2049,10 +2049,11 @@ const quickPicks = [
     party: 0,
     archetype: 2,
     career: [[3, 8]],
+    standing: 2,
     background: 0,
     home: "NV",
     town: "Clark",
-    pitch: "Nevada activist. Volunteers turn out more voters.",
+    pitch: "Nevada activist and outsider. Less money, but volunteers turn out more voters.",
   },
   {
     name: "Casey Whitfield",
@@ -2112,6 +2113,7 @@ function quickLaunch(i, confirmed = false) {
   $("#ideology").selectedIndex = q.archetype;
   if (typeof seedLaneIssues === "function") seedLaneIssues(true);
   $("#background").selectedIndex = q.background;
+  $("#standing").selectedIndex = q.standing ?? 1;
   careerPath = dateCareer(q.career);
   $("#origin").value = String(home);
   towns();
