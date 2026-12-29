@@ -203,7 +203,7 @@ const genCash = (k, mult = 4, year) =>
 const sigFundBonus = () =>
   1 + 0.05 * (g?.signatures?.filter((x) => !x.broken).length || 0);
 const fundraiseAmount = () =>
-  Math.round(genCash((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100, 4) * sigFundBonus() * teamBonus("donors", 1));
+  Math.round(genCash((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100, 4) * sigFundBonus() * teamBonus("donors", 1) * ownDonors());
 const pacAmount = () => Math.round(genCash(1000, 4) * teamBonus("donors", 1));
 const warPrice = (i) =>
   i === 8 ? genCash(prices[i], 3) : scaleCash(prices[i]);
@@ -391,6 +391,7 @@ function campaignEffects() {
       standings[g.standing ?? 1][2] * Math.max(0, 1 - g.t / 6) +
       g.m * 0.002 +
       fundsSupport() +
+      ownSupport() +
       shadySupport() +
       fallSupport() +
       rivalSupport() +
@@ -3057,7 +3058,7 @@ function settle() {
     "Finance scandal",
   ];
   let event =
-    (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news") + bookRisk() + launchRisk(), 0.15, 0.9) ? 2 : 0) +
+    (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news") + bookRisk() + launchRisk() + ownNews(), 0.15, 0.9) ? 2 : 0) +
     Math.floor(Math.random() * 2);
   const softened = event > 1 && g.staff.includes(2);
   const rawDelta = [2, 3, -2, -3][event] + (softened ? 2 : 0);
@@ -4013,6 +4014,7 @@ function nextChapter() {
       "</p>" +
       (g.won && company(g.person, g.year) ? groupPortrait(g.person, currentAge(), g.look, g.year) + `<p>${g.name} celebrates with ${company(g.person, g.year)}.</p>` : "") +
       (g.moodResult && general() ? "<p>" + g.moodResult + "</p>" : "") +
+      (betResult() ? "<p>" + betResult() + "</p>" : "") +
       (g.scenario?.year===g.year ? "<p>"+g.scenario.title+" · "+(g.scenario.complete?"Challenge complete":"Challenge missed")+"</p>" : "") +
       button("Presidential library","careerLibrary()") +
       (g.won
@@ -4082,6 +4084,8 @@ function roster() {
   );
 }
 function cycle(bonus = 0, skipArchive = false) {
+  const lastWallet = g.wallet,
+    lastWon = !!g.won || !!g.gov;
   vacateOwnSeat();
   catchUpCongress(true);
   settleWhiteHouse(general() && g.done);
@@ -4145,6 +4149,7 @@ function cycle(bonus = 0, skipArchive = false) {
     surprise: null,
     book: null,
     funds: null,
+    wallet: null,
     shady: null,
     fall: null,
     launchDay: null,
@@ -4162,6 +4167,7 @@ function cycle(bonus = 0, skipArchive = false) {
     g.third = g.third || 1;
     g.cash += scaleCash(12000, g.year);
   }
+  nextWallet(lastWallet, lastWon);
   g.oppoCount = 0;
   g.oppoTurn = null;
   g.debatedTopics = [];

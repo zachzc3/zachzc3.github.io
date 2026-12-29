@@ -761,7 +761,7 @@ function moreTools() {
     hqItem("Campaign staff" + (teamSize() ? " · " + teamSize() : ""), "Press secretary, political director & liaisons", "staffDesk()"),
     hqItem("War room", "Operations, research, fatigue & polls", "war()"),
     fallOpen() ? hqItem("Fall budget" + (fallCost() ? ` · ${money(fallCost())} a turn` : " · Not set"), "Ads, turnout & replies that run every turn", "fallDesk()", fallCost() ? "" : "hqUrgent") : "",
-    fundsOpen() ? hqItem("Campaign money" + (g.funds?.loan ? " · Loan" : ""), "Loans, donor events & published polls", "fundsDesk()") : "",
+    fundsOpen() ? hqItem("Campaign money" + (g.funds?.loan ? " · Loan" : ""), "Personal money, loans & donor events", "fundsDesk()") : "",
     shadyWorth() ? hqItem("Murky money", "Offers you took and what came out", "shadyDesk()") : "",
     hqItem("Policy platform", "Review or revise 10 issue stances", "platform()"),
     !general() && g.rules === 4
@@ -1186,6 +1186,7 @@ function announceRun() {
     planCash(g.launchPlan, g.year) +
     (typeof spouseCashBonus === "function" ? spouseCashBonus(g.person, g.year) : 0);
   g.m += (g.dossier?.momentum||0) + r[3] + moneyEffect("momentum");
+  g.wallet = newWallet(g.launchPlan);
   applyLaunch(g.launchPlan);
   g.lastStop = place;
   g.announcement = launchHeadline(g.launchPlan);
@@ -2293,11 +2294,11 @@ const moneyPolicies = [
   },
   {
     title: "Self-funding",
-    about: "How much of your savings goes into the campaign?",
+    about: "How much of your savings goes in at launch? You can add the rest later. The more you put in, the more it looks like you’re buying the race.",
     options: [
-      ["Keep it separate", "Spends no personal money", { own: 0, risk: -4 }, ""],
+      ["Keep it separate", "Spends no personal money", { own: 0 }, ""],
       ["Put in half", "Puts in half of personal savings", { own: 0.5 }, ""],
-      ["Go all in", "Puts in all personal savings", { own: 1, risk: 5 }, ""],
+      ["Go all in", "Puts in all personal savings", { own: 1 }, ""],
     ],
   },
   {
@@ -2320,7 +2321,7 @@ const moneyPolicies = [
     ],
   },
 ];
-const defaultMoney = [1, 1, 1, 1, 0];
+const defaultMoney = [1, 1, 0, 1, 0];
 let moneyChoice = defaultMoney.slice();
 const moneyEffect = (kind, picks = g.launchPlan?.money || defaultMoney) =>
   moneyPolicies.reduce((n, p, i) => n + (p.options[picks[i] ?? defaultMoney[i]][2][kind] || 0), 0);
@@ -2378,10 +2379,10 @@ function moneyNote() {
 }
 // Names a risky money policy behind a finance scandal.
 function scandalCause() {
-  const [pac, , own, taxes] = g.launchPlan?.money || defaultMoney,
+  const [pac, , , taxes] = g.launchPlan?.money || defaultMoney,
     causes = [
       pac === 2 && "Reporters trace who funds your super PAC.",
-      own === 2 && "Critics say you are buying the election.",
+      buysElection() && "Critics say you are buying the election.",
       taxes === 2 && "Reporters keep asking for your tax returns.",
     ].filter(Boolean);
   return causes.length ? causes[Math.floor(Math.random() * causes.length)] : "";
@@ -2389,6 +2390,9 @@ function scandalCause() {
 const effectTags = (f, savings, yr = runYear()) =>
   [
     f.own != null && [f.own ? "+" + money(Math.round(savings * f.own)) + " campaign cash" : "No cash added", !!f.own],
+    f.own && ownPoints(savings * f.own, yr) >= 0.05 && ["−" + ownPoints(savings * f.own, yr).toFixed(1) + " pts all campaign", false],
+    f.own && ownRisk(savings * f.own, yr) >= 0.005 && [plusMinus(Math.round(ownRisk(savings * f.own, yr) * 100)) + "% bad news chance", false],
+    f.own && ownDonors(0) - ownDonors(savings * f.own, yr) >= 0.005 && ["−" + Math.round((1 - ownDonors(savings * f.own, yr)) * 100) + "% from donors", false],
     f.savings && [(f.savings > 0 ? "+" : "−") + pay(Math.abs(f.savings)) + " savings", f.savings > 0],
     f.start && [(f.start > 0 ? "+" : "−") + money(scaleCash(Math.abs(f.start), yr)) + " at launch", f.start > 0],
     f.turn && [(f.turn > 0 ? "+" : "−") + money(scaleCash(Math.abs(f.turn), yr)) + " each turn", f.turn > 0],
@@ -2441,7 +2445,7 @@ function showMoney(plan, funds) {
     baseTurn = difficultyTurnBase[$("#challenge")?.selectedIndex ?? 2],
     netTurn = scaleCash(baseTurn + moneyEffect("turn", moneyChoice), yr);
   $("#moneySummary").innerHTML =
-    `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>${netTurn >= 0 ? "+" + money(netTurn) : "−" + money(Math.abs(netTurn))}</b> each turn (×4 in general)</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(newsRisk(careerTraits(plan.career), moneyChoice) * 100)}%</b> chance of bad news</span>`;
+    `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>${netTurn >= 0 ? "+" + money(netTurn) : "−" + money(Math.abs(netTurn))}</b> each turn (×4 in general)</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(clamp(newsRisk(careerTraits(plan.career), moneyChoice) + ownRisk(savings * moneyEffect("own", moneyChoice), yr), 0.15, 0.9) * 100)}%</b> chance of bad news</span>`;
 }
 // Experience, authenticity and baggage from 0 to 100. Null for careers played out in the game and older saves.
 function careerTraits(path) {

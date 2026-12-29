@@ -34,6 +34,7 @@ const scripts = [
   "surprise.js",
   "tour.js",
   "funds.js",
+  "wealth.js",
   "shady.js",
   "launchday.js",
   "coalition-data.js",
@@ -186,7 +187,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 33, "Expected 33 versioned assets in index.html");
+  assert.equal(matches.length, 34, "Expected 34 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -485,6 +486,41 @@ test("Fall polls start in the usual battlegrounds and reach every state by Octob
   assert.ok(c.eval("surveyEstimate(states[codes.indexOf('WY')]).q < 0.4 && surveyEstimate(states[codes.indexOf('MA')]).q > 0.5"));
   c.eval("g.t = 17");
   assert.ok(c.eval("surveyWave(states[codes.indexOf('PA')]).reports.length === 3 && [12, 14, 16].every((t) => ((g.t = t), surveyControls().includes('Simulated polls')))"));
+});
+
+test("Personal money buys something real, and costs more the more you put in", () => {
+  const c = loadGame(), plain = (x) => JSON.parse(JSON.stringify(x));
+  c.eval(`var mine = (savings, own = 0) => { start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, launchPlan: { resume: 0, place: 15, county: 0, timing: 1, money: [1, 1, own, 1, 0], savings, account: { label: "Salary saver", assets: 0, home: 80, debt: 0 } } }); if (!g.wallet) announceRun(); g.midterm = null; g.convention = false; g.opening = false; g.firstReleases = true; g.t = 1; g.ap = 4; dialog.close(); }`);
+  // Launch money leaves your savings, and a modest sum costs you nothing.
+  c.eval("mine(170, 2)");
+  assert.deepEqual(plain(c.eval("({ left: g.wallet.left, home: g.wallet.home, put: g.wallet.put })")), { left: 0, home: 80, put: 170 });
+  assert.ok(c.eval("ownSupport() > -0.0001 && ownNews() < 0.001 && ownDonors() > 0.999"));
+  // A fortune does cost you, up to a limit.
+  c.eval("mine(90000, 0); var before = g.cash, gift = fundraiseAmount(); putIn(1)");
+  assert.equal(c.eval("g.cash - before"), 90000);
+  assert.equal(c.eval("g.wallet.left"), 0);
+  assert.ok(c.eval("ownSupport() < -0.002 && ownNews() > 0.05 && fundraiseAmount() < gift && buysElection()"));
+  assert.equal(c.eval("putIn(1); g.cash - before"), 90000, "You can't put in the same money twice");
+  // The nomination settles half of it.
+  assert.ok(c.eval("var worst = ownSupport(); forgetHalf(); ownSupport() > worst"));
+  // An ad blitz uses your money, not the campaign's, and runs once a turn without an action.
+  c.eval("mine(90000, 0); var cash1 = g.cash, moves1 = g.ap, there = blitzStates().map((s) => s.code), lift = g.boost[there[0]] || 0; ownBlitz(); ownBlitz()");
+  assert.equal(c.eval("g.wallet.put"), c.eval("blitzPrice()"));
+  assert.equal(c.eval("g.cash === cash1 && g.ap === moves1 && g.boost[there[0]] > lift && there.length <= 4"), true);
+  assert.equal(c.eval("canBet()"), false, "A rich candidate risks nothing by betting");
+  // Betting everything costs an action, happens once, and hurts the next run if you lose.
+  c.eval("mine(170, 0); var cash2 = g.cash, m2 = g.m; betEverything(); betEverything()");
+  assert.equal(c.eval("g.cash - cash2"), c.eval("250 + betRaise()"));
+  assert.deepEqual(plain(c.eval("[g.m - m2, g.ap, g.wallet.left, g.wallet.home]")), [3, 3, 0, 0]);
+  assert.ok(c.eval("ownMoneyPart().includes('bet everything on this race')") && c.eval("betResult().startsWith('You lose')"));
+  c.eval("g.done = true; cycle()");
+  assert.equal(c.eval("g.cash"), c.eval("scaleCash(4200) - scaleCash(600)"));
+  assert.deepEqual(plain(c.eval("[g.m, g.wallet.left, g.wallet.put, !!g.wallet.bet]")), [-2, 150, 0, false]);
+  // Older saves have no wallet and pay nothing until they use one.
+  c.eval("mine(90000, 2); delete g.wallet");
+  assert.ok(c.eval("ownSupport() === 0 || Object.is(ownSupport(), -0)") && c.eval("ownNews() === 0 && ownDonors() === 1"));
+  c.eval("fundsDesk()");
+  assert.equal(c.eval("g.wallet.left + g.wallet.put"), 0);
 });
 
 test("The fall budget costs money but no actions, and stops when you run out", () => {
@@ -863,7 +899,7 @@ test("Rivals plan ahead, answer you, attack the leader and scale with difficulty
   begin(5);
   assert.ok(c.eval("g.people.every((p) => rivalStyle(p).good && rivalStyle(p).bad)"));
   assert.equal(c.eval("new Set(g.people.map((p) => p.character)).size"), 6, "A new field has six different styles");
-  assert.ok(c.eval("Math.random = () => 0; var elder = g.people.find((p) => p.character === 'Party elder'); elder.exposed = true; elder.active = true; elder.power = 1; planRivals(codes); elder.power") >= 1);
+  assert.ok(c.eval("Math.random = () => 0; var elder = g.people.find((p) => p.character === 'Party elder'); elder.exposed = true; elder.active = true; elder.power = 1; var others = g.people.filter((p) => p !== elder && p.active); others.forEach((p) => (p.active = false)); planRivals(codes); others.forEach((p) => (p.active = true)); elder.power") >= 1);
   // Plans name a state that votes next, and the state counts for more while they work it.
   c.eval("var next = rounds[4].length ? rounds[4] : codes; Math.random = () => 0.99; planRivals(next)");
   assert.ok(c.eval("g.people.filter((p) => p.active && p.play !== 'attack').every((p) => next.includes(p.target) && rivalPush(p, p.target) > 0 && !rivalPush(p, 'zz'))"));

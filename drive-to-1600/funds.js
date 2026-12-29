@@ -44,7 +44,7 @@ function repayLoan() {
 // Donor events. The more time you spend with big donors, the more out of touch you look.
 const eventRaise = (i) => {
   const big = donorEvents[i].big ? ((g.launchPlan?.money || defaultMoney)[1] === 2 ? 1.2 : 1) * teamBonus("donors", 1) : 1;
-  return Math.round(genCash(donorEvents[i].raise, 4) * big);
+  return Math.round(genCash(donorEvents[i].raise, 4) * big * ownDonors());
 };
 // Voters mind more when they want change: up to 2.5 times as much when the president is very unpopular.
 const changeMood = () => (g.mood ? 1 + clamp((moodRules.neutral - g.mood.approval) / 8, 0, 1.5) : 1);
@@ -154,6 +154,7 @@ function fundsDesk(note = "") {
      return `<div class=venue><b>${x.name}</b><p>${x.note}</p><p class=good>+${money(eventRaise(i))}</p>${x.big && smallDonorsOnly() ? "<p class=bad>Ruled out by your small-donor pledge</p>" : `<p class=${x.step < 0 ? "good" : "bad"}>${x.step < 0 ? `${-x.step} steps back in touch` : `${x.step} step${x.step === 1 ? "" : "s"} out of touch`}${Math.abs(change) >= 0.05 ? `, ${plusMinus(-change, 1)} points` : ""}</p>`}${label(button("Host it", `hostEvent(${i})`, !canHost(i)), `Host a ${x.name.toLowerCase()}`)}</div>`;
    })
    .join("")}</div>
+ ${ownMoneyPart()}
  <h3>Loans</h3>${loanPart}
  <h3>Publish your own poll</h3><p>Free, once per turn, if a private poll from this turn has you ahead. After the turn, that state’s vote or an independent poll checks it. If you’re behind, you lose ${fundRules.wrong} momentum and donors trust your next polls half as much.</p>
  ${g.funds?.poll ? `<p><b>You published a poll of ${states[codes.indexOf(g.funds.poll.code)].name} this turn.</b></p>` : ""}${polls.length

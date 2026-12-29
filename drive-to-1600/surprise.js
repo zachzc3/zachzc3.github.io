@@ -16,10 +16,10 @@ const surpriseOpen = () => !!g.surprise && !g.surprise.answer && general() && g.
 const holdsPresidency = () => (g.role === 3 || g.presidentParty == null ? 0 : g.presidentParty === g.p ? 1 : -1);
 
 function surpriseStories() {
-  const [pac, , own, taxes] = g.launchPlan?.money || defaultMoney;
+  const [pac, , , taxes] = g.launchPlan?.money || defaultMoney;
   return [
     pac === 2 && "Leaked emails show a donor to your super PAC asking for favors",
-    own === 2 && "A former partner says you hid losses from your investors",
+    buysElection() && "A former partner says you hid losses from your investors",
     taxes === 2 && "Someone leaks the tax returns you wouldn’t release",
     g.book?.kind === 2 && "An old friend says your memoir left out the worst part",
     "A former aide releases a recording of you mocking voters",

@@ -47,6 +47,7 @@ const fallTurnout = (code) => (general() && g.fall?.votes?.[code]) || 0;
 const fallShield = () => (fallLevel("answer") ? 1 - fallPrograms.answer.cut[fallLevel("answer") - 1] : 1);
 
 function startFall() {
+  forgetHalf();
   g.fall = { plan: {}, national: 0, votes: {}, aired: {}, seen: false };
 }
 function setFall(key, level) {
