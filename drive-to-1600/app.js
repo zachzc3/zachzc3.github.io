@@ -3468,9 +3468,9 @@ function seatLean(s, year) {
   const lean = 0.5 * prior + 0.5 * (g.p ? 1 - presidential : presidential);
   return lean + (g.gov && year > g.year ? (g.approval - 54) * 0.005 * (g.p ? -1 : 1) : 0);
 }
-function electSeat(x, seat, lean, year) {
+function electSeat(x, seat, lean, year, district = -1) {
   const [luck, names] = { 0: [0, 0], 1: [7, 131], 2: [5, 87], 3: [9, 173] }[year % 4];
-  const vote =
+  const vote = district >= 0 && houseMapChosen() != null ? districtVote(x.code, district, lean, seat, x.party, luck) :
     lean +
     (x.party === "R" ? -0.09 : 0.09) +
     noise(seat * 11 + luck) * (x.role.startsWith("House") ? 0.56 : 0.32);
@@ -3514,7 +3514,7 @@ function downBallot(midterm = false) {
       let seat = n++;
       let house = x.role.startsWith("House"),
         senate = x.role === "Senator";
-      if (seatUp(x, j, year)) electSeat(x, seat, lean, year);
+      if (seatUp(x, j, year)) electSeat(x, seat, lean, year, house ? j - g.offices[i].findIndex((o) => o.role.startsWith("House")) : -1);
       if (house || senate)
         g.legislators.push({ ...x, lean: Math.random(), loyal: Math.random() });
     }

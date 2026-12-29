@@ -37,6 +37,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `mood.js`: the president's approval, your distance from the president and late deciders
 - `midterm.js`: the midterm election night that opens a campaign
 - `insider.js`: influence over the party calendar, convention city and debate rules
+- `housemap.js`, `house-data.js`, `house-shapes.json`: House district maps
 - `ownrace.js`: the candidate's own seat on midterm night
 - `staff.js`: senior staff, voter liaisons and payroll
 - `ticket.js`: vice presidential shortlist, vetting and the running mate’s fall news

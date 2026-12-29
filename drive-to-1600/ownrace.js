@@ -75,8 +75,9 @@ function ownDistrict(lead) {
   const own = g.midterm.own,
     code = states[g.origin].code;
   if (own.kind !== "H" || !g.realStart) return null;
-  const row = midtermHouse[code][own.up.indexOf(own.j)];
-  return (row ? row[2] : isBlue(ownSeats()[own.j].party) ? 30 : -30) + lead - midtermRules.real2026;
+  const n = own.up.indexOf(own.j),
+    row = midtermHouse[code][n];
+  return (row || houseMapChosen() ? districtMargin(code, n) : isBlue(ownSeats()[own.j].party) ? 30 : -30) + lead - midtermRules.real2026;
 }
 const averageLead = () => (g.presidentParty === 0 ? 1 : -1) * midtermRules.average;
 const forecastText = (x) => (Math.abs(x) < 1 ? "a toss-up" : `you ${x > 0 ? "ahead" : "behind"} by about ${Math.round(Math.abs(x))}`);

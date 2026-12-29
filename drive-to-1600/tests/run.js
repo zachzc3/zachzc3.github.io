@@ -23,6 +23,8 @@ const scripts = [
   "stage.js",
   "mood.js",
   "midterm-data.js",
+  "house-data.js",
+  "housemap.js",
   "midterm.js",
   "ownrace.js",
   "staff.js",
@@ -181,7 +183,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 28, "Expected 28 versioned assets in index.html");
+  assert.equal(matches.length, 30, "Expected 30 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -1754,6 +1756,68 @@ test("The opening midterm sets Congress, governors and the president's approval"
   assert.equal(c.eval("g.midterm"), undefined);
   c.eval("startWithMidterm(0, 0, 0, 15, 0, 1, 1, 1, false, {})");
   assert.equal(c.eval("g.midterm"), undefined);
+});
+
+test("House maps redraw the districts without changing the voters", () => {
+  const c = loadGame();
+  const open = (party = 0, more = "") => c.eval(`startWithMidterm(${party}, 0, 0, 15, 0, 0, 1, 1, false, {${more}})`);
+  const seats = () => c.eval("chamber('H').seats.join()");
+  open();
+  assert.equal(c.eval("g.houseMap"), 0, "Campaigns start on the real lines");
+  // Every map covers the same 435 seats, and each state keeps its voters.
+  assert.equal(c.eval("Object.entries(midtermHouse).filter(([s, rows]) => houseLeans[s].length !== 4 || houseLeans[s].some((m) => m.length !== rows.length || m.some((x) => !(x > 1 && x < 99)))).length"), 0);
+  assert.equal(c.eval("Object.values(houseLeans).flatMap((m) => m[0]).length"), 435);
+  const mean = (m) => c.eval(`Object.values(houseLeans).flatMap((x) => x[${m}]).reduce((a, b) => a + b) / 435`);
+  for (const m of [1, 2, 3]) assert.ok(Math.abs(mean(m) - mean(0)) < 1.5, "The average district stays close");
+  // The real lines still give the real result, and a map's forecast matches the night it produces.
+  const count = (m) => c.eval(`(() => { const x = houseMapSeats(${m}, midtermRules.real2026); return x.blue + "," + x.red; })()`);
+  assert.equal(count(0), "260,175");
+  const forecast = [0, 1, 2, 3].map(count);
+  forecast.forEach((expected, m) => {
+    open();
+    c.eval(`pickHouseMap(${m}); playMidterm(true); finishMidtermCount()`);
+    assert.equal(seats(), expected);
+    assert.equal(c.eval("chamber('S').seats.join() + ' ' + chamber('G').seats.join()"), "56,44 30,20", "Statewide races don't change");
+    assert.equal(c.eval("g.midterm.races.filter((r) => r.margin != null && isBlue(r.party) !== r.margin > 0).length"), 0);
+    assert.equal(c.eval("g.midterm.races.filter((r) => g.offices[codes.indexOf(r.code)][r.j].name !== r.name).length"), 0);
+    c.eval("pickHouseMap((g.houseMap + 1) % 4)");
+    assert.equal(c.eval("g.houseMap"), m, "The map is fixed once voting starts");
+    c.eval("finishMidterm(); midtermArchive()");
+    assert.equal(loadGame(c.eval("JSON.stringify(g)")).eval("houseMapChosen()"), m);
+  });
+  // A wave can overwhelm lines built for a normal year, so compare the maps with the national vote tied.
+  open();
+  const blue = [0, 1, 2, 3].map((m) => c.eval(`houseMapSeats(${m}, 0).blue`));
+  assert.ok(blue[2] > blue[1] && blue[1] > blue[3], "Each party's lines help that party: " + blue);
+  // Later House elections follow the districts too.
+  const later = (m) => {
+    open();
+    return c.eval(`pickHouseMap(${m}); playMidterm(true); finishMidterm(); downBallot(); g.house`);
+  };
+  const results = [0, 1, 2, 3].map(later);
+  assert.ok(results[2] > results[3] + 20, "The map still counts in 2028: " + results);
+  assert.equal(c.eval("g.legislators.filter((x) => x.role.startsWith('House')).length"), 435);
+  // A House candidate's own forecast moves with the district.
+  open(0, 'name: "Pat Doe", launchPlan: { resume: 4, career: null, place: 0, county: 0, timing: 0 }');
+  const own = [0, 1, 2, 3].map((m) => c.eval(`pickHouseMap(${m}); ownDistrict(midtermRules.real2026)`));
+  assert.ok(new Set(own).size > 1, "Own district: " + own);
+  // The panel and the map draw, with and without the shapes.
+  assert.ok(c.eval("houseMapPanel()").includes("Republican lines"));
+  assert.ok(c.eval("houseMapView()").includes("Loading"));
+  const shapes = fs.readFileSync(path.join(root, "house-shapes.json"), "utf8");
+  c.eval(`houseShapes = ${shapes}`);
+  assert.equal(c.eval("Object.entries(houseShapes).filter(([s, x]) => (x.maps.length !== 4 && midtermHouse[s].length > 1) || x.maps.some((m) => m.length !== midtermHouse[s].length || m.some((d) => !d))).length"), 0);
+  assert.equal((c.eval("houseMapView()").match(/<path/g) || []).length, 435);
+  c.eval("zoomHouseMap('TX')");
+  assert.equal((c.eval("houseMapView()").match(/<path/g) || []).length, 38);
+  // Other worlds and older saves keep the previous rules.
+  open(0, "world: 2, worldSeed: 7");
+  assert.equal(c.eval("g.houseMap === undefined && houseMapChosen() === null && houseMapPanel() === ''"), true);
+  c.eval("playMidterm(false); finishMidterm(); downBallot()");
+  open();
+  c.eval("delete g.houseMap; playMidterm(true); finishMidtermCount()");
+  assert.equal(seats(), "260,175");
+  c.eval("finishMidterm(); downBallot()");
 });
 
 test("National mood, distance from the president and late deciders", () => {
