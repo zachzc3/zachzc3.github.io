@@ -172,7 +172,7 @@ function planOpponent(count) {
   g.rivals.attack = (g.challenge ?? 2) >= 3 && Math.random() < rivalLevel("attack") ? { by: g.rival, hit: +(rivalLevel("hit") * rivalRules.fall).toFixed(1), answered: false } : null;
   g.rivals.base = localSupport();
 }
-function answerAttack() {
+function answerRivalAds() {
   const a = g.rivals?.attack;
   if (!a || a.answered || !g.ap || g.done || g.watch) return;
   g.ap--;
@@ -188,7 +188,7 @@ const attackLine = (a) =>
   a.answered
     ? `You answered. The ads now cost you ${(a.hit * (1 - rivalRules.reply)).toFixed(1)} points until this turn ends.`
     : `The ads cost you ${a.hit.toFixed(1)} points everywhere until this turn ends. Answering wins back ${Math.round(rivalRules.reply * 100)}%.`;
-const answerButton = () => button("Answer the attack · 1 action", "answerAttack()", !g.ap);
+const answerButton = () => button("Answer the attack · 1 action", "answerRivalAds()", !g.ap);
 function rivalAlert() {
   const a = rivalsOpen() && !g.watch && !g.convention ? g.rivals.attack : null;
   if (!a || a.answered) return "";

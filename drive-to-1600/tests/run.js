@@ -699,7 +699,7 @@ test("Rivals plan ahead, answer you, attack the leader and scale with difficulty
   assert.ok(Math.abs(c.eval("rivalSupport()") + 0.025) < 1e-9);
   assert.match(c.eval("rivalAlert()"), /Under attack/);
   const ap = c.eval("g.ap");
-  c.eval("answerAttack(); answerAttack()");
+  c.eval("answerRivalAds(); answerRivalAds()");
   assert.equal(c.eval("g.ap"), ap - 1);
   assert.ok(Math.abs(c.eval("rivalSupport()") + 0.00625) < 1e-9);
   assert.equal(c.eval("rivalAlert()"), "");
@@ -727,6 +727,19 @@ test("Rivals plan ahead, answer you, attack the leader and scale with difficulty
   assert.equal(c.eval("g.rivals.fall.length"), 3);
   c.eval("var code = g.rivals.fall[0]; var b = g.boost[code] || 0; g.rivals.base = null; rivalDesk(); settle()");
   assert.ok(c.eval("b - g.boost[code]") > 0.008);
+});
+
+test("No two files define the same function, and Stand firm still works", () => {
+  const dir = path.join(__dirname, ".."),
+    seen = new Map();
+  for (const file of fs.readdirSync(dir).filter((x) => x.endsWith(".js")))
+    for (const [, name] of fs.readFileSync(path.join(dir, file), "utf8").matchAll(/^(?:async )?function (\w+)/gm)) {
+      assert.ok(!seen.has(name), `${name} is in both ${seen.get(name)} and ${file}`);
+      seen.set(name, file);
+    }
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); render = () => {}; g.m = 0; g.ap = 4; g.issueAttack = { issue: 0, line: 'x' }; answerAttack(1)");
+  assert.equal(c.eval("[g.m, g.ap, g.issueAttack].join()"), "3,3,");
 });
 
 test("Weekly plan rallies use the same venues, weather and fatigue as ones you hold", () => {
