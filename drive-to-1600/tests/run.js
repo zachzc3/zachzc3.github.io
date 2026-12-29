@@ -31,6 +31,7 @@ const scripts = [
   "rally.js",
   "surprise.js",
   "tour.js",
+  "funds.js",
   "insider.js",
   "app.js",
 ];
@@ -176,7 +177,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 23, "Expected 23 versioned assets in index.html");
+  assert.equal(matches.length, 24, "Expected 24 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -672,6 +673,90 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Loans, donor events and published polls all come due", () => {
+  const c = loadGame();
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
+  const begin = () => c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.cash = scaleCash(3000); g.ap = 9; g.m = 0; g.t = 5; g.surveyBook = {}");
+  c.eval("render = () => {}");
+  begin();
+  assert.equal(c.eval("fundsSupport() + fundsNews()"), "0");
+
+  // A loan pays out once and is repaid with interest over four turns.
+  let cash = c.eval("g.cash");
+  c.eval("borrow(0.3); borrow(1); borrow(1)");
+  assert.equal(c.eval("g.cash") - cash, c.eval("loanLimit()"));
+  assert.equal(c.eval("g.ap"), 9);
+  c.eval("var paid = 0; for (let i = 0; i < 6; i++) { const had = g.cash; fundsNews(); paid += had - g.cash; }");
+  assert.ok(Math.abs(c.eval("paid") / c.eval("loanLimit()") - 1.1) < 0.001);
+  assert.equal(c.eval("g.funds.loan"), null);
+  // Missing a payment costs momentum and raises the rest.
+  c.eval("borrow(0.5); var due = g.funds.loan.due; g.cash = 0; g.m = 0");
+  assert.match(c.eval("fundsNews()"), /miss a loan payment/);
+  assert.equal(c.eval("g.m + ' ' + g.funds.loan.left + ' ' + (g.funds.loan.due === Math.round(due * 1.1))"), "-3 4 true");
+  c.eval("repayLoan()");
+  assert.ok(c.eval("!!g.funds.loan"));
+  c.eval("g.cash = 1e9; repayLoan()");
+  assert.equal(c.eval("g.funds.loan"), null);
+  // Every loan ends by Election Day.
+  for (let t = 12; t < 19; t++) {
+    c.eval(`g.t = ${t}; g.funds = null; borrow(1)`);
+    if (t <= 16) assert.ok(c.eval("g.funds.loan.left") <= 18 - t);
+    else assert.equal(c.eval("g.funds"), null, "No loan on turn " + t);
+  }
+
+  // Galas raise more and cost support, more so when voters want change. Picnics undo it, and time heals.
+  begin();
+  c.eval("g.mood.approval = 60; hostEvent(2)");
+  assert.equal(c.eval("g.funds.touch + ' ' + g.ap"), "3 8");
+  near(c.eval("fundsSupport()"), -0.0045);
+  c.eval("g.mood.approval = 30");
+  near(c.eval("fundsSupport()"), -0.01125);
+  c.eval("hostEvent(0)");
+  assert.equal(c.eval("g.funds.touch"), 1);
+  c.eval("fundsNews(); fundsNews()");
+  assert.equal(c.eval("g.funds.touch"), 0);
+  c.eval("for (let i = 0; i < 5; i++) hostEvent(2)");
+  assert.equal(c.eval("g.funds.touch"), 10);
+  assert.ok(c.eval("eventRaise(0) < eventRaise(1) && eventRaise(1) < eventRaise(2)"));
+  // A small-donor pledge rules out big donors.
+  begin();
+  c.eval("g.launchPlan = { ...g.launchPlan, money: [1, 0, 1, 1, 0] }; hostEvent(1); hostEvent(2)");
+  assert.equal(c.eval("g.ap"), 9);
+  c.eval("fundsDesk()");
+
+  // Publishing needs a private poll that has you ahead, once per turn. It's checked a turn later.
+  const publish = (lead, truth) => {
+    begin();
+    c.eval(`g.t = 13; g.rival = 'Jordan Reed'; g.surveyBook['${c.eval("g.year")}-13-PA'] = { reports: [], internal: { v: [${500 + lead * 500}, ${500 - lead * 500}], n: 1000, q: ${0.5 + lead / 2}, firm: -1, date: 'now' } };
+      realPoll ??= poll; poll = (s) => s.code === 'PA' ? { v: [${500 + truth * 500}, ${500 - truth * 500}], n: 1000 } : realPoll(s); var had = g.cash; fundsDesk(); publishPoll('PA'); publishPoll('PA'); publishPoll('OH')`);
+    return c.eval("[g.m, g.cash - had]");
+  };
+  c.eval("var realPoll");
+  const close = publish(0.05, 0.02);
+  assert.equal(close[0], 2);
+  assert.match(c.eval("fundsNews()"), /backing up/);
+  assert.equal(c.eval("g.m"), 2);
+  const wide = publish(0.3, 0.3);
+  assert.equal(wide[0], 1);
+  near(wide[1], close[1] / 2);
+  assert.equal(publish(-0.05, 0).join(), "0,0");
+  publish(0.05, -0.02);
+  assert.match(c.eval("fundsNews()"), /looks wrong/);
+  assert.equal(c.eval("g.m + ' ' + g.funds.doubted"), "-2 true");
+  assert.equal(c.eval("pollWorth(0.05).m"), 1);
+  c.eval("poll = realPoll");
+
+  // It reaches the model, survives a reload, and clears for the next campaign. Older saves are fine.
+  begin();
+  c.eval("g.t = 12; g.rival = 'Jordan Reed'; var debtFreeShare = poll(states[38]).q; g.funds = { touch: 10 }");
+  assert.ok(c.eval("poll(states[38]).q") < c.eval("debtFreeShare") - 0.01);
+  c.eval("borrow(0.25); settle()");
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("g.funds.touch + ' ' + g.funds.loan.left"), "9 3");
+  again.eval("fundsDesk(); delete g.funds; settle(); fundsDesk(); g.done = true; cycle()");
+  assert.equal(again.eval("g.funds"), null);
 });
 
 test("The media tour pays out by audience and slips cost momentum", () => {

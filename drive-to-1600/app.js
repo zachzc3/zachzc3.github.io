@@ -385,6 +385,7 @@ function campaignEffects() {
       (typeof familySupport === "function" ? familySupport(g.person, g.year) : 0) +
       standings[g.standing ?? 1][2] * Math.max(0, 1 - g.t / 6) +
       g.m * 0.002 +
+      fundsSupport() +
       (gen
         ? novemberMood() - (g.opponentShift || 0) + surpriseSupport()
         : (matchupPoll().bonus + (g.pitchTurn === g.t ? g.pitchExtra : 0)) / 100 + primaryMood()) +
@@ -1041,6 +1042,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Raise money fast</h3><p>Open Campaign money from the Campaign menu to take a loan, host donor events or publish a private poll. Loans are repaid with interest. Galas make you look out of touch, which hurts more when voters want change. A published poll that turns out wrong costs momentum.</p>
 <h3>Go on a media tour</h3><p>Open Media tour from the Media menu to publish a book, go on shows that reach different voters, or hold campus drives. You can do one show or newsroom interview per turn. A slip on air costs momentum.</p>
 <h3>Hold rallies</h3><p>Choose a town square, the fairgrounds or an indoor arena. A full house at a bigger venue adds momentum, but one under half full costs you. Bad weather halves outdoor crowds. Rallies can’t be undone.</p>
 <h3>Hold focus groups</h3><p>Open Focus groups from the Polls &amp; Data menu to study six kinds of voters. You’ll see roughly how much they support you and which issue could move them, then you can run up to two messages. Early readings can be wrong.</p>
@@ -3010,6 +3012,7 @@ function settle() {
       ),
   );
   const quit = payTeam();
+  recap.funds = fundsNews();
   for (const headline of [quit,recap.ticket,recap.message,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
     const race=recap.contests.slice().sort((a,b)=>b.del-a.del)[0]
@@ -3080,6 +3083,7 @@ function showTurnRecap() {
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
     r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +2.5 points there.</div>` : "",
+    r.funds ? `<div class=recapNote><b>Campaign money:</b> ${r.funds}</div>` : "",
     r.moneyNote ? `<div class=recapNote><b>Your money choices:</b> ${r.moneyNote}</div>` : "",
     r.eventLabel
       ? `<div class="recapNote ${r.eventDelta >= 0 ? "good" : "bad"}"><b>Campaign wire · ${r.eventLabel}:</b> ${r.eventDelta >= 0 ? "+" : ""}${r.eventDelta} momentum${r.softened ? " (softened by Communications Director)" : ""}.${r.cause ? " " + r.cause : ""}</div>`
@@ -4168,6 +4172,7 @@ function cycle(bonus = 0, skipArchive = false) {
     focus: null,
     surprise: null,
     book: null,
+    funds: null,
     tour: null,
     running: null,
     ap: g.role === 1 ? 5 : 4,

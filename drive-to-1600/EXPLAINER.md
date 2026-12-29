@@ -75,6 +75,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Media tour.** All in `tour.js`. `g.book` lasts the campaign and `g.tour` clears at the nomination. `tourSupport()` and `tourTurnout()` feed `model()`. A show uses the same once-per-turn slot as a newsroom interview (`g.interview`). Keep every show and host made up.
 
+**Campaign money.** All in `funds.js`, stored in `g.funds`. `fundsNews()` runs after income each turn to collect loan payments, check a published poll and let voters forget. `fundsSupport()` is the national cost of looking out of touch. Payments start the turn you borrow and end by Election Day, and each one you miss costs momentum, so late borrowing isn’t free.
+
 **Party insiders.** `finishMidterm()` calls `beginInsider()`, which shows `insiderPage()` until `holdVotes()`. `g.insider.results` holds each winning option. The first option in every list is the standard one, and `real: true` marks votes where it matches the party's real 2028 decision. A new Democratic order goes into `g.contests` with the same twelve dates, and Republicans change `g.sweepTurn`. `cycle()` clears both.
 
 **Congress.** `downBallot()` in `app.js` elects the whole House, the Senate class due that year from `senateClasses`, and the governors due from `governorYears`. `runOddYears()` holds the odd-year races and tracks them in `g.oddYear`. `openSeats` lists real governors who can’t or won’t run again. Update it as they announce. `catchUpCongress()` runs elections the player skipped, such as the midterm after a loss. `g.congressYear` is the last one held, and is missing from older saves.

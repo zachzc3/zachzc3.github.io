@@ -21,7 +21,7 @@ const teamJobs = {
     note: "Runs your relationships and your ground game.",
     people: [
       { style: "Party insider", plus: "Meetings with elected officials build 1 more trust", minus: "−0.4 points in primaries, because activists distrust insiders", trust: 1, primary: -0.004 },
-      { style: "Grassroots organizer", plus: "Field offices mobilize 3% more voters", minus: "Donor calls and PAC receptions raise 15% less", field: 0.03, donors: 0.85 },
+      { style: "Grassroots organizer", plus: "Field offices mobilize 3% more voters", minus: "Donor calls, dinners, galas and PAC receptions raise 15% less", field: 0.03, donors: 0.85 },
     ],
   },
 };

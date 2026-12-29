@@ -658,6 +658,7 @@ function moreTools() {
       : "",
     hqItem("Campaign staff" + (teamSize() ? " · " + teamSize() : ""), "Press secretary, political director & liaisons", "staffDesk()"),
     hqItem("War room", "Operations, research, fatigue & polls", "war()"),
+    fundsOpen() ? hqItem("Campaign money" + (g.funds?.loan ? " · Loan" : ""), "Loans, donor events & published polls", "fundsDesk()") : "",
     hqItem("Policy platform", "Review or revise 10 issue stances", "platform()"),
     !general() && g.rules === 4
       ? hqItem(
