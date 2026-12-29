@@ -81,6 +81,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Voter coalitions.** All in `coalition.js`, stored in `g.blocs`. `blocNews()` runs after income each turn. `blocSupport()` and `blocTurnout()` feed `model()`. `coalition-data.js` holds public figures in `data.js` state and county order, and `app.js` copies them into `c.demo`. Never estimate a real community’s size: use a cited source, or leave the group out. The U.S. Religion Census has county figures for denominations, but its terms don’t allow republishing them. `c.demo.worship` is the real weekly worship estimate, and `c.demo.faith` is the same figure on the scale older rules use.
 
+**Rivals.** All in `rivals.js`. `planRivals()` runs at the end of each primary turn and picks every rival’s next move, so the player can see it on Rival watch. `rivalAnswers()` runs before votes are counted. `rivalRules` has one value per difficulty. Older saves and historical challenges have no `g.rivals` and keep the simpler rivals.
+
 **Fatigue.** `fatigueRules`, `fatigueLevel()` and `fatigueDrain()` in `expansion.js`. Two rallies a turn must stay sustainable, and a busy campaign should beat an idle one. Check both after changing rallies or momentum.
 
 **Party insiders.** `finishMidterm()` calls `beginInsider()`, which shows `insiderPage()` until `holdVotes()`. `g.insider.results` holds each winning option. The first option in every list is the standard one, and `real: true` marks votes where it matches the party's real 2028 decision. A new Democratic order goes into `g.contests` with the same twelve dates, and Republicans change `g.sweepTurn`. `cycle()` clears both.

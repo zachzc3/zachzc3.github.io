@@ -386,13 +386,14 @@ function campaignEffects() {
       standings[g.standing ?? 1][2] * Math.max(0, 1 - g.t / 6) +
       g.m * 0.002 +
       fundsSupport() +
+      rivalSupport() +
       (gen
         ? novemberMood() - (g.opponentShift || 0) + surpriseSupport()
         : (matchupPoll().bonus + (g.pitchTurn === g.t ? g.pitchExtra : 0)) / 100 + primaryMood()) +
       (skill(4) - 1) * 0.003 +
       (g.settings[2] - 1) * 0.007 +
       g.tailwind +
-      (g.season ? [0.042, 0.018, 0, -0.012, -0.019][g.challenge] : 0) +
+      (g.season ? difficultyShift[g.challenge] : 0) +
       partyEdge();
   return {
     gen,
@@ -494,7 +495,7 @@ function showToast(msg, canUndo = false) {
   toastTimer = setTimeout(() => clearToast(false), 4500);
 }
 function undoLastAction() {
-  if (!lastActionUndo || g.challenge === 4) return;
+  if (!lastActionUndo || ironRules()) return;
   try {
     const snap = JSON.parse(lastActionUndo.state);
     const label = lastActionUndo.label;
@@ -523,7 +524,7 @@ function action(i) {
     `Fundraised +${money(raised)}`,
   ][i];
   lastActionUndo =
-    g.challenge === 4 ? null : { state: JSON.stringify(g), label };
+    ironRules() ? null : { state: JSON.stringify(g), label };
   g.cash -= spent;
   g.ap--;
   if (i === 3) g.cash += raised;
@@ -532,12 +533,12 @@ function action(i) {
     if (i === 1) {
       tvBuy(s, null);
       render();
-      showToast(label, g.challenge !== 4);
+      showToast(label, !ironRules());
       return;
     }
   }
   render();
-  showToast(label, g.challenge !== 4);
+  showToast(label, !ironRules());
 }
 function cost(i) {
   return [
@@ -634,7 +635,7 @@ function render() {
       : [];
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
-${g.done ? allyLink() : ""}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${surpriseAlert()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${g.done ? allyLink() : ""}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${surpriseAlert()}${rivalAlert()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article><div class=underMap>${briefing(ps)}${campaignDesk()}</div></div>
@@ -1045,6 +1046,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Watch your rivals</h3><p>Open Rival watch from the Coalition menu to see where rivals are heading, with each one’s strength and weakness. The front-runner gets attacked, and you can spend 1 action to answer. On most levels, rivals also spend against you where you gain the most. Difficulty sets how sharp they are.</p>
 <h3>Build a voter coalition</h3><p>Open Voter coalition from the Coalition menu to recruit up to three groups. Loyal groups support you, turn out and donate. Loyalty fades each turn, so visit them. Agreeing with a group on its main issue slows that, and breaking with it later costs a lot. Groups on the other side of an issue may cool on you.</p>
 <h3>Launch your campaign</h3><p>After the midterms and party votes, choose the setting, state and timing of your launch. Each setting wins some voters and loses others. An early launch raises more money but brings fatigue and scrutiny. A late one brings momentum, but rivals reach party officials first, so endorsements take more trust.</p>
 <h3>Raise money fast</h3><p>Open Campaign money from the Campaign menu to take a loan, host donor events or publish a private poll. Loans are repaid with interest. Galas make you look out of touch, which hurts more when voters want change. A published poll that turns out wrong costs momentum.</p>
@@ -1835,7 +1837,7 @@ function poll(s, resolve = false) {
               (p.home === s.code ? 0.85 : 0) +
               0.32 * noise(k * 73 + i + s.ev) +
               (p.ideology - 1) * (c.d - 0.5) * (g.p ? -1 : 1) +
-              (p.target === s.code ? 0.24 : 0))
+              rivalPush(p, s.code))
           : 0,
       );
       let total = sum(weights, (x) => x),
@@ -2867,6 +2869,7 @@ function settle() {
     entry: "",
     exit: "",
     rivalAd: "",
+    answered: "",
     eventLabel: "",
     eventDelta: 0,
     softened: false,
@@ -2876,6 +2879,8 @@ function settle() {
         : null,
     dealExposed: g.dealAttack ? g.dealAttack.headline || g.dealAttack.label || "A private endorsement deal leaked to rivals." : "",
   };
+  recap.answered = rivalAnswers();
+  const delegatesBefore = wasGeneral ? null : totals();
   if (!wasGeneral) {
     let list = states.filter((s) => rounds[g.t].includes(s.code));
     if (g.watch && g.rules === 4) (g.filed ??= {})[g.t] = true;
@@ -2973,19 +2978,21 @@ function settle() {
         if (a[g.people.indexOf(trailing) + 1] / awarded < 0.06) dropRival();
       }
     }
-    for (let p of g.people.filter((p) => p.active)) {
-      let next = rounds[g.t + 1]?.length ? rounds[g.t + 1] : codes;
+    const next = rounds[g.t + 1]?.length ? rounds[g.t + 1] : codes;
+    if (g.rivals) {
+      rivalSurge(delegatesBefore, a);
+      planRivals(next);
+    } else for (let p of g.people.filter((p) => p.active)) {
       delete p.target;
       if(p.reason) trailReport(p,next); else p.target = next[Math.floor(Math.random() * next.length)];
       p.power *= 0.93 + Math.random() * 0.13;
     }
   } else {
     g.m = Math.round(g.m * 0.85);
-    const blitzCount = [1, 2, 2, 3, 3][g.challenge ?? 2],
-      blitzDrops = [0.024, 0.018, 0.014],
-      targets = closestStates(blitzCount);
+    const blitzCount = [1, 2, 2, 3, 3, 3][g.challenge ?? 2],
+      targets = g.rivals?.fall ? g.rivals.fall.map((c) => states[codes.indexOf(c)]) : closestStates(blitzCount);
     targets.forEach((st, idx) => {
-      g.boost[st.code] = (g.boost[st.code] || 0) - blitzDrops[idx];
+      g.boost[st.code] = (g.boost[st.code] || 0) - opponentBlitz(idx);
     });
     const listNames = targets.map((st) => st.name).join(" and ");
     recap.rivalAd =
@@ -2994,6 +3001,7 @@ function settle() {
       listNames +
       ".";
     report += g.rival + " buys ads in " + listNames + ". ";
+    if (g.rivals && !g.watch) planOpponent(blitzCount);
   }
   recap.outsideAd = outsideAds();
   recap.moneyNote = moneyNote();
@@ -3021,7 +3029,7 @@ function settle() {
     0,
     g.cash +
       genCash(
-        (g.season ? [550, 430, 350, 300, 270][g.challenge] : 350) +
+        (g.season ? difficultyTurnBase[g.challenge] : 350) +
           moneyEffect("turn"),
         4,
       ),
@@ -3044,7 +3052,7 @@ function settle() {
   recap.mEnd = g.m;
   recap.cashDelta = g.cash - startCash;
   g.lastRecap = recap;
-  if (g.season && g.challenge===4) g.history.push(turnDate+" · Ironman · "+money(g.cash)+" on hand")
+  if (g.season && ironRules()) g.history.push(turnDate+" · "+levels[g.challenge]+" · "+money(g.cash)+" on hand")
   if (g.t === 11) {
     g.convention = true;
     return;
@@ -3098,6 +3106,7 @@ function showTurnRecap() {
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
+    r.answered ? `<div class="recapNote bad"><b>Rivals answer you:</b> ${r.answered}</div>` : "",
     r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +2.5 points there.</div>` : "",
     r.blocs ? `<div class=recapNote><b>Your coalition:</b> ${r.blocs}</div>` : "",
     r.funds ? `<div class=recapNote><b>Campaign money:</b> ${r.funds}</div>` : "",
@@ -3186,6 +3195,7 @@ function openDebate() {
     ? g.rival
     : g.people.filter((p) => p.active).sort((a, b) => b.power - a.power)[0]
         .name;
+  const edge = general() ? 0 : rivalDebate(g.people.find((p) => p.name === rival));
   let options = [
     issues[k][1],
     "Stay balanced",
@@ -3203,7 +3213,7 @@ function openDebate() {
   modal(
     "Rebuttal · " + rival,
     `${photoBanner("debate", rival + " responds", choice === 3 ? "“Can you answer the question without asking for money?”" : choice !== g.platform[k] + 1 ? "“That isn’t what you promised voters last week. Which position should they believe?”" : "“Your plan sounds good on stage. How would you get it through Congress?”", `You chose “${options[choice]}”.`)}
- <p>Rehearsal adds two points. High fatigue hurts delivery. A strong performance boosts momentum and helps win endorsements.</p><div class=debateOpts>${join(
+ <p>Rehearsal adds two points. High fatigue hurts delivery.${edge ? ` ${rival} is a ${edge < 0 ? "strong" : "weak"} debater: ${plusMinus(edge, 0)} to your score.` : ""} A strong performance boosts momentum and helps win endorsements.</p><div class=debateOpts>${join(
    [
      ["Explain the details", "+2 if prepared, otherwise +0"],
      ["Go on offense", "+4 or −3, lose rapport"],
@@ -3232,7 +3242,7 @@ function debate(choice, tactic = 0, closing = null) {
     fatigueLevel();
   score += (g.dossier?.speech||0) + skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
   score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
-  score += closingEffect(closing,rival,choice,k);
+  score += closingEffect(closing,rival,choice,k) + rivalDebate(rival);
   score = insiderDebateScore(score);
   if (score >= 5 && localProfile(g.launchPlan)) g.mayorDebates=(g.mayorDebates||0)+1;
   if (score >= 5) award("stage");
@@ -4192,6 +4202,7 @@ function cycle(bonus = 0, skipArchive = false) {
     book: null,
     funds: null,
     launchDay: null,
+    rivals: {},
     blocs: null,
     tour: null,
     running: null,
@@ -4268,7 +4279,7 @@ function historyBook() {
     button("Presidential library", "careerLibrary()") +
       button("Encyclopedia", "encyclopedia()") +
       button("Download county CSV", "exportVotes()") +
-      (g.challenge===4?"":button("Export universe", 'download(JSON.stringify(g),"universe.json")')) +
+      (ironRules()?"":button("Export universe", 'download(JSON.stringify(g),"universe.json")')) +
       join(g.history.map((h) => "<p>" + h + "</p>")) +
       join(
         g.archive.map(

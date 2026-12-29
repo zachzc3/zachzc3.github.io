@@ -31,14 +31,19 @@ const levels = [
   "Realistic",
   "Political Junkie",
   "Ironman",
+  "Real world",
 ];
-const difficultyTurnBase = [550, 430, 350, 300, 270];
+// Ironman and Real world play without undo or exports.
+const ironRules = () => g.challenge >= 4;
+const difficultyShift = [0.042, 0.018, 0, -0.012, -0.019, -0.019];
+const difficultyTurnBase = [550, 430, 350, 300, 270, 270];
 const difficultyMeta = [
   ["Political Fantasy", "+4.2 pts"],
   ["Casual", "+1.8 pts"],
   ["Realistic", "Standard"],
   ["Political Junkie", "−1.2 pts"],
   ["Ironman", "−1.9 pts · No export"],
+  ["Real world", "−1.9 pts · Toughest rivals · No export"],
 ];
 function difficultyNote(i) {
   const yr = typeof runYear === "function" ? runYear() : 2028;
@@ -69,11 +74,12 @@ function fieldSetup() {
           `<button type=button class=ladderCard data-challenge="${i}" aria-pressed="${i === 2}" onclick="pickChallenge(${i})"><b>${name}</b><span>${difficultyNote(i)}</span></button>`,
       )
       .join("") +
-    "</div><p>Higher levels reduce support and turn income. Realistic uses the standard campaign budget. Every level saves after each move.</p>"
+    "</div><p>Higher levels reduce support and turn income, and rivals plan better, attack more and answer your spending. Realistic uses the standard campaign budget. Every level saves after each move.</p>"
   );
 }
 function fieldStart(slot=null) {
   if (!g.season) return;
+  if (slot === null) g.rivals = {};
   g.people.forEach((p, i) => {
     if(slot!==null && i!==slot) return;
     const roll = (n) => Math.floor((noise(i * 113 + n) + 0.5) * 10000);
@@ -101,7 +107,7 @@ function fieldStart(slot=null) {
       "Wonky reformer",
       "Retail campaigner",
       "Party elder",
-    ][roll(8) % 6];
+    ][(slot === null ? i + Math.floor((noise(908) + 0.5) * 6) : roll(8)) % 6]; // A new field has one of each
     const countiesHere = states[codes.indexOf(p.home)].cs;
     p.baseTown = countiesHere[roll(28) % countiesHere.length].name;
     p.warChest = scaleCash(800 + (roll(9) % 4000));

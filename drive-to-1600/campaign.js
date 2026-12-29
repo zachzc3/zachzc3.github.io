@@ -41,6 +41,8 @@ function challengeStart(i,party) {
     scenario:{year,title,code}, tailwind:party?-tilt:tilt,
     clips:[[year,"Historical challenge",title+" · "+goal]],
   });
+  // Set scenarios keep the simpler opponent they were balanced for.
+  delete g.rivals;
   stateIndex=codes.indexOf(code);
   layer=1;
   render();

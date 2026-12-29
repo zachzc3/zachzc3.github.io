@@ -699,6 +699,7 @@ function moreTools() {
         ? hqItem("Vice president shortlist" + (vpList().length ? " · " + vpList().length : ""), "Vet and interview possible running mates", "ticketDesk()")
         : "",
     canAlly() ? hqItem(g.done ? "Join the nominee" : "Alliances & withdrawal", "Private goal · " + ambitions[g.goal || 0], "talks()") : "",
+    rivalsOpen() ? hqItem("Rival watch" + (g.rivals.attack && !g.rivals.attack.answered ? " · Under attack" : ""), "Where rivals are heading, strengths & weaknesses", "rivalDesk()", g.rivals.attack && !g.rivals.attack.answered ? "hqUrgent" : "") : "",
     hqItem("Field & rivals", "Rival dossiers, alliances, rapport & wire", "profiles(0)"),
   ].join("");
   const mediaItems = [
@@ -2308,7 +2309,7 @@ function showMoney(plan, funds) {
     );
   });
   const primary = moneyEffect("primary", moneyChoice),
-    baseTurn = [550, 430, 350, 300, 270][$("#challenge")?.selectedIndex ?? 2],
+    baseTurn = difficultyTurnBase[$("#challenge")?.selectedIndex ?? 2],
     netTurn = scaleCash(baseTurn + moneyEffect("turn", moneyChoice), yr);
   $("#moneySummary").innerHTML =
     `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>${netTurn >= 0 ? "+" + money(netTurn) : "−" + money(Math.abs(netTurn))}</b> each turn (×4 in general)</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(newsRisk(careerTraits(plan.career), moneyChoice) * 100)}%</b> chance of bad news</span>`;

@@ -46,6 +46,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `tour.js`: books, shows and campus drives
 - `funds.js`: loans, donor events and published polls
 - `launchday.js`: where, when and how you announce
+- `rivals.js`: rivals’ plans, attacks and answers, by difficulty
 - `coalition.js`, `coalition-data.js`: voter coalitions, with county and state figures from public sources
 - `midterm-data.js`: 2026 runners-up and margins for every Senate, governor and House race
 - `season.js`: party rules, difficulty levels, rivals, midterms and the election desk

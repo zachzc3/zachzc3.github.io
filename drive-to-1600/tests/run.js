@@ -35,6 +35,7 @@ const scripts = [
   "launchday.js",
   "coalition-data.js",
   "coalition.js",
+  "rivals.js",
   "insider.js",
   "app.js",
 ];
@@ -180,7 +181,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 27, "Expected 27 versioned assets in index.html");
+  assert.equal(matches.length, 28, "Expected 28 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -676,6 +677,56 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Rivals plan ahead, answer you, attack the leader and scale with difficulty", () => {
+  const random = Math.random;
+  const c = loadGame();
+  const begin = (level) => c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, { challenge: ${level} }); render = () => {}; g.t = 3; g.m = 0; g.people.forEach((p) => { p.trust = 100; p.warChest = 99999; });`);
+  // Every level sets every rule, and every character has a strength and a weakness.
+  assert.equal(c.eval("levels.length + ',' + difficultyMeta.length + ',' + difficultyShift.length + ',' + difficultyTurnBase.length"), "6,6,6,6");
+  assert.ok(c.eval("['aim','push','attack','hit','answer','answers','surge'].every((k) => rivalRules[k].length === levels.length && rivalRules[k].every((x, i, l) => !i || x >= l[i - 1]))"));
+  begin(5);
+  assert.ok(c.eval("g.people.every((p) => rivalStyle(p).good && rivalStyle(p).bad)"));
+  assert.equal(c.eval("new Set(g.people.map((p) => p.character)).size"), 6, "A new field has six different styles");
+  assert.ok(c.eval("Math.random = () => 0; var elder = g.people.find((p) => p.character === 'Party elder'); elder.exposed = true; elder.active = true; elder.power = 1; planRivals(codes); elder.power") >= 1);
+  // Plans name a state that votes next, and the state counts for more while they work it.
+  c.eval("var next = rounds[4].length ? rounds[4] : codes; Math.random = () => 0.99; planRivals(next)");
+  assert.ok(c.eval("g.people.filter((p) => p.active && p.play !== 'attack').every((p) => next.includes(p.target) && rivalPush(p, p.target) > 0 && !rivalPush(p, 'zz'))"));
+  // The front-runner is attacked, and answering wins most of it back for one action.
+  c.eval("Math.random = () => 0.01; g.people.forEach((p) => { p.exposed = true; p.character = 'Firebrand'; }); frontRunner = () => 0; planRivals(next)");
+  assert.equal(c.eval("g.rivals.attack.hit"), 2.5);
+  assert.ok(Math.abs(c.eval("rivalSupport()") + 0.025) < 1e-9);
+  assert.match(c.eval("rivalAlert()"), /Under attack/);
+  const ap = c.eval("g.ap");
+  c.eval("answerAttack(); answerAttack()");
+  assert.equal(c.eval("g.ap"), ap - 1);
+  assert.ok(Math.abs(c.eval("rivalSupport()") + 0.00625) < 1e-9);
+  assert.equal(c.eval("rivalAlert()"), "");
+  // Friends don't attack.
+  c.eval("g.people.forEach((p) => { p.relation = 3; }); planRivals(next)");
+  assert.equal(c.eval("g.rivals.attack"), null);
+  Math.random = random;
+  // Local gains draw an answer that never cancels more than the cap, and small gains are left alone.
+  const answered = (level, gain) => { begin(level); return c.eval(`g.people.forEach((p) => { p.character = 'Dealmaker'; }); g.t = rounds.findIndex((r) => r.length); var code = rounds[g.t][0]; g.rivals.base = localSupport(); g.boost[code] = (g.boost[code] || 0) + ${gain}; var b = g.boost[code]; rivalAnswers(); +(b - g.boost[code]).toFixed(4)`); };
+  assert.equal(answered(5, 0.03), 0.012);
+  assert.equal(answered(5, 0.2), 0.02);
+  assert.equal(answered(2, 0.03), 0.006);
+  assert.equal(answered(5, 0.01), 0);
+  assert.equal(answered(0, 0.2), 0);
+  c.eval("window.confirm = () => true; globalThis.confirm = () => true; challengeStart(0, 0)");
+  assert.equal(c.eval("g.rivals"), undefined, "Historical challenges keep the simple opponent");
+  // The two hardest levels have no undo, and older saves keep the simple rivals.
+  begin(5);
+  assert.equal(c.eval("ironRules()"), true);
+  c.eval("rivalDesk(); g.challenge = 2; delete g.rivals; settle(); rivalDesk()");
+  assert.equal(c.eval("ironRules() + ' ' + rivalAlert() + rivalSupport() + rivalAnswers()"), "false 0");
+  // The fall shows the opponent's next states before they are hit.
+  begin(5);
+  c.eval("g.t = 12; g.rival = 'Jordan Reed'; settle()");
+  assert.equal(c.eval("g.rivals.fall.length"), 3);
+  c.eval("var code = g.rivals.fall[0]; var b = g.boost[code] || 0; g.rivals.base = null; rivalDesk(); settle()");
+  assert.ok(c.eval("b - g.boost[code]") > 0.008);
 });
 
 test("Two rallies a turn is sustainable and more wears you down", () => {
