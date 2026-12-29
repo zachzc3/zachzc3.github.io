@@ -1598,7 +1598,7 @@ states.forEach((s, i) =>
       income = median / 1000,
       unemployment = jobless / 100;
     const [black, hispanic, asian, young, smallbiz, groups] = blocCounties[i][j],
-      [worship, evangelical, jewish, lgbt] = blocStateData[i];
+      [worship, evangelical, jewish, lgbt, catholic, union] = blocStateData[i];
     // The state's weekly worship rate, adjusted by how many religious organizations the county has.
     const weekly = clamp((worship / 100) * Math.sqrt(groups / 100));
     c.demo = {
@@ -1614,6 +1614,8 @@ states.forEach((s, i) =>
       evangelical: evangelical / 100,
       jewish: jewish / 100,
       lgbt: lgbt / 100,
+      catholic: catholic / 100,
+      union: union / 100,
       income,
       unemployment,
       turnout: 0.52 + education * 0.31 + senior * 0.29,

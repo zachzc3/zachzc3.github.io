@@ -844,7 +844,8 @@ test("Voter coalitions use real figures, need upkeep and have rivals", () => {
   c.eval("render = () => {}");
   begin();
   assert.equal(c.eval("blocSupport(counties[0]) + blocTurnout(counties[0]) + blocNews()"), "0");
-  for (let k = 0; k < 12; k++) {
+  assert.equal(c.eval("blocs.length"), 14);
+  for (let k = 0; k < 14; k++) {
     near(c.eval(`Math.max(...counties.map((x) => blocShare(${k}, x)))`), 1);
     assert.equal(c.eval(`Math.min(...counties.map((x) => blocShare(${k}, x)))`), 0);
     assert.equal(c.eval(`blocStates(${k}).split(', ').length`), 3);
@@ -874,6 +875,13 @@ test("Voter coalitions use real figures, need upkeep and have rivals", () => {
   assert.equal(c.eval("g.m + ' ' + canRecruit(6)"), "-2 false");
   // No position sits between agreeing and disagreeing.
   assert.equal(c.eval("[-1, 0, 1].map((v) => { g.platform[3] = v; return blocStart(3) + ':' + blocFade(3); }).join()"), "35:11,50:8,65:5");
+  // Union members oppose small business owners on taxes. Catholics are split, so no position moves them.
+  assert.equal(c.eval("blocRivals(12).join() + ' ' + blocRivals(11).join() + ' ' + blocRivals(13).length"), "11 12 0");
+  assert.equal(c.eval("[-1, 0, 1].map((v) => { g.platform = g.platform.map(() => v); return blocStart(13) + ':' + blocFade(13); }).join()"), "50:8,50:8,50:8");
+  assert.ok(c.eval("states.every((s, i) => blocStateData[i].length === 6 && s.cs.every((x) => x.demo.union > 0 && x.demo.union < 0.3 && x.demo.catholic > 0 && x.demo.catholic < 0.5))"));
+  c.eval("g.blocs = null; g.ap = 9; g.platform = g.platform.map(() => -1); recruitBloc(13); recruitBloc(12); g.platform = g.platform.map(() => 1)");
+  assert.match(c.eval("blocNews()"), /Union members feel betrayed/);
+  assert.equal(c.eval("blocMember(13).loyalty"), 42);
   // A matching liaison slows the fade.
   c.eval("var slow = blocFade(7); g.team = { liaisons: [3] }");
   assert.ok(c.eval("blocFade(7) < slow"));
@@ -2025,7 +2033,8 @@ test("TV markets tooltip, yard sign suffixes, Breaking News stance cue, persiste
 
 test("Withdrawing persists, committee vetting leads to VP service and a comeback",()=>{
  const c=loadGame();
- c.eval("start();g.people[0].power=10;joinAlly(0,0);allyMove(5);allyMove(5)");
+ // A nominee from your own state, or with your politics, is less likely to pick you.
+ c.eval("start();g.people[0].power=10;g.people[0].home='CA';g.people[0].ideology=(g.ideology+1)%3;joinAlly(0,0);allyMove(5);allyMove(5)");
  assert.equal(c.eval("g.ally.turns"),1);
  const d=loadGame(c.eval("localStorage.trail"));
  d.eval("resumeRun();allyMove(3)");

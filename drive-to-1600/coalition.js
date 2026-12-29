@@ -35,6 +35,9 @@ const blocs = [
   { name: "College graduates", key: "education", issue: 7, side: -1, liaison: 5 },
   { name: "Rural voters", key: "u", down: true, issue: 4, side: 1, liaison: 0 },
   { name: "Small business owners", key: "smallbiz", issue: 0, side: 1 },
+  { name: "Union members", key: "union", issue: 0, side: -1, liaison: 4, statewide: true },
+  // Split between the parties, so no position wins or loses them. Only visits do.
+  { name: "Catholics", key: "catholic", issue: null, side: 0, statewide: true },
 ];
 // Average and spread of each county figure, weighted by voters.
 let blocSpread = null;
@@ -50,13 +53,14 @@ function blocShare(k, c) {
   return clamp(((c.demo[blocs[k].key] - mean) / spread) * (blocs[k].down ? -1 : 1), 0, 1);
 }
 // The group’s name inside a sentence.
-const blocName = (k) => blocs[k].name.replace(/^(Evangelicals|Young|Seniors|Working|College|Rural|Small)/, (x) => x.toLowerCase());
+const blocName = (k) => blocs[k].name.replace(/^(Evangelicals|Young|Seniors|Working|College|Rural|Small|Union)/, (x) => x.toLowerCase());
 const blocMembers = () => g?.blocs?.members || [];
 const blocMember = (k) => blocMembers().find((x) => x.k === k);
 const blocTier = (x) => (x.loyalty >= blocRules.strong ? 2 : x.loyalty >= blocRules.warm ? 1 : 0);
-const blocAgrees = (k) => g.platform[blocs[k].issue] === blocs[k].side;
+const blocSplit = (k) => blocs[k].issue == null;
+const blocAgrees = (k) => !blocSplit(k) && g.platform[blocs[k].issue] === blocs[k].side;
 // 1 when you share the group’s position, −1 when you oppose it and 0 with no position.
-const blocStance = (k) => (g.platform[blocs[k].issue] || 0) * blocs[k].side;
+const blocStance = (k) => (blocSplit(k) ? 0 : (g.platform[blocs[k].issue] || 0) * blocs[k].side);
 const blocOpposed = (a, b) => blocs[a].issue === blocs[b].issue && blocs[a].side !== blocs[b].side;
 const blocRivals = (k) => blocs.map((_, j) => j).filter((j) => blocOpposed(k, j));
 const blocsOpen = () => !g.done && !g.watch && !g.gov && !g.stage && !g.convention;
@@ -176,7 +180,7 @@ function coalitionDesk(note = "") {
         name = blocs[x.k].name;
       return `<div class="bloc tier${tier}"><div><b>${name}</b><strong>${mood[tier]} · ${x.loyalty}</strong></div><div class=touchBar role=img aria-label="Loyalty ${x.loyalty} of 100"><i style="width:${x.loyalty}%"></i></div>
  <p class=${tier ? "good" : "bad"}>${tier ? `Up to +${points(blocWorth(tier))} points and ${points(blocVotes(tier)).replace(".0", "")}% more votes where they’re common` : `Up to −${points(blocWorth(0))} points where they’re common`}</p>
- <p>${["You disagree on", "You have no position on", "You agree on"][blocStance(x.k) + 1]} ${issues[blocs[x.k].issue][0].toLowerCase()}: they want to ${stand(x.k)}. Loses ${blocFade(x.k)} loyalty each turn.</p>
+ <p>${blocSplit(x.k) ? "Split between the parties, so no position wins or loses them." : `${["You disagree on", "You have no position on", "You agree on"][blocStance(x.k) + 1]} ${issues[blocs[x.k].issue][0].toLowerCase()}: they want to ${stand(x.k)}.`} Loses ${blocFade(x.k)} loyalty each turn.</p>
  <div class=tools>${label(button(x.visited === g.t ? "✓ Visited this turn" : `Visit · 1 action, +${blocRules.visit} loyalty`, `visitBloc(${x.k})`, !canVisitBloc(x.k)), `Visit ${name}`)}${label(button("Part ways · −1 momentum", `dropBloc(${x.k})`, !blocsOpen()), `Part ways with ${name}`)}</div></div>`;
     })
     .join("");
@@ -186,7 +190,7 @@ function coalitionDesk(note = "") {
     .map(({ b, k }) => {
       const against = blocRivals(k),
         inside = against.filter(blocMember);
-      return `<div class=venue><b>${b.name}</b><p>Most common in ${blocStates(k)}</p><p class="${["bad", "", "good"][blocStance(k) + 1]}">${["✗ You disagree", "No position yet", "✓ You agree"][blocStance(k) + 1]} on ${issues[b.issue][0].toLowerCase()}: ${stand(k)}</p><p>Starts at ${blocStart(k)} loyalty</p>${
+      return `<div class=venue><b>${b.name}</b><p>Most common in ${blocStates(k)}</p><p class="${["bad", "", "good"][blocStance(k) + 1]}">${blocSplit(k) ? "Split between the parties: no position wins or loses them" : `${["✗ You disagree", "No position yet", "✓ You agree"][blocStance(k) + 1]} on ${issues[b.issue][0].toLowerCase()}: ${stand(k)}`}</p><p>Starts at ${blocStart(k)} loyalty</p>${
         inside.length ? `<p class=bad>Clashes with ${names(inside)} in your coalition</p>` : against.length ? `<p class=bad>Up to −${points(blocRules.rival)} points with ${names(against)}</p>` : ""
       }${label(button(blocLeft(k) ? "Won’t come back" : "Recruit", `recruitBloc(${k})`, !canRecruit(k)), `Recruit ${b.name}`)}</div>`;
     })
@@ -197,6 +201,6 @@ function coalitionDesk(note = "") {
  ${mine ? `<h3>Your coalition</h3>${mine}` : ""}
  <h3>${members.length >= blocRules.max ? "Other groups" : "Groups you can recruit"}</h3><p>Each costs 1 action. ${blocRules.strong} loyalty or more is strong, and below ${blocRules.warm} is cold. Agreeing with a group slows how fast it drifts, and changing your mind later costs ${blocRules.broken} loyalty.</p><div class=venues>${choices}</div>
  ${button("Review your policy platform →", "platform()")}
- <p>No group votes as one. Each group’s issue is a simplification for the game. Sources: <a target=_blank rel=noopener href="https://www.census.gov/programs-surveys/popest.html">Census Bureau</a> for race, ethnicity, age and small businesses by county. Evangelical (<a target=_blank rel=noopener href="https://www.pewresearch.org/religious-landscape-study/">Pew Research Center</a>), Jewish (<a target=_blank rel=noopener href="https://www.jewishvirtuallibrary.org/jewish-population-in-the-united-states-by-state">American Jewish Year Book</a>) and LGBT (<a target=_blank rel=noopener href="https://williamsinstitute.law.ucla.edu/publications/adult-lgbt-pop-us/">Williams Institute</a>) figures are for whole states.</p>`,
+ <p>No group votes as one. Each group’s issue is a simplification for the game. Sources: <a target=_blank rel=noopener href="https://www.census.gov/programs-surveys/popest.html">Census Bureau</a> for race, ethnicity, age and small businesses by county. Evangelical and Catholic (<a target=_blank rel=noopener href="https://www.pewresearch.org/religious-landscape-study/">Pew Research Center</a>), Jewish (<a target=_blank rel=noopener href="https://www.jewishvirtuallibrary.org/jewish-population-in-the-united-states-by-state">American Jewish Year Book</a>), LGBT (<a target=_blank rel=noopener href="https://williamsinstitute.law.ucla.edu/publications/adult-lgbt-pop-us/">Williams Institute</a>) and union (<a target=_blank rel=noopener href="https://www.unionstats.com/">Hirsch, Macpherson and Even, Unionstats.com</a>, 2025) figures are for whole states.</p>`,
   );
 }
