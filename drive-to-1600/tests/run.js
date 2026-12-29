@@ -32,6 +32,7 @@ const scripts = [
   "surprise.js",
   "tour.js",
   "funds.js",
+  "launchday.js",
   "insider.js",
   "app.js",
 ];
@@ -177,7 +178,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 24, "Expected 24 versioned assets in index.html");
+  assert.equal(matches.length, 25, "Expected 25 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -673,6 +674,82 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Launch day swaps the usual launch for the player's choices", () => {
+  const c = loadGame();
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
+  const begin = (resume = 0) => {
+    c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, { name: "Pat Doe", launchPlan: { resume: ${resume}, place: 15, county: 0, timing: 1, money: [1, 1, 1, 1, 0], savings: 100 } }); g.midterm = { done: true }; g.opening = true; g.launchDay = null`);
+  };
+  c.eval("var trueRandom = Math.random; var luck = (r) => { Math.random = r == null ? trueRandom : () => r; }");
+  begin();
+  // Doing nothing special changes nothing except the hometown bonus.
+  const cash = c.eval("g.cash"), m = c.eval("g.m"), tired = c.eval("g.fatigue"), homeBoost = c.eval("g.boost.IA"), countyBoost = c.eval("g.boost[states[15].cs[0].id]");
+  c.eval("beginLaunch()");
+  assert.equal(c.eval("launchOpen()"), true);
+  assert.equal(c.eval("launchSupport(counties[0]) + launchRisk() + launchTrust()"), 0);
+  c.eval("luck(0.5); announceNow(); announceNow(); luck()");
+  assert.equal(c.eval("g.cash"), cash);
+  assert.equal(c.eval("g.m"), m);
+  near(c.eval("g.boost.IA"), homeBoost + 0.03);
+  near(c.eval("g.boost[states[15].cs[0].id]"), countyBoost);
+  assert.equal(c.eval("g.news.filter((x) => x.includes('launches in')).length"), 1);
+
+  // An away launch moves the bonuses, shows its costs and rewrites the headline.
+  begin();
+  c.eval("beginLaunch(); var nh = codes.indexOf('CA'); pickLaunch('place', nh); pickLaunch('site', 3); pickLaunch('timing', 0); pickLaunch('site', 99); pickLaunch('place', 999); luck(0); announceNow(); luck()");
+  near(c.eval("g.boost.IA"), homeBoost - 0.03);
+  near(c.eval("g.boost.CA"), 0.02);
+  near(c.eval("g.boost[states[nh].cs[g.launchPlan.county].id]"), 0.05);
+  assert.equal(c.eval("g.cash") - cash, c.eval("scaleCash(1200) - scaleCash(300) - scaleCash(200)"));
+  assert.equal(c.eval("g.m"), m + 3);
+  assert.equal(c.eval("g.fatigue"), tired + 2);
+  assert.match(c.eval("g.announcement"), /Governor Pat Doe launches in .+, CA$/);
+  assert.ok(c.eval("g.history.includes(g.announcement) && g.news.includes(g.announcement)"));
+  assert.ok(c.eval("launchRisk() > 0 && launchTrust() === -1"));
+
+  assert.ok(c.eval("groupShare(0, states[codes.indexOf('NV')].cs[launchCounty(2, codes.indexOf('NV'))]) >= 0.5"), "Farm launches go to farm country");
+
+  // A flop costs momentum, and a late launch makes leaders harder to reach.
+  begin();
+  c.eval("beginLaunch(); pickLaunch('timing', 2); luck(0.3); announceNow(); luck()");
+  assert.equal(c.eval("g.m"), m - 1 + 4 - 2);
+  assert.ok(c.eval("launchTrust() === 1 && launchRisk() === 0"));
+
+  // Timing changes the trust your own party's officials need, in the primaries only.
+  c.eval(`var chief = g.offices.flat().find((x) => allied(x) && x.role === "Governor"), foe = g.offices.flat().find((x) => !allied(x) && x.role === "Governor");
+    var needs = (timing, x) => { g.launchDay = { done: true, site: 0, place: 15, timing }; return threshold(x); }`);
+  assert.equal(c.eval("needs(0, chief) - needs(1, chief)"), -1);
+  assert.equal(c.eval("needs(2, chief) - needs(1, chief)"), 1);
+  assert.equal(c.eval("needs(0, foe)"), c.eval("needs(2, foe)"));
+
+  // Settings help and hurt the groups they name, only until the nomination. Odds always add up.
+  for (let i = 0; i < 6; i++) {
+    c.eval(`g.launchDay = { done: true, site: ${i}, place: 15, timing: 0, crowd: 0 }; var swing = counties.map(launchSupport)`);
+    near(c.eval("Math.max(...swing)"), i ? 0.008 : 0);
+    assert.ok(i ? c.eval("Math.min(...swing) < 0") : c.eval("Math.min(...swing) === 0"));
+    assert.ok(c.eval(`(() => { const o = launchOdds(${i}); return o.big > 0 && o.flat > 0 && o.fine > 0; })()`));
+    assert.ok(c.eval(`states.every((s, p) => !!s.cs[launchCounty(${i}, p)])`));
+  }
+  c.eval("g.t = 12");
+  assert.equal(c.eval("launchSupport(counties[0]) + launchRisk() + launchTrust()"), 0);
+
+  // An activist's volunteers follow the launch.
+  begin(3);
+  c.eval("beginLaunch(); pickLaunch('place', codes.indexOf('TX')); announceNow()");
+  near(c.eval("g.field[states[codes.indexOf('TX')].cs[g.launchPlan.county].id]"), 0.12);
+  near(c.eval("g.field[states[15].cs[0].id] || 0"), 0);
+
+  // A refresh keeps an unfinished launch, and older saves never see it.
+  begin();
+  c.eval("beginLaunch(); pickLaunch('site', 4)");
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("launchOpen() + ' ' + g.launchDay.site"), "true 4");
+  again.eval("resumeRun(); announceNow(); delete g.launchDay; g.opening = false; resumeRun(); settle()");
+  assert.equal(again.eval("launchOpen()"), false);
+  again.eval("g.done = true; cycle()");
+  assert.equal(again.eval("g.launchDay"), null);
 });
 
 test("Loans, donor events and published polls all come due", () => {

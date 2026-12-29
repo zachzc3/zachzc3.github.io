@@ -77,6 +77,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Campaign money.** All in `funds.js`, stored in `g.funds`. `fundsNews()` runs after income each turn to collect loan payments, check a published poll and let voters forget. `fundsSupport()` is the national cost of looking out of touch. Payments start the turn you borrow and end by Election Day, and each one you miss costs momentum, so late borrowing isn’t free.
 
+**Launch day.** All in `launchday.js`. `announceRun()` first gives every campaign a hometown launch at the usual time. `beginLaunch()` opens the page after the midterms and party votes, and `announceNow()` swaps in the player’s choices with `applyLaunch()`. Voter effects end at the nomination. Historical challenges and later campaigns skip it.
+
 **Party insiders.** `finishMidterm()` calls `beginInsider()`, which shows `insiderPage()` until `holdVotes()`. `g.insider.results` holds each winning option. The first option in every list is the standard one, and `real: true` marks votes where it matches the party's real 2028 decision. A new Democratic order goes into `g.contests` with the same twelve dates, and Republicans change `g.sweepTurn`. `cycle()` clears both.
 
 **Congress.** `downBallot()` in `app.js` elects the whole House, the Senate class due that year from `senateClasses`, and the governors due from `governorYears`. `runOddYears()` holds the odd-year races and tracks them in `g.oddYear`. `openSeats` lists real governors who can’t or won’t run again. Update it as they announce. `catchUpCongress()` runs elections the player skipped, such as the midterm after a loss. `g.congressYear` is the last one held, and is missing from older saves.

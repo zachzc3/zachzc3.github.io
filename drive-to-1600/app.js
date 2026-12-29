@@ -451,6 +451,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     teamSupport(c, effects.gen) +
     messageSupport(c) +
     tourSupport(c) +
+    launchSupport(c) +
     effects.shared +
     st.regionNoise +
     st.ticketBonus;
@@ -607,6 +608,7 @@ function render() {
   localStorage.trail = JSON.stringify(g);
   if (midtermOpen()) return midtermNight();
   if (insiderOpen()) return insiderPage();
+  if (launchOpen()) return launchPage();
   if(g.ally)return allyPage();
   if (g.gov) return government();
   if (g.night != null) {
@@ -1042,6 +1044,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Launch your campaign</h3><p>After the midterms and party votes, choose the setting, state and timing of your launch. Each setting wins some voters and loses others. An early launch raises more money but brings fatigue and scrutiny. A late one brings momentum, but rivals reach party officials first, so endorsements take more trust.</p>
 <h3>Raise money fast</h3><p>Open Campaign money from the Campaign menu to take a loan, host donor events or publish a private poll. Loans are repaid with interest. Galas make you look out of touch, which hurts more when voters want change. A published poll that turns out wrong costs momentum.</p>
 <h3>Go on a media tour</h3><p>Open Media tour from the Media menu to publish a book, go on shows that reach different voters, or hold campus drives. You can do one show or newsroom interview per turn. A slip on air costs momentum.</p>
 <h3>Hold rallies</h3><p>Choose a town square, the fairgrounds or an indoor arena. A full house at a bigger venue adds momentum, but one under half full costs you. Bad weather halves outdoor crowds. Rallies can’t be undone.</p>
@@ -1122,13 +1125,6 @@ function platformOptions() {
 }
 function previewCandidate() {
   $("#age").value = resumeAge(!$("#branch").hidden, careerPath, $("#education").selectedIndex, runYear());
-  if (!$("#launchState").dataset.custom) {
-    if ($("#launchState").selectedIndex !== $("#origin").selectedIndex) {
-      $("#launchState").selectedIndex = $("#origin").selectedIndex;
-      launchCounties();
-    }
-    if ($("#town").value !== "") $("#launchCounty").value = $("#town").value;
-  }
   // Changing the election year moves the whole career with it.
   if (careerYear && careerYear !== runYear())
     for (const stop of careerPath) stop[2] += runYear() - careerYear;
@@ -1220,11 +1216,9 @@ function setup(settings = false) {
  <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button id=setupBack onclick="setupPage(setupStep-1)">← Back</button><button type=button id=quickReview hidden onclick="setupPage(6)">Quick review →</button><button class=gold id=announce onclick="setupNext()">Launch campaign →</button></div></div></section>`;
   clearToast(true);
   visitedSteps = new Set([0]);
-  launchCounties();
   $("#setupForm").onchange = (event) => {
     const el=event.target;
     if(el.dataset.detail) roleDraft[el.dataset.detail]=el.selectedIndex;
-    if (["launchState","launchCounty"].includes(event.target.id)) $("#launchState").dataset.custom="true";
     previewCandidate();
   };
   $("#who").oninput = previewCandidate;
@@ -1437,7 +1431,7 @@ function career(preview=false) {
       }
     }
     render();
-    if (g.opening) return openingBrief();
+    if (g.opening) return beginLaunch();
     modal(
       office + (win ? " victory" : " defeat"),
       "<p>You received " +
@@ -2991,7 +2985,7 @@ function settle() {
     "Finance scandal",
   ];
   let event =
-    (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news") + bookRisk(), 0.15, 0.9) ? 2 : 0) +
+    (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news") + bookRisk() + launchRisk(), 0.15, 0.9) ? 2 : 0) +
     Math.floor(Math.random() * 2);
   const softened = event > 1 && g.staff.includes(2);
   const rawDelta = [2, 3, -2, -3][event] + (softened ? 2 : 0);
@@ -3347,7 +3341,8 @@ function threshold(x) {
     (x.role.startsWith("House") ? 1 : x.role === "Senator" ? 2 : 3) +
       (allied(x) ? 0 : 2) +
       Number(leak) +
-      Number(cold) -
+      Number(cold) +
+      (allied(x) ? launchTrust() : 0) -
       Number(t.favor),
   );
 }
@@ -4173,6 +4168,7 @@ function cycle(bonus = 0, skipArchive = false) {
     surprise: null,
     book: null,
     funds: null,
+    launchDay: null,
     tour: null,
     running: null,
     ap: g.role === 1 ? 5 : 4,
@@ -4716,6 +4712,8 @@ function mainMenu() {
     ? "Midterm night"
     : insiderOpen()
     ? "Party insiders"
+    : launchOpen()
+    ? "Launch day"
     : g.gov
     ? "Presidency"
     : g.stage
@@ -4845,7 +4843,7 @@ function resumeRun() {
   if (!g.people) return;
   if (layer === 1) layer = homeLayer();
   render();
-  if (g.opening && !midtermOpen() && !insiderOpen()) openingBrief();
+  if (g.opening && !midtermOpen() && !insiderOpen() && !launchOpen()) g.midterm?.done ? beginLaunch() : openingBrief();
 }
 function menuHelp() {
   modal(

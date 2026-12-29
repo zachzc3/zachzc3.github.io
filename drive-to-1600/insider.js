@@ -201,12 +201,12 @@ function insiderResults(first = false) {
         (r) =>
           `<div class="lobby${r.backed ? " backed" : ""}"><div><small>${r.title}</small><b>${r.name}</b><p>${r.note}</p></div><strong>${r.backed ? "✓ You won" : r.tried ? "You lost" : "Stayed out"}</strong></div>`,
       )
-      .join("")}${g.insider.raised ? `<p>Your unspent influence raised ${money(g.insider.raised)}.</p>` : ""}<div class=launch><button class=gold onclick="dialog.close()">${first ? "Start your campaign →" : "Close"}</button></div>`,
+      .join("")}${g.insider.raised ? `<p>Your unspent influence raised ${money(g.insider.raised)}.</p>` : ""}<div class=launch><button class=gold onclick="dialog.close()">${first ? "Plan your launch →" : "Close"}</button></div>`,
   );
   if (first)
     dialog.onclose = () => {
       dialog.onclose = null;
-      if (g.opening) openingBrief();
+      if (g.opening) beginLaunch();
     };
 }
 // How the debate rules change a primary debate score.

@@ -122,7 +122,7 @@ function brandFields(){
     ${fieldText("hqCity","Headquarters","Defaults to home county")}
     ${pickField("manager","Campaign manager",["Generalist","Fundraiser · +$200K, −1 momentum","Organizer · −$150K, +1 momentum"])}
     ${fieldText("message","Core message","Opportunity in every community")}</div>
-    <div id=artPreview></div><h2>Announcement</h2>${launchPanel()}`;
+    <div id=artPreview></div><p>You’ll choose where and when to announce after the midterms.</p>`;
 }
 function brandData(){
   return {slogan:valueText("slogan","A future we share"),nickname:valueText("nickname"),color:colorsBrand[$("#brandColor").selectedIndex],mark:marks[$("#mark").selectedIndex],hq:valueText("hqCity",selectedText("town")),manager:selectedText("manager").split(" ·")[0],message:valueText("message","Opportunity in every community")};
@@ -202,7 +202,7 @@ function reviewDraft(){
     <div class=forecast><div>Opening cash<b>${money(forecast.cash)}</b></div><div>${forecast.label}<b>${pct(forecast.poll)}</b></div>
       <div>${forecast.weak?"Strongest state":"Home state"}<b>${forecast.region}</b></div>${forecast.weak?"<div>Weakest state<b>"+forecast.weak+"</b></div>":""}</div>
     <p>${selectedText("standing")} · ${selectedText("ideology")} · ${selectedText("education")} · ${selectedText("background")}</p>
-    <p>Signature issues · ${issuePicks.map(sideName).join(", ")||"Balanced"}<br>Announcement · ${selectedText("launchCounty")}, ${selectedText("launchState")} · ${selectedText("timing")}</p>
+    <p>Signature issues · ${issuePicks.map(sideName).join(", ")||"Balanced"}</p>
     <p>${cfg.launchPlan.money.map((v,i)=>moneyPolicies[i].options[v][0]).join(" · ")}</p>
     ${publicBio(d)}${homeLife(cfg.person,cfg.firstAge,cfg.look,cfg.year-cfg.age+cfg.firstAge)}${readiness(cfg.launchPlan,forecast.cash,d)}
     <div class=tools>${join(steps.slice(0,6).map((step,i)=>button("Edit "+step,"setupPage("+i+")")))}</div>`;

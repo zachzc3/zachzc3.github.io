@@ -990,10 +990,10 @@ const resumes = [
 const launchTimes = [
   [
     "Early · 9 months out",
-    "Build a donor network. Gain $800K and start with 4 fatigue.",
-    800,
-    0,
-    4,
+    "Build a donor network. Gain $1200K and start with 2 fatigue.",
+    1200,
+    1,
+    2,
     9,
   ],
   [
@@ -1013,32 +1013,6 @@ const launchTimes = [
     1,
   ],
 ];
-function launchPanel() {
-  return `<div class=launchPlan>
- <div class=options><label>Launch state<select id=launchState onchange="launchCounties()">${options(
-   states.map((s) => s.name),
-   g?.origin ?? 15,
- )}</select></label>
- <label>Launch county<select id=launchCounty></select></label></div>
- <p>Your announcement adds 2 points statewide and 5 more in the host county.</p>
- <label>When will you announce?<select id=timing>${options(
-   launchTimes.map((x) => x[0]),
-   1,
- )}</select></label><p id=timingNote></p></div>`;
-}
-function launchCounties() {
-  const s = states[$("#launchState").selectedIndex];
-  const largest = s.cs.reduce((a, b) => (a.n > b.n ? a : b));
-  $("#launchCounty").innerHTML = join(
-    s.cs
-      .map((c, j) => ({ c, j }))
-      .sort((a, b) => a.c.name.localeCompare(b.c.name))
-      .map(
-        ({ c, j }) =>
-          `<option value="${j}" ${c === largest ? "selected" : ""}>${c.name}</option>`,
-      ),
-  );
-}
 function launchPlan() {
   const career = !$("#branch").hidden,
     plan = {
@@ -1051,9 +1025,10 @@ function launchPlan() {
       : +$("#resume").value,
     mayor: chosenCity(),
     career: career ? null : careerPath.map((x) => x.slice()),
-    place: $("#launchState").selectedIndex,
-    county: +$("#launchCounty").value,
-    timing: $("#timing").selectedIndex,
+    // The usual launch, until launch day replaces it.
+    place: +$("#origin").value,
+    county: +$("#town").value,
+    timing: 1,
     money: moneyChoice.slice(),
   };
   plan.savings = saved(earned(payRows(plan)))+dossierData().savings; buildAccount(plan);
@@ -1066,10 +1041,6 @@ function planPreview(career) {
   mayorPreview(plan);
   $("#resumeCards").hidden = career;
   const yr = runYear();
-  $("#timingNote").textContent =
-    t[2] > 0
-      ? t[1].replace(/\$\d+[KM]/, money(scaleCash(t[2], yr)))
-      : t[1];
   const missingResume = setupStep === 2 && !career && $("#resume").value === "";
   $("#announce").disabled = missingResume;
   $("#announce").textContent = setupStep===7?"Return to setup →":setupStep===6?
@@ -1091,18 +1062,12 @@ function planPreview(career) {
 }
 function announceRun() {
   if (!g.launchPlan || g.stage || g.announcement) return;
-  const { resume, place, county: j, timing } = g.launchPlan,
-    s = states[place],
-    c = s.cs[j],
-    r = resumes[resume],
-    t = launchTimes[timing];
+  const { resume, place } = g.launchPlan,
+    r = resumes[resume];
   const home = states[g.origin],
     town = home.cs[g.town];
   const bump = (k, n) => (g.boost[k] = (g.boost[k] || 0) + n);
-  bump(s.code, 0.02);
-  bump(c.id, 0.05);
   if (resume === 0) bump(home.code, 0.03);
-  if (resume === 3) g.field[c.id] = 0.12;
   if (resume === 4) bump(town.id, 0.08);
   if (resume === 5) g.field[town.id] = 0.18;
   if (resume === 6) g.prepared = true;
@@ -1110,27 +1075,13 @@ function announceRun() {
   if ((g.person?.partner?.connections ?? 0) === 1) bump(home.code, 0.005);
   g.cash +=
     (g.dossier?.cash || 0) +
-    scaleCash(r[2] + t[2]) +
+    scaleCash(r[2]) +
     planCash(g.launchPlan, g.year) +
     (typeof spouseCashBonus === "function" ? spouseCashBonus(g.person, g.year) : 0);
-  g.m += (g.dossier?.momentum||0) + r[3] + t[3] + moneyEffect("momentum");
-  g.fatigue += t[4];
+  g.m += (g.dossier?.momentum||0) + r[3] + moneyEffect("momentum");
+  applyLaunch(g.launchPlan);
   g.lastStop = place;
-  const first = general() ? 18 : rounds.findIndex((a) => a.length);
-  const date = new Date(dates[first] + " " + g.year + " 12:00 UTC");
-  date.setUTCMonth(date.getUTCMonth() - t[5]);
-  g.announcement =
-    date.toLocaleDateString("en-US", {
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    }) +
-    " · " +
-    (resume===5 && g.launchPlan.mayor ? g.name + ", " + mayorTitle(g.launchPlan.mayor) + "," : r[0] + " " + g.name) +
-    " launches in " +
-    c.name +
-    ", " +
-    s.code;
+  g.announcement = launchHeadline(g.launchPlan);
   g.news.push(g.announcement);
   g.history.push(g.announcement);
   g.opening = true;
@@ -2023,9 +1974,7 @@ function quickLaunch(i, confirmed = false) {
   careerPath = dateCareer(q.career);
   $("#origin").value = String(home);
   towns();
-  $("#launchState").selectedIndex = home;
-  launchCounties();
-  $("#town").value = $("#launchCounty").value = String(town);
+  $("#town").value = String(town);
   previewCandidate();
   launch(true);
 }
@@ -2046,7 +1995,7 @@ function openingBrief() {
         : `<b>Win 270 electoral votes</b> on November 7 across all 50 states and D.C.`;
   modal(
     "Campaign launched",
-    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p>${company(g.person, g.year) ? `<p>On stage with ${company(g.person, g.year)}.</p>` : ""}</div>
+    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p>${company(g.person, g.year) ? `<p>On stage with ${company(g.person, g.year)}.</p>` : ""}${launchNote()}</div>
 <ol class=briefSteps><li>${step1}</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li>${g.mood ? `<li><b>Read the national mood.</b> The president is at ${Math.round(g.mood.approval)}% approval. Choose how close you’ll stand, free until this turn ends.</li>` : ""}</ol>
 <div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
   );
