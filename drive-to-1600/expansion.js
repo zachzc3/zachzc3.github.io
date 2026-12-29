@@ -1549,6 +1549,7 @@ function canTalk(x) {
     !g.done &&
     !g.watch &&
     !g.gov &&
+    !x.you &&
     !x.backing &&
     !x.walked &&
     (general() || (allied(x) && !g.primary[x.code]))

@@ -34,6 +34,7 @@ const roundMargin = (x) => (x > 0 ? 1 : -1) * Math.max(0.1, Math.round(Math.abs(
 function beginMidterm() {
   if (g.scenario || g.stage || g.midterm) return false;
   g.midterm = { done: false, tab: 0 };
+  setupOwnRace();
   return true;
 }
 // Closer races take longer to call.
@@ -52,8 +53,9 @@ function runKnownMidterm(shift, luck) {
       now = margin + shift + triangle() * luck,
       flips = now > 0 !== margin > 0,
       winner = flips ? { name: loser, party: loserParty } : { name: x.name, party: x.party },
-      other = flips ? x.name : loser;
-    races.push(pickTime({ code: x.code, j, name: winner.name, party: winner.party, loser: other, margin: roundMargin(now), held, kind: x.role[0] }));
+      other = flips ? x.name : loser,
+      otherParty = flips ? x.party : loserParty;
+    races.push(pickTime({ code: x.code, j, name: winner.name, party: winner.party, loser: other, loserParty: otherParty, margin: roundMargin(now), held, kind: x.role[0] }));
     Object.assign(x, winner);
   }
   midtermStatewide.forEach(([code, j, ...row]) => decide(codes.indexOf(code), j, ...row));
@@ -65,12 +67,14 @@ function runKnownMidterm(shift, luck) {
       else races.push(pickTime({ code: s.code, j: first + n, name: x.name, party: x.party, margin: null, kind: "H" }));
     });
   });
-  // Two senators left their seats after winning governor. If they lost, they are still senators.
+  return races;
+}
+// Two senators left their seats after winning governor. If they didn't win, they are still senators.
+function returnSenators() {
   [["MN", "Amy Klobuchar", "D"], ["TN", "Marsha Blackburn", "R"]].forEach(([code, name, party]) => {
     const list = g.offices[codes.indexOf(code)];
-    if (list[0].name !== name) Object.assign(list[1], { name, party });
+    if (list[0].name !== name && !list[1].you) Object.assign(list[1], { name, party });
   });
-  return races;
 }
 // Randomized worlds and other years vote from each state's lean.
 function runModeledMidterm(lead) {
@@ -103,6 +107,8 @@ function playMidterm(real) {
   const houseBefore = known ? [215, 220] : [before.filter((x) => isBlue(x.party)).length, 0];
   if (!known) houseBefore[1] = 435 - houseBefore[0];
   const races = known ? runKnownMidterm(real ? 0 : lead - midtermRules.real2026, real ? 0 : 8) : runModeledMidterm(lead);
+  runOwnRace(races, lead);
+  if (known) returnSenators();
   Object.assign(g.midterm, { real, lead: +lead.toFixed(1), races, houseBefore, hour: midtermStart });
   if (g.mood)
     g.mood.approval = clamp(
@@ -174,7 +180,7 @@ const marginText = (r) =>
 const isFlip = (r) => r.held && isBlue(r.held) !== isBlue(r.party);
 function raceRow(r) {
   const seat = r.kind === "S" ? "Senate" : r.kind === "G" ? "governor" : g.offices[codes.indexOf(r.code)][r.j].role.replace(" At-large", " at large");
-  return `<li class="${isBlue(r.party) ? "dem" : "rep"}"><b>${states[codes.indexOf(r.code)].name} ${seat}${isFlip(r) ? " <em>Flip</em>" : ""}</b><span>${r.name} (${r.party}) ${r.loser ? "beats " + r.loser : "wins"} · ${marginText(r)}</span></li>`;
+  return `<li class="${isBlue(r.party) ? "dem" : "rep"}"><b>${states[codes.indexOf(r.code)].name} ${seat}${isFlip(r) ? " <em>Flip</em>" : ""}${r.you ? " <em>You</em>" : ""}</b><span>${r.name} (${r.party}) ${r.loser ? "beats " + r.loser : "wins"} · ${marginText(r)}</span></li>`;
 }
 const midtermClock = (h) => `${((Math.floor(h) + 11) % 12) + 1}:${h % 1 ? "30" : "00"} ${h >= 24 ? "a.m." : "p.m."} ET`;
 function midtermMap() {
@@ -204,7 +210,7 @@ function midtermNight() {
   if (!m.races) {
     const party = g.presidentParty == null ? "" : g.presidentParty ? "Republican" : "Democratic";
     const range = (low, high) => (g.mood ? `<small>President’s starting approval ${low}% to ${high}%</small>` : "");
-    $("main").innerHTML = `<section class=midterm><div class=hero><div class=label>${g.realStart ? "November 3" : "November"}, ${year} · Two years before your election</div><h1>The ${year} midterms</h1></div><article class=pad><h2>How should the night go?</h2><p>The winners become the Congress and governors you campaign alongside. ${party ? `The night also sets the ${party} president’s approval, which helps or hurts you in November ${g.year}.` : ""}</p><div class=stances>${
+    $("main").innerHTML = `<section class=midterm><div class=hero><div class=label>${g.realStart ? "November 3" : "November"}, ${year} · Two years before your election</div><h1>The ${year} midterms</h1></div>${ownRacePanel()}<article class=pad><h2>How should the night go?</h2><p>The winners become the Congress and governors you campaign alongside. ${party ? `The night also sets the ${party} president’s approval, which helps or hurts you in November ${g.year}.` : ""}</p><div class=stances>${
       g.realStart
         ? button(`<b>Use the real results</b><span>Watch what actually happened in every Senate, governor and House race.</span>${range(34, 46)}`, "playMidterm(true)") +
           button("<b>Simulate a different night</b><span>The same candidates run in a new national climate. Close races can go either way.</span>" + range(33, 55), "playMidterm(false)")
@@ -218,12 +224,13 @@ function midtermNight() {
       .filter((r) => r.kind !== "H" || (r.margin != null && Math.abs(r.margin) < 3))
       .sort((a, b) => b.at - a.at || Number(isFlip(b) || 0) - Number(isFlip(a) || 0) || Math.abs(a.margin) - Math.abs(b.margin));
   const focused = document.activeElement?.id;
-  $("main").innerHTML = `<section class=midterm><div class="hero row"><div><div class=label>${year} midterms · ${m.real ? "Real results" : "Simulated results"} · Simulated call times</div><h1>${finished ? "The results are in" : midtermClock(m.hour)}</h1></div><div class=tools>${
+  $("main").innerHTML = `<section class=midterm><div class="hero row"><div><div class=label>${year} midterms · ${m.real ? (m.races.some((r) => r.you) ? "Real results, except your race" : "Real results") : "Simulated results"} · Simulated call times</div><h1>${finished ? "The results are in" : midtermClock(m.hour)}</h1></div><div class=tools>${
     finished
       ? `<button class=gold onclick="finishMidterm()">Start your ${g.year} campaign →</button>`
       : `<button id=midtermPlay onclick="toggleMidterm()">${timer ? "Pause" : "Play"}</button><button id=midtermSkip onclick="finishMidtermCount()">Skip to results</button>`
   }</div></div>
  <div class=chambers aria-live=polite>${["S", "H", "G"].map(chamberCard).join("")}</div>
+ ${ownRaceCard()}
  ${finished ? midtermMeaning() : ""}
  <div class=midtermGrid><article><div class="pad midtermTabs">${["Senate", "Governors", "House"].map((x, i) => `<button aria-pressed=${m.tab === i} onclick="g.midterm.tab=${i};render()">${x}</button>`).join("")}</div>${midtermMap()}<div class="legend midtermLegend"><span><i style="background:#5b92c9"></i>Democratic</span><span><i style="background:#d0716a"></i>Republican</span>${m.tab === 2 ? "<span>Darker = over 75% of seats</span>" : `<span>Darker = flip</span><span><i style="background:#f2d27c"></i>Too close to call</span>`}</div></article>
  <article class=pad><h3>${finished ? "Races to remember" : "Latest calls"}</h3><ul class=calls>${(finished ? memorable(calls) : recent).slice(0, 8).map(raceRow).join("") || "<li>First polls close at 7:00 p.m. ET.</li>"}</ul></article></div></section>`;
@@ -231,8 +238,8 @@ function midtermNight() {
 }
 const memorable = (calls) =>
   calls
-    .filter((r) => r.kind !== "H")
-    .sort((a, b) => Number(!!isFlip(b)) - Number(!!isFlip(a)) || Math.abs(a.margin) - Math.abs(b.margin));
+    .filter((r) => r.kind !== "H" || r.you)
+    .sort((a, b) => Number(!!b.you) - Number(!!a.you) || Number(!!isFlip(b)) - Number(!!isFlip(a)) || Math.abs(a.margin) - Math.abs(b.margin));
 function midtermHeadline() {
   const house = chamber("H").seats,
     senate = chamber("S").seats,
@@ -260,6 +267,7 @@ function finishMidterm() {
   m.year = midtermYear();
   m.races = memorable(m.races);
   m.done = true;
+  finishOwnRace();
   const meeting = beginInsider();
   render();
   if (g.opening && !meeting) openingBrief();

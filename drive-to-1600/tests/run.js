@@ -24,6 +24,7 @@ const scripts = [
   "mood.js",
   "midterm-data.js",
   "midterm.js",
+  "ownrace.js",
   "insider.js",
   "app.js",
 ];
@@ -169,7 +170,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 16, "Expected 16 versioned assets in index.html");
+  assert.equal(matches.length, 17, "Expected 17 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -667,6 +668,119 @@ test("Governors follow each state's real election year", () => {
   assert.equal(odd(), "");
 });
 
+test("Candidates defend their own seat in the midterms", () => {
+  const c = loadGame();
+  const open = (party, code, resume, career = null, config = "") =>
+    c.eval(`startWithMidterm(${party}, 0, 0, codes.indexOf("${code}"), 0, 0, 1, 1, false, { name: "Pat Doe", launchPlan: { resume: ${resume}, career: ${JSON.stringify(career)}, place: 0, county: 0, timing: 0 }${config} })`);
+  const night = (real = true) => c.eval(`playMidterm(${real}); finishMidtermCount()`);
+  const mine = () => c.eval("g.offices.flat().filter((x) => x.you).length");
+  const totals = () => c.eval("['H', 'S', 'G'].map((k) => sum(chamber(k).seats, (x) => x)).join()");
+  // Fix the luck so each result matches its forecast.
+  const forced = (margin, real = true) => c.eval(`var plan = ownForecast; ownForecast = () => ${margin}; var spin = ownRules.luck; ownRules.luck = 0; playMidterm(${real}); finishMidtermCount(); ownForecast = plan; ownRules.luck = spin`);
+
+  // Who has a race follows the real map.
+  open(0, "AZ", 1);
+  assert.equal(c.eval("ownIsUp() + ' ' + g.midterm.own.up.length"), "false 0", "Arizona had no Senate race in 2026");
+  night();
+  assert.equal(mine(), 1);
+  assert.equal(c.eval("g.midterm.races.filter((r) => r.you).length"), 0);
+  open(1, "SC", 1);
+  assert.equal(c.eval("ownIsUp() + ' ' + g.midterm.own.off.length"), "true 1");
+  c.eval("pickOwnSeat(g.midterm.own.off[0])");
+  assert.equal(c.eval("ownIsUp()"), false, "A senator can hold the seat that isn't up");
+  open(0, "KY", 0);
+  assert.equal(c.eval("ownIsUp()"), false, "Kentucky elects governors in odd years");
+  open(0, "FL", 1);
+  assert.equal(c.eval("ownIsUp()"), true, "Special elections count");
+  for (const resume of [2, 3, 5, 6, 7, 8, 9, 10]) {
+    open(0, "IA", resume);
+    assert.equal(c.eval("g.midterm.own"), undefined);
+  }
+  open(0, "IA", 0, [[0, 4, 2018]]);
+  assert.equal(c.eval("g.midterm.own"), undefined, "Former governors have no seat");
+  open(0, "DC", 5);
+  night();
+
+  // House members must run. Everyone else may step down.
+  open(0, "IA", 4);
+  c.eval("pickOwnEffort(3)");
+  assert.equal(c.eval("g.midterm.own.effort"), 0);
+  c.eval("pickOwnSeat(g.midterm.own.up[2])");
+  night();
+  assert.equal(c.eval("g.midterm.races.find((r) => r.you).j"), c.eval("g.midterm.own.up[2]"));
+
+  // Winning keeps the seat, adds momentum and leaves every other race real.
+  open(0, "IA", 0);
+  const m = c.eval("g.m");
+  forced(12);
+  assert.equal(c.eval("g.offices[codes.indexOf('IA')][0].name"), "Pat Doe");
+  assert.equal(totals(), "435,100,50");
+  assert.equal(c.eval("chamber('S').seats.join() + ' ' + chamber('H').seats.join() + ' ' + chamber('G').seats.join()"), "56,44 260,175 30,20");
+  c.eval("finishMidterm()");
+  assert.equal(c.eval("g.m") - m, 3);
+  assert.equal(c.eval("canTalk(g.offices[codes.indexOf('IA')][0])"), false);
+  assert.match(c.eval("g.announcement"), /· Governor Pat Doe/);
+
+  // Losing costs momentum, influence, home support and the title.
+  open(0, "IA", 0);
+  const before = c.eval("[g.m, insiderPoints(), g.boost.IA || 0]");
+  forced(-3);
+  assert.equal(c.eval("g.offices[codes.indexOf('IA')][0].name"), "Zach Lahn");
+  assert.equal(mine(), 0);
+  assert.equal(c.eval("chamber('G').seats.join()"), "29,21");
+  c.eval("finishMidterm()");
+  const after = c.eval("[g.m, insiderPoints(), g.boost.IA || 0]");
+  assert.equal(after[0] - before[0], -4);
+  assert.equal(after[1] - before[1], -3);
+  assert.ok(Math.abs(after[2] - before[2] + 0.02) < 1e-9);
+  assert.match(c.eval("g.announcement"), /Former governor Pat Doe/);
+  assert.equal(c.eval("g.history.filter((h) => h === g.announcement).length"), 1);
+
+  // Each choice pays its listed price.
+  open(0, "IA", 0);
+  const cash = c.eval("g.cash"), plain = c.eval("ownForecast(5)");
+  c.eval("pickOwnEffort(1)");
+  assert.equal(c.eval("ownForecast(5)") - plain, 4);
+  forced(5);
+  assert.equal(cash - c.eval("g.cash"), c.eval("scaleCash(ownRules.hardCost)"));
+  open(0, "IA", 0);
+  c.eval("pickOwnEffort(3)");
+  night();
+  assert.equal(mine(), 0);
+  assert.equal(c.eval("g.offices[codes.indexOf('IA')][0].name"), "Rob Sand");
+  assert.equal(c.eval("heldTitle('Governor')"), "Governor");
+  c.eval("finishMidterm()");
+  assert.equal(c.eval("heldTitle('Governor')"), "Former governor");
+
+  // Taking a race from a senator who ran for governor leaves them in the Senate.
+  open(0, "MN", 0);
+  forced(8);
+  assert.equal(c.eval("g.offices[codes.indexOf('MN')][1].name"), "Amy Klobuchar");
+
+  // Every office, state and world finishes with full chambers and a valid row.
+  c.eval("var draws = render; render = () => {}");
+  for (let n = 0; n < 60; n++) {
+    const code = c.eval(`codes.filter((x) => x !== 'DC')[${(n * 7) % 50}]`);
+    open(n % 2, code, [0, 1, 4][n % 3], null, n % 4 === 3 ? ", world: 2, worldSeed: 5" : "");
+    c.eval(`pickOwnEffort(${n % 4})`);
+    night(n % 5 < 2);
+    assert.equal(totals(), "435,100,50", code);
+    assert.equal(c.eval("g.midterm.races.filter((r) => r.margin != null && (r.party !== 'R') !== r.margin > 0).length"), 0);
+    assert.equal(c.eval("g.midterm.races.filter((r) => g.offices[codes.indexOf(r.code)][r.j].name !== r.name).length"), 0);
+    c.eval("finishMidterm()");
+  }
+  c.eval("render = draws");
+
+  // The seat passes to a successor when the next campaign starts, and survives a reload until then.
+  open(0, "AZ", 1);
+  night();
+  c.eval("finishMidterm()");
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("g.offices.flat().filter((x) => x.you).length"), 1);
+  again.eval("g.insider.done = true; g.done = true; g.t = 11; cycle()");
+  assert.equal(again.eval("g.offices.flat().filter((x) => x.you || x.name === 'Pat Doe').length"), 0);
+});
+
 test("Party insiders shape the calendar, convention and debates", () => {
   const c = loadGame();
   const open = (p, resume = 0) =>
@@ -778,6 +892,8 @@ test("The opening midterm sets Congress, governors and the president's approval"
   // Simulated nights change winners but keep 100 senators, 50 governors and 435 House members.
   let changed = 0;
   for (let n = 0; n < 25; n++) {
+    // Drawing every night is slow, so only the first three are drawn.
+    if (n === 3) c.eval("var draws = render; render = () => {}");
     open(n % 2);
     c.eval("playMidterm(false); finishMidtermCount()");
     for (const [kind, total] of [["H", 435], ["S", 100], ["G", 50]])
@@ -794,6 +910,7 @@ test("The opening midterm sets Congress, governors and the president's approval"
   // A better night for the president's party means higher approval.
   const average = (lead) => c.eval(`var t = 0; for (let n = 0; n < 40; n++) { startWithMidterm(1, 0, 0, 15, 0, 0, 1, 1, false, {}); var r = Math.random; Math.random = () => ${lead}; playMidterm(false); Math.random = r; t += g.mood.approval; } t / 40`);
   assert.ok(average(0.9) > average(0.1) + 5);
+  c.eval('render = draws');
 
   // Randomized worlds simulate every race.
   open(0, "{ world: 2, worldSeed: 7 }");

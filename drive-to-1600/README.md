@@ -37,6 +37,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `mood.js`: the president's approval, your distance from the president and late deciders
 - `midterm.js`: the midterm election night that opens a campaign
 - `insider.js`: influence over the party calendar, convention city and debate rules
+- `ownrace.js`: the candidate's own seat on midterm night
 - `midterm-data.js`: 2026 runners-up and margins for every Senate, governor and House race
 - `season.js`: party rules, difficulty levels, rivals, midterms and the election desk
 - `data.js`, `officials.js`, `snapshot.js`: data the game loads

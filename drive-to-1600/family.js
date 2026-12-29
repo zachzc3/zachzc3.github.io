@@ -355,7 +355,7 @@ function spouseAction(kind) {
     } else {
       g.m += 1;
       if (conn === 3) {
-        const target = g.offices[stateIndex]?.find((o) => !o.backing && (general() || o.party === (g.p ? "R" : "D")));
+        const target = g.offices[stateIndex]?.find((o) => !o.you && !o.backing && (general() || o.party === (g.p ? "R" : "D")));
         if (target) target.contact = Math.min(3, (target.contact || 0) + 1);
       }
       note = `${p.name}’s donor salon raises ${money(raised)} and +1 momentum`;
@@ -364,7 +364,7 @@ function spouseAction(kind) {
     g.boost[s.code] = (g.boost[s.code] || 0) + 0.012;
     let warmed = 0;
     for (const o of g.offices[stateIndex] || []) {
-      if (!o.backing && (general() || o.party === (g.p ? "R" : "D")) && warmed < 2) {
+      if (!o.you && !o.backing && (general() || o.party === (g.p ? "R" : "D")) && warmed < 2) {
         o.contact = Math.min(3, (o.contact || 0) + 1);
         warmed++;
       }

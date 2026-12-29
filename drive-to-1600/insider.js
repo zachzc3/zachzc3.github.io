@@ -52,7 +52,7 @@ const insiderOpen = () => !!g.insider && !g.insider.done;
 function insiderPoints() {
   const base = insiderReach[g.launchPlan?.resume] ?? 5,
     standing = [2, 0, -2][g.standing ?? 1];
-  return clamp(Math.round(base + standing + (skill(7) - 1)), 1, 12);
+  return clamp(Math.round(base + standing + (skill(7) - 1)) + (g.midterm?.own?.influence || 0), 1, 12);
 }
 function beginInsider() {
   if (g.scenario || g.stage || g.insider) return false;
@@ -133,10 +133,10 @@ function lobby(id, i, change) {
 }
 function insiderPage() {
   const left = insiderLeft(),
-    resume = g.launchPlan ? resumes[g.launchPlan.resume][0].replace(/^[A-TV-Z]/, (x) => x.toLowerCase()) : "candidate",
+    resume = g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]).replace(/^[A-TV-Z]/, (x) => x.toLowerCase()) : "candidate",
     sway = g.insider.points >= 8 ? "Party leaders take your calls." : g.insider.points >= 5 ? "You have a seat at the table." : "You’re new to this room, so your sway is limited.";
   $("main").innerHTML = `<section class=insider><div class=hero><div class=label>Spring ${g.year - 1} · ${g.partyLabel} National Committee</div><h1>Party insiders</h1></div>
- <article class=pad><p>The party is about to vote on the rules for ${g.year}. ${sway} Your background as ${/^[aeio]/.test(resume) ? "an" : "a"} ${resume}, your standing and your Connections skill decide how much influence you have. Each point adds ${insiderRules.perPoint} committee votes, and every vote can still go against you. Unspent points raise ${money(scaleCash(insiderRules.cash))} each.</p></article>
+ <article class=pad><p>The party is about to vote on the rules for ${g.year}. ${sway}${g.midterm?.own?.influence ? ` Your ${midtermYear()} race ${g.midterm.own.influence > 0 ? "added" : "cost you"} ${Math.abs(g.midterm.own.influence)} influence.` : ""} Your background as ${/^[aeio]/.test(resume) ? "an" : "a"} ${resume}, your standing and your Connections skill decide how much influence you have. Each point adds ${insiderRules.perPoint} committee votes, and every vote can still go against you. Unspent points raise ${money(scaleCash(insiderRules.cash))} each.</p></article>
  <div class=insiderBar><div aria-live=polite><small>Influence left</small><b>${left} of ${g.insider.points}</b></div><button class=gold onclick="holdVotes()">Hold the votes →</button></div>
  ${insiderVotes()
    .map((vote) => {
