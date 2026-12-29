@@ -26,7 +26,7 @@ const roleFields=[
   [["Department","State","Treasury","Defense","Education","Labor"],["Administration","Bipartisan","Party ally","Unity cabinet"]],
   [["Presidential approval","40%","50%","65%"],["Administration","Reform","Continuity","Unity"]],
   [["Chamber","Lower house","Upper house"],["District"],["Leadership","Member","Whip","Floor leader"]],
-  [["Industry","Technology","Construction","Retail","Agriculture","Manufacturing"],["Employees","Under 50","50–999","1,000+"],["Net worth","$250K","$2M","$20M"]],
+  [["Industry","Technology","Construction","Retail","Agriculture","Manufacturing"],["Employees","Under 50","50–999","1,000+"],["Net worth","$250K","$2M","$20M","$150M"]],
   [["Occupation","Teacher","Lawyer","Doctor","Journalist","Engineer"],["Visibility","Little known","Regional following","National audience"]]
 ];
 function detailPath(){
@@ -108,10 +108,10 @@ function dossierData(){
       if(/approval/i.test(label))momentum+=v-1;
       if(["Visibility","Following","Service record"].includes(label))momentum+=v-1;
       if(["Leadership","Seniority","Employees","Rank"].includes(label))cash+=50*v;
-      if(label==="Net worth")savings+=[0,250,2000][v];
+      if(label==="Net worth")savings+=[100,1200,12000,90000][v];
     });
   }
-  return {records,cash,momentum,savings,speech,school:valueText("school"),occupation:valueText("occupation"),birthplace:valueText("birthplace"),degree:selectedText("degree"),service:selectedText("service"),family:selectedText("family"),speaking:selectedText("speaking"),brand:brandData()};
+  return {records,cash:scaleCash(cash,runYear()),momentum,savings,speech,school:valueText("school"),occupation:valueText("occupation"),birthplace:valueText("birthplace"),degree:selectedText("degree"),service:selectedText("service"),family:selectedText("family"),speaking:selectedText("speaking"),brand:brandData()};
 }
 const colorsBrand=["#14395d","#8e273c","#125e56","#4b3976","#332d28"];
 const marks=["★","✦","✓","◆"];
@@ -159,7 +159,7 @@ function readiness(plan,funds,d){
   const reach=localProfile(plan)?mayorTier(plan.mayor.population)[1]:1;
   const rate=n=>Math.round(clamp(n,0,100));
   const recognition=rate((20+t.experience*.55+20*senior+5*ratings[5])*reach);
-  const scores=[recognition,t.experience,rate(funds/100+ratings[3]*12),rate(15+t.experience*.5+ratings[7]*10+senior*15),rate(t.authenticity+5*ratings[4]-5),rate(30+ratings[5]*15+d.speech*12+2*d.momentum)];
+  const scores=[recognition,t.experience,rate(funds/(100*eraScale(runYear()))+ratings[3]*12),rate(15+t.experience*.5+ratings[7]*10+senior*15),rate(t.authenticity+5*ratings[4]-5),rate(30+ratings[5]*15+d.speech*12+2*d.momentum)];
   scores.push(rate((sum(scores,x=>x)/6-t.baggage*.12)*Math.sqrt(reach)));
   const labels=["Name recognition","Experience","Fundraising","Party support","Grassroots appeal","Media appeal","Electability"];
   const suggestions=["Add a statewide or federal office to raise your profile.","Build a longer record in office.","Review donor options or hire a fundraiser.","Build connections in Settings or take a senior role.","Consider community organizing or a shorter Washington career.","Choose more speaking experience or invest in media skills."];

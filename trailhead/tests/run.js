@@ -181,7 +181,7 @@ test("Retail and firebrand tactics target different state sizes", () => {
   const c = loadGame();
   c.eval("start(0,0,0,15,0,0,1,1,false)");
   for (const [character, target] of [["Retail campaigner", "NH"], ["Firebrand", "CA"]]) {
-    c.eval(`Object.assign(g.people[0], {character:"${character}", home:"IA", trust:100, warChest:900});
+    c.eval(`Object.assign(g.people[0], {character:"${character}", home:"IA", trust:100, warChest:scaleCash(900)});
       trailReport(g.people[0], ["NH","CA"])`);
     assert.equal(c.eval("g.people[0].target"), target);
   }
@@ -221,7 +221,7 @@ test("Closing statements, nomination benefits and allies respect campaign limits
   c.eval(`g.t=11;g.convention=true;g.floorPlan=1;
     g.primary={CA:{a:[3200,566,0,0,0,0,0],v:[3200,566,0,0,0,0,0],n:3766,y:3200,q:0.85,won:3200,rows:[]}};
     g.cash=500;nominate(0)`);
-  assert.equal(c.eval("g.cash"),6200);
+  assert.equal(c.eval("g.cash"), c.eval("500 + scaleCash(20000) + scaleCash(2500)"));
   assert.ok(c.eval("g.medals.nominee"));
   c.eval("g.people[0].relation=3;g.ap=4;sendAlly(0);sendAlly(0)");
   assert.equal(c.eval("g.ap"),3);
@@ -484,7 +484,7 @@ test("exploit guards: launch-window AP, cross-party primary endorsements, Oppo R
     const backedAtTrust1 = !!g.offices[demGovState][demGovIdx].backing;
 
     // 4. Oppo Research once per turn & diminishing returns
-    g.t = 12; g.ap = 4; g.cash = 5000; g.m = 0; g.oppoCount = 0; g.oppoTurn = null;
+    g.t = 12; g.ap = 4; g.cash = scaleCash(5000); g.m = 0; g.oppoCount = 0; g.oppoTurn = null;
     work(5); // +3 momentum
     const mAfterFirstOppo = g.m;
     work(5); // blocked same turn
@@ -779,8 +779,52 @@ test("Platform-priority deal, archive deduplication, late-join copy, 22nd Amendm
 
  // Setup UI fixes: inline SVG dice, settings points copy, and Self-funding card heading
  assert.ok(!fs.readFileSync(path.join(root,"app.js"),"utf8").includes("⚄"),"No missing-glyph dice character in app.js");
+ assert.ok(!fs.readFileSync(path.join(root,"expansion.js"),"utf8").includes("⚄"),"No missing-glyph dice character in expansion.js");
  assert.ok(fs.readFileSync(path.join(root,"expansion.js"),"utf8").includes("0 left (of 8)"),"Settings points counter clarifies 0 left (of 8)");
  assert.ok(fs.readFileSync(path.join(root,"expansion.js"),"utf8").includes('title: "Self-funding"'),"Money policy card avoids duplicate Your personal money heading");
+});
+
+test("Era-scaled presidential economy, general war chest, legacy migration, and buffed signature policies",()=>{
+ const c=loadGame();
+ // Formatting: K, M, and B
+ assert.equal(c.eval("money(525)"),"$525K");
+ assert.equal(c.eval("money(48500)"),"$48.5M");
+ assert.equal(c.eval("money(300000)"),"$300M");
+ assert.equal(c.eval("money(1150000)"),"$1.15B");
+
+ // Era scale increases realistically from 1960 to 2028
+ assert.ok(c.eval("eraScale(1960) < eraScale(2000) && eraScale(2000) < eraScale(2028)"));
+ assert.ok(c.eval("scenarioBudget(2024) > scenarioBudget(1960) * 5"));
+
+ // 2028 primary start is tens of millions; general election surges by $300M+ and 4x fundraising
+ c.eval("start()");
+ assert.ok(c.eval("g.cash >= 40000"),"2028 primary starts at $40M+");
+ const primaryRaise=c.eval("fundraiseAmount()");
+ c.eval("g.t=12");
+ const generalRaise=c.eval("fundraiseAmount()");
+ assert.equal(generalRaise,primaryRaise*4,"General election fundraising scales 4x");
+
+ // Signature policies: +1.1 primary > 0.45 general drag, +5% fundraising per unbroken issue, auto-seeded by lane
+ const d=loadGame();
+ d.eval("document.querySelector('#party').selectedIndex=0;document.querySelector('#ideology').selectedIndex=2;seedLaneIssues(true)");
+ assert.equal(d.eval("issuePicks.length"),3,"Progressive lane pre-fills 3 signature issues");
+ assert.ok(d.eval("issueBase(issuePicks[0],false,0) > Math.abs(issueBase(issuePicks[0],true,0))"),"Primary upside exceeds November drag");
+ d.eval("start(0,0,0,15,0,0,1,1,false,{signatures:[{issue:1,side:-1},{issue:5,side:-1},{issue:0,side:-1}]})");
+ const withSigs=d.eval("fundraiseAmount()");
+ d.eval("g.signatures=[]");
+ const withoutSigs=d.eval("fundraiseAmount()");
+ assert.ok(withSigs > withoutSigs,"Signature issues boost fundraising by +15%");
+
+ // Presidential governing rewards enacting signature issues (+4 approval and +10 legacy)
+ const e=loadGame();
+ e.eval("start(0,0,0,15,0,0,1,1,false,{signatures:[{issue:1,side:-1}]});g.won=true;g.done=true;inaugurate();g.house=435;g.senators=100;g.legislators.forEach(l=>{l.loyal=0});document.querySelector('#bill').selectedIndex=1;legislate(0)");
+ assert.ok(e.eval("g.sigEnacted.includes(1)"),"Enacted signature issue tracked");
+ assert.ok(e.eval("g.history.at(-1).includes('Signature priority (+4 approval)')"),"Signature priority approval bonus logged");
+
+ // Legacy v1 saves migrate cash cleanly to v2 scale
+ const legacy=loadGame(JSON.stringify({p:0,year:2028,cash:3200}));
+ assert.equal(legacy.eval("g.economy"),2);
+ assert.equal(legacy.eval("g.cash"),48000);
 });
 
 if (process.exitCode) {

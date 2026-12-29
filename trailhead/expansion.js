@@ -117,7 +117,7 @@ function initMore() {
     if (g.role === 3) {
       g.t = 12;
       g.third = g.third || 1;
-      g.cash += 3000;
+      g.cash += scaleCash(12000);
       g.rival = g.p ? "Democratic nominee" : "Republican nominee";
     }
     if (g.role === 4) g.watch = true;
@@ -244,14 +244,14 @@ function planner(slot = 0) {
          stateIndex,
        )}</select></label></div>${button("Book slot", "bookSlot(" + slot + ")", !g.ap || g.done || g.watch)}`
  }
- <div id=conflict></div><p>Rallies cost $100K, town halls $50K, interviews $75K, canvassing $60K and policy speeches $90K. Flights cost $120K. Rest and local fundraisers (+$550K and +0.5 pts in that state) are free. Leave an open slot for long trips or fly to avoid travel fatigue. The itinerary runs before ballots close.</p>`,
+ <div id=conflict></div><p>Rallies cost ${money(genCash(100, 2))}, town halls ${money(genCash(50, 2))}, interviews ${money(genCash(75, 2))}, canvassing ${money(genCash(60, 2))} and policy speeches ${money(genCash(90, 2))}. Flights cost ${money(genCash(120, 2))}. Rest and local fundraisers (+${money(genCash(550, 4))} and +0.5 pts in that state) are free. Leave an open slot for long trips or fly to avoid travel fatigue. The itinerary runs before ballots close.</p>`,
   );
 }
 function bookSlot(slot) {
   if (!g.ap || g.done || g.watch || g.plans.some((x) => x.slot === slot)) return;
   let job = $("#task").selectedIndex,
     i = $("#where").selectedIndex,
-    cost = [100, 50, 75, 0, 0, 60, 120, 90][job];
+    cost = genCash([100, 50, 75, 0, 0, 60, 120, 90][job], 2);
   let conflict = g.plans.some(
     (p) =>
       Math.abs(slot - p.slot) === 1 &&
@@ -307,7 +307,7 @@ function runWeek() {
       continue;
     }
     if (job === 3) {
-      g.cash += 550 + 100 * skill(3);
+      g.cash += Math.round(genCash(550 + 100 * skill(3), 4) * sigFundBonus());
       g.boost[key] = (g.boost[key] || 0) + 0.005;
     }
     if (job === 2) g.m += skill(5) + g.settings[3] + (g.trait === 3 ? 1 : 0);
@@ -457,8 +457,9 @@ function interview(i) {
     note += " and a local endorsement in " + code;
   }
   if (i === 3) {
-    g.cash += 350;
-    note += " and $350K";
+    const gift = genCash(350, 3);
+    g.cash += gift;
+    note += " and " + money(gift);
   }
   g.m += gain;
   g.clips.unshift([dates[g.t], outlets[i], g.name + " earns " + note]);
@@ -836,10 +837,11 @@ function fileRound(i) {
 }
 function mandate() {
   let pick = +$("#pledge").value;
+  const pushCost = scaleCash(500);
   if (
     g.pledge != null ||
     !g.cash ||
-    g.cash < 500 ||
+    g.cash < pushCost ||
     !g.people[pick]?.active ||
     leadsYou(pick)
   )
@@ -854,16 +856,17 @@ function mandate() {
     primary: true,
     convention: true,
   });
-  g.cash -= 500;
+  g.cash -= pushCost;
   g.people[pick].relation += 2;
   g.history.push(g.year + " · Cabinet pledge to " + g.people[pick].name);
   render();
 }
 function cabinetTalk() {
+  const pushCost = scaleCash(500);
   const open = g.people
     .map((p, i) => (p.active && !leadsYou(i) ? i : -1))
     .filter((i) => i >= 0);
-  return `<hr><h3>Convention negotiations</h3><p>Before picking your running mate, pledge the Labor nomination. A $500K organizing push brings an active rival’s delegates (and any delegates endorsed to them) on a contested ballot. Rivals who won more delegates than you won’t take the offer.</p>${g.pledge != null ? "<b>Agreement with " + g.people[g.pledge].name + "</b>" : open.length ? "<select id=pledge>" + join(open.map((i) => '<option value="' + i + '">' + g.people[i].name + "</option>")) + "</select>" + button("Offer Labor nomination", "mandate()", g.cash < 500 || g.watch) : "<b>No active rival is open to an offer.</b>"}`;
+  return `<hr><h3>Convention negotiations</h3><p>Before picking your running mate, pledge the Labor nomination. A ${money(pushCost)} organizing push brings an active rival’s delegates (and any delegates endorsed to them) on a contested ballot. Rivals who won more delegates than you won’t take the offer.</p>${g.pledge != null ? "<b>Agreement with " + g.people[g.pledge].name + "</b>" : open.length ? "<select id=pledge>" + join(open.map((i) => '<option value="' + i + '">' + g.people[i].name + "</option>")) + "</select>" + button("Offer Labor nomination", "mandate()", g.cash < pushCost || g.watch) : "<b>No active rival is open to an offer.</b>"}`;
 }
 function extraCalendar() {
   if (g.calendarMode === 3)
@@ -1022,19 +1025,28 @@ function planPreview(career) {
     t = launchTimes[plan.timing];
   mayorPreview(plan);
   $("#resumeCards").hidden = career;
-  $("#timingNote").textContent = t[1];
+  const yr = runYear();
+  $("#timingNote").textContent =
+    t[2] > 0
+      ? t[1].replace(/\$\d+[KM]/, money(scaleCash(t[2], yr)))
+      : t[1];
   const missingResume = setupStep === 2 && !career && $("#resume").value === "";
   $("#announce").disabled = missingResume;
   $("#announce").textContent = setupStep===7?"Return to setup →":setupStep===6?
     (career?"Begin political career →":"Launch campaign →"):steps[setupStep+1]+" →";
   const hint = $("#launchHint");
   hint.className = missingResume ? "launchHint warn" : "launchHint";
+  const rNote = r[2] ? r[1].replace(/\$\d+[KM]/, money(scaleCash(Math.abs(r[2]), yr))) : r[1];
   hint.innerHTML = missingResume
     ? 'Pick at least one role to continue. <button type=button class=link onclick="focusResume()">Choose role ↑</button>'
     : setupStep === 0 ? "Next, choose your background."
     : setupStep === 7 ? "Your settings apply to this campaign."
-    : r[1] + (g.people ? " Launching replaces your saved campaign." : "");
-  return dossierData().cash + r[2] + t[2] + planCash(plan) + ($("#role").selectedIndex === 3 ? 3000 : 0);
+    : rNote + (g.people ? " Launching replaces your saved campaign." : "");
+  return (
+    dossierData().cash +
+    scaleCash(r[2] + t[2] + ($("#role").selectedIndex === 3 ? 12000 : 0), yr) +
+    planCash(plan, yr)
+  );
 }
 function announceRun() {
   if (!g.launchPlan || g.stage || g.announcement) return;
@@ -1054,7 +1066,7 @@ function announceRun() {
   if (resume === 5) g.field[town.id] = 0.18;
   if (resume === 6) g.prepared = true;
   if (resume === 8) bump(town.id, 0.05);
-  g.cash += (g.dossier?.cash||0) + r[2] + t[2] + planCash(g.launchPlan);
+  g.cash += (g.dossier?.cash||0) + scaleCash(r[2] + t[2]) + planCash(g.launchPlan, g.year);
   g.m += (g.dossier?.momentum||0) + r[3] + t[3] + moneyEffect("momentum");
   g.fatigue += t[4];
   g.lastStop = place;
@@ -1288,19 +1300,20 @@ function pollOrder(i) {
     states[i].name +
     "</h3><p>One action per survey. Choose one per turn. A staff pollster quadruples the sample.</p>" +
     pollTiers
-      .map(([name, cost, size], tier) => {
-        const n = size * (g.staff.includes(1) ? 4 : 1);
+      .map(([name, baseCost, size], tier) => {
+        const fee = scaleCash(baseCost),
+          n = size * (g.staff.includes(1) ? 4 : 1);
         return button(
           name +
             " · " +
-            money(cost) +
+            money(fee) +
             " · " +
             fmt(n) +
             " voters · ±" +
             (98 / Math.sqrt(n)).toFixed(1) +
             " pts",
           "commission(" + i + "," + tier + ")",
-          g.watch || !g.ap || g.cash < cost || g.done,
+          g.watch || !g.ap || g.cash < fee || g.done,
         );
       })
       .join(" ")
@@ -1336,7 +1349,7 @@ function commission(i, tier = 1) {
     g.watch ||
     g.done ||
     !g.ap ||
-    g.cash < pollTiers[tier][1]
+    g.cash < scaleCash(pollTiers[tier][1])
   )
     return;
   stateIndex = i;
@@ -1660,14 +1673,16 @@ function attackDeal() {
 }
 function dealAlert() {
   if (!g.dealAttack || g.done) return "";
-  const { line } = g.dealAttack;
-  return `<section class="pad invitation"><small>Simulated attack ad</small><h3>${line}</h3><div class=tools>${button("Defend the deal · $150K", "answerDeal(1)", g.cash < 150 || g.watch)}${button("Let it run", "answerDeal(0)")}${button("Review promises", "dealBook()")}</div><p>Respond before ending this turn to recover up to two momentum points.</p></section>`;
+  const { line } = g.dealAttack,
+    adFee = genCash(150, 2);
+  return `<section class="pad invitation"><small>Simulated attack ad</small><h3>${line}</h3><div class=tools>${button("Defend the deal · " + money(adFee), "answerDeal(1)", g.cash < adFee || g.watch)}${button("Let it run", "answerDeal(0)")}${button("Review promises", "dealBook()")}</div><p>Respond before ending this turn to recover up to two momentum points.</p></section>`;
 }
 function answerDeal(pay) {
-  const a = g.dealAttack;
-  if (!a || g.done || (pay && (g.cash < 150 || g.watch))) return;
+  const a = g.dealAttack,
+    adFee = genCash(150, 2);
+  if (!a || g.done || (pay && (g.cash < adFee || g.watch))) return;
   if (pay) {
-    g.cash -= 150;
+    g.cash -= adFee;
     g.m += Math.min(2, a.loss);
     logDeal("Campaign buys a response ad · " + commitments()[a.index].label);
   }
@@ -1951,6 +1966,7 @@ function quickLaunch(i, confirmed = false) {
   $("#party").selectedIndex = q.party;
   platformOptions();
   $("#ideology").selectedIndex = q.archetype;
+  if (typeof seedLaneIssues === "function") seedLaneIssues(true);
   $("#background").selectedIndex = q.background;
   careerPath = dateCareer(q.career);
   $("#age").value=Math.max(46,careerAge(careerPath));
@@ -2065,7 +2081,7 @@ function actionBar(locked) {
     c = s.cs[county],
     off = g.watch || g.done || !g.ap;
   const item = (i, label, fn, disabled) =>
-    `<button onclick="${fn}" ${disabled ? "disabled" : ""}>${label}<small>${i === 3 ? "+" + money((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100) : money(cost(i))}</small></button>`;
+    `<button onclick="${fn}" ${disabled ? "disabled" : ""}>${label}<small>${i === 3 ? "+" + money(fundraiseAmount()) : money(cost(i))}</small></button>`;
   return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="advance()">${g.done ? "Next" : launchWindow() ? "First polls" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "action(0)", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", c ? "action(2)" : "focusCounty()", off || locked || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
 }
 function focusState() {
@@ -2094,7 +2110,7 @@ const careerJobs = [
 ];
 // Past this many years in business, voters start to distrust the fortune.
 const richYears = 12;
-const pay = (k) => (k < 1000 ? "$" + Math.round(k) + "K" : money(k));
+const pay = (k) => money(k);
 // Each job as [name, years, yearly pay]. A career played in the game covers its two offices.
 const payRows = (plan) =>
   plan.career
@@ -2166,9 +2182,9 @@ const defaultMoney = [1, 1, 1, 1, 0];
 let moneyChoice = defaultMoney.slice();
 const moneyEffect = (kind, picks = g.launchPlan?.money || defaultMoney) =>
   moneyPolicies.reduce((n, p, i) => n + (p.options[picks[i] ?? defaultMoney[i]][2][kind] || 0), 0);
-// Cash the plan adds at launch: donors plus the candidate's own share.
-const planCash = (plan) =>
-  moneyEffect("start", plan.money) +
+// Cash the plan adds at launch: era-scaled donor cash plus the candidate's own personal share.
+const planCash = (plan, year = typeof runYear === "function" ? runYear() : g?.year ?? 2028) =>
+  scaleCash(moneyEffect("start", plan.money), year) +
   Math.round(personalMoney(plan) * moneyEffect("own", plan.money));
 const newsRisk = (t, picks) =>
   clamp(badNews(t) + moneyEffect("risk", picks) / 100, 0.25, 0.85);
@@ -2228,12 +2244,12 @@ function scandalCause() {
     ].filter(Boolean);
   return causes.length ? causes[Math.floor(Math.random() * causes.length)] : "";
 }
-const effectTags = (f, savings) =>
+const effectTags = (f, savings, yr = runYear()) =>
   [
     f.own != null && [f.own ? "+" + money(Math.round(savings * f.own)) + " campaign cash" : "No cash added", !!f.own],
     f.savings && [(f.savings > 0 ? "+" : "−") + pay(Math.abs(f.savings)) + " savings", f.savings > 0],
-    f.start && [(f.start > 0 ? "+" : "−") + pay(Math.abs(f.start)) + " at launch", f.start > 0],
-    f.turn && [(f.turn > 0 ? "+" : "−") + pay(Math.abs(f.turn)) + " each turn", f.turn > 0],
+    f.start && [(f.start > 0 ? "+" : "−") + money(scaleCash(Math.abs(f.start), yr)) + " at launch", f.start > 0],
+    f.turn && [(f.turn > 0 ? "+" : "−") + money(scaleCash(Math.abs(f.turn), yr)) + " each turn", f.turn > 0],
     f.ads && ["Free outside ads", true],
     f.primary && [plusMinus(f.primary, f.primary % 1 ? 1 : 0) + (Math.abs(f.primary) === 1 ? " pt" : " pts") + " in primaries", f.primary > 0],
     f.general && [plusMinus(f.general, f.general % 1 ? 1 : 0) + (Math.abs(f.general) === 1 ? " pt" : " pts") + " in November", f.general > 0],
@@ -2269,20 +2285,21 @@ function showMoney(plan, funds) {
     savings = plan.savings;
   $("#payBox").innerHTML =
     `<div><b>Your personal money</b><strong>${pay(savings)}</strong><small>${plan.account.label} · ${pay(total)} career pay · ${pay(plan.account.debt)} debt</small></div><ul>${join(rows.map(([name, years, rate]) => `<li><span>${name}</span>${years ? `${years} ${years === 1 ? "year" : "years"} × ${pay(rate)} = <b>${pay(years * rate)}</b>` : "No public salary"}</li>`)) || "<li>Pick a role to start earning.</li>"}</ul>`;
+  const yr = runYear();
   document.querySelectorAll("[data-money]").forEach((b) => {
     const [i, j] = b.dataset.money.split("-").map(Number);
     b.setAttribute("aria-pressed", moneyChoice[i] === j);
     b.querySelector(".tags").innerHTML = join(
-      effectTags(moneyPolicies[i].options[j][2], savings).map(
+      effectTags(moneyPolicies[i].options[j][2], savings, yr).map(
         ([text, good]) => `<em class="${good ? "good" : "bad"}">${text}</em>`,
       ),
     );
   });
   const primary = moneyEffect("primary", moneyChoice),
     baseTurn = [550, 430, 350, 300, 270][$("#challenge")?.selectedIndex ?? 2],
-    netTurn = baseTurn + moneyEffect("turn", moneyChoice);
+    netTurn = scaleCash(baseTurn + moneyEffect("turn", moneyChoice), yr);
   $("#moneySummary").innerHTML =
-    `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>${netTurn >= 0 ? "+" + pay(netTurn) : "−" + pay(Math.abs(netTurn))}</b> each turn</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(newsRisk(careerTraits(plan.career), moneyChoice) * 100)}%</b> chance of bad news</span>`;
+    `<span><b>${money(funds)}</b> campaign cash at launch</span><span><b>${netTurn >= 0 ? "+" + money(netTurn) : "−" + money(Math.abs(netTurn))}</b> each turn (×4 in general)</span><span><b>${primary ? plusMinus(primary, primary % 1 ? 1 : 0) : 0}</b> pts in primaries</span><span><b>${Math.round(newsRisk(careerTraits(plan.career), moneyChoice) * 100)}%</b> chance of bad news</span>`;
 }
 // Experience, authenticity and baggage from 0 to 100. Null for careers played out in the game and older saves.
 function careerTraits(path) {
@@ -2363,7 +2380,7 @@ function traitRows(t, path, picks, savings) {
 const careerLimit = 5;
 let careerYear = 0,
   careerAxis = null;
-const runYear = () => parseInt($("#era").value);
+const runYear = () => parseInt($("#era")?.value) || g?.year || 2028;
 const careerAge = (path) =>
   pathMinimum(path||[],runYear());
 // Fits stops together: later jobs move out of the way of stop i, then everything ends by the run.
@@ -2658,7 +2675,37 @@ function resumeGrid() {
     pathCards.map(([file, perk], i) =>
       roleCard("pathCard", file, resumes[i][0], perk, `pickResume(${i})`),
     ),
-  )}<button type=button class="pathCard pathRandom" onclick="randomCareer()"><span class=dice>⚄</span><span class=cardText><b>Surprise me</b><small>Build a random career</small></span></button></div><div id=careerBox></div>`;
+  )}<button type=button class="pathCard pathRandom" onclick="randomCareer()"><span class=dice>${dieSvg}</span><span class=cardText><b>Surprise me</b><small>Build a random career</small></span></button></div><div id=careerBox></div>`;
+}
+function refreshSetupCards() {
+  const yr = runYear();
+  const roleNotes = [
+    "+3 pts at home",
+    "+" + money(scaleCash(500, yr)) + " campaign cash",
+    "+3 momentum",
+    "+12% county turnout",
+    "+8 pts home county",
+    "+18% county turnout · City size matters",
+    "Free debate prep",
+    "+4 momentum, −" + money(scaleCash(250, yr)),
+    "+5 pts home county",
+    "+" + money(scaleCash(450, yr)) + ", −2 momentum",
+    "+2 momentum, +" + money(scaleCash(100, yr)),
+  ];
+  document.querySelectorAll("#resumeCards .pathCard:not(.pathRandom) i").forEach((el, i) => {
+    if (roleNotes[i]) el.textContent = roleNotes[i];
+  });
+  const styleNotes = [
+    "+" + money(scaleCash(2000, yr)) + " and +5 points. Early losses hurt more.",
+    "Even footing. Standard money and momentum.",
+    "−" + money(scaleCash(1400, yr)) + " and −6 points. Early wins help more.",
+  ];
+  document.querySelectorAll(".styleCard i").forEach((el, i) => {
+    if (styleNotes[i]) el.textContent = styleNotes[i];
+  });
+  document.querySelectorAll("[data-challenge] span").forEach((el, i) => {
+    if (typeof difficultyNote === "function") el.textContent = difficultyNote(i);
+  });
 }
 function styleGrid() {
   return `<select id=standing hidden>${options(

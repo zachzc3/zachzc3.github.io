@@ -1,7 +1,28 @@
 // Signature issues: up to three stances that define the campaign.
 const signatureLimit = 3;
-// Support points. A party-line stance wins over the base and costs votes in November.
-const issueWeight = { primary: 0.3, general: 1, local: 1, broken: 1.8 };
+// Support points. A party-line stance rallies the base in primaries with a smaller November trade-off,
+// plus strong local county alignment and a +5% fundraising boost per unbroken issue.
+const issueWeight = { primary: 1.1, general: 0.45, local: 1.4, broken: 1.8 };
+// Default signature stances for each party & political lane (indices match campaignTypes).
+const laneIssues = [
+  [
+    [[7, -1], [9, 1]],
+    [[1, -1], [5, -1]],
+    [[1, -1], [5, -1], [0, -1]],
+    [[0, -1], [1, -1], [7, 1]],
+    [[7, 1], [0, -1]],
+    [[2, 1], [4, 1]],
+  ],
+  [
+    [[7, -1], [0, 1]],
+    [[0, 1], [2, 1]],
+    [[0, 1], [3, 1], [4, 1]],
+    [[2, 1], [7, 1], [6, -1]],
+    [[7, 1], [2, 1], [9, -1]],
+    [[0, 1], [1, 1]],
+  ],
+];
+let customIssues = false;
 // The side each party's base prefers: -1 first side, 1 second side. 0 means both parties are split.
 const democraticSide = [-1, -1, -1, -1, -1, -1, 0, -1, -1, 0];
 const debateQuestions = [
@@ -111,16 +132,18 @@ function issueStates({ issue, side }) {
   return `<span>Voters agree: ${ranked.slice(0, 2).join(", ")}</span><span>Disagree: ${ranked.slice(-2).reverse().join(", ")}</span>`;
 }
 const pts = (n) =>
-  plusMinus(n, n % 1 ? 1 : 0) + (Math.abs(n) === 1 ? " pt" : " pts");
+  plusMinus(n, Math.abs(n % 1) > 0.01 ? (Math.abs((n * 10) % 1) > 0.01 ? 2 : 1) : 0) +
+  (Math.abs(n) === 1 ? " pt" : " pts");
 function issueTags(pick, party) {
   const primary = issueBase(pick, false, party),
     fall = issueBase(pick, true, party);
-  if (!primary) return "<em>Party is split</em>";
+  if (!primary) return '<em class=good>Coalition issue · +5% fundraising</em>';
   return `<em class="${primary > 0 ? "good" : "bad"}">${pts(primary)} in primaries</em><em class="${fall > 0 ? "good" : "bad"}">${pts(fall)} in November</em>`;
 }
 function issueCards() {
   issuePicks = [];
-  return `<h2>Pick your signature issues</h2><p class=careerSub>Choose up to ${signatureLimit}. They shape your debates and rivals will attack you on them. Each also moves a county up to 1 point, depending on whether voters there agree.</p>
+  customIssues = false;
+  return `<h2>Pick your signature issues</h2><p class=careerSub>Choose up to ${signatureLimit} (pre-filled for your political lane). Each unbroken issue adds <b>+5% fundraising</b>, moves aligned counties up to ±${issueWeight.local} pts, scores +3 in debates, and earns bonus approval &amp; legacy when enacted as president.</p>
  <div class=issueGrid>${join(
    issues.map(
      ([title, left, right], i) =>
@@ -133,7 +156,22 @@ function issueCards() {
    ),
  )}</div><div id=issueSummary class=ladderPreview role=status></div>`;
 }
+function seedLaneIssues(force = false) {
+  if (!force && customIssues) return showIssues();
+  const party = $("#party")?.selectedIndex ?? 0;
+  const lane = $("#ideology")?.selectedIndex ?? 1;
+  const preset = laneIssues[party]?.[lane] || [];
+  issuePicks = preset.map(([issue, side]) => ({ issue, side }));
+  customIssues = false;
+  showIssues();
+}
+function clearIssues() {
+  issuePicks = [];
+  customIssues = true;
+  showIssues();
+}
 function pickIssue(issue, side) {
+  customIssues = true;
   const at = issuePicks.findIndex((x) => x.issue === issue);
   if (at < 0) {
     if (issuePicks.length < signatureLimit) issuePicks.push({ issue, side });
@@ -142,6 +180,7 @@ function pickIssue(issue, side) {
   showIssues();
 }
 function showIssues() {
+  if (!$("#issueSummary")) return;
   const party = $("#party").selectedIndex,
     full = issuePicks.length === signatureLimit;
   document.querySelectorAll(".issueCard").forEach((card, i) => {
@@ -155,10 +194,12 @@ function showIssues() {
       ? `<div class=tags>${issueTags(pick, party)}</div>${issueStates(pick)}`
       : "";
   });
-  const total = (fall) => sum(issuePicks, (x) => issueBase(x, fall, party));
+  const total = (fall) => Number(sum(issuePicks, (x) => issueBase(x, fall, party)).toFixed(2));
+  const fundPct = issuePicks.length * 5;
+  const actions = `<span class=issueActs><button type=button class=link onclick="seedLaneIssues(true)">Match lane</button>${issuePicks.length ? ' · <button type=button class=link onclick="clearIssues()">Clear</button>' : ""}</span>`;
   $("#issueSummary").innerHTML = issuePicks.length
-    ? `<span><b>${issuePicks.length} of ${signatureLimit}</b> picked${full ? ". Tap a pick again to remove it." : ""}</span><span><b>${total(false) ? plusMinus(total(false), 1) : 0}</b> pts in primaries</span><span><b>${total(true) ? plusMinus(total(true), total(true) % 1 ? 1 : 0) : 0}</b> pts in November</span>`
-    : `<span><b>0 of ${signatureLimit}</b> picked. You can skip this and stay balanced on everything.</span>`;
+    ? `<span><b>${issuePicks.length} of ${signatureLimit}</b> picked${full ? ". Tap a pick again to remove it." : ""}</span><span><b>${total(false) ? pts(total(false)) : "0 pts"}</b> in primaries</span><span><b>${total(true) ? pts(total(true)) : "0 pts"}</b> in November</span><span><b>+${fundPct}%</b> fundraising</span>${actions}`
+    : `<span><b>0 of ${signatureLimit}</b> picked. Staying neutral avoids attacks, but gives up fundraising and debate bonuses.</span>${actions}`;
 }
 
 // During the campaign

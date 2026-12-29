@@ -23,13 +23,13 @@ function timeMachine(i = 5) {
     <p>${goal}. Win the White House and carry ${code} to earn the challenge medal.</p>
     <b>Historical result · Republican ${red} EV / Democratic ${blue} EV</b></div>
     <p>Play a fictional ticket on today's electoral map. Historical totals are benchmarks. The model uses modern officials and issues, with historical county votes where available in 2008 and 2016.</p>
-    <p>${third ? "Three tickets" : "Two tickets"} · ${scenarioBudget(year)===4500?"$4.5M":"$8M"} · ${m} momentum · ${tilt ? Math.abs(tilt*100).toFixed(1)+" point "+(tilt>0?"Democratic":"Republican")+" advantage" : "Standard national conditions"}</p>
+    <p>${third ? "Three tickets" : "Two tickets"} · ${money(scenarioBudget(year))} war chest · ${m} momentum · ${tilt ? Math.abs(tilt*100).toFixed(1)+" point "+(tilt>0?"Democratic":"Republican")+" advantage" : "Standard national conditions"}</p>
     ${button("Democratic · Alex Carter","challengeStart("+i+",0)")}
     ${button("Republican · Morgan Hale","challengeStart("+i+",1)")}
     <p>${button("Back to quick election","quickStart()")}${g.people ? " " + button("Save slots","savesDesk()") : ""}</p>`);
 }
 function scenarioBudget(year) {
-  return [1980,2016].includes(year) ? 4500 : 8000;
+  return scaleCash([1980,2016].includes(year) ? 14000 : 25000, year);
 }
 function challengeStart(i,party) {
   if (g.people && !window.confirm("Replace your saved campaign with this historical challenge?")) return;
@@ -49,9 +49,10 @@ function challengeBar() {
   const x=g.scenario;
   if (!x || x.year!==g.year) return "";
   const [story,national,local]=eraChoices[x.year];
+  const adCost=genCash(350,3);
   const prompt=x.choice || g.done ? "" : `<details class=pad open><summary>${story} · Choose once</summary>
     <p>Each option uses one action.</p>
-    ${button(national+" · $350K · +3 momentum","eraDecision(false)",!g.ap || g.cash<350)}
+    ${button(national+" · "+money(adCost)+" · +3 momentum","eraDecision(false)",!g.ap || g.cash<adCost)}
     ${button(local+" · +3.5 pts in "+x.code,"eraDecision(true)",!g.ap)}</details>`;
   return `<div class=dispatch><b>${x.year} · ${x.title}</b>Win the presidency and ${x.code}
     ${button("View "+x.code,"choose("+codes.indexOf(x.code)+")")}</div>${prompt}`;
@@ -87,9 +88,10 @@ function closingEffect(i,rival,choice,k) {
 
 const floorPlans = [
   ["Unity address","Gain 2 momentum and repair one point of rapport with each estranged rival."],
-  ["Organizing drive","Start the general election with an extra $900K."],
+  ["Organizing drive",()=>"Start the general election with an extra "+money(scaleCash(2500))+"."],
   ["Home delegation","Add 3 points of support in your home state."],
 ];
+const floorNote = (i) => typeof floorPlans[i][1] === "function" ? floorPlans[i][1]() : floorPlans[i][1];
 function floorPanel(a) {
   const needed=Math.max(0,majority()-a[0]);
   return `<section class=edition><small>Convention floor · First ballot</small>
@@ -97,19 +99,19 @@ function floorPanel(a) {
     ${join(a.map((v,i)=>v?`<div class=rollRow><span>${names()[i]}</span><meter min=0 max="${poolSize()}" value="${v}"></meter><b>${v}</b></div>`:""))}</section>
     <h3>Set your convention agenda</h3><p>Select one benefit for a winning ticket. You can change it until you pick your running mate.</p>
     <div class=eraGrid>${join(floorPlans.map(([title],i)=>`<button aria-pressed="${(g.floorPlan??0)===i}" onclick="g.floorPlan=${i};render()">${title}</button>`))}</div>
-    <p>${floorPlans[g.floorPlan??0][1]}</p>`;
+    <p>${floorNote(g.floorPlan??0)}</p>`;
 }
 function conventionBenefit() {
   const plan=g.floorPlan??0;
   if (plan===0) {
     g.m+=2;
     for (const p of g.people) if (p.relation<0) p.relation++;
-  } else if (plan===1) g.cash+=900;
+  } else if (plan===1) g.cash+=scaleCash(2500);
   else {
     const home=states[g.origin].code;
     g.boost[home]=(g.boost[home]||0)+0.03;
   }
-  g.history.push(g.year+" · "+floorPlans[plan][0]+" · "+floorPlans[plan][1]);
+  g.history.push(g.year+" · "+floorPlans[plan][0]+" · "+floorNote(plan));
   g.clips.unshift([g.year,"Convention floor",g.name+" and "+g.mate+" take the nomination · "+floorPlans[plan][0]]);
 }
 function liveBoard(ps,totals) {
@@ -304,11 +306,12 @@ const eraChoices = {
 };
 function eraDecision(local) {
   const x=g.scenario;
-  if (!x || x.year!==g.year || x.choice || g.done || !g.ap || g.watch || (!local && g.cash<350)) return;
+  const adCost=genCash(350,3);
+  if (!x || x.year!==g.year || x.choice || g.done || !g.ap || g.watch || (!local && g.cash<adCost)) return;
   const label=eraChoices[x.year][local?2:1];
   g.ap--;
   if (local) g.boost[x.code]=(g.boost[x.code]||0)+0.035;
-  else { g.cash-=350; g.m+=3; }
+  else { g.cash-=adCost; g.m+=3; }
   x.choice=label;
   g.history.push(g.year+" · "+label);
   g.clips.unshift([dates[g.t],"Campaign strategy",g.name+" · "+label]);

@@ -32,13 +32,18 @@ const levels = [
   "Political Junkie",
   "Ironman",
 ];
+const difficultyTurnBase = [550, 430, 350, 300, 270];
 const difficultyMeta = [
-  ["Political Fantasy", "+4.2 pts · +$550K/turn"],
-  ["Casual", "+1.8 pts · +$430K/turn"],
-  ["Realistic", "Standard · +$350K/turn"],
-  ["Political Junkie", "−1.2 pts · +$300K/turn"],
-  ["Ironman", "−1.9 pts · +$270K/turn · No export"],
+  ["Political Fantasy", "+4.2 pts"],
+  ["Casual", "+1.8 pts"],
+  ["Realistic", "Standard"],
+  ["Political Junkie", "−1.2 pts"],
+  ["Ironman", "−1.9 pts · No export"],
 ];
+function difficultyNote(i) {
+  const yr = typeof runYear === "function" ? runYear() : 2028;
+  return difficultyMeta[i][1] + " · +" + money(scaleCash(difficultyTurnBase[i], yr)) + "/turn";
+}
 function pickChallenge(i) {
   const sel = $("#challenge");
   if (!sel) return;
@@ -60,8 +65,8 @@ function fieldSetup() {
     '</select><h3>Difficulty</h3><div class="moneyOptions difficultyGrid">' +
     difficultyMeta
       .map(
-        ([name, note], i) =>
-          `<button type=button class=ladderCard data-challenge="${i}" aria-pressed="${i === 2}" onclick="pickChallenge(${i})"><b>${name}</b><span>${note}</span></button>`,
+        ([name], i) =>
+          `<button type=button class=ladderCard data-challenge="${i}" aria-pressed="${i === 2}" onclick="pickChallenge(${i})"><b>${name}</b><span>${difficultyNote(i)}</span></button>`,
       )
       .join("") +
     "</div><p>Higher levels reduce support and turn income. Realistic uses the standard campaign budget. Every level saves after each move.</p>"
@@ -99,7 +104,7 @@ function fieldStart(slot=null) {
     ][roll(8) % 6];
     const countiesHere = states[codes.indexOf(p.home)].cs;
     p.baseTown = countiesHere[roll(28) % countiesHere.length].name;
-    p.warChest = 800 + (roll(9) % 4000);
+    p.warChest = scaleCash(800 + (roll(9) % 4000));
     p.backer = (i + 1 + (roll(10) % 5)) % 6;
     p.risk = [
       "a disputed travel bill",
@@ -142,6 +147,7 @@ function trailReport(p, next) {
   const target = calendar.find(s => s.code === p.home) ||
     (preference === "open" ? calendar[Math.floor(Math.random() * calendar.length)]
       : calendar.reduce((a, b) => (preference === "large" ? a.del > b.del : a.del < b.del) ? a : b));
+  const spend = scaleCash(cost);
   const scandal = !p.exposed && Math.random() < (100 - p.trust) / 600;
   let story;
   if (scandal) {
@@ -149,13 +155,13 @@ function trailReport(p, next) {
     p.trust = Math.max(0, p.trust - 12);
     p.power *= 0.91;
     story = p.name + " faces questions about " + p.risk;
-  } else if (p.warChest < cost) {
-    p.warChest += 900;
+  } else if (p.warChest < spend) {
+    p.warChest += scaleCash(900);
     p.power *= 0.98;
     story = p.name + " leaves the trail to raise funds";
   } else {
     p.target = target.code;
-    p.warChest -= cost;
+    p.warChest -= spend;
     p.power *= 1.013;
     story =
       p.name +
