@@ -34,6 +34,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `issues.js`: signature issues
 - `family.js`: gender, height, partner, children, pets and résumé-based age
 - `stage.js`: photo banners, the end-turn check and the primary recap
+- `mood.js`: the president's approval, your distance from the president and late deciders
 - `season.js`: party rules, difficulty levels, rivals, midterms and the election desk
 - `data.js`, `officials.js`, `snapshot.js`: data the game loads
 

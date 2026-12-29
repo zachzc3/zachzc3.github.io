@@ -57,6 +57,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Primary calendar.** `calendars2028` in `app.js` holds one schedule per party, with the turns when rivals quit and Republican winner-take-all begins. `setCalendar()` uses it for 2028 and later on the Auto setting. Shuffled, classic, regional and national calendars, and scenarios before 2028, use `classicRounds` or their own order. Every calendar has twelve rounds, because the general election starts on turn 12. Update the dates as states and parties set them.
 
+**National mood.** All in `mood.js`. `g.mood` holds the president's approval and the player's stance. `novemberMood()` and `primaryMood()` feed `campaignEffects()`. `persuasion()` shrinks ads and rallies when the mood is against the player. `lateBreak()` moves every state together on Election Day, and polls never show it. `g.presidentParty` carries over between campaigns. Historical challenges and older saves have no `g.mood` and skip all of this.
+
 **Congress.** `downBallot()` in `app.js` elects the whole House, the Senate class due that year from `senateClasses`, and the governors due from `governorYears`. `runOddYears()` holds the odd-year races and tracks them in `g.oddYear`. `openSeats` lists real governors who can’t or won’t run again. Update it as they announce. `catchUpCongress()` runs elections the player skipped, such as the midterm after a loss. `g.congressYear` is the last one held, and is missing from older saves.
 
 **Money policies.** `moneyPolicies` in `expansion.js` holds every option and its effects. `moneyEffect(kind)` adds them up.

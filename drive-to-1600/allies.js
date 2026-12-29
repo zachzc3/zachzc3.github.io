@@ -131,6 +131,7 @@ function allyElection(){
   pop+=size*q;n+=size;return q;
  });
  a.won=g.settings[7]===1?pop/n>.5:ev>=270;
+ setPresident(a.won?g.p:1-g.p);
  allyNote(p.name+(a.won?" won":" lost")+" · "+ev+" electoral votes · "+pct(pop/n)+" popular vote · "+homeResult(a));
  g.archive.push({year:g.year,kind:"Ally · "+p.name,votes:a.map});
  if(!a.won){a.phase="end";return}

@@ -21,6 +21,7 @@ const scripts = [
   "allies.js",
   "family.js",
   "stage.js",
+  "mood.js",
   "app.js",
 ];
 
@@ -165,7 +166,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 12, "Expected 12 versioned assets in index.html");
+  assert.equal(matches.length, 13, "Expected 13 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -661,6 +662,72 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("National mood, distance from the president and late deciders", () => {
+  const c = loadGame();
+  c.eval("function begin(p, config = {}) { start(p, 0, 0, 15, 0, 0, 1, 1, false, config); }");
+  const near = (code, want) => assert.ok(Math.abs(c.eval(code) - want) < 1e-9, code + " = " + c.eval(code));
+
+  // 2028 starts with a Republican president, so the same mood is worth opposite amounts to each party.
+  c.eval("begin(0); g.mood.approval = 34");
+  assert.equal(c.eval("g.presidentParty"), 1);
+  near("novemberMood()", 0.03);
+  c.eval("begin(1); g.mood.approval = 34");
+  near("novemberMood()", -0.03);
+  near("novemberMood(0)", -0.039);
+  near("novemberMood(2)", -0.016);
+  // Losing changes who holds the White House, but not what the mood was worth.
+  c.eval("begin(1); g.t = 18; g.mood.approval = 34; beginNight(); states.forEach((s) => { g.final[s.code] = tally(g.final[s.code].rows.map((r) => ({ ...r, v: r.v.slice().sort((a, b) => a - b), y: Math.min(...r.v) })), s); }); certify()");
+  assert.equal(c.eval("g.won"), false);
+  assert.equal(c.eval("g.presidentParty"), 0);
+  assert.ok(c.eval("g.moodResult").startsWith("National mood −3.0 pts"), c.eval("g.moodResult"));
+  c.eval("begin(1); g.mood.approval = 34");
+  assert.ok(c.eval("primaryMood(0) > 0 && primaryMood(1) === 0 && primaryMood(2) < 0"), "Loyalty helps in the primary and a break costs");
+  c.eval("g.mood.approval = 56");
+  assert.ok(c.eval("novemberMood(0) > novemberMood(1) && novemberMood(1) > novemberMood(2)"), "Standing close pays when the president is popular");
+
+  // The mood reaches votes in November, and ads can't fully answer it.
+  c.eval("g.t = 12; g.mood.approval = 44");
+  const even = c.eval("campaignEffects().shared");
+  assert.equal(c.eval("persuasion()"), 1);
+  c.eval("g.mood.approval = 34");
+  assert.ok(Math.abs(c.eval("campaignEffects().shared") - even + 0.03) < 1e-9);
+  assert.ok(Math.abs(c.eval("persuasion()") - 0.76) < 1e-9);
+  c.eval("g.mood.approval = 28; g.mood.stance = 0");
+  assert.equal(c.eval("persuasion()"), 0.7, "The loss is capped at 30%");
+
+  // Polls leave out the late swing. Results include it.
+  c.eval("var plain = lateBreak; lateBreak = () => 0.02") ;
+  c.eval("var PA = states[codes.indexOf('PA')], poll1 = poll(PA).q, vote1 = poll(PA, true).q; lateBreak = () => -0.02; var poll2 = poll(PA).q, vote2 = poll(PA, true).q; lateBreak = plain");
+  assert.equal(c.eval("poll1"), c.eval("poll2"));
+  assert.ok(Math.abs(c.eval("vote1 - vote2") - 0.04) < 0.002);
+
+  // The first choice is free. Later changes cost an action and 3 momentum.
+  c.eval("begin(1); var ap = g.ap, m = g.m; pickStance(2)");
+  assert.equal(c.eval("g.mood.stance === 2 && g.mood.picked && g.ap === ap && g.m === m"), true);
+  c.eval("advance(); ap = g.ap; m = g.m; pickStance(0)");
+  assert.equal(c.eval("ap - g.ap"), 1);
+  assert.equal(c.eval("m - g.m"), 3);
+  c.eval("g.ap = 0; pickStance(1)");
+  assert.equal(c.eval("g.mood.stance"), 0);
+
+  // The White House carries over. A sitting president runs on their own approval.
+  c.eval("begin(0); g.t = 18; beginNight(); certify(); g.won = true; setPresident(0); inaugurate(); for (let y = 0; y < 4; y++) legislate(2); g.approval = 57; cycle()");
+  assert.equal(c.eval("g.presidentParty + ' ' + g.mood.self + ' ' + g.mood.approval"), "0 true 57");
+  near("novemberMood()", 0.021);
+  c.eval("pickStance(2)");
+  assert.equal(c.eval("g.mood.stance"), 1, "A sitting president has no distance to choose");
+  c.eval("begin(0); g.done = true; g.t = 11; cycle()");
+  assert.ok(c.eval("g.history.some((h) => /2028 · (Republicans|Democrats) win the White House/.test(h)) && !g.mood.self"));
+
+  // Older saves and historical challenges play without it.
+  c.eval("begin(0); delete g.mood; delete g.presidentParty; g = normalizeCampaign(JSON.parse(JSON.stringify(g))); setCalendar()");
+  assert.equal(c.eval("moodBar() + novemberMood() + primaryMood() + lateBreak() + persuasion()"), "0001");
+  c.eval("settle()");
+  assert.equal(c.eval("g.mood"), undefined);
+  c.eval("begin(0, { scenario: { year: 1980, title: '', code: 'PA' }, year: 1980 })");
+  assert.equal(c.eval("g.mood"), undefined);
 });
 
 test("How to play works from the main menu before a campaign exists", () => {

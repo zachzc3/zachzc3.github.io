@@ -320,6 +320,7 @@ function runWeek() {
             : job === 5
               ? 1.7
               : 1 + 0.5 * skill(2);
+      if (job === 0) gain *= persuasion();
       if (noise(g.t * 71 + p.slot) < -0.38) {
         gain *= 0.5;
         g.news.push("Heavy rain cut attendance in " + key);
@@ -673,6 +674,7 @@ function moreTools() {
       "State surveys, trend lines & November matchups",
       "forecasts()",
     ),
+    g.mood ? hqItem("National mood", "President’s approval & your distance", "moodDesk()") : "",
     hqItem("Results & calendar", "Completed returns & full contest schedule", "results()"),
     hqItem("Votes & migration", "2020/2024 county data & interstate moves", "dataDesk()"),
     hqItem("World atlas", "Compare regions, cities & world shifts", "atlas()"),
@@ -1469,7 +1471,7 @@ function tvBuy(s, c) {
     for (const x of other.cs)
       if (markets.has(x.tv)) {
         const gain = c ? 0.05 : other === s ? 0.024 : 0.012;
-        g.boost[x.id] = (g.boost[x.id] || 0) + gain * adStrength(x.tv);
+        g.boost[x.id] = (g.boost[x.id] || 0) + gain * adStrength(x.tv) * persuasion();
       }
   g.aired ??= {};
   for (const tv of markets) g.aired[tv] = (g.aired[tv] || 0) + 1;
@@ -1488,7 +1490,7 @@ function tvInfo(s, c) {
     .filter((o) => o !== s && o.cs.some((x) => markets.has(x.tv)))
     .map((o) => o.code);
   const power = adPower(s, c),
-    pts = (x) => "+" + +(x * power).toFixed(1);
+    pts = (x) => "+" + +(x * power * persuasion()).toFixed(1);
   return (
     (c ? c.tv + " (approx.)" : s.name) +
     " · " +
@@ -1824,6 +1826,7 @@ function matchupPoll() {
     const margins = opponents().map((o, j) => {
       const share =
         base +
+        (k ? moodPull() : novemberMood()) +
         strength +
         (p.type[3] - o.type[3]) / 100 +
         noise(
@@ -2028,7 +2031,7 @@ function openingBrief() {
   modal(
     "Campaign launched",
     `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p>${company(g.person, g.year) ? `<p>On stage with ${company(g.person, g.year)}.</p>` : ""}</div>
-<ol class=briefSteps><li>${step1}</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li></ol>
+<ol class=briefSteps><li>${step1}</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li>${g.mood ? `<li><b>Read the national mood.</b> The president is at ${Math.round(g.mood.approval)}% approval. Choose how close you’ll stand, free until this turn ends.</li>` : ""}</ol>
 <div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
   );
   dialog.onclose = () => {
@@ -2248,7 +2251,7 @@ function outsideAds() {
     ).sort((a, b) => b.del - a.del);
   }
   if (!next.length) return "";
-  g.boost[next[0].code] = (g.boost[next[0].code] || 0) + 0.025;
+  g.boost[next[0].code] = (g.boost[next[0].code] || 0) + 0.025 * persuasion();
   return "A super PAC backing you runs ads in " + next[0].name + ".";
 }
 // How the money policies moved this turn's cash.
