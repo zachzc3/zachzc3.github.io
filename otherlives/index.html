@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Otherlives</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23d9700b'/><text x='16' y='22.5' font-family='Arial,sans-serif' font-size='18' font-weight='800' text-anchor='middle' fill='%23fff'>Ot</text></svg>">
-<meta name="description" content="Live a whole life, year by year, on one of 64 alternate Earths: Rome with steam railways, a Soviet Moon, a civilization under the sea and more.">
+<meta name="description" content="Live a whole life, year by year, on one of 70 alternate Earths: Rome with steam railways, a Soviet Moon, a civilization under the sea and more.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Otherlives">
-<meta property="og:description" content="Live a whole life, year by year, on one of 64 alternate Earths: Rome with steam railways, a Soviet Moon, a civilization under the sea and more.">
+<meta property="og:description" content="Live a whole life, year by year, on one of 70 alternate Earths: Rome with steam railways, a Soviet Moon, a civilization under the sea and more.">
 <meta property="og:url" content="https://zachzc3.github.io/otherlives/">
 <meta property="og:image" content="https://zachzc3.github.io/otherlives/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -519,6 +519,16 @@ header .hb{padding:6px;font-size:12px}
 .realGrid>.card,.realGrid>.earthSky{grid-column:1/-1;margin:0}
 .realGrid>.row{margin:0;min-width:0;overflow-wrap:anywhere;padding:12px}
 @media(max-width:350px){#shB.realGrid{grid-template-columns:1fr}}
+.llHero{display:block;background:linear-gradient(120deg,#123752,#186d6b);border:0;border-radius:16px;padding:16px;color:white;text-align:left;margin:8px 0 12px;width:100%;box-sizing:border-box}
+.llHero small{display:block;color:#ffdc89;font-weight:800;letter-spacing:1.6px;margin-bottom:6px}
+.llHero h2,.llHero b,.llHero p{color:white;margin:6px 0;display:block}
+.llHero progress{width:100%;accent-color:#ffbf38;animation:llgrow .65s ease-out}
+@keyframes llgrow{from{width:0}}
+@media(prefers-reduced-motion:reduce){.llHero progress{animation:none}}
+.llMap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#458da2;padding:10px;gap:6px;border-radius:14px}
+.llMap .btn{background:#dfeaca;color:#173c39;min-height:65px;text-align:center;border-radius:16px 6px}
+.llAction:not([hidden]){display:flex;gap:5px;align-items:center}
+.llAction>.row{flex:1;min-width:0}.llAction>.fc{font-size:20px}
 </style></head>
 <body>
 <div id="app" hidden>
@@ -2177,6 +2187,9 @@ function newLife(o){
   if(L.age===0){castAtBirth(L);if(!o.noParents&&!o.kin)originRoll(L);birthFamily(L);}
   if(L.age===0)L.kin=L.rel.map(r=>Object.assign({},r));// who was there when you were born, for living it again
   if(o.altOf)L.altOf=o.altOf;
+  if(w.zone===14){legacy(L).deadline=L.age+rr(35,85);lg(L,"Your calendar ends at age "+legacy(L).deadline+".")}
+  if(w.zone===16){legacy(L).power=pick(["Flight","Healing","Super strength","Telepathy","Invisibility"]);lg(L,"Your power is "+legacy(L).power+".")}
+  if(w.zone===13){L.cash=0;legacy(L).hours=20}
   return L;
 }
 
@@ -2292,7 +2305,7 @@ const GEN=[
     {l:"Refuse",f:L=>{add(L,"rep",3);return "You studied all night and did fine on your own.";}}]},
   {id:"g_acne",a:[13,17],p:0.12,once:1,f:L=>{add(L,"loo",-5);return "Your skin chose violence this year.";}},
   {id:"g_glow",a:[15,19],p:0.07,once:1,f:L=>{add(L,"loo",10);return "Something changed over the summer. People are noticing you.";}},
-  {id:"g_inherit",a:[18,90],p:0.02,f:L=>{const g=Math.round(W(L).cost*rr(2,30)/10)*10;L.cash+=g;return "A great-aunt you barely knew left you "+fmt(L,g)+" in her will.";}},
+  {id:"g_inherit",a:[18,90],p:0.02,f:L=>{const g=Math.round(W(L).cost*rr(2,30)/10)*10;legacy(L).inherited=true;L.cash+=g;return "A great-aunt you barely knew left you "+fmt(L,g)+" in her will.";}},
   {id:"g_sick",a:[5,90],p:0.05,req:L=>!L.ill&&!L.il,f:L=>{L.ill=pickYr(L,W(L).ill,"the flu");add(L,"hea",-8);return "You came down with "+L.ill+". A doctor could help.";}},
   {id:"g_wedding",a:[22,70],p:0.06,f:L=>{add(L,"hap",4);return line(L,"wed");}},
   {id:"g_reunion",a:[28,70],p:0.04,req:L=>L.world===(L.visited||[L.world])[0],f:L=>{const o=L.rel.filter(r=>r.alive&&!r.gone&&r.role==="Old classmate"),r=o.length?pick(o):null;if(r)r.close=clamp(r.close+5);add(L,"hap",5);return line(L,"reun",r,"",r?"":tok(L,"{any}"));}},
@@ -6828,6 +6841,7 @@ const holFits=(L,id)=>{const n=holOf(L).now||{},w=n.who;return !L.seen[id]&&(n.p
 function goAway(L,pl,who){
   const h=holOf(L),c=Math.round(W(L).cost*pl.c*WHO[who][2]),co=company(L,who),nm=co.length?co.length>2?first(co[0].name)+" and the rest of them":co.map(r=>first(r.name)).join(" and "):"";
   L.done.push("trip");L.cash-=c;h.n++;const now=h.now={p:pl.p,who,big:pl.big?1:0,far:/^far/.test(pl.k)?1:0,cn:pl.d.split(". ")[0]};
+  if(L.world==="prime"&&realCountries[now.cn]&&!legacy(L).visited.includes(now.cn))legacy(L).visited.push(now.cn);
   if(pl.k!=="home"){h.been.push([pl.big?W(L).lab.trip:pl.p,L.age]);if(h.been.length>30)h.been.splice(1,1);if(!h.a)h.a=[pl.big?W(L).lab.trip:pl.p,L.age,L.world];}
   add(L,"hap",rr(pl.h[0],pl.h[1]));add(L,"hea",rr(0,3));co.forEach(r=>{r.close=clamp(r.close+rr(6,12));if(r.role==="Spouse")mg(L,r).t=L.age;});
   let sv="";if((pl.big||/^far/.test(pl.k))&&ch(pl.big?1:0.6)){const x=pl.big?SOUV[L.world]:pick(["a tea towel","a spoon with a picture on it","a very ugly jug","a hat that you'll never wear","a donkey made of straw","a stone that looked better there","a bell","a postcard that you forgot to send"]);if(!h.sv.includes(x)){h.sv.push(x);sv=" You brought back "+x+".";}}
@@ -9422,7 +9436,7 @@ function chumBye(L){// if you go first
 
 // ===== Age up =====
 function deathP(L){
-  const a=W(L).zone===0?Math.min(25,L.age):L.age;let b=a<1?0.004:a<18?0.0005:a<40?0.0012:a<60?0.003:0.003*Math.exp((a-60)/7.5);
+  const a=W(L).zone===0?Math.min(18,L.age):L.age;let b=a<1?0.004:a<18?0.0005:a<40?0.0012:a<60?0.003:0.003*Math.exp((a-60)/7.5);
   b*=W(L).danger*(L.job?L.job.dg:1);
   if(L.s.hea<10)b+=0.25;else if(L.s.hea<25)b+=0.05;
   if(L.jail)b*=1.3;
@@ -9435,6 +9449,7 @@ function causeOf(L){
   return pickYr(L,W(L).deaths,"an accident");
 }
 function die(L,cause){
+ if(W(L).zone===14&&legacy(L).deadline>L.age){L.s.hea=Math.max(15,L.s.hea);lg(L,"The calendar grants you another year.");return}
  if(W(L).zone===3&&(novel(L).revived||0)<2){novel(L).revived=(novel(L).revived||0)+1;L.s.hea=95;L.ill=null;L.il=null;lg(L,"Another chance. Lives remaining · "+(3-L.novel.revived));return}
  if(W(L).zone===8&&novel(L).novMerit!==true&&L.novel.zone8>=3){L.novel.novMerit=true;L.s.hea=95;lg(L,jumpNovel(L));return}
  L.alive=false;L.cause=cause;lg(L,"You died at age "+L.age+" from "+cause+".");chumBye(L);}
@@ -9488,8 +9503,8 @@ function simulateYear(L){
   const s=L.s;
   s.hap=clamp(s.hap+(50-s.hap)*(s.hap>50?0.08:0.05)+(hasA(L,"home")?1:0)+(partner(L)?1:0)+(L.pet||L.flags.dog||L.flags.cat?1:0)+(L.cash<0?-2:0)-(L.ill&&L.age>12?2:0)-(L.grief>0?3:0));
   if(L.grief>0)L.grief--;glumYear(L);
-  if(L.age>40)add(L,"hea",-rr(0,L.age>65?4:2));
-  if(L.age>35)add(L,"loo",-rr(0,1));
+  if(w.zone!==0&&L.age>40)add(L,"hea",-rr(0,L.age>65?4:2));
+  if(w.zone!==0&&L.age>35)add(L,"loo",-rr(0,1));
   if(L.ill){add(L,"hea",-rr(2,6));if(L.illY==null)L.illY=L.year;if(L.year-L.illY>=3||ch(L.age<18?0.6:0.4)){L.illY=null;lg(L,"You recovered from "+L.ill+".");L.ill=null;}}
   else if(L.age<45&&s.hea<90)add(L,"hea",rr(0,3));
   L.peak=Math.max(L.peak,netWorth(L));
@@ -9533,7 +9548,7 @@ function buy(L,kind,it){
 }
 function sell(L,a){const v=Math.round(a.cost*0.8),owed=sellFor(L,a,0.8);return "You sold your "+a.t.toLowerCase()+" for "+fmt(L,v)+(owed?", and "+fmt(L,owed)+" of that went to your loans":"")+".";}
 
-function netWorth(L){return (L.real?.retirement||0)+expandedWorth(L)+extraWorth(L)+L.cash-L.loan+invSum(L)+L.assets.reduce((t,a)=>t+a.cost,0);}
+function netWorth(L){return (L.ll?.sites?.reduce((v,s)=>v+s.value,0)||0)+(L.real?.retirement||0)+expandedWorth(L)+extraWorth(L)+L.cash-L.loan+invSum(L)+L.assets.reduce((t,a)=>t+a.cost,0);}
 // ===== Family tree =====
 // What a life leaves for the tree. ks: [id, name, sex, age, what they do or what became of them, 1 if they're not there any more]
 function branch(L){
@@ -9971,13 +9986,14 @@ const H=window.claude&&window.claude.hot;
 
 function save(){if(S.cur?.alive)novel(S.cur);if(S.cur?.novel){const l=S.cur,d=l.novel;if(d.balance!=null&&d.balance!==l.cash)chapterKeep(d.ledger??=[],[l.age,l.cash-d.balance,l.cash],18);d.balance=l.cash}if(S.cur&&S.cur.alive&&S.cur.ed.in)teachers(S.cur);
   if(S.cur&&S.cur.alive&&typeof checkBucket==="function")checkBucket(S.cur);
-  checkAch();
+  if(S.cur?.real?.mode!==9&&!S.cur?.ll?.sandbox)checkAch();
+  if(S.cur?.alive)collect(S.cur);
   if(S.cur?.alive&&S.cur.world==="prime"&&S.cur.real)realGoal(S.cur);
   if(S.cur)S.cur.pend=Q.map(e=>e.id);
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -10021,7 +10037,7 @@ function applyPrefs(){
 }
 function renderPreferences(){
   const p=prefs(),seg=(k,opts)=>'<div class="seg" role="group">'+opts.map(([v,l])=>'<button class="fc" data-p="'+k+'" data-v="'+v+'" aria-pressed="'+(String(p[k])===String(v))+'">'+l+'</button>').join("")+'</div>';
-  const h='<div class="card"><small>Appearance</small><b>Theme</b>'+seg("theme",[["auto","Auto"],["light","Light"],["dark","Dark"]])+'</div>'+
+  const h='<div class="card"><small>Notifications</small>'+seg("silent",[["true","Skip repeats"],["false","Show all"]])+'</div><div class="card"><small>Appearance</small><b>Theme</b>'+seg("theme",[["auto","Auto"],["light","Light"],["dark","Dark"]])+'</div>'+
     '<div class="card"><small>Reading</small><b>Text size</b>'+seg("size",[["md","Normal"],["lg","Large"],["xl","Larger"]])+'</div>'+
     '<div class="card"><small>Gameplay</small><b>High-stakes minigames</b><p>For driving tests, big interviews and prison breaks. It helps a bit if you play well.</p>'+seg("stakes",[["true","Offer minigames"],["false","Always auto-resolve"]])+'</div>'+
     '<div class="card"><small>Desktop shortcuts</small><b>Keyboard controls</b><p><b>Space / Enter</b> Age up or continue · <b>1–9</b> Pick a choice · <b>Esc</b> Close sheet · <b>C</b> Career · <b>A</b> Assets · <b>P</b> People · <b>V</b> Activities · <b>R</b> Records</p></div>';
@@ -10058,7 +10074,7 @@ function render(){
   $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.il?'<p class="ill">'+esc(L.il.st?cap1(L.il.n)+". "+illWord(L.il.hp)+".":"Something isn't right.")+'</p>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
   const side=$("side");if(side){side.innerHTML=sideHtml(L);side.hidden=false;}
   $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("")+tipHtml(L);if($("tipX"))$("tipX").onclick=()=>{S.tips={off:1};save();render();};navDots(L);
-  enhanceLife(L);realHUD(L);
+  enhanceLife(L);realHUD(L);styleLL(L);
   if(prev?.id===L.id&&!prefs().quiet)STATS.forEach(([key],i)=>{
     const d=L.s[key]-prev.s[key];
     if(!d)return;
@@ -10708,7 +10724,7 @@ function logLine(t){
   if(t[0]==="\u0002"){const [q,a]=t.slice(1).split("\u0001");return '<p class="ask">'+esc(q)+' <b>You chose: '+esc(a)+'</b></p>';}
   const [x,...c]=t.split("\u0001");return '<p'+(x.startsWith("News:")?' class="news"':x.startsWith("History:")?' class="hist"':'')+'>'+esc(x)+chips(c)+'</p>';
 }
-function toast(t,ch_){if(!t)return;const el=$("toast");el.innerHTML=esc(t)+chips(ch_||[]);el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3800);}
+function toast(t,ch_){if(!t)return;if((prefs().silent===true||prefs().silent==="true")&&toast.last===t)return;toast.last=t;const el=$("toast");el.innerHTML=esc(t)+chips(ch_||[]);el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3800);}
 function after(t,reopen){if(t===null){toast("You've already done that this year.");return;}t=tok(S.cur,t);toast(t,CHANGES);save();render();checkRift();if(reopen)reopen();}
 function row(o){return '<button class="row'+(o.off?' off':'')+'" data-a="'+o.a+'"'+(o.off?' aria-disabled="true"':'')+'><span><b>'+esc(o.t)+'</b>'+(o.d?'<small>'+esc(o.d)+'</small>':'')+'</span>'+(o.r?'<em>'+esc(o.r)+'</em>':'')+'</button>';}
 function bind(map){$("shB").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(b.getAttribute("aria-disabled"))return;const f=map[b.dataset.a];if(f)f();});}
@@ -10771,7 +10787,7 @@ function openActs(){
     if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);if(a.k==="pet"||a.k==="crime"&&Q.length){closeSheet();save();render();if(a.k==="crime")toast(t,CHANGES);nextEv();return;}after(t,openActs);});bind(mm);return;}
     after(doAct(L,a),openActs);});
   m.trip=openTrip;if(!grounded(L))m.drive=openDrive;m.make=openMake;m.hob=openHobs;m.move=openMove;m.sport=openSport;if(L.il)m.ill=openIll;if(!grounded(L))m.days=openFun;
-  m.yearbook=worldDesk;sheet("Activities",row({a:"yearbook",t:"Yearbook",d:"News, diary, life paths & seasons",r:"Explore"})+h);bind(m);bindTabs(L,"acts");
+  m.yearbook=worldDesk;sheet("Activities",row({a:"yearbook",t:"Yearbook",d:"News, diary, life paths & seasons",r:"Explore"})+h);bind(m);bindTabs(L,"acts");activitiesLL();
 }
 function checkRift(){
   const L=S.cur;if(!L)return;
@@ -10958,7 +10974,7 @@ function nextEv(){
   const t=tok(L,typeof e.t==="function"?e.t(L):e.t);jing(e.id==="rift"||e.id.startsWith("home:")?"rift":"ev");
   $("evT").textContent=t;$("evR").hidden=true;$("evT").parentNode.scrollTop=0;$("evW").textContent=e.id==="rift"||e.id.startsWith("home:")?"A rift opens":eN(W(L));
   $("evC").innerHTML=e.c.map((c,i)=>'<button class="btn" '+(c.unavailable?'disabled ':'')+'data-i="'+i+'"><span class="kbadge" aria-hidden="true">'+(i+1)+'</span>'+esc(typeof c.l==="function"?c.l(L):c.l)+'</button>').join("");$("ev").hidden=false;
-  $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];Q.shift();const said=typeof c.l==="function"?c.l(L):c.l,was=SNAP,won=(L.won||[]).length,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);weigh(L,e,r,was,won);if(L.alive)lg(L,r);else{const a=logLines(L),d=a.pop();lg(L,r);logLines(L).push(d);}
+  $("evC").querySelectorAll("button").forEach(b=>b.onclick=()=>{const c=e.c[+b.dataset.i];if(/risk (?:your life|death)|certain death|deadly|fatal/i.test(b.textContent+" "+t)&&!confirm("This choice may end your life. Continue?"))return;Q.shift();const said=typeof c.l==="function"?c.l(L):c.l,was=SNAP,won=(L.won||[]).length,r=tok(L,c.f(L));if(!e.self)logLines(L).push("\u0002"+t+"\u0001"+said);weigh(L,e,r,was,won);if(L.alive)lg(L,r);else{const a=logLines(L),d=a.pop();lg(L,r);logLines(L).push(d);}
     $("evC").innerHTML='<button class="btn pri" id="evN">Continue</button>';$("evR").innerHTML=esc(r)+(L.alive?chips(CHANGES):"");$("evR").hidden=false;save();render();
     if(e.id==="rift")$("evW").textContent=eN(W(L));
     $("evN").onclick=nextEv;$("evN").focus();});
@@ -10987,6 +11003,8 @@ function advanceOneYear(){
       save();render();return;
     }
   }
+  if(L.real?.mode===9){S.sandboxUndo=JSON.parse(JSON.stringify(L));S.sandboxUndo.real.month=0}else delete S.sandboxUndo
+  if(L.age%5===0)try{localStorage.setItem(KEY+".snapshot.auto",JSON.stringify(S))}catch{}
   const q=ageUp(L);Q=q.slice();if(L.alive&&L.age===2&&!L.day&&!L.altOf)Q.unshift(firstMemory(L));save();render();
   const ab=$("age");ab.classList.remove("pop");void ab.offsetWidth;ab.classList.add("pop");jing("age");
   if(!L.alive){deathScreen();return;}
@@ -11012,12 +11030,14 @@ function deathScreen(){
     lg(next,"You remember being "+L.name+". A little of your old "+best[1].toLowerCase()+" came with you.");
     S.cur=next;Q=[];closeSheet();save();render();jing("born");
   };
+  if(L.real?.mode===9&&S.sandboxUndo?.id===L.id){m.undoLL=undoLL;h+=row({a:"undoLL",t:"Undo last Sandbox birthday"})}
   if(L.world==="prime"){
     const d=realState(L);
     h+=novelCard(realModes[d.mode][0]+" · "+(d.won?"Completed":"Final record"),"Dynasty score "+realScore(L)+" · "+d.places.length+" cities · "+d.wins+" sports titles");
   }
+  m.legacyBio=()=>bioLL(L);
   const afterSummary=h.indexOf('<div class="grid3">');
-  h=h.slice(0,afterSummary)+row({a:"card",t:"Share this life",d:"Save a portrait or challenge a friend",r:"→"})+successorMenu(L,plan,m)+row({a:"reborn",t:"Reincarnate",d:"Start on another Earth with up to +8 "+best[1],r:"→"})+h.slice(afterSummary);
+  h=h.slice(0,afterSummary)+retrospective(L)+row({a:"card",t:"Share this life",d:"Save a portrait or challenge a friend",r:"→"})+successorMenu(L,plan,m)+row({a:"reborn",t:"Reincarnate",d:"Start on another Earth with up to +8 "+best[1],r:"→"})+h.slice(afterSummary);
   if(L.gen>1||kids(L).length){h+=row({a:"tree",t:"Family tree",d:"Where this life fits"});m.tree=()=>{TREEBACK=deathScreen;openTree();};}
   h+='<button class="btn wide center" data-a="again">Live this birth again</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(finG,deathScreen);m.again=()=>openStart(startOf(finG),deathScreen,finG);
   sheet("Rest in peace",h);$("shX").hidden=true;bind(m);
@@ -11418,6 +11438,7 @@ function openNew() {
   <button id="spot">${art(featured)}<span><b>${esc(featured.name)}</b>${esc(featured.short)}</span><i>→</i></button>
   <button class="btn" id="quickLife">Start random life</button></div>
   <div class="ol-list">${row({a:"real",t:"Main Earth",d:"1900–2030 · Free play, Sandbox & Achievements",r:"Play →"})}${row({ a: "choose", t: "Choose your Earth", r: "Explore →" })}
+  ${row({a:"freshEarths",t:"Six new Earths",d:"Meet your double or travel through time.",r:"Explore →"})}
   ${row({ a: "custom", t: "Create a character", r: "Customize" })}
   ${row({ a: "mixer", t: "Mash two Earths", r: "Blend" })}</div>
   ${row({a:"route",t:"Weekly expedition",d:"Turn 18 on three featured Earths.",r:done.length+"/3"})}
@@ -11426,6 +11447,7 @@ function openNew() {
   <div class="ol-tools">${live ? olButton("olResume", "Continue life") : ""}${olButton("olMuseum", "Records")}${olButton("olImport", "Import saved life")}</div>`,
   );
   bind({
+    freshEarths:()=>menuPages("Six new Earths","",WORLDS.filter(w=>w.zone>=12).map(w=>[w.name,w.short,()=>browse(w.id,true)]),openNew),
     real:realSetup,route:showExpedition,
     choose: () => browse(),
     custom: () => browse(null, true),
@@ -11625,7 +11647,7 @@ function echoChoice(L){
   ][L.childEcho-1];
   const amount=Math.round(W(L).cost*2);
   return {id:"echoChoice",t:memory,c:[
-    {l:"Take "+fmt(L,amount),f:l=>{l.cash+=amount;return "You put the money in the bank.";}},
+    {l:"Take "+fmt(L,amount),f:l=>{if(l.childEcho===1)legacy(l).inherited=true;l.cash+=amount;return "You put the money in the bank.";}},
     {l:"Fund a children’s workshop",f:l=>{add(l,skill,8);addFavor(l,5);return "You spend Saturdays teaching there. Someone in the front row reminds you of yourself.";}}
   ]};
 }
@@ -12037,12 +12059,14 @@ function openRecords() {
     "afterbegin",
     `<div class="ol-tools">${olButton("museum", "Life museum")}${olButton("slots", "Save slots")}${olButton("updates", "What’s new")}</div>`,
   );
+  $("shB").insertAdjacentHTML("afterbegin",olButton("llTrophies","Living Legacies · Achievements"));
+  $("llTrophies").onclick=()=>trophyRoom();
   $("museum").onclick = museum;
   $("slots").onclick = slots;
   $("updates").onclick = () =>
     sheet(
       "What’s new",
-      "<h4>Weekly expeditions</h4><p>Open New life to explore this week’s three Earths and collect gold compasses. Your earliest choice can return at 22. After death, try reincarnation to bring your strongest stat into a new world.</p><h4>Journal</h4><p>Tap your name to see goals, search entries, save a biography or advance until the next decision. Tap an age to fold that year.</p><h4>Glossary</h4><p>Standing is your public reputation. A sixth bar tracks your Earth’s special rule. Tap any bar for details.</p><p>Gold marks money, blue marks education, pink marks relationships and violet marks a change of worlds.</p><h4>Save slots</h4><p>Three local snapshots let you revisit a life. Use Import or Export to move devices.</p>",
+      "<h4>Living Legacies</h4><p>Open Activities to build a company, follow the playoffs, raise children or meet stars. Collect automatic medals under Records. A separate backup is taken every five birthdays.</p><h4>Weekly expeditions</h4><p>Open New life to explore this week’s three Earths and collect gold compasses. Your earliest choice can return at 22. After death, try reincarnation to bring your strongest stat into a new world.</p><h4>Journal</h4><p>Tap your name to see goals, search entries, save a biography or advance until the next decision. Tap an age to fold that year.</p><h4>Glossary</h4><p>Standing is your public reputation. A sixth bar tracks your Earth’s special rule. Tap any bar for details.</p><p>Gold marks money, blue marks education, pink marks relationships and violet marks a change of worlds.</p><h4>Save slots</h4><p>Three local snapshots let you revisit a life. Use Import or Export to move devices.</p>",
       openRecords,
     );
 }
@@ -12134,13 +12158,14 @@ function museum() {
 function slots() {
   try {
     const keys = (localStorage.getItem(KEY+".snapshot.0")?[1,2,3,0]:[1,2,3]).map((n) => KEY + ".snapshot." + n);
+    if(localStorage.getItem(KEY+".snapshot.auto"))keys.push(KEY+".snapshot.auto");
     sheet(
       "Save slots",
       "<p>Each snapshot includes the full game and its records. Restoring replaces the current game on this browser.</p>" +
         keys
           .map((k, i) => {
             const a = JSON.parse(localStorage.getItem(k) || "null")?.cur;
-            return `<div class="card"><b>Slot ${i + 1} · ${a ? esc(a.name) + " · Age " + a.age : "Empty"}</b><div class="ol-tools">${S.cur ? olButton("store" + i, "Save here") : ""}${a ? olButton("restore" + i, "Restore") : ""}</div></div>`;
+            return `<div class="card"><b>${k.endsWith(".auto")?"Auto backup":"Slot "+(i+1)} · ${a ? esc(a.name) + " · Age " + a.age : "Empty"}</b><div class="ol-tools">${S.cur&&!k.endsWith(".auto") ? olButton("store" + i, "Save here") : ""}${a ? olButton("restore" + i, "Restore") : ""}</div></div>`;
           })
           .join(""),
       openRecords,
@@ -12213,7 +12238,10 @@ function ageUp(L) {
   chapter(L).years++;
   const events = simulateYear(L);
   if(L.alive&&L.world==="prime")realYear(L);
-  if(L.alive)checkExpedition(L);
+  if(L.alive){
+    checkExpedition(L);legacyYear(L,events);
+    if(L.age>=6&&L.age%5===0&&["saurian","deep","horizon0","horizon7"].includes(L.world))events.push(frontierEvent(L));
+  }
   if(L.alive&&L.age===12&&!L.day&&townProjects[L.world])events.unshift(townChoice(L));
   if(L.alive&&L.age===18&&L.townProject){
     const [id,i]=L.townProject;
@@ -13592,7 +13620,7 @@ function playNight(o,prison){
 
 // New Earth rules and collectible origins
 const horizons=[
-["Forever Young","Your body stops aging at 25.","A century-old athlete offers you a place on the team.","Train for a decade","Keep your old life","hea"],
+["Forever Young","Your body stops aging at 18.","A century-old athlete offers you a place on the team.","Train for a decade","Keep your old life","hea"],
 ["The Last Dollar","Time is metered. Keep enough money to buy another year.","The clock bank offers an overnight shift.","Work for time","Donate your shift","rep"],
 ["Dreamland","What you dream tonight appears next year.","A lucid dream opens two doors.","Dream of buried gold","Dream of a cure","hea"],
 ["Second Chances","You have three lives on this Earth.","The ferryman asks for a souvenir.","Give a memory","Keep it","sma"],
@@ -13603,11 +13631,17 @@ const horizons=[
 ["Afterlife","Earn three merits to be reborn.","A new arrival has forgotten their name.","Help them remember","Race for the gates","rep"],
 ["The Perfect World","Each investigation uncovers a piece of the cover-up.","A smiling inspector seals a basement.","Follow the inspector","Sign the pledge","sma"],
 ["Generations","Civilization advances ten years on each birthday.","A city is being built over your old street.","Save the archives","Welcome the future","rep"],
-["The Flood","Drifting cities compete for dry land.","The mooring lines have snapped.","Patch the hull","Float downstream","hea"]
+["The Flood","Drifting cities compete for dry land.","The mooring lines have snapped.","Patch the hull","Float downstream","hea"],
+["Company State","Employers run every city. Shareholders vote on laws.","A corporation offers shares in exchange for your vote.","Take the dividend","Vote independently","rep"],
+["The Commons","Money is gone. Your neighbors trade time and trust.","The community needs a day of work.","Volunteer a day","Take a rest","hea"],
+["The Calendar","Everyone knows the year they will die.","The calendar office lets you trade a memory for more time.","Extend the deadline","Keep the memory","hea"],
+["Mirror Earth","Everyone has a double with a different life.","You see your own face across a crowded train.","Meet your counterpart","Catch the next train","sma"],
+["First Light","Everyone is born with a superpower.","The city needs your gift to rescue a trapped crew.","Use your power","Call for help","rep"],
+["Time Terminal","Tickets to another century are sold at every station.","The conductor offers a return trip to yesterday’s world.","Bring a device back","Change a turning point","sma"]
 ];
 horizons.forEach(([name,short,story,a,b],i)=>{
  const id="horizon"+i,base=WM.prime,color="hsl("+((i*137+154)%360)+",54%,46%)";
- const w=mash("prime",{id,num:i===2?155:53+i,name,short,zone:i,art:["pine","chrome","arcane","rome","many","atomic","saurian","chrome","arcane","prime","brass","drowned"][i],gl:{land:color,sea:"#213760"},pal:{...base.pal,acc:color,sky:[color,"#ffeaca"]},news:[story,short],jobs:[[["Longevity coach","Clock broker","Dream cartographer","Revival nurse","Etiquette saboteur","Draw supervisor","Ant rider","Glitch investigator","Soul guide","Censor","Century planner","Raft engineer"][i],56000,1,30,1],...base.jobs],countries:[[name+" Territory",[["Spring","Meter City","Pillow Bay","Again","Inverse","Lucky Hill","Thimble","Sector 4","Beyond","Eden","Era","Anchor"][i],"New Harbor"]]],acts:[],ev:[]});
+ const w=mash("prime",{id,num:i>=12?[2077,4040,365,2002,2101,8080][i-12]:i===2?155:53+i,name,short,zone:i,art:["pine","chrome","arcane","rome","many","atomic","saurian","chrome","arcane","prime","brass","drowned","chrome","pine","atomic","many","arcane","brass"][i],gl:{land:color,sea:"#213760"},pal:{...base.pal,acc:color,sky:[color,"#ffeaca"]},news:[story,short],jobs:[[["Longevity coach","Clock broker","Dream cartographer","Revival nurse","Etiquette saboteur","Draw supervisor","Ant rider","Glitch investigator","Soul guide","Censor","Century planner","Raft engineer","Corporate envoy","Time steward","Calendar keeper","Mirror guide","Rescue hero","Time conductor"][i],56000,1,30,1],...base.jobs],countries:[[name+" Territory",[["Spring","Meter City","Pillow Bay","Again","Inverse","Lucky Hill","Thimble","Sector 4","Beyond","Eden","Era","Anchor","Dividend","Hearth","Sundial","Echo","Aurora","Terminus"][i],"New Harbor"]]],acts:[],ev:[]});
  if(i===0)w.art="prime";
  WM[id]=w;WORLDS.push(w);MIX_TABLES.forEach(t=>t[id]=t.prime);ODD[id]=ODD.prime;MGT[id]=MGT.prime;
 });
@@ -13638,7 +13672,12 @@ function originRoll(L,forced){
 }
 function zoneYear(L,q){
  const z=W(L).zone,d=novel(L),w=W(L);if(z==null)return;
- if(z===0&&L.age>25)add(L,"hea",5);
+ if(z===12&&L.job){const bonus=Math.round(L.job.pay*.08);L.cash+=bonus;lg(L,"Company dividend · "+fmt(L,bonus))}
+ if(z===13){const x=legacy(L);x.hours=Math.max(0,(x.hours||0)+(L.job?10:4)-5);L.cash=0;add(L,"hap",x.hours?2:-3);lg(L,"Community time remaining · "+x.hours+" hours.")}
+ if(z===14){const x=legacy(L);x.deadline??=L.age+45;if(L.age>=x.deadline){die(L,"reaching the end of the calendar");return}lg(L,"Calendar · "+(x.deadline-L.age)+" years left.")}
+ if(z===15&&legacy(L).twin&&ch(.3)){add(L,"hap",6);lg(L,"Your double called to compare birthdays.")}
+ if(z===16){const ability=legacy(L).power||"Flight";add(L,ability==="Healing"?"hea":ability==="Telepathy"?"sma":"rep",3)}
+ if(z===0&&L.age>18)add(L,"hea",5);
  if(z===1){let bill=Math.round(w.cost*.1);if(L.age<18)lg(L,"The nursery clock paid your time bill.");else{L.cash-=bill;lg(L,"Another year cost "+fmt(L,bill)+".");if(L.cash<0){add(L,"hea",-25);if(!L.s.hea)die(L,"running out of time")}}}
  if(z===2&&d.dream){if(d.dream===1)L.cash+=w.cost;else L.s.hea=100;lg(L,"Last night’s dream came true. "+(d.dream===1?"You found gold.":"You woke up healed."));delete d.dream}
  if(z===4){if(d.lastRep!=null&&L.s.rep<d.lastRep)L.s.rep=clamp(d.lastRep+(d.lastRep-L.s.rep));add(L,"rep",L.jail?15:-2);d.lastRep=L.s.rep}
@@ -13659,11 +13698,18 @@ function novelEvent(L,id){
  if(k.startsWith("zone")){
  const i=+k.slice(4),[,,,a,b,stat]=horizons[i];
  return choose(horizons[i][2],[a,"You chose to "+a.toLowerCase()+".",4,()=>{
- add(L,stat,6);if(i===1)L.cash+=W(L).cost;if(i===2)d.dream=1;if(i===3)add(L,"sma",-9);if(i===5)d.redraw=true;if(i===11)d.patched=L.age;if(i===6)d.shelter=L.age;
+ add(L,stat,6);
+ if(i===12){L.cash+=14000;add(L,"rep",-10)}
+ if(i===13)legacy(L).hours+=12;
+ if(i===14){legacy(L).deadline+=2;add(L,"sma",-5)}
+ if(i===15&&!legacy(L).twin){legacy(L).twin=true;mkRel(L,"Friend",{name:L.name+" II",age:L.age,close:85})}
+ if(i===16)return "Your gift of "+legacy(L).power+" saved the crew.";
+ if(i===17){legacy(L).device=true;L.year-=25;return "You arrived in "+L.year+" with a device from the future."}
+ if(i===1)L.cash+=W(L).cost;if(i===2)d.dream=1;if(i===3)add(L,"sma",-9);if(i===5)d.redraw=true;if(i===11)d.patched=L.age;if(i===6)d.shelter=L.age;
  if([7,8,9].includes(i)){let score=d[k]=(d[k]||0)+1;
  if(score===3){L.cash+=W(L).cost*2;d.unlocked=true;return i===7?"You reached the console and restored your bank balance.":i===8?"You earned reincarnation. Your next death will send you back to Earth.":"You exposed the missing neighborhood on live television. The inspector resigned."}
  return ["Glitches traced","Souls helped","Files recovered"][i-7]+" · "+score+"/3"}
- }],[b,"You chose to "+b.toLowerCase()+".",1,()=>{if(i===2)d.dream=2;add(L,"rep",i===4?-8:2)}])
+ }],[b,"You chose to "+b.toLowerCase()+".",1,()=>{if(i===17){legacy(L).changed=true;L.year+=10;legacyStory(L,"You prevented a rail disaster. A new city grew around the station.")}if(i===2)d.dream=2;add(L,"rep",i===4?-8:2)}])
  }
  if(k==="origin"){
  const [od,title,scene,a,b]=origins[d.origin];return choose(title+" · "+scene,[a,"You chose to "+a.toLowerCase()+".",6,()=>{
@@ -13898,6 +13944,11 @@ function familyPaper(L){
  return '<article class="card" style="font-family:Georgia,serif;border-top:4px double currentColor"><small>'+esc(L.city.toUpperCase())+' · IN MEMORIAM</small><h2>'+esc(L.name)+', '+L.age+'</h2><p>'+esc(L.cause+" · Estate "+fmt(L,netWorth(L)))+'</p><p>'+esc("Survived by "+(family.map(x=>x.name).join(", ")||"no known relatives")+".")+'</p><p>'+esc("Remembered for "+(d.office?"leading the student council":L.job?.t||L.jobsHeld.at(-1)||epitaph(L))+". "+(regret?"One regret was drifting apart from "+regret.name+".":"No lasting feuds were recorded."))+'</p><blockquote>'+esc(r?"“"+(r.close>70?"I could always count on them.":"I wish we’d had more time.")+"” — "+r.name:"“One of a kind.” — Local editor")+'</blockquote><small>'+attend+' mourners · '+(L.s.rep>=65?"A local legend":"A private legacy")+'</small></article>'
 }
 function passLegacy(L,N,k,plan){
+ const source=legacy(L),next=legacy(N);
+ next.history=source.history.slice(-30);next.inherited=true;next.sandbox=source.sandbox||L.real?.mode===9;
+ next.discovery=source.discovery;next.law=source.law;next.style=source.style;next.trait=source.trait;
+ if(source.business){next.business=JSON.parse(JSON.stringify(source.business));legacyStory(N,"You took over "+source.business.name+" from "+L.name+".")}
+
  if(L.world==="prime"&&N.world==="prime"){
   const prev=realState(L),child=realState(N);
   child.legacy=realScore(L);child.policy=prev.policy;child.risk=prev.risk;child.step=prev.step;
@@ -14664,17 +14715,20 @@ function realState(L){
 function realSetup(){
  const opts=a=>a.map((v,i)=>'<option value="'+i+'">'+esc(v)+'</option>').join("");
  sheet("Main Earth",'<div class="earthSky">'+art(primeWorld)+'</div><button id="modeGuide" class="btn wide">Achievements →</button><div class="earthForm"><label>Achievements<select id="rm">'+opts(realModes.map(m=>m[0]))+'</select></label><label>Birth year<input id="ry" type="number" required min="1900" max="2030" value="2005"></label><label>Birth country<select id="rc">'+opts(primeWorld.countries.map(c=>c[0]))+'</select></label><label>Age each turn<select id="rs"><option value="12">Year</option><option value="3">Quarter</option><option value="1">Month</option></select></label></div><p id="rgoal" class="card"></p><div id="rsand" hidden><label>Cash<input type="number" id="rcash" min="0" max="1000000000" required value="50000"></label>'+STATS.map(([k,n])=>'<label>'+n+'<input type="range" id="r'+k+'" min="1" max="100" value="75"></label>').join("")+'</div><p class="note">Prices use constant dollars. Regional differences and historical effects are simplified for play. Years from 2030 are speculative.</p><button class="btn pri wide" id="rgo">Start on Main Earth</button>',openNew);
- $("modeGuide").onclick=()=>{
+  $("rc").parentNode.parentNode.insertAdjacentHTML("beforeend",'<label>Hometown<select id="llCity"></select></label><label>Background<select id="llOrigin"><option>Random</option><option>Modest</option><option>Comfortable</option><option>Wealthy</option></select></label>');
+  const cities=()=>{$("llCity").innerHTML='<option value="">Random</option>'+primeWorld.countries[+$("rc").value][1].map(c=>'<option>'+esc(c)+'</option>').join("")};
+  $("rc").onchange=cities;cities();
+  $("modeGuide").onclick=()=>{
   const selected=$("rm").value;
-  const fields=["ry","rc","rs","rcash",...STATS.map(([k])=>"r"+k)];
+  const fields=["ry","rc","llOrigin","llCity","rs","rcash",...STATS.map(([k])=>"r"+k)];
   const values=fields.map(k=>$(k).value);
   const restore=(i)=>{
    realSetup();
-   fields.forEach((k,j)=>{$(k).value=values[j];$(k).oninput?.()});
+   fields.forEach((k,j)=>{$(k).value=values[j];if(k==="rc")cities();$(k).oninput?.()});
    $("rm").value=i;$("rm").onchange();
    if(+i===8&&+selected===8)$("ry").value=values[0];
   };
-  menuPages("Achievements",novelCard("Choose your next life","Choose an achievement to pursue, or play freely with Free Play or Sandbox. Wins are saved in this browser."),realModes.map(([name,desc],i)=>{
+  menuPages("Achievements",novelCard("Choose your next life","Free play earns multiple achievements automatically. Select Hardcore, Rags to Riches or Butterfly Effect to activate their special rules. Sandbox is practice."),realModes.map(([name,desc],i)=>{
    const record=S.realWins?.[i];
    return [(record?"✓ ":"")+name,desc+(record?" Best finish at age "+record.age+" with "+record.name+".":""),()=>restore(i)];
   }),()=>restore(selected));
@@ -14687,7 +14741,7 @@ function realSetup(){
   const m=+$("rm").value;
   $("rgoal").textContent=realModes[m][1];$("rsand").hidden=m!==9;
   $("rc").options[0].disabled=m===3;
-  if(m===3&&+$("rc").value===0)$("rc").value="1";
+  if(m===3&&+$("rc").value===0){$("rc").value="1";cities()}
   if(m===8&&$("rm").dataset.last!=="8"){$("ry").dataset.previous=$("ry").value;$("ry").value=1900}
   if(m!==8&&$("rm").dataset.last==="8")$("ry").value=$("ry").dataset.previous;
   $("rm").dataset.last=m;
@@ -14699,7 +14753,9 @@ function realSetup(){
   const mode=+$("rm").value;
   if(mode===8&&realHistory.filter(([year])=>year>+$("ry").value).length<5)return toast("Choose a year before 2030 to see five milestones.");
   if(!$("ry").reportValidity()||(mode===9&&!$("rcash").reportValidity())||!olSafe())return;
-  const L=newLife({world:"prime",country:primeWorld.countries[+$("rc").value][0],year:+$("ry").value});
+  const L=newLife({world:"prime",country:primeWorld.countries[+$("rc").value][0],year:+$("ry").value,city:$("llCity").value});
+  const origin=$("llOrigin").value;
+  if(origin!=="Random"){L.cash={Modest:0,Comfortable:1500,Wealthy:25000}[origin];legacy(L).inherited=origin==="Wealthy";lg(L,origin+" family · "+L.city+".")}
   const d=realState(L);d.mode=mode;d.step=+$("rs").value;
   if(mode===9){L.cash=+$("rcash").value;for(const [k] of STATS)L.s[k]=+$("r"+k).value}
   S.cur=L;Q=[];lg(L,realModes[mode][0]+" · "+realNow(L)[1]);closeSheet();save();render();jing("born");
@@ -14721,9 +14777,9 @@ function realScore(L){
  return Math.round(d.legacy+L.s.rep+L.ed.lvl*25+d.wins*10+Math.max(...d.fame)+Math.log10(1+Math.max(0,netWorth(L)))*20);
 }
 // The progress panel and win check use the same conditions.
-function modeSteps(L){
+function modeSteps(L,goal=realState(L).mode){
  const d=realState(L),age=L.age;
- switch(d.mode){
+ switch(goal){
   case 1:return [["Age",age,18],["Net worth",netWorth(L),1e6]];
   case 2:return [["Generation",L.gen,2],["Net worth",netWorth(L),1e9]];
   case 3:return [["Live in the US",+(L.country==="United States"),1],["Employed",+!!L.job,1],["Parent",+!!kids(L).length,1]];
@@ -14740,14 +14796,20 @@ function modeSteps(L){
  }
 }
 function realGoal(L){
- const d=realState(L);
- if(d.won)return;
- const steps=modeSteps(L);
- if(!steps.length||!steps.every(([,v,target])=>v>=target))return;
- d.won=true;d.finishedAt=L.age;
- const wins=S.realWins??={};
- if(!wins[d.mode]||wins[d.mode].age>L.age)wins[d.mode]={name:L.name,age:L.age};
- lg(L,"Challenge complete · "+realModes[d.mode][0]+" at age "+L.age+".");
+ const d=realState(L),x=legacy(L);
+ if(d.mode===9||x.sandbox)return;
+ for(let i=1;i<realModes.length;i++){
+  if(i===9||([1,7,10].includes(i)&&d.mode!==i)||i===3&&L.start?.c==="United States")continue;
+  const steps=modeSteps(L,i);
+  if(!steps.length||!steps.every(([,v,target])=>v>=target))continue;
+  const earned=x.goals??={};
+  if(earned[i]!=null)continue;
+  earned[i]=L.age;
+  if(i===d.mode){d.won=true;d.finishedAt=L.age}
+  const wins=S.realWins??={};
+  if(!wins[i]||wins[i].age>L.age)wins[i]={name:L.name,age:L.age};
+  lg(L,"Achievement · "+realModes[i][0]+" at age "+L.age+".");
+ }
 }
 function modePanel(L){
  const d=realState(L);
@@ -14796,7 +14858,7 @@ function realYear(L){
   const injury=ch(h[0]<40?.17:.06);
   if(injury){add(L,"hea",-5);d.rating=clamp(d.rating-6);lg(L,d.sport+" · An injury cost you the season.")}
   else{
-   const win=ch(d.rating/120);
+   const win=!d.team&&ch(d.rating/120);
    d.rating=clamp(d.rating+(a>34?-4:1));
    if(win){d.wins++;d.fame[0]=clamp(d.fame[0]+7);lg(L,d.sport+" · You beat "+d.rival+" for the title.")}
    if(d.team&&a>=18&&!L.jail)L.cash+=d.contract;
@@ -14873,6 +14935,8 @@ function realDesk(page="Main Earth"){
   if(focus&&!d.won)go("Open "+focus,"Continue your challenge",()=>realDesk(focus));
   card("Headlines · "+realNow(L)[0],realNow(L)[1]+" "+(e.slump?"Recession · ":"")+"Inflation "+e.inflation+"%");
   if(flow)card("Monthly average",cash(flow[0]/12)+" in · "+cash(flow[1]/12)+" out");
+  go("Living Legacies","Company, league, wardrobe and more",()=>legacyDesk());
+  go("Achievements","Track automatic awards",()=>trophyRoom(back));
   const details=[cash(netWorth(L)),L.job?.t||"Find work",schoolStatus(L)||"Yearbook",people.length+" contacts",String(y),home?.name||home?.t||"Build a house",d.sport||"10 sports",d.office||"Elections","Medical record",L.country,Math.max(...d.fame)+" / 100","Milestones","Score "+realScore(L),d.places.length+" cities"];
   realSections.forEach((p,i)=>{if(p!==focus||d.won)link(p,details[i])});
   go(y<2007?"Communications":"Smartphone","Messages, apps and news",phoneDesk);
@@ -15048,6 +15112,404 @@ function realDesk(page="Main Earth"){
   $("shB").prepend(search);
   search.oninput=()=>{for(const b of $("shB").querySelectorAll(".row"))b.hidden=!b.textContent.toLowerCase().includes(search.value.trim().toLowerCase())};
  }
+}
+
+// Living Legacies — lazy defaults keep older lives playable.
+function legacy(L){
+ return L.ll??={earned:{},history:[],kids:{},sites:[],used:{},visited:[],peak:0,traits:[],famous:[],stocks:[],notes:[]};
+}
+const medals=[
+ ["First Paycheck","Hold a job",0,L=>!!L.job||L.jobsHeld.length],
+ ["Home Sweet Home","Own a home",0,L=>hasA(L,"home")||L.wealth?.assets.some(x=>x.k===0)],
+ ["Graduation Day","Graduate from university",0,L=>L.ed.lvl>=3],
+ ["Self-Made","Reach one million without a recorded inheritance",1,(L,x)=>!x.inherited&&L.gen===1&&netWorth(L)>=1e6],
+ ["World Citizen","Live in ten countries",1,L=>new Set(L.real?.places.map(p=>p[1])).size>=10],
+ ["Power Couple","Reach 60 fame and marry a celebrity",1,L=>spouse(L)?.star&&Math.max(...(L.real?.fame||[0]))>=60],
+ ["Full House","Raise ten children",1,L=>kids(L).length>=10],
+ ["From Nothing","Leave home penniless and reach one billion",2,(L,x)=>x.broke&&netWorth(L)>=1e9],
+ ["The Immortal Dynasty","Reach generation ten",2,L=>L.gen>=10],
+ ["Triple Threat","Reach 60 fame in three fields",2,L=>L.real?.fame.filter(n=>n>=60).length>=3],
+ ["The Greatest","Win ten pro championships",2,(L,x)=>x.league?.titles>=10],
+ ["Mr. Worldwide","Visit all 52 Main Earth countries",2,(L,x)=>primeWorld.countries.every(([c])=>x.visited.includes(c))],
+ ["Déjà Vu","Find your counterpart",3,(L,x)=>x.twin],
+ ["Wrong Timeline","Bring a device into the past",3,(L,x)=>x.device],
+ ["The Butterfly","Rewrite a turning point",3,(L,x)=>x.changed],
+ ["The Architect","Find the source of the simulation",3,L=>L.novel?.zone7>=3]
+];
+function collect(L){
+ const x=legacy(L);
+ if(L.world==="prime"&&!x.visited.includes(L.country))x.visited.push(L.country);
+ x.peak=Math.max(x.peak,L.peak||0,netWorth(L));
+ if(L.real?.mode===9||x.sandbox)return;
+ if(L.real?.policy&&x.law!==L.real.policy){
+  x.law=L.real.policy;legacyStory(L,L.name+" passed "+x.law+". Future generations inherit the reform.");
+ }
+ if(L.job?.t==="Scientist"&&!x.discovery&&L.real?.skills?.Scientist>=60){
+  x.discovery=L.name;legacyStory(L,L.name+" discovered a treatment that improves health in future generations.");
+ }
+ medals.forEach(([name,,tier,test],i)=>{
+  if(x.earned[i]!=null||!test(L,x))return;
+  x.earned[i]=L.age;
+  (S.badges??={})[i]??=[L.name,L.age];
+  lg(L,["Bronze","Silver","Gold","Diamond"][tier]+" · "+name);
+ });
+}
+function trophyRoom(back=openRecords){
+ const unlocked=medals.filter((_,i)=>S.badges?.[i]).length;
+ let h='<div class="llHero"><small>LIVING LEGACIES</small><h2>'+unlocked+' of '+medals.length+' · '+Math.round(100*unlocked/medals.length)+'%</h2><progress max="16" value="'+unlocked+'"></progress><p>Earn several in one life. Sandbox lives are for practice.</p></div>';
+ for(const [i,t] of ["Bronze","Silver","Gold","Diamond"].entries()){
+  h+="<h4>"+t+"</h4>";
+  medals.forEach(([name,hint,tier],k)=>{
+   if(tier!==i)return;
+   const won=S.badges?.[k];
+   h+=novelCard(won?"✓ "+name:i===3?"Secret achievement":name,won?won[0]+" · age "+won[1]:hint);
+  });
+ }
+ h+="<h4>Main Earth records</h4>";
+ for(const [i,[name,desc]] of realModes.entries())if(i&&i!==9){
+  const best=S.realWins?.[i];h+=novelCard((best?"✓ ":"")+name,best?best.name+" · age "+best.age:desc);
+ }
+ menuPages("Achievements",h,[["Original achievements","Earth stories and milestones",openAch]],back);
+}
+function legacyStory(L,text){
+ chapterKeep(legacy(L).history,[L.year,text],45);
+ lg(L,text);
+}
+const careersLL=["Actor","Singer","Athlete","Director","Founder","Journalist","Pianist","Designer"];
+const industriesLL=["Restaurant","Software","Airline","Hotel","Car maker","Sports franchise","Film studio","Fashion house"];
+function starsLL(L){
+ const x=legacy(L);
+ if(!x.famous.length)x.famous=careersLL.map((job,i)=>({name:rndName(W(L),L.country,i%2?"m":"f"),job,age:rr(21,62),rep:rr(45,95),wealth:rr(1,98)*1000000,bond:0}));
+ return x.famous;
+}
+function seasonLL(L,x){
+ const d=L.real;
+ if(!d?.sport)return;
+ const g=x.league??={clubs:["Falcons","Wolves","Comets","Tigers","Foxes","Ravens","Kings","Pilots"].map(name=>({name,wins:0})),titles:0,mvp:0,records:[]};
+ const active=d.team&&!d.retired&&!L.jail&&L.age>=18;
+ const pool=g.clubs.map(c=>({...c,score:0,power:c.name===d.team&&active?d.rating:rr(40,88)}));
+ const play=(a,b)=>a.power+rr(-45,45)>b.power?a:b;
+ for(let i=0;i<pool.length;i++)for(const b of pool.slice(i+1))play(pool[i],b).score++;
+ pool.sort((a,b)=>b.score-a.score||b.power-a.power);
+ const a=play(pool[0],pool[3]),b=play(pool[1],pool[2]),winner=play(a,b);
+ g.clubs.find(c=>c.name===winner.name).wins++;
+ g.table=pool.map(c=>c.name+" "+c.score+"–"+(7-c.score));
+ g.bracket=[pool[0].name+" vs "+pool[3].name+" → "+a.name,pool[1].name+" vs "+pool[2].name+" → "+b.name,a.name+" vs "+b.name+" → "+winner.name];
+ chapterKeep(g.records,[L.year,winner.name],50);
+ if(active){
+  if(d.rating>=85&&pool[0].name===d.team){g.mvp++;lg(L,"You won league MVP.")}
+  if(winner.name===d.team){g.titles++;d.wins++;d.fame[0]=clamp(d.fame[0]+9);legacyStory(L,"Championship ring "+g.titles+" · "+d.team+" won the "+d.sport+" final.");}
+  else lg(L,winner.name+" won the "+d.sport+" playoffs.");
+ }
+ if(d.retired&&g.titles>=3&&!g.retired){g.retired=true;legacyStory(L,"Your team retired your jersey at "+L.name+" Stadium.")}
+}
+function frontierEvent(L){
+ const [t,action,skill]=({
+  saurian:["A hatchling wandered onto the commuter line.","Guide it home","hea"],
+  deep:["A tunnel collapse cut the gardens off from light.","Build a mirror shaft","sma"],
+  horizon0:["A clinic asks for volunteers who remember their 18th birthday.","Donate a memory","rep"],
+  horizon7:["A door in the sky opens into the world editor.","Inspect the source","sma"]
+ })[L.world]||["A traveler asks for help.","Offer a hand","rep"];
+ return {id:"frontier",t,c:[{l:action,f:l=>{add(l,skill,7);if(l.world==="horizon7"&&novel(l).zone7!==2)novel(l).zone7=(novel(l).zone7||0)+1;return "The city archives recorded your contribution."}},{l:"Ask for help",f:l=>{add(l,"hap",3);return "Your neighbors took over."}}]};
+}
+function legacyYear(L,q){
+ const x=legacy(L),a=L.age;
+ x.used={};
+ if(x.discovery){add(L,"hea",3);if(a===12)lg(L,"Your textbook credits "+x.discovery+" with a medical breakthrough.")}
+ if(a===6&&x.history.length&&L.gen>1)lg(L,"Your teacher recognizes your family name. "+x.history[0][1]);
+ if(a===18&&L.real?.mode===1)x.broke=true;
+ if(a>=18&&!hm(L).in&&!L.ten&&!hasA(L,"home")&&!L.wealth?.assets.some(p=>p.residence)&&L.cash<=0)x.broke=true;
+ if(L.world==="prime")seasonLL(L,x);
+ for(const star of x.famous){
+  const contact=L.rel.find(r=>r.id===star.link);
+  if(contact){star.age=contact.age;star.dead=!contact.alive;star.married=contact.role==="Spouse";continue}
+  if(star.dead)continue;
+  star.age++;star.rep=clamp(star.rep+rr(-8,7));star.wealth=Math.max(0,Math.round(star.wealth*(1+rr(-9,14)/100)));
+  if(star.age>75&&ch(.12)){star.dead=true;legacyStory(L,star.name+" died at "+star.age+".")}
+  else if(ch(.08)){star.married=!star.married;chapterKeep(x.notes,star.name+(star.married?" got married.":" announced a divorce."),6)}
+  else if(ch(.05)){star.rep=clamp(star.rep-20);chapterKeep(x.notes,star.name+" lost a sponsor after a scandal.",6)}
+ }
+ const c=x.business;
+ if(c){
+  const capacity=c.staff*1200,demand=Math.round((c.products*1800+c.ads/2+c.reach*900)*rr(65,130)/100*40/c.price);
+  const sales=Math.min(capacity,demand);
+  c.profit=Math.round((sales*(c.price-12)-c.staff*21000-c.ads-c.reach*3000)*(c.ipo?.6:1));
+  L.cash+=c.profit;c.value=Math.max(5000,c.products*8000+Math.max(0,c.profit)*4+c.reach*6000);
+  lg(L,c.name+" sold "+sales+" units. Net "+fmt(L,c.profit)+".");
+  if(c.value>=250000&&!c.noted){c.noted=true;legacyStory(L,L.name+" built "+c.name+" into a regional landmark.")}
+ }
+ for(const child of kids(L).filter(k=>k.alive)){
+  const p=x.kids[child.id];if(!p)continue;
+  if(child.age<18&&p.allowance)child.close=clamp(child.close+2);
+  if(child.age>=12&&child.age<18&&p.curfew==="8 pm"&&ch(.2)){child.close=clamp(child.close-5);lg(L,child.name+" wants a later curfew.")}
+  if(p.club&&kids(L).length>1&&ch(.18)){
+   const other=kids(L).find(k=>k.alive&&k.id!==child.id&&!x.kids[k.id]?.club);
+   if(other){other.close=clamp(other.close-4);lg(L,other.name+" feels left out of "+child.name+"’s activities.")}
+  }
+  if(child.age<18){
+   L.cash-=p.allowance+(p.school==="Private"?3500:0);
+   p.skill=clamp(p.skill+rr(1,5)+(p.club?4:0)+(p.school==="Private"?3:p.school==="Home"?2:0));
+   if(child.age>=13&&p.style==="Strict"&&ch(.25)){child.close=clamp(child.close-8);lg(L,child.name+" broke curfew.")}
+   if(p.style==="Supportive")child.close=clamp(child.close+3);
+  }else if(child.age===18){
+   const job=p.skill>65?(p.aim||"Scientist"):"Apprentice";
+   socialRecord(child).job=job;legacyStory(L,child.name+" began work as "+job+".");
+  }
+ }
+ for(const lot of x.sites){
+  lot.value=Math.round(lot.value*(1+rr(-5,9)/100+(lot.level||0)*.015));
+  L.cash+=Math.floor(lot.value*.035);
+ }
+ if(x.blueprint&&a>=x.blueprint.at){x.sites.push(x.blueprint.lot);legacyStory(L,"Construction finished at "+x.blueprint.lot.name+".");delete x.blueprint}
+ if(x.history.length&&a%8===0&&L.gen>1)lg(L,"Family archives · "+pick(x.history)[1]);
+ if(a>=6&&!L.jail&&!L.day&&ch(.23)){
+  const valid=lifeMoments.map((m,i)=>i).filter(i=>a>=lifeMoments[i][0]&&!(x.drawn||[]).includes(i));
+  if(valid.length){const n=pick(valid);(x.drawn??=[]).push(n);q.push(momentLL(L,"living:"+n+":"+rr(0,9)))}
+ }
+ if([5,16,18,22,40,65].includes(a)&&!L.jail&&!L.day)q.push(momentLL(L,"living:milestone:"+a));
+}
+const lifeMoments=[
+ [12,"A family photograph points to a half-sibling.","Trace the family","rep"],
+ [18,"A forgotten relative left a sealed trust.","Claim the inheritance","hap"],
+ [6,"Fans mistake you for an actor.","Explain the mix-up","rep"],
+ [8,"A chipped vase bears a royal seal.","Ask an appraiser","sma"],
+ [13,"Your performance becomes an overnight hit.","Accept an interview","loo"],
+ [18,"A raffle ticket is worth a small fortune.","Collect the jackpot","hap"],
+ [18,"A stranded traveler asks for help.","Share a room","rep"],
+ [35,"Your childhood friend is running for president.","Join the campaign","rep"],
+ [21,"A director wants to film your story.","Give access to your diaries","loo"],
+ [65,"Archivists want to record your oldest memories.","Record an oral history","sma"],
+ [6,"A stray dog leads you to a hidden garden.","Explore the garden","hea"],
+ [10,"A time capsule bears your surname.","Open it","sma"],
+ [16,"A bicycle race needs a last-minute rider.","Enter the race","hea"],
+ [21,"A neighbor offers you a neglected orchard.","Restore it","hea"],
+ [25,"A journalist asks about a former classmate.","Share a kind memory","rep"],
+ [18,"A museum wants your childhood drawings.","Donate the collection","rep"],
+ [14,"You overhear a plan to close the library.","Organize a petition","sma"],
+ [7,"A theater needs a replacement for tonight.","Take the stage","loo"],
+ [24,"A lost suitcase holds a hundred letters.","Find the recipient","hap"],
+ [30,"A housing cooperative needs a volunteer.","Lead the renovation","rep"],
+ [16,"You find a handwritten star chart.","Follow the coordinates","sma"],
+ [40,"A student wants to learn from your mistakes.","Become a mentor","hap"],
+ [12,"A storm knocks out the lights.","Check on your neighbors","rep"],
+ [18,"An old friend sends a one-way ticket.","Take a spontaneous trip","hap"]
+];
+function momentLL(L,id){
+ const [,k,n]=id.split(":");
+ if(k==="milestone"){
+  const [title,left,right]=({5:["First day of school","Make a friend","Explore the library"],16:["First wheels","Learn to drive","Cycle to school"],18:["Coming of age","Celebrate with family","Start a savings fund"],22:["A new direction","Find a mentor","Take a creative break"],40:["Halfway reflections","Host a reunion","Take a health break"],65:["Your next chapter","Plan a farewell party","Start a memoir"]})[n];
+  return {id,t:title+" · "+L.city,c:[left,right].map((label,i)=>({l:label,f:l=>{
+   if(!i&&(+n===5||+n===22))mkRel(l,"Friend",{age:l.age+(+n===22?15:0)});
+   if(+n===18&&i)l.cash+=500;
+   if(+n===16&&!i)legacy(l).driver=true;
+   add(l,i?(+n===40?"hea":"sma"):"hap",5);snapMoment(l,label);return label+" became a day to remember.";
+  }}))};
+ }
+ const [,story,yes,stat]=lifeMoments[k];
+ const [where,bonus]=[["At a reunion","hap"],["During a storm","hea"],["At the town fair","rep"],["On a school visit","sma"],["Near the river","hea"],["At a gala","loo"],["At the market","sma"],["On a train","hap"],["At a festival","loo"],["On your birthday","rep"]][n];
+ return {id,t:where+" · "+story,c:[{l:yes,f:l=>{
+  add(l,stat,5);add(l,bonus,3);
+  if(+k===0)mkRel(l,"Half-sibling",{age:Math.max(1,l.age-3)});
+  if(+k===1)legacy(l).inherited=true;
+  if([1,3,5].includes(+k)){const amount=W(l).cost*(+k===5?20:2);l.cash+=amount;return "You received "+fmt(l,amount)+"."}
+  if([2,4,8,17].includes(+k)){novel(l).fans+=500;if(l.real)l.real.fame[3]=clamp(l.real.fame[3]+10)}
+  snapMoment(l,yes);return "You added this moment to your family album.";
+ }},{l:"Let it pass",f:l=>{add(l,"hap",1);return "You kept the day to yourself."}}]};
+}
+const legacyPages=["Wardrobe","Company","League","Parenting","Spotlight","Neighborhood","Passport","Archives"];
+function legacyDesk(page="Living Legacies",selected=0){
+ const L=S.cur,x=legacy(L),age=L.age,d=L.real,again=()=>legacyDesk(page,selected),back=()=>legacyDesk(),money=n=>fmt(L,n);
+ let h="",rows=[];
+ const card=(t,b)=>h+=novelCard(t,b),go=(...a)=>rows.push(a);
+ function act(id,t,desc,f,cost=0){
+  const lock=x.used[id]?"Available next year":cost>0&&cost>L.cash?"Insufficient cash":"";
+  go(t,[cost?money(cost):"",desc,lock].filter(Boolean).join(" · "),lock?null:()=>{
+   const msg=f();if(msg===false)return;
+   L.cash-=cost;x.used[id]=true;
+   legacyStory(L,msg||t);save();render();again();toast(msg||t);
+  });
+ }
+ if(page==="Living Legacies"){
+  h='<div class="llHero"><small>'+esc(L.city)+' · '+L.year+'</small><h2>'+esc(L.name)+'</h2><p>'+esc(age<6?"Choose a look for your first family photo.":age<18?"Try a league or make a friend in Spotlight.":kids(L).length?"See how your children are doing in Parenting.":"Launch a company or develop a neighborhood.")+'</p></div>';
+  go("Achievements","Automatic awards and personal records",()=>trophyRoom(back));
+  legacyPages.forEach((p,i)=>go(p,["Clothes, accessories and personality",x.business?.name||"Start a business at 18","Standings, playoffs and awards",kids(L).length+" children","Stars, rivals and invitations",x.sites.length+" properties",x.visited.length+" countries","Family history and milestones"][i],()=>legacyDesk(p)));
+  if(d?.mode===9&&S.sandboxUndo?.id===L.id)go("Undo last birthday","Restore your previous Sandbox year",undoLL);
+  go("Preferences","Theme, font size and alerts",openPrefs);
+  go("Save slots","Snapshots and automatic backup",slots);
+ }else if(page==="Wardrobe"){
+  h='<div class="llHero">'+$("who").querySelector(".av").innerHTML+'<h2>'+esc(x.outfit||"Everyday clothes")+'</h2></div>';
+  const swap=(name,options,key)=>go(name,x[key]||"Choose",()=>menuPages(name,"",options.map(v=>[v,"",()=>{x[key]=v;save();render();again()}]),again));
+  swap("Clothes",["Denim","Formal","Jersey","Sweater"],"outfit");
+  swap("Accessory",["None","Round glasses","Gold earrings","Cap","Birthmark","Scar",...(age>=18?["Beard"]:[])],"accessory");
+  swap("Hairstyle",["Classic","Long","Curls"],"style");
+  if(!x.trait)swap("Personality",["Bold","Curious","Kind"],"trait");
+  else act("trait",x.trait,({Bold:"Speak in public",Curious:"Research a mystery",Kind:"Help a neighbor"})[x.trait],()=>{add(L,({Bold:"rep",Curious:"sma",Kind:"hap"})[x.trait],5)});
+  const adult=x.height??=rr(153,201),height=Math.round(50+(adult-50)*Math.min(1,age/18));
+  card("Height & weight",height+" cm · "+Math.round((height/100)**2*(age<12?16:22)+(age>18?Math.max(0,age-40)*.1:0))+" kg");
+  act("portrait","Take family photo","Add to the album",()=>{snapMoment(L,x.outfit||"Family portrait")});
+ }else if(page==="Company"){
+  const c=x.business;
+  if(!c){
+   if(age<18)card("Start at 18","Save "+money(5000)+" to open your first location.");
+   else{
+    h='<label>Company name<input id="llName" maxlength="36" placeholder="Your company"></label><label>Logo<select id="llLogo"><option>◆</option><option>★</option><option>☀</option><option>▲</option></select></label>';
+    for(const industry of industriesLL)act("start",industry,"Launch with one employee",()=>{
+     const name=$("llName").value.trim()||L.city+" "+industry;
+     x.business={name,industry,logo:$("llLogo").value,staff:1,products:1,price:40,ads:0,reach:1,value:5000};
+     return "You founded "+name+".";
+    },5000);
+   }
+  }else{
+   card(c.logo+" "+c.name,c.industry+" · "+c.staff+" employees · "+c.products+" products · "+c.reach+" markets · "+money(c.value)+" valuation");
+   card("Last profit "+money(c.profit||0),"Annual payroll "+money(c.staff*21000)+" · Marketing "+money(c.ads)+" · Unit price "+money(c.price));
+   act("product","Develop a product","Raise demand",()=>{c.products++},8000);
+   act("staff","Hire","Add 1,200 units of capacity",()=>{c.staff++},1000);
+   if(c.staff>1)act("staff","Dismiss one employee","Reduce payroll",()=>{c.staff--;add(L,"rep",-2)},500);
+   act("promote","Promote a manager","Develop a second product line",()=>{c.products++;add(L,"rep",3)},4500);
+   for(const price of [28,48,75])if(price!==c.price)act("price","Set price to "+money(price),"Higher prices reduce demand",()=>{c.price=price});
+   act("ads",c.ads?"Pause advertising":"Run ads","Annual budget "+money(c.ads?0:5000),()=>{c.ads=c.ads?0:5000});
+   act("branch","Open abroad","Expand into another market",()=>{c.reach++},12000);
+   act("merge","Acquire a rival","Add staff, products and customers",()=>{c.reach++;c.products++;c.staff++},25000);
+   if(!c.ipo)act("ipo","Go public","Sell 40% of future profits for "+money(c.value*.4),()=>{c.ipo=true;L.cash+=Math.floor(c.value*.4)});
+   act("sell","Sell the business","Receive "+money(Math.floor(c.value*(c.ipo?.6:1))),()=>{if(!confirm("Sell "+c.name+"?"))return false;L.cash+=Math.floor(c.value*(c.ipo?.6:1));delete x.business});
+  }
+ }else if(page==="League"){
+  if(L.world==="prime")go("Sports desk","Train, get drafted and negotiate contracts",()=>realDesk("Sports"));
+  else go("Teams and matches","Join your local competition",openSport);
+  const g=x.league;
+  if(g){
+   card(d.sport+" · "+(d.team||"Scouting"),"Draft rating "+d.rating+" · "+g.mvp+" MVP awards · "+g.titles+" rings");
+   card("Regular season",g.table.join(" · "));card("Playoff bracket",g.bracket.join(" / "));
+   for(const c of g.clubs)card(c.name,c.wins+" championships");
+   for(const [year,team] of g.records.slice().reverse())card(year,team+" won the final");
+  }else card("Season preview","On Main Earth, choose a sport and advance a year to see the standings.");
+ }else if(page==="Parenting"){
+  const children=kids(L).filter(k=>k.alive);
+  if(!children.length)card("Family","Your children will appear here.");
+  for(const child of children){
+   const p=x.kids[child.id]??={skill:25,school:"Public",style:"Balanced",allowance:0};
+   card(child.name+" · "+child.age,[p.style,p.school,p.club,p.aim,"Skill "+p.skill,"Closeness "+child.close].filter(Boolean).join(" · "));
+   const key=child.id;
+   if(child.age<2&&!p.named)act("name"+key,"Name your child","Choose a first name",()=>{
+    const name=prompt("First name",first(child.name))?.trim().replace(/[^\p{L} ’'-]/gu,"").slice(0,24);
+    if(!name)return false;
+    child.name=name+" "+L.name.split(" ").at(-1);p.named=true;return "You named your child "+child.name+".";
+   });
+   if(child.age<3&&!p.nursery)act("nursery"+key,"Decorate the nursery","Prepare a room",()=>{p.nursery=true;child.close=clamp(child.close+8)},300);
+   if(child.age<18){
+    for(const [prop,options] of Object.entries({style:["Supportive","Strict","Balanced"],curfew:["8 pm","10 pm","Flexible"],school:["Public","Home","Private"],club:["Athletics","Robotics","Music"],aim:["Teacher","Doctor","Musician"],allowance:[0,250,1000]}))
+     go(prop==="aim"?"Career advice":prop==="style"?"Parenting style":cap1(prop),String(p[prop]??"Select"),()=>menuPages(child.name,"",options.map(v=>[String(v),v==="Private"?"$3,500 per year":prop==="allowance"?"Annual amount":"",()=>{p[prop]=v;save();again()}]),again));
+    act("attend"+key,"Attend "+first(child.name)+"’s event","Improve skill and closeness",()=>{p.skill=clamp(p.skill+8);child.close=clamp(child.close+10);snapMoment(L,"Cheering for "+child.name)});
+   }else act("support"+key,"Contribute to "+first(child.name)+"’s tuition","Support further education",()=>{child.close=clamp(child.close+10);socialRecord(child).rich=true},3000);
+  }
+ }else if(page==="Spotlight"){
+  const stars=starsLL(L);save();
+  for(const note of x.notes.slice(-3))card("Culture",note);
+  for(const s of [...stars].sort((a,b)=>b.wealth-a.wealth)){
+   const index=stars.indexOf(s);
+   go(s.name+" · "+s.job,s.dead?"In memory":s.age+" years · "+money(s.wealth)+" · Fame "+s.rep,s.dead?null:()=>legacyDesk("Star",index));
+  }
+ }else if(page==="Star"){
+  const s=x.famous[selected];
+  card(s.name,s.job+" · Bond "+s.bond+" · "+(s.married?"Married":"Single"));
+  act("meet","Attend a premiere","Meet "+first(s.name),()=>{s.bond+=20;add(L,"hap",4);snapMoment(L,"Premiere with "+s.name)});
+  act("club","Join a fan event","Collect an autograph",()=>{s.bond+=10});
+  if(age>=18){
+   act("award","Compete for an award","Your fame versus "+s.rep,()=>{const won=Math.max(...(d?.fame||[0]),L.s.rep)+rr(-25,25)>s.rep;add(L,"rep",won?8:-3);return won?"You beat "+s.name+" at the awards.":s.name+" won this year."});
+   if(s.bond>=40&&!s.link&&!s.married&&!partner(L))act("date","Ask for a date","Start a relationship",()=>{const p=mkRel(L,"Partner",{name:s.name,age:s.age,star:true,close:80});s.link=p.id;return "You started dating "+s.name+"."});
+   if(s.bond>=30&&!s.link)act("friend","Become friends","Keep in touch through People",()=>{s.link=mkRel(L,"Friend",{name:s.name,age:s.age,star:true,close:75}).id});
+  }
+  go("All celebrities","Wealth rankings",()=>legacyDesk("Spotlight"));
+ }else if(page==="Neighborhood"){
+  card(L.city,"Tap a district to place a bid. Properties earn 3.5% rent and change in value each year.");
+  if(age>=18&&!x.blueprint){
+   const districts=["Harbor","Old Town","Orchard","North Hills","Central","Island"];
+   h+='<div class="llMap">'+districts.map((name,i)=>'<button class="btn" data-lot="'+i+'">'+name+'</button>').join("")+'</div>';
+  }else card("Construction",x.blueprint?"Ready at age "+x.blueprint.at:"Bidding opens at 18.");
+  for(const [i,t] of x.sites.entries()){
+   card(t.name,money(t.value)+" · Level "+t.level);
+   if(t.level<5)act("improve"+i,"Renovate "+t.name,"Increase future growth",()=>{t.level++;t.value+=4000},5000);
+   act("sale"+i,"Sell "+t.name,money(t.value),()=>{L.cash+=t.value;x.sites.splice(i,1)});
+  }
+  go("Housing market","Mortgages, listings and auctions",openAssets);
+ }else if(page==="Bid"){
+  const name=["Harbor","Old Town","Orchard","North Hills","Central","Island"][selected]+" · "+L.city;
+  const cost=[80000,56000,39000,150000,250000,650000][selected];
+  card(name,"Choose your project. A competing offer can outbid you. Construction takes one year.");
+  for(const [i,type] of ["Vacation home","Apartment block","Commercial center"].entries()){
+   const value=cost*(i+1);
+   for(const pct of [90,110]){const bid=Math.round(value*pct/100);
+    go(type+" · "+money(bid),L.cash<bid?"Insufficient funds":pct+"% of appraisal",L.cash<bid?null:()=>{
+     if(rr(80,115)>pct){toast("Another buyer outbid you.");return}
+     L.cash-=bid;x.blueprint={at:age+1,lot:{name:name+" "+type,value,level:1}};save();render();legacyDesk("Neighborhood");
+    });
+   }
+  }
+ }else if(page==="Passport"){
+  card("Main Earth · "+x.visited.length+"/52","Travel to fill your passport. Each tour visits up to three countries.");
+  if(L.world==="prime"&&age>=18){
+   const remaining=primeWorld.countries.map(c=>c[0]).filter(n=>!x.visited.includes(n));
+   for(let i=0;i<remaining.length;i+=3){
+    const route=remaining.slice(i,i+3);act("tour","Book a tour",route.join(" · "),()=>{x.visited.push(...route);add(L,"hap",5);return "You visited "+route.join(", ")+"."},route.length*800);
+   }
+  }
+  card("Stamps",x.visited.join(" · ")||"Travel to Main Earth to begin.");
+ }else if(page==="Archives"){
+  card("Birth certificate",L.name+" · "+(L.start?.t||L.city)+", "+(L.start?.c||L.country)+" · "+(L.start?.y||L.year-L.age));
+  for(const [year,t] of x.history.slice().reverse())card(year,t);
+  go("Download biography","A text copy of your life",()=>bioLL(L));
+ }
+ menuPages(page,h,rows,page==="Living Legacies"?openActs:back);
+ $("shB").querySelectorAll("[data-lot]").forEach(b=>b.onclick=()=>legacyDesk("Bid",+b.dataset.lot));
+}
+function bioLL(L){
+ downloadBio([L.name+" · "+W(L).name,"Peak wealth "+fmt(L,legacy(L).peak),...legacy(L).history.map(([y,t])=>y+" · "+t),...L.log.map(e=>"Age "+e.age+" · "+e.lines.map(t=>t.split("\u0001")[0].replace("\u0002","")).join(" "))]);
+}
+function styleLL(L){
+ const x=L.ll,svg=$("who").querySelector(".av svg");if(!svg||!x)return;
+ const color=({Denim:"#3162ab",Formal:"#272743",Jersey:"#dc5139",Sweater:"#137762"})[x.outfit];
+ const marks={"Round glasses":'<g fill="none" stroke="#252946"><circle cx="15" cy="22" r="4"/><circle cx="25" cy="22" r="4"/><path d="M19 22h2"/></g>',"Gold earrings":'<circle cx="9" cy="24" r="2" fill="gold"/><circle cx="31" cy="24" r="2" fill="gold"/>',Cap:'<path fill="#123461" d="M7 16Q15 -3 31 12L36 16Z"/>',Beard:'<path fill="#75412c" d="M9 23Q20 36 31 23Q22 45 9 23"/>',Scar:'<path stroke="#a74838" d="M24 12l4 6"/>',Birthmark:'<circle cx="24" cy="25" r="1" fill="#904f31"/>'};
+ const hair={Long:"M7 30V15Q19 -4 33 15V30H30V17L12 15V30Z",Curls:"M7 18Q3 9 11 9Q11 2 19 6Q28 2 30 9Q38 11 32 18L21 14Z"}[x.style];
+ svg.insertAdjacentHTML("beforeend",(hair?'<path d="'+hair+'" fill="#533322"/>':"")+(color?'<path d="M7 35Q20 29 33 35Q20 45 7 35" fill="'+color+'"/>':"")+(marks[x.accessory]||""));
+}
+function activitiesLL(){
+ const body=$("shB"),pins=S.llPins??=[],counts=S.llCounts??={};
+ body.insertAdjacentHTML("afterbegin",'<button id="llOpen" class="llHero"><small>NEW · LIVING LEGACIES</small><b>Company, league, family & more →</b></button><input id="llSearch" type="search" placeholder="Search all activities" aria-label="Search all activities"><div id="llQuick" class="ol-tools"></div>');
+ $("llOpen").onclick=()=>legacyDesk();
+ const buttons=[...body.querySelectorAll("button.row[data-a]")];
+ const quick=()=>{
+  const box=$("llQuick");box.replaceChildren();
+  for(const b of buttons.slice().sort((a,b)=>(counts[b.dataset.a]||0)-(counts[a.dataset.a]||0))){
+   const k=b.dataset.a;
+   if(!pins.includes(k)&&(!counts[k]||box.childElementCount>=3))continue;
+   const el=document.createElement("button");el.className="fc";el.textContent=(pins.includes(k)?"★ ":"")+b.querySelector("b").textContent;el.onclick=()=>b.click();box.append(el);
+  }
+ };
+ for(const b of buttons){
+  const k=b.dataset.a;
+  b.addEventListener("click",()=>{if(b.getAttribute("aria-disabled")!=="true")counts[k]=(counts[k]||0)+1},true);
+  const wrap=document.createElement("div"),star=document.createElement("button");
+  wrap.className="llAction";b.before(wrap);wrap.append(b,star);
+  star.className="fc";star.textContent=pins.includes(k)?"★":"☆";star.setAttribute("aria-label","Favorite "+b.querySelector("b").textContent);
+  star.onclick=()=>{if(pins.includes(k))pins.splice(pins.indexOf(k),1);else pins.push(k);star.textContent=pins.includes(k)?"★":"☆";save();quick()};
+ }
+ quick();
+ $("llSearch").oninput=()=>{
+  const q=$("llSearch").value.trim().toLowerCase();
+  for(const b of buttons)b.parentElement.hidden=!!q&&!b.textContent.toLowerCase().includes(q);
+  body.querySelectorAll("[data-part]").forEach(el=>el.hidden=!q&&el.dataset.part!==TAB.acts);
+  body.querySelectorAll(".tabs,h4").forEach(el=>el.hidden=!!q);
+ };
+}
+function undoLL(){
+ if(S.sandboxUndo?.id!==S.cur.id||!confirm("Undo this Sandbox birthday and its decisions?"))return;
+ if(!S.cur.alive){S.graves=S.graves.filter(g=>g.lid!==S.cur.id);S.mem.lives=Math.max(0,S.mem.lives-1)}
+ S.cur=S.sandboxUndo;delete S.sandboxUndo;Q=[];closeSheet();save();render();
+}
+function retrospective(L){
+ const x=legacy(L),score=L.s.rep+Object.keys(x.earned).length*10+L.gen*4+(L.got?.length||0)*3;
+ const text="Peak wealth "+fmt(L,x.peak)+" · "+(L.tl?.wed||0)+" years married · "+kids(L).length+" children · "+x.visited.length+" countries · "+Object.keys(x.earned).length+" medals";
+ return '<div class="llHero"><small>LIVING LEGACIES</small><h2>Legacy rating · '+(score>=160?"S+":score>=120?"S":score>=90?"A":score>=60?"B":"C")+'</h2><progress max="160" value="'+score+'"></progress><p>'+esc(text)+'</p></div>'+x.history.slice(-3).map(([year,t])=>novelCard(year,t)).join("")+familyCircle(L).slice(0,2).map(p=>novelCard(p.name,p.close>60?"I wish we had one more day together.":"I keep thinking about what we never said.")).join("")+row({a:"legacyBio",t:"Download biography",d:"Save your life story as text"});
 }
 
 H&&H.ready?H.ready(start):start(H&&H.data||null);
