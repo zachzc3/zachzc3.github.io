@@ -684,6 +684,7 @@ function moreTools() {
       "Track endorsements, policy pledges & Cabinet offers",
       "dealBook()",
     ),
+    canAlly() ? hqItem(g.done ? "Join the nominee" : "Alliances & withdrawal", "Private goal · " + ambitions[g.goal || 0], "talks()") : "",
     hqItem("Field & rivals", "Rival dossiers, alliances, rapport & wire", "profiles(0)"),
   ].join("");
   const mediaItems = [
@@ -2041,13 +2042,13 @@ function coach() {
     [title, text, act] = launchWindow()
       ? [
           "See where you stand",
-          "You’ve used your launch moves. Release the first state polls and get a fresh set.",
-          ["First state polls →", "advance()"],
+          "You’ve used your launch moves. End the turn to see the first state polls and get a fresh set.",
+          ["End turn →", "endTurn()"],
         ]
       : [
           "End your turn",
           "You’re out of moves. End the turn to see what happens next.",
-          ["End turn →", "advance()"],
+          ["End turn →", "endTurn()"],
         ];
   else if (launchWindow())
     [title, text, act] =
@@ -2082,7 +2083,7 @@ function actionBar(locked) {
     off = g.watch || g.done || !g.ap;
   const item = (i, label, fn, disabled) =>
     `<button onclick="${fn}" ${disabled ? "disabled" : ""}>${label}<small>${i === 3 ? "+" + money(fundraiseAmount()) : money(cost(i))}</small></button>`;
-  return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="advance()">${g.done ? "Next" : launchWindow() ? "First polls" : g.t === 18 ? "Election night" : debateSlots.includes(g.t) ? "End turn · Debate" : "End turn"} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "action(0)", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", c ? "action(2)" : "focusCounty()", off || locked || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
+  return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="endTurn()">${g.done ? "Next" : "End turn"} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "action(0)", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", c ? "action(2)" : "focusCounty()", off || locked || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
 }
 function focusState() {
   const el = $("#stateSelect");

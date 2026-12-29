@@ -75,8 +75,7 @@ function closingDesk(tactic) {
     }
     return `<button onclick="debate(${g.onStage},${tactic},${i})"><b>${label}</b><p>${note}</p></button>`;
   });
-  modal("Closing statement", `<p>${dates[g.t]} · ${debateTopic(g.t)[0]} · Fatigue ${g.fatigue}</p>
-    <h3>${rival ? rival.name+" · Rapport "+rival.relation : g.rival+" has finished speaking"}</h3>
+  modal("Closing statement", `${photoBanner("debate",debateTopic(g.t)[0]+" · "+dates[g.t],"The last word is yours",(rival ? rival.name+" · Rapport "+rival.relation : g.rival+" has finished speaking")+" · Fatigue "+g.fatigue)}
     <div class=debateOpts>${join(options)}</div>${button("Back to rebuttal","openDebate()")}`);
 }
 function closingEffect(i,rival,choice,k) {
@@ -96,7 +95,7 @@ function floorPanel(a) {
   const needed=Math.max(0,majority()-a[0]);
   return `<section class=edition><small>Convention floor · First ballot</small>
     <h2>${needed ? fmt(needed)+" delegates short" : "Majority secured"}</h2>
-    ${join(a.map((v,i)=>v?`<div class=rollRow><span>${names()[i]}</span><meter min=0 max="${poolSize()}" value="${v}"></meter><b>${v}</b></div>`:""))}</section>
+    <div class=floorBoard>${join(a.map((v,i)=>v?`<div class="floorRow ${i?"":"you"}"><span>${names()[i]}${i?"":" (You)"}</span><i class=floorBar><i style="width:${Math.min(100,v/poolSize()*100)}%"></i><em style="left:${majority()/poolSize()*100}%"></em></i><b>${fmt(v)}</b></div>`:""))}</div><p class=floorKey>The line marks ${fmt(majority())}, the first-ballot majority.</p></section>
     <h3>Set your convention agenda</h3><p>Select one benefit for a winning ticket. You can change it until you pick your running mate.</p>
     <div class=eraGrid>${join(floorPlans.map(([title],i)=>`<button aria-pressed="${(g.floorPlan??0)===i}" onclick="g.floorPlan=${i};render()">${title}</button>`))}</div>
     <p>${floorNote(g.floorPlan??0)}</p>`;

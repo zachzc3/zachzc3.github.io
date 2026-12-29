@@ -1,8 +1,8 @@
 # The Drive to 1600
 
-A presidential campaign game that runs in the browser: https://zachzc3.github.io/trailhead/
+A presidential campaign game that runs in the browser: https://zachzc3.github.io/drive-to-1600/
 
-Build a candidate, win your party's nomination, then win the general election. Campaigns save in your browser.
+Build a candidate, win your party's nomination, then win the general election. Campaigns save in your browser. The old `/trailhead/` address redirects here.
 
 ## What changed, December 2026
 
@@ -32,6 +32,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `app.js`: the main game
 - `expansion.js`: candidate setup, careers, money policies and the war room
 - `issues.js`: signature issues
+- `stage.js`: photo banners, the end-turn check and the primary recap
 - `season.js`: party rules, difficulty levels, rivals, midterms and the election desk
 - `data.js`, `officials.js`, `snapshot.js`: data the game loads
 

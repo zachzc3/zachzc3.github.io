@@ -19,6 +19,7 @@ const scripts = [
   "campaign.js",
   "builder.js",
   "allies.js",
+  "stage.js",
   "app.js",
 ];
 
@@ -163,7 +164,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 9, "Expected 9 versioned assets in index.html");
+  assert.equal(matches.length, 10, "Expected 10 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 

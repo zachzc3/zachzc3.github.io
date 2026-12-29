@@ -2,7 +2,7 @@
 
 This is for anyone reviewing or changing the game, including coding agents. It covers how the game works, what changed recently, and where a review would help most.
 
-Live game: https://zachzc3.github.io/trailhead/
+Live game: https://zachzc3.github.io/drive-to-1600/
 
 ## The basics
 
@@ -13,7 +13,7 @@ Live game: https://zachzc3.github.io/trailhead/
 - The scripts share one global scope, so any file can call functions from another. Code that runs while a file loads can only use what earlier files defined.
 - After changing a script or the stylesheet, raise every `?v=campaignNN` in `index.html` to the same new number. Otherwise returning players may keep the old file.
 
-To run it, start a server in the repository root, then open http://localhost:8000/trailhead/
+To run it, start a server in the repository root, then open http://localhost:8000/drive-to-1600/
 
 ```bash
 python3 -m http.server 8000
@@ -84,10 +84,10 @@ Republicans get 0.5 extra points in primaries through `partyEdge()`. It offsets 
 Run the zero-dependency regression suite from the repository root:
 
 ```bash
-node trailhead/tests/run.js
+node drive-to-1600/tests/run.js
 ```
 
-GitHub Actions (`.github/workflows/trailhead-tests.yml`) runs syntax checks and this suite on pushes and pull requests affecting `trailhead/`.
+GitHub Actions (`.github/workflows/trailhead-tests.yml`) runs syntax checks and this suite on pushes and pull requests affecting `drive-to-1600/`.
 
 ## Known limits
 
