@@ -652,7 +652,7 @@ ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" i
 ${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}${rivalsHere.length ? `<p class=rivalHere>Also campaigning here: <b>${rivalsHere.map((p) => p.name).join(", ")}</b></p>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.ap} / ${g.staff.includes(0) ? 5 : 4} left${g.plans.length ? " · " + g.plans.length + " planned" : ""}</span></div><div class=actions>
 ${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { return `<button onclick="${i ? `action(${i})` : "rallyDesk()"}" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${["Choose a venue. Bigger crowds move more voters", tvInfo(s, null), c ? "Mobilize " + Math.round((g.bg === 0 ? 11 : 8) + teamBonus("field") * 100) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : (i ? "" : "from ") + money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
 ${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}</aside></article></section>
-<footer class=row><b>${ps.some((r) => r.missing) ? "Projection using national support in unpolled states" : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
+<footer class=row><b>${ps.some((r) => r.missing) ? `Projection using ${gen ? "the usual party lean" : "national support"} in unpolled states` : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
   localStorage.trail = JSON.stringify(g);
   draw(ps);
 }
@@ -3775,6 +3775,7 @@ function nominate(i, auto = false) {
     stateIndex = 38;
     zoom = false;
     county = -1;
+    layer = 1;
   } else {
     g.partyWinner=leaderIndex(a.slice(1));
     g.failedBid=true;
@@ -4831,7 +4832,7 @@ function menuHelp() {
     "How to play",
     `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
  <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
- <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. All polling is simulated.</p>
+ <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. In the fall, pollsters start with the usual battlegrounds in August and reach every state by October. Early polls are small, so buy your own to be sure. All polling is simulated.</p>
  <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Tied Republican winners split the award evenly, with a draw for any remainder. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. When a Democrat quits, their statewide delegates are divided again among those still running. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
  ${button("Back to menu", "dialog.close()")}`,
   );

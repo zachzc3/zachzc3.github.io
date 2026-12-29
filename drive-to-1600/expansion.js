@@ -611,7 +611,7 @@ function forecasts(i = stateIndex) {
       i,
     )}</select>
  ${surveyList(i, r)}<hr>
- <h2>${pct(wins / 300)} chance of ${general() ? "winning" : "a delegate majority"}</h2><p>Unpolled states use national support as a placeholder. 300 trials with shared national and regional errors · Mean ${fmt(mean / 300)} ${general() ? "EV" : "delegates"}. District scenarios use a statewide estimate in this forecast.</p>
+ <h2>${pct(wins / 300)} chance of ${general() ? "winning" : "a delegate majority"}</h2><p>Unpolled states use ${general() ? "their usual party lean" : "national support"} as a placeholder. 300 trials with shared national and regional errors · Mean ${fmt(mean / 300)} ${general() ? "EV" : "delegates"}. District scenarios use a statewide estimate in this forecast.</p>
 <h3>Closest uncalled contests</h3>${join(
       ps
         .map((x, j) => [x, j])
@@ -1300,19 +1300,41 @@ function nationwide() {
   }
   return book[key];
 }
+// Free public polls in the fall. Pollsters start with the states that are usually close, using small
+// samples, and reach every state by October. Each entry is [first turn, states polled, reports, sample size].
+const fallPolls = [[12, 12, 1, 0.45], [14, 25, 1, 0.6], [16, 51, 1, 1]];
+const partyLean = (s) => sum(s.cs, (c) => c.d * c.n) / sum(s.cs, (c) => c.n);
+let usuallyClose = null;
+function fallPolling(s) {
+  const key = g.worldSeed + "-" + (g.world || 0) + "-" + g.year;
+  if (usuallyClose?.key !== key)
+    usuallyClose = { key, list: states.map((x) => [x.code, Math.abs(partyLean(x) - 0.5)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]) };
+  const rank = usuallyClose.list.indexOf(s.code),
+    waves = fallPolls.filter(([t, reach]) => g.t >= t && rank < reach);
+  // The size settles at the latest wave, and states polled for longer get more reports.
+  return { count: Math.min(3, waves.length + Math.max(0, g.t - 16)), size: (fallPolls.filter(([t]) => g.t >= t).at(-1) || [0, 0, 0, 1])[3] };
+}
+// An unpolled state in the fall: the national race, moved by how far the state usually leans from the country.
+function usualResult(s, us) {
+  if (g.role === 3 || !us) return us;
+  const gap = (partyLean(s) - sum(states, (x) => partyLean(x) * x.pop) / sum(states, (x) => x.pop)) * (g.p ? -1 : 1),
+    was = us.v[0] / us.n,
+    now = clamp(was + gap, 0.02, 0.98);
+  return { ...us, v: us.v.map((x, j) => (j ? (x * (1 - now)) / (1 - was) : now * us.n)) };
+}
 function surveyWave(s, baseline) {
   const key = [g.year, g.t, s.code].join("-"),
     book = (g.surveyBook ??= {});
-  const gap =
-    (general() ? 18 : rounds.findIndex((x) => x.includes(s.code))) - g.t;
-  const count = launchWindow() ? 0 : Math.max(0, 3 - gap);
+  const fall = general() ? fallPolling(s) : null,
+    gap = rounds.findIndex((x) => x.includes(s.code)) - g.t;
+  const count = launchWindow() ? 0 : fall ? fall.count : Math.max(0, 3 - gap);
   const wave = (book[key] ??= { reports: [] });
   if (wave.reports.length !== count) {
     const raw = baseline || poll(s),
       i = codes.indexOf(s.code);
     wave.reports = Array.from({ length: count }, (_, j) => {
       const firm = (i + g.t * 3 + j) % surveyFirms.length;
-      return sampleSurvey(raw, i, firm, [805, 967, 720, 1040, 850, 1200][firm]);
+      return sampleSurvey(raw, i, firm, Math.round([805, 967, 720, 1040, 850, 1200][firm] * (fall?.size ?? 1)));
     });
   }
   return wave;
@@ -1352,7 +1374,7 @@ function surveyEstimate(s, mode = g.surveyMode) {
         ? [internal]
         : reports.concat(internal);
   const missing = !used.length,
-    base = missing ? nationwide() : null;
+    base = missing ? (general() ? usualResult(s, nationwide()) : nationwide()) : null;
   const n = missing ? base.n : sum(used, (x) => x.n),
     v = raw.v.map(
       (_, j) => ((missing ? base.v[j] : sum(used, (x) => x.v[j])) / n) * raw.n,
@@ -1389,7 +1411,9 @@ function surveyControls() {
         : "Completed contests show county returns; gray states haven’t voted yet."
       : layer === 6
         ? "Circle size shows delegate weight; color shows simulated polling margin."
-        : "Simulated polls. Gray states have no poll yet.";
+        : general() && g.t < 16
+          ? "Simulated polls. Pollsters start with the usual battlegrounds, using small samples. Gray states get polls by October."
+          : "Simulated polls. Gray states have no poll yet.";
   return `<div class="pad row" style="flex-wrap:wrap;gap:8px;padding-block:10px;background:#edf6f3"><span class=mapNote>${note}</span><select aria-label="Polling source" style="width:auto;max-width:100%" onchange="g.surveyMode=+this.value;render()">${["Published + internal", "Published only", "Internal · public fallback"].map((x, i) => '<option value="' + i + '" ' + (g.surveyMode === i ? "selected" : "") + ">" + x + "</option>").join("")}</select><button class=link onclick="forecasts()">Poll releases →</button></div>`;
 }
 const pollTiers = [
@@ -1438,7 +1462,7 @@ function surveyList(i, r) {
   const { reports, internal } = surveyWave(states[i]);
   return (
     national +
-    `<h3>${states[i].name} · ${r.missing ? "No selected state poll" : pct(r.q)}</h3>${reports.length ? "" : "<p>Public polling starts within two turns of voting, after launch.</p>"}${reports
+    `<h3>${states[i].name} · ${r.missing ? "No selected state poll" : pct(r.q)}</h3>${reports.length ? "" : `<p>${general() ? "Pollsters haven’t reached this state yet. They poll every state by October." : "Public polling starts within two turns of voting, after launch."}</p>`}${reports
       .concat(internal || [])
       .map(line)
       .join(

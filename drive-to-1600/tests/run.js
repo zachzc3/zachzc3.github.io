@@ -470,6 +470,23 @@ test("winning the night weakens Democratic rivals only", () => {
   assert.equal(cut(1, "[9, 5, 0, 0, 0, 0, 0]"), 1);
 });
 
+test("Fall polls start in the usual battlegrounds and reach every state by October", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.firstReleases = true; g.t = 12; var seen = (t) => ((g.t = t), states.filter((s) => !surveyEstimate(s).missing).map((s) => s.code)); var size = (code) => surveyWave(states[codes.indexOf(code)]).reports[0].n");
+  const first = c.eval("seen(12).join(' ')").split(" ");
+  assert.equal(first.length, 12);
+  for (const code of ["PA", "WI", "MI", "GA", "AZ", "NV"]) assert.ok(first.includes(code), code + " is a usual battleground");
+  assert.ok(!first.includes("CA") && !first.includes("WY"));
+  const early = c.eval("size('PA')");
+  assert.equal(c.eval("seen(13).length + ' ' + seen(14).length + ' ' + seen(15).length + ' ' + seen(16).length + ' ' + seen(17).length"), "12 25 25 51 51");
+  assert.ok(early < 600 && c.eval("size('PA')") >= 720, "Early samples are smaller");
+  c.eval("layer = 1; g.t = 12");
+  // Unpolled states follow their usual lean, so a close national race doesn't hand every one of them to you.
+  assert.ok(c.eval("surveyEstimate(states[codes.indexOf('WY')]).q < 0.4 && surveyEstimate(states[codes.indexOf('MA')]).q > 0.5"));
+  c.eval("g.t = 17");
+  assert.ok(c.eval("surveyWave(states[codes.indexOf('PA')]).reports.length === 3 && [12, 14, 16].every((t) => ((g.t = t), surveyControls().includes('Simulated polls')))"));
+});
+
 test("The fall budget costs money but no actions, and stops when you run out", () => {
   const c = loadGame();
   c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.t = 11; g.primary = { CA: { v: [9, 0, 0, 0, 0, 0, 0], a: [9999, 0, 0, 0, 0, 0, 0], n: 9, y: 9, q: 1, won: 9999, rows: [] } }");
