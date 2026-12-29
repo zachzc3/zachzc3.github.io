@@ -386,7 +386,7 @@ function campaignEffects() {
       standings[g.standing ?? 1][2] * Math.max(0, 1 - g.t / 6) +
       g.m * 0.002 +
       (gen
-        ? novemberMood() - (g.opponentShift || 0)
+        ? novemberMood() - (g.opponentShift || 0) + surpriseSupport()
         : (matchupPoll().bonus + (g.pitchTurn === g.t ? g.pitchExtra : 0)) / 100 + primaryMood()) +
       (skill(4) - 1) * 0.003 +
       (g.settings[2] - 1) * 0.007 +
@@ -629,7 +629,7 @@ function render() {
       : [];
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
-${g.done ? allyLink() : ""}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${g.done ? allyLink() : ""}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${surpriseAlert()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article><div class=underMap>${briefing(ps)}${campaignDesk()}</div></div>
@@ -1044,6 +1044,7 @@ function guide() {
 <h3>Hold focus groups</h3><p>Open Focus groups from the Polls &amp; Data menu to study six kinds of voters. You’ll see roughly how much they support you and which issue could move them, then you can run up to two messages. Early readings can be wrong.</p>
 <h3>Choose a running mate</h3><p>Open the vice president shortlist from the Coalition menu once voting starts. Vetting shows whether a rival has a hidden problem, and an interview shows how they’ll do in the vice presidential debate. You make the pick at the convention.</p>
 <h3>Hire senior staff</h3><p>Add a press secretary, a political director and up to two voter liaisons. Each has a strength, a drawback and a salary you pay every turn.</p>
+<h3>Survive the October surprise</h3><p>One strikes every fall: a story about you, a story about your opponent, a market crash or a war. You get one response, with the odds shown. The result lasts through Election Day, and some mistakes make officials withdraw their support.</p>
 <h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from ${calendarPlan().dates[g.sweepTurn ?? calendarPlan().sweepTurn]} a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
   );
@@ -2813,6 +2814,7 @@ function settle() {
     startScore = score(),
     startMomentum = g.m,
     startCash = g.cash;
+  closeSurprise();
   runWeek();
   runOddYears(g.year - 1);
   newsRound();
@@ -3032,6 +3034,7 @@ function settle() {
   stateIndex = general() ? 38 : codes.indexOf(rounds[g.t][0] || "PA");
   county = -1;
   zoom = false;
+  recap.surprise = strikeSurprise();
   recap.nextLabel = dates[g.t] + " · " + (general() ? "General election" : roundTitle(g.t));
 }
 function ordinal(n) {
@@ -3068,6 +3071,7 @@ function showTurnRecap() {
     r.debateLine
       ? `<div class="recapNote ${r.debateScore >= 0 ? "good" : "bad"}"><b>Debate scorecard:</b> ${r.debateLine}</div>`
       : "",
+    r.surprise ? `<div class="recapNote bad"><b>October surprise:</b> ${r.surprise}.</div>` : "",
     r.message ? `<div class=recapNote><b>Campaign message:</b> ${r.message}</div>` : "",
     r.ticket ? `<div class=recapNote><b>Running mate:</b> ${r.ticket}</div>` : "",
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
@@ -3090,7 +3094,7 @@ function showTurnRecap() {
     `${photoBanner("night", r.title, bannerTitle, bannerSub)}
     ${contestRows}${notes}
     <div class=tools>
-      <button class=gold onclick="dialog.close()">Continue to ${r.nextLabel || dates[g.t]} →</button>
+      ${r.surprise && surpriseOpen() ? button("Respond to the October surprise →", "surpriseDesk()") : ""}<button class=gold onclick="dialog.close()">Continue to ${r.nextLabel || dates[g.t]} →</button>
       ${r.crisis ? button("Respond in Newsroom →", "newsroom()") : ""}
       ${r.contests.length ? button("Full results", "results(1)") : ""}
     </div>`,
@@ -3661,8 +3665,10 @@ function nominate(i, auto = false) {
     g.oppoTurn = null;
     g.boost = {};
     g.focus = null;
+    g.surprise = null;
     g.aired = {};
     g.offices.flat().forEach((x) => {
+      if (x.backing) x.carried = true;
       if (x.backing)
         g.boost[x.code] =
           (g.boost[x.code] || 0) +
@@ -4157,6 +4163,7 @@ function cycle(bonus = 0, skipArchive = false) {
     team: null,
     vp: null,
     focus: null,
+    surprise: null,
     running: null,
     ap: g.role === 1 ? 5 : 4,
     fatigue: 0,

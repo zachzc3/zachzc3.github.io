@@ -71,6 +71,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Rallies.** All in `rally.js`. `rallyInterest()` estimates who wants to come, `rallyResult()` turns a crowd into support and momentum, and `rallyDesk()` shows the range. Results are random, so rallies clear Undo. Rallies booked in the weekly plan still use the simpler rule in `runWeek()`.
 
+**October surprise.** All in `surprise.js`. `strikeSurprise()` runs as each fall turn begins, `surpriseOptions()` lists the responses, and `surpriseSupport()` feeds the November model. Stories are only about the player or a fictional opponent, never a real official. No assassination attempts.
+
 **Party insiders.** `finishMidterm()` calls `beginInsider()`, which shows `insiderPage()` until `holdVotes()`. `g.insider.results` holds each winning option. The first option in every list is the standard one, and `real: true` marks votes where it matches the party's real 2028 decision. A new Democratic order goes into `g.contests` with the same twelve dates, and Republicans change `g.sweepTurn`. `cycle()` clears both.
 
 **Congress.** `downBallot()` in `app.js` elects the whole House, the Senate class due that year from `senateClasses`, and the governors due from `governorYears`. `runOddYears()` holds the odd-year races and tracks them in `g.oddYear`. `openSeats` lists real governors who can’t or won’t run again. Update it as they announce. `catchUpCongress()` runs elections the player skipped, such as the midterm after a loss. `g.congressYear` is the last one held, and is missing from older saves.

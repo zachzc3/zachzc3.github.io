@@ -29,6 +29,7 @@ const scripts = [
   "ticket.js",
   "focus.js",
   "rally.js",
+  "surprise.js",
   "insider.js",
   "app.js",
 ];
@@ -174,7 +175,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 21, "Expected 21 versioned assets in index.html");
+  assert.equal(matches.length, 22, "Expected 22 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -670,6 +671,79 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("An October surprise strikes every fall and responses match their odds", () => {
+  const c = loadGame();
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
+  const begin = (party = 0) => c.eval(`start(${party}, 0, 0, 15, 0, 0, 1, 1, false, {}); g.t = 12; g.rival = 'Jordan Reed'; g.cash = scaleCash(20000); g.ap = 4; g.m = 0; g.staff = []; g.boost = {}`);
+  c.eval("var draw = (r) => { globalThis.realRandom ??= Math.random; Math.random = r == null ? realRandom : () => r; }; render = () => {}");
+
+  // Exactly one per fall, on one of two dates, and every kind turns up.
+  const seen = new Set(), dates = new Set();
+  for (let i = 0; i < 60; i++) {
+    begin(i % 2);
+    c.eval("var struck = []; for (g.t = 12; g.t <= 18; g.t++) if (strikeSurprise()) struck.push(g.t)");
+    assert.equal(c.eval("struck.length"), 1);
+    seen.add(c.eval("g.surprise.kind"));
+    dates.add(c.eval("struck[0]"));
+    assert.ok(!c.eval("g.surprise.headline").includes("NAME") && !/assassin|shot/i.test(c.eval("g.surprise.headline")));
+  }
+  assert.equal([...seen].sort().join(), "crash,them,war,you");
+  assert.equal([...dates].sort().join(), "16,17");
+
+  // Each option does exactly what its card says, win or lose, and charges what it lists.
+  for (const kind of ["you", "them", "crash", "war"])
+    for (const party of [0, 1])
+      for (let i = 0; i < 3; i++)
+        for (const roll of [0, 0.999]) {
+          begin(party);
+          c.eval(`g.t = 16; g.presidentParty = 1; g.surprise = { kind: '${kind}', turn: 16, proof: 0.5, headline: 'Test' }; g.surprise.effect = surpriseSilence(); surpriseDesk(); var pick = surpriseOptions()[${i}], had = [g.ap, g.cash]; draw(${roll}); answerSurprise(${i}); draw()`);
+          const worked = c.eval("pick.odds") > roll;
+          near(c.eval("g.surprise.effect"), c.eval(worked ? "pick.win" : "pick.lose"));
+          assert.equal(c.eval("had[1] - g.cash"), c.eval("pick.cash || 0"));
+          assert.equal(c.eval("g.ap"), c.eval("pick.ap === 'all' ? 0 : had[0] - (pick.ap || 0)"));
+          const effect = c.eval("g.surprise.effect");
+          c.eval("answerSurprise(1)");
+          assert.equal(c.eval("g.surprise.effect"), effect, "One response only");
+        }
+
+  // The president's party pays for a crash. Doing nothing locks in when the turn ends.
+  begin(1);
+  c.eval("g.t = 16; g.presidentParty = 1; g.surprise = { kind: 'crash', turn: 16, proof: 0, headline: 'Test' }; var mine = surpriseSilence(); g.presidentParty = 0; var theirs = surpriseSilence()");
+  assert.ok(c.eval("mine < 0 && theirs > 0 && mine === -theirs"));
+  c.eval("g.surprise.effect = theirs; settle()");
+  assert.equal(c.eval("g.surprise.answer.name"), "Said nothing");
+
+  // A communications director softens the damage, and the effect reaches the November model.
+  begin();
+  c.eval("g.t = 16; g.surprise = { kind: 'you', turn: 16, proof: 0.5, headline: 'Test', effect: -2 }; var hurt = poll(states[38]).q; g.surprise.effect = 0; var fine = poll(states[38]).q; g.staff = [2]");
+  assert.ok(c.eval("fine - hurt > 0.015 && fine - hurt < 0.025"));
+  assert.equal(c.eval("surpriseSilence()"), -1.5);
+
+  // A failed denial costs a third of your backers, at most three, weakest first, and voids what you promised them.
+  begin();
+  c.eval(`g.t = 16; g.surprise = { kind: 'you', turn: 16, proof: 0.5, headline: 'Test', effect: -2 };
+    var backers = g.offices.flat().filter((x) => allied(x)).slice(0, 7); backers.forEach((x, i) => { x.backing = true; x.contact = i; x.carried = i === 0; });
+    commitments().push({ kind: 'role', role: 'Energy', label: 'Energy nomination', name: backers[0].name, code: backers[0].code, i: 0, j: 0, gain: 0.04 });
+    var gain0 = endorsementGain(backers[0]), all = backers.reduce((t, x, i) => t + (i < 3 ? endorsementGain(x) * (i ? 1 : 0.5) : 0), 0);
+    draw(0.999); answerSurprise(1); draw()`);
+  assert.equal(c.eval("backers.map((x) => +x.backing).join('')"), "0001111");
+  assert.equal(c.eval("commitments().length"), 0);
+  near(-c.eval("Object.values(g.boost).reduce((a, b) => a + b, 0)"), c.eval("all"));
+
+  // Without enough moves or cash, a response isn't offered.
+  begin();
+  c.eval("g.t = 16; g.surprise = { kind: 'crash', turn: 16, proof: 0, headline: 'Test', effect: 0 }; g.ap = 1; answerSurprise(0)");
+  assert.equal(c.eval("g.surprise.answer"), undefined);
+
+  // It survives a reload, older saves get one too, and it clears for the next campaign.
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("g.surprise.kind"), "crash");
+  again.eval("render(); surpriseDesk(); delete g.surprise; settle(); render()");
+  assert.equal(again.eval("!!g.surprise && surpriseAlert().includes('October surprise')"), true);
+  again.eval("g.done = true; cycle()");
+  assert.equal(again.eval("g.surprise"), null);
 });
 
 test("Rally crowds follow the place, the candidate and the weather", () => {

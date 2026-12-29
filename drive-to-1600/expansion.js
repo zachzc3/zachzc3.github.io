@@ -710,6 +710,7 @@ function moreTools() {
   ].join("");
   const archiveItems = [
     g.insider?.done ? hqItem("Party rules", "Calendar, convention city and debates", "insiderResults()") : "",
+    g.surprise ? hqItem("October surprise", g.surprise.answer ? "What happened & your response" : "Waiting for your response", "surpriseDesk()") : "",
     g.midterm?.done ? hqItem(g.midterm.year + " midterms", "Who won Congress and the governors", "midtermArchive()") : "",
     hqItem("Presidential library","Election returns, approval & achievements","careerLibrary()"),
     hqItem("Save slots","Keep up to 3 separate careers locally","savesDesk()"),
@@ -1628,6 +1629,7 @@ function signDeal(i, j, type) {
   }
   const gain = endorsementGain(x);
   x.backing = true;
+  x.carried = false;
   g.boost[x.code] = (g.boost[x.code] || 0) + gain;
   if (type)
     commitments().push({

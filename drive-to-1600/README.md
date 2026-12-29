@@ -42,6 +42,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `ticket.js`: vice presidential shortlist, vetting and the running mate’s fall news
 - `focus.js`: focus groups and campaign messages
 - `rally.js`: rally venues, crowds and weather
+- `surprise.js`: the October surprise
 - `midterm-data.js`: 2026 runners-up and margins for every Senate, governor and House race
 - `season.js`: party rules, difficulty levels, rivals, midterms and the election desk
 - `data.js`, `officials.js`, `snapshot.js`: data the game loads
