@@ -422,9 +422,10 @@ function newsroom() {
     : "";
   modal(
     "Campaign Wire · Newsroom",
-    `${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2>${stanceHtml}<p>Respond before the next vote. Matching your platform earns two momentum points. A neutral platform earns one. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
+    `${typeof familyAlert === "function" ? familyAlert() : ""}${x && !g.done ? `<div class=invitation><small>Breaking · ${issues[x[1]][0]}</small><h2>${x[0]}</h2>${stanceHtml}<p>Respond before the next vote. Matching your platform earns two momentum points. A neutral platform earns one. Contradicting it costs one.</p>${button(x[2], "respond(0)", g.watch)} ${button(x[3], "respond(1)", g.watch)}</div>` : ""}
  <h3>Interview invitations</h3><p>One action per appearance. Pick one outlet per turn.</p>
  <div class=interviewGrid>${join(["Civic Wire · policy interview", "County Ledger · local editorial board", "Capitol Tonight · live television", "Open Mic · small donors"].map((v, i) => button(portrait(v)+"<span>"+v+"</span>", "interview(" + i + ")", asked || !!(!general() && i === 1 && g.primary[codes[stateIndex]]))))}</div>
+ ${typeof spouseSection === "function" ? spouseSection() : ""}
  <hr>${join(g.clips.slice(0, 24).map(([d, o, h]) => "<small>" + d + " · " + o + "</small><h3>" + h + "</h3>")) || "<p>Headlines arrive after your first turn.</p>"}`,
   );
 }
@@ -1068,7 +1069,8 @@ function planPreview(career) {
   return (
     dossierData().cash +
     scaleCash(r[2] + t[2] + ($("#role").selectedIndex === 3 ? 12000 : 0), yr) +
-    planCash(plan, yr)
+    planCash(plan, yr) +
+    (typeof spouseCashBonus === "function" ? spouseCashBonus(personData(), yr) : 0)
   );
 }
 function announceRun() {
@@ -1089,7 +1091,12 @@ function announceRun() {
   if (resume === 5) g.field[town.id] = 0.18;
   if (resume === 6) g.prepared = true;
   if (resume === 8) bump(town.id, 0.05);
-  g.cash += (g.dossier?.cash||0) + scaleCash(r[2] + t[2]) + planCash(g.launchPlan, g.year);
+  if ((g.person?.partner?.connections ?? 0) === 1) bump(home.code, 0.005);
+  g.cash +=
+    (g.dossier?.cash || 0) +
+    scaleCash(r[2] + t[2]) +
+    planCash(g.launchPlan, g.year) +
+    (typeof spouseCashBonus === "function" ? spouseCashBonus(g.person, g.year) : 0);
   g.m += (g.dossier?.momentum||0) + r[3] + t[3] + moneyEffect("momentum");
   g.fatigue += t[4];
   g.lastStop = place;

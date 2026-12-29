@@ -158,8 +158,19 @@ function readiness(plan,funds,d){
   const ratings=selections(".rating"), senior=path.some(([j])=>[0,1,6,7].includes(j));
   const reach=localProfile(plan)?mayorTier(plan.mayor.population)[1]:1;
   const rate=n=>Math.round(clamp(n,0,100));
+  const person = typeof personData === "function" ? personData() : null;
+  const famRel = typeof familyRelatability === "function" ? familyRelatability(person, runYear()) : 0;
+  const spConn = person?.partner?.connections ?? 0;
+  const spMed = person?.partner?.media ?? 1;
   const recognition=rate((20+t.experience*.55+20*senior+5*ratings[5])*reach);
-  const scores=[recognition,t.experience,rate(funds/(100*eraScale(runYear()))+ratings[3]*12),rate(15+t.experience*.5+ratings[7]*10+senior*15),rate(t.authenticity+5*ratings[4]-5),rate(30+ratings[5]*15+d.speech*12+2*d.momentum)];
+  const scores=[
+    recognition,
+    t.experience,
+    rate(funds/(100*eraScale(runYear()))+ratings[3]*12+(spConn>=2?6:0)),
+    rate(15+t.experience*.5+ratings[7]*10+senior*15+(spConn===3?10:spConn===2?5:0)),
+    rate(t.authenticity+5*ratings[4]-5+famRel),
+    rate(30+ratings[5]*15+d.speech*12+2*d.momentum+(person?.partner?(spMed===2?8:spMed===0?-3:2):0)),
+  ];
   scores.push(rate((sum(scores,x=>x)/6-t.baggage*.12)*Math.sqrt(reach)));
   const labels=["Name recognition","Experience","Fundraising","Party support","Grassroots appeal","Media appeal","Electability"];
   const suggestions=["Add a statewide or federal office to raise your profile.","Build a longer record in office.","Review donor options or hire a fundraiser.","Build connections in Settings or take a senior role.","Consider community organizing or a shorter Washington career.","Choose more speaking experience or invest in media skills."];

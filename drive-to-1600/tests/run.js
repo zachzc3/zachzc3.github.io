@@ -865,6 +865,60 @@ test("Pass the torch promotes oldest child as heir when family has children",()=
  assert.equal(c.eval("g.person.gender"),0,"Heir preserves gender");
 });
 
+test("Family relatability, spouse connections/media avenues, and family trail events (DUI & warmth)",()=>{
+ const c=loadGame();
+ const richFamily={
+  gender:1,inches:70,orientation:0,status:2,
+  partner:{name:"Elena",gender:0,job:"Attorney",connections:3,media:2,look:[1,1,1,1,0,0,1,5,0,0,0,1],inches:65},
+  kids:[
+   {name:"Jenna",kind:0,born:2009,look:[1,1,1,0,0,0,1,5,0,0,0,1]},
+   {name:"Sam",kind:1,born:2022,look:[1,0,1,0,0,0,1,5,0,0,0,1]}
+  ],
+  pets:[{name:"Barney",kind:0,coat:1}]
+ };
+ c.eval(`start(0,0,0,15,0,0,1,1,false,{year:2028,person:${JSON.stringify(richFamily)}})`);
+ // Relatability rises with partner + children + pet
+ assert.equal(c.eval("familyRelatability(g.person,2028)"),12,"Partner(4)+2 kids(6)+1 pet(2)=12");
+ assert.ok(c.eval("familySupport(g.person,2028) > 0"),"Family raises baseline relatability support");
+ assert.equal(c.eval("spouseCashBonus(g.person,2028)"),c.eval("scaleCash(1000,2028)"),"Power-broker spouse grants era-scaled launch bonus");
+
+ // Newsroom renders Partner on the trail with TV, donor salon, and backchannel outreach
+ c.eval("newsroom()");
+ const newsHtml=c.eval("dialog.innerHTML");
+ assert.ok(newsHtml.includes("Elena on national TV") && newsHtml.includes("donor salon") && newsHtml.includes("backchannel outreach"),"All 3 spouse avenues appear for connected partner");
+
+ // Camera-ready spouse TV appearance boosts momentum +3 and current state +1.5 pts, once per turn
+ const m0=c.eval("g.m"), ap0=c.eval("g.ap");
+ c.eval("spouseAction(0);spouseAction(0)");
+ assert.equal(c.eval("g.ap"),ap0-1,"Spouse action limited to once per turn");
+ assert.equal(c.eval("g.m"),m0+3,"Camera-ready spouse grants +3 momentum on TV");
+
+ // Donor salon & backchannel outreach on next turn raise cash and warm officials
+ c.eval("g.t=1;g.ap=4;g.spouseTurn=null");
+ const cash0=c.eval("g.cash");
+ c.eval("spouseAction(1)");
+ assert.ok(c.eval("g.cash")>cash0,"Spouse donor salon raises campaign cash");
+ c.eval("g.t=2;g.ap=4;g.spouseTurn=null;spouseAction(2)");
+ assert.ok(c.eval("(g.boost[states[stateIndex].code]||0) >= 0.012"),"Backchannel outreach boosts current state");
+
+ // Dynamic family trail events include underage DUI stop for 19-year-old Jenna and spouse ties scrutiny
+ const poolIds=c.eval("buildFamilyPool().map(e=>e.id)");
+ assert.ok(poolIds.includes("kidDui"),"19-year-old child can trigger DUI headline");
+ assert.ok(poolIds.includes("spouseTies"),"Well-connected spouse can trigger press scrutiny");
+ assert.ok(poolIds.includes("petViral"),"Pet can trigger viral trail moment");
+
+ // Camera-ready spouse sit-down flips DUI crisis into a perception gain
+ c.eval("g.familyEvent=buildFamilyPool().find(e=>e.id==='kidDui');g.m=0;g.ap=3;answerFamilyEvent(2)");
+ assert.equal(c.eval("g.familyEvent"),null,"Family event clears after response");
+ assert.equal(c.eval("g.m"),3,"Camera-ready spouse sit-down recovers +3 momentum");
+ assert.ok(c.eval("g.familyShift > 0"),"Poised interview improves public perception");
+
+ // Choosing privacy shield prevents future child press crises
+ c.eval("g.familyEvent=buildFamilyPool().find(e=>e.id==='kidStage');answerFamilyEvent(1)");
+ assert.equal(c.eval("g.familyShield"),true,"Shield option sets g.familyShield");
+ assert.ok(!c.eval("buildFamilyPool().some(e=>e.id==='kidDui')"),"Shielded kids no longer trigger DUI press events");
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {
