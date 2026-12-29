@@ -796,11 +796,32 @@ function nationalWinner() {
 }
 function successor() {
   const family = g.name.split(" ").at(-1);
+  const nextYear = g.year + 4;
+  const heir = (g.person?.kids || [])
+    .slice()
+    .sort((a, b) => a.born - b.born)[0];
   g.history.push(g.year + " · " + g.name + " retires");
-  g.name = officialName(g.year).split(" ")[0] + " " + family;
-  g.age = 34;
-  g.look = likeness(g.name);
-  g.person = null;
+  if (heir) {
+    const heirAge = Math.max(35, nextYear - heir.born);
+    g.name = heir.name + " " + family;
+    g.age = heirAge - 4;
+    g.look = Array.isArray(heir.look) ? heir.look.slice() : likeness(g.name);
+    g.person = {
+      gender: heir.kind ?? 2,
+      inches: [65, 70, 67][heir.kind] ?? 67,
+      orientation: 5,
+      status: 0,
+      partner: null,
+      kids: [],
+      pets: [],
+    };
+    g.history.push(g.year + " · " + g.name + " steps forward to carry the family banner");
+  } else {
+    g.name = officialName(g.year).split(" ")[0] + " " + family;
+    g.age = 34;
+    g.look = likeness(g.name);
+    g.person = null;
+  }
   delete g.education;
   g.terms = 0;
   g.laws = [];

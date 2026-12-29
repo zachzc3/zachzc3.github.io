@@ -64,7 +64,7 @@ function meeting(i,ask=-1){
   button(g.done?"Join "+p.name:"Withdraw and endorse "+p.name,"joinAlly("+i+","+offer+")")+"</article>";
  }
  modal("Meet "+p.name,`<p>${fmt(totals()[0])} delegates · Negotiating strength ${strength}. Your endorsement helps, but the nominee can pass you over.</p>
- <label>Request<select id=ask>${requests.map((x,j)=>'<option '+(ask===j?"selected":"")+'>'+x+'</option>').join("")}</select></label>
+ <label class=askField>Request<select id=ask>${requests.map((x,j)=>'<option '+(ask===j?"selected":"")+'>'+x+'</option>').join("")}</select></label>
  ${button("Ask privately","meeting("+i+",document.querySelector('#ask').selectedIndex)")}${reply}
  ${button("Back to rivals","talks()")}${button(g.done?"Leave":"Stay in the race","dialog.close()")}`);
 }

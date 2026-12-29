@@ -847,6 +847,24 @@ test("Era-scaled presidential economy, general war chest, legacy migration, and 
  assert.equal(legacy.eval("g.cash"),48000);
 });
 
+test("Pass the torch promotes oldest child as heir when family has children",()=>{
+ const c=loadGame();
+ c.eval(`start(0,0,0,15,0,0,1,1,false,{name:"Alex Carter",year:2028,person:{
+  gender:1,inches:70,orientation:0,status:2,
+  partner:{name:"Dana",gender:0,job:"Teacher",look:[1,1,1,1,0,0,1,5,0,0,0,1],inches:65},
+  kids:[
+   {name:"Maya",kind:0,born:1992,look:[2,1,2,0,0,0,2,5,0,0,0,1]},
+   {name:"Owen",kind:1,born:2002,look:[1,0,1,0,0,0,1,5,0,0,0,1]}
+  ],
+  pets:[{name:"Biscuit",kind:0,coat:0}]
+ }});successor();`);
+ assert.equal(c.eval("g.name"),"Maya Carter","Oldest child inherits the family banner");
+ assert.equal(c.eval("g.age"),40,"Heir age reflects birth year at next election (2032 - 1992)");
+ assert.equal(c.eval("g.person.partner"),null,"Heir does not inherit parent spouse");
+ assert.equal(c.eval("g.person.kids.length"),0,"Heir starts without parent children");
+ assert.equal(c.eval("g.person.gender"),0,"Heir preserves gender");
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {
