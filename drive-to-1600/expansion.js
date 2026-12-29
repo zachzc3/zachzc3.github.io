@@ -1426,9 +1426,18 @@ const sharedTV = [
     },
   ],
 ];
-// Momentum lost to fatigue at turn end. Fatigue alone never pulls it below -6.
-const fatigueDrain = (momentum) =>
-  Math.min(2, Math.floor(g.fatigue / 3), Math.max(0, momentum + 6));
+// Fatigue. Two rallies a turn wear off in full. More than that builds up, but only to the limit.
+const fatigueRules = { rest: 4, limit: 12, tired: 6, step: 3, drain: 2 };
+// 0 when rested, then 1 at 6 fatigue, 2 at 9 and 3 at 12.
+const fatigueLevel = (n = g.fatigue) =>
+  n < fatigueRules.tired ? 0 : 1 + Math.floor((Math.min(n, fatigueRules.limit) - fatigueRules.tired) / fatigueRules.step);
+// Momentum lost at turn end. Being tired slows a hot campaign, but never pulls momentum below zero.
+const fatigueDrain = (momentum, n = g.fatigue) =>
+  Math.min(fatigueRules.drain, fatigueLevel(n), Math.max(0, momentum));
+const fatigueNote = (n = g.fatigue) => {
+  const loss = Math.min(fatigueRules.drain, fatigueLevel(n));
+  return loss ? `costs up to ${loss} momentum when this turn ends` : "";
+};
 // Each repeat in a TV market this phase gains 25% less than the last.
 const adStrength = (tv) => 0.75 ** (g.aired?.[tv] || 0);
 function tvBuy(s, c) {

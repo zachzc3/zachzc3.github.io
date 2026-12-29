@@ -678,6 +678,26 @@ test("Governors follow each state's real election year", () => {
   assert.equal(odd(), "");
 });
 
+test("Two rallies a turn is sustainable and more wears you down", () => {
+  const c = loadGame();
+  // Adds fatigue each turn, settles, and returns the fatigue and momentum lost along the way.
+  c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); render = () => {};
+    var pace = (add, turns) => { let f = 0; const lost = []; for (let i = 0; i < turns; i++) { f += add; lost.push(fatigueDrain(9, f)); f = Math.max(0, Math.min(fatigueRules.limit, f) - fatigueRules.rest); } return lost.join(); }`);
+  assert.equal(c.eval("pace(4, 5)"), "0,0,0,0,0");
+  assert.equal(c.eval("pace(6, 5)"), "1,1,2,2,2");
+  assert.equal(c.eval("pace(8, 5)"), "1,2,2,2,2");
+  // It slows a hot campaign but can't sink one, and it never builds past the limit.
+  assert.equal(c.eval("[fatigueDrain(1, 12), fatigueDrain(0, 12), fatigueDrain(-4, 40)].join()"), "1,0,0");
+  assert.equal(c.eval("[0, 5, 6, 9, 12, 99].map((n) => fatigueLevel(n)).join()"), "0,0,1,2,3,3");
+  c.eval("g.fatigue = 40; settle()");
+  assert.equal(c.eval("g.fatigue"), 8);
+  // The warning shows before the cost, and only then.
+  c.eval("g.fatigue = 5");
+  assert.doesNotMatch(c.eval("turnNote()"), /Tired/);
+  c.eval("g.fatigue = 6");
+  assert.match(c.eval("turnNote()"), /Tired: costs up to 1 momentum/);
+});
+
 test("Voter coalitions use real figures, need upkeep and have rivals", () => {
   const c = loadGame();
   const near = (a, b, by = 1e-9) => assert.ok(Math.abs(a - b) < by, a + " is not " + b);

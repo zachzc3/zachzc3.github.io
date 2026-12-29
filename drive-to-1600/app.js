@@ -2755,7 +2755,7 @@ function war() {
   const pollBlock = pollOrder(stateIndex);
   modal(
     "War room",
-    `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds one or two fatigue and three wear off each turn. At turn end, every three fatigue costs one momentum, up to two. Fatigue can’t pull momentum below −6.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
+    `<p>${money(g.cash)} · ${g.ap} action${g.ap === 1 ? "" : "s"} · Fatigue ${g.fatigue}. Each rally adds 1 or 2, and ${fatigueRules.rest} wear off each turn. At turn end, ${fatigueRules.tired} fatigue costs 1 momentum and ${fatigueRules.tired + fatigueRules.step} costs 2. Being tired never pulls momentum below zero.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
       `<h3>Campaign staff</h3><div class=warGrid>${join([0, 1, 2].map(warBtn))}</div>${button("Press secretary, political director & liaisons →", "staffDesk()")}` +
       (pollBlock ? `<hr>${pollBlock}` : "") +
       `<hr><h3>Operations &amp; fundraising</h3><div class=warGrid>${join([4, 5, 6, 7, 8, 9].map(warBtn))}</div>`,
@@ -3016,7 +3016,7 @@ function settle() {
   recap.cause = event === 3 ? scandalCause() : "";
   g.m = clamp(g.m + rawDelta - fatigueDrain(g.m + rawDelta), -12, 14);
   g.news.push(dates[g.t] + " · " + report + eventLabels[event]);
-  g.fatigue = Math.max(0, g.fatigue - 3);
+  g.fatigue = Math.max(0, Math.min(fatigueRules.limit, g.fatigue) - fatigueRules.rest);
   g.cash = Math.max(
     0,
     g.cash +
@@ -3229,7 +3229,7 @@ function debate(choice, tactic = 0, closing = null) {
   let score =
     (choice === 3 ? -2 : g.platform[k] === choice - 1 ? (activeSignature(k) ? 3 : 2) : activeSignature(k) ? -3 : -1) +
     (g.prepared ? 2 : 0) -
-    Math.min(3, Math.floor(g.fatigue / 3));
+    fatigueLevel();
   score += (g.dossier?.speech||0) + skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
   score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
   score += closingEffect(closing,rival,choice,k);
