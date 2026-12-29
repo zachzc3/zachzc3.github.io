@@ -51,6 +51,8 @@ function applyLaunch(plan, sign = 1) {
   g.fatigue += t[4] * sign;
 }
 function launchDate(timing) {
+  // In the year before the primaries, the month you announce is the date.
+  if (g.runup && launchLocked()) return runupWhen(Math.min(g.runup.month, runupRules.months.length - 1));
   const first = general() ? 18 : rounds.findIndex((a) => a.length),
     date = new Date(dates[first] + " " + g.year + " 12:00 UTC");
   date.setUTCMonth(date.getUTCMonth() - launchTimes[timing][5]);
@@ -86,6 +88,8 @@ function launchOdds(site) {
     flat = clamp(x.flat - charm, 0.05, 0.6);
   return { big, flat, fine: 1 - big - flat };
 }
+// Once the year before the primaries is under way, the month sets the timing.
+const launchLocked = () => runupOpen() || !!g.runup?.late;
 // Opens launch day for a new campaign, or goes straight to the briefing.
 function beginLaunch() {
   if (!g.launchPlan || g.scenario || g.stage || g.launchDay || !g.opening || general()) return openingBrief();
@@ -96,7 +100,7 @@ function beginLaunch() {
 function pickLaunch(key, value) {
   if (!launchOpen()) return;
   const ok = { site: !!launchSites[value], timing: !!launchTiming[value], place: launchPlaces().includes(value) }[key];
-  if (!ok) return;
+  if (!ok || (key === "timing" && launchLocked())) return;
   g.launchDay[key] = value;
   const focused = document.activeElement?.id;
   render();
@@ -131,7 +135,8 @@ function announceNow() {
   g.matchups = null;
   render();
   window.scrollTo(0, 0);
-  openingBrief();
+  if (runupOpen()) runupLaunched();
+  else openingBrief();
 }
 function launchNote() {
   const day = g.launchDay;
@@ -175,6 +180,7 @@ function launchPage() {
     .map((x, i) => {
       const t = launchTimes[i],
         cash = scaleCash(t[2]);
+      if (launchLocked() && i !== day.timing) return "";
       return card("timing", i, i === day.timing, `${x.name} · ${launchDate(i)}`,
         line(`${cash < 0 ? "−" : "+"}${money(Math.abs(cash))}`, cash < 0 ? "bad" : "good") +
           (t[3] ? line(`+${t[3]} momentum`, "good") : "") +
@@ -186,7 +192,7 @@ function launchPage() {
   $("main").innerHTML = `<section class=insider><div class=hero><div class=label>${g.year - 1} · ${g.partyLabel} primary</div><h1>Launch day</h1></div>
  <article class=pad><p>You get one first impression. Choose the setting, the state and the moment.</p>
 </article>
- <div class=insiderBar><div aria-live=polite><small>Your launch</small><b class=launchPick>${launchSites[day.site].name}, ${c.name}, ${s.code} · ${launchDate(day.timing)}</b></div><button class=gold onclick="announceNow()">Announce your run →</button></div>
+ <div class=insiderBar><div aria-live=polite><small>Your launch</small><b class=launchPick>${launchSites[day.site].name}, ${c.name}, ${s.code} · ${launchDate(day.timing)}</b></div><button class=gold onclick="announceNow()">Announce your run →</button></div>${runupOpen() ? `<p>${button("← Not yet", "cancelRunupLaunch()")}</p>` : ""}
  <article class=pad><h2>Setting</h2><p>Voter effects last through the primaries. A big moment adds ${launchRules.big} momentum and a flop costs ${-launchRules.flat}. Charisma improves your odds.</p><div class=launchCards>${siteCards}</div></article>
  <article class=pad><h2>State</h2><p>+${launchRules.state * 100} points in the state and ${launchRules.county * 100} more in the county you visit. Launching away from home costs you ${-launchRules.skipHome * 100} point in ${states[g.origin].name}.</p><div class="launchCards places">${placeCards}</div></article>
  <article class=pad><h2>Timing</h2><div class=launchCards>${timeCards}</div></article></section>`;

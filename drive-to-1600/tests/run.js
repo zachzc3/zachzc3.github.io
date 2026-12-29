@@ -37,6 +37,7 @@ const scripts = [
   "wealth.js",
   "shady.js",
   "launchday.js",
+  "runup.js",
   "coalition-data.js",
   "coalition.js",
   "rivals.js",
@@ -187,7 +188,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 34, "Expected 34 versioned assets in index.html");
+  assert.equal(matches.length, 35, "Expected 35 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -521,6 +522,65 @@ test("Personal money buys something real, and costs more the more you put in", (
   assert.ok(c.eval("ownSupport() === 0 || Object.is(ownSupport(), -0)") && c.eval("ownNews() === 0 && ownDonors() === 1"));
   c.eval("fundsDesk()");
   assert.equal(c.eval("g.wallet.left + g.wallet.put"), 0);
+});
+
+test("The year before the primaries runs month by month, and skipping it changes nothing", () => {
+  const c = loadGame(), real = Math.random;
+  try {
+    c.eval(`var year = (cfg = {}) => { start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, launchPlan: { resume: 0, place: 15, county: 0, timing: 1, money: [1, 1, 0, 1, 0], savings: 170 }, ...cfg }); g.midterm = { done: true }; g.opening = true; beginRunup(); }; var calm = () => { g.runup.event = null; }; var luck1 = (n) => { Math.random = n == null ? __real : () => n; }; var __real = Math.random;`);
+    c.eval("year()");
+    assert.ok(c.eval("runupOpen() && g.ap === 3 && !runupIn() && Object.keys(g.runup.maybe).length === 3"));
+    // Stories: each effect uses known keys, and there is always a free way out.
+    assert.ok(c.eval("runupEvents.length >= 10 && runupEvents.every((x) => x.options.length >= 2 && x.options.every((o) => (o.odds == null) === (o.lose === undefined) && [o.win, o.lose || {}].every((e) => Object.keys(e).every((k) => ['m', 'donors', 'cash', 'first', 'leader', 'tired', 'known'].includes(k)))) && x.options.some((o) => !(o.win.cash < 0) && !(o.lose?.cash < 0)))"));
+    // The month waits for an answer.
+    assert.equal(c.eval("endRunupMonth(); g.runup.month"), 0);
+    c.eval("calm(); var home0 = g.boost.IA || 0, ca = runupStates()[0].code, b0 = g.boost[ca] || 0; moveRunup('visit', ca); var b1 = g.boost[ca]; moveRunup('visit', ca); var b2 = g.boost[ca]");
+    assert.ok(c.eval("g.ap === 1 && b1 > b0 && b2 - b1 < b1 - b0 && g.fatigue === 2"), "A second visit gains less");
+    assert.equal(c.eval("moveRunup('office', ca); g.ap"), 1, "Offices wait until you announce");
+    c.eval("moveRunup('calls'); moveRunup('calls')");
+    assert.equal(c.eval("g.ap"), 0);
+    // Debates only count once you've announced.
+    c.eval("var m0; endRunupMonth(); calm(); endRunupMonth(); calm(); g.runup.donors = 5; endRunupMonth()");
+    assert.deepEqual([c.eval("g.runup.month"), c.eval("g.runup.missed")], [3, 0]);
+    // Announcing uses the month as the timing, and can be put off.
+    c.eval("calm(); launchRunup()");
+    assert.ok(c.eval("launchOpen() && g.launchDay.timing === 1 && launchDate(1) === 'July ' + (g.year - 1)"));
+    c.eval("pickLaunch('timing', 0)");
+    assert.equal(c.eval("g.launchDay.timing"), 1);
+    c.eval("cancelRunupLaunch(); launchRunup(); announceNow()");
+    assert.ok(c.eval("runupIn() && runupOpen() && g.opening"));
+    // Missing a debate costs you, and making one gives a choice.
+    c.eval("endRunupMonth(); calm(); g.runup.donors = 0; endRunupMonth()");
+    assert.deepEqual([c.eval("g.runup.month"), c.eval("g.runup.missed")], [5, 1]);
+    c.eval("calm(); endRunupMonth(); calm(); g.runup.donors = 999; var k0 = g.runup.known; g.people.forEach((p) => (p.power *= 0.5)); endRunupMonth()");
+    assert.ok(c.eval("g.runup.stage && g.runup.month === 6"));
+    c.eval("luck1(0); stageRunup(0); luck1()");
+    assert.ok(c.eval("!g.runup.stage && g.runup.month === 7 && g.runup.known > k0 && runupSupport() === g.runup.known / 100"));
+    // Talking a rival out takes them off the ballot, twice at most.
+    c.eval("year(); calm(); g.ap = 9; luck1(0); Object.keys(g.runup.maybe).map(Number).forEach((i) => moveRunup('talk', i)); luck1()");
+    assert.equal(c.eval("g.people.filter((p) => p.active).length"), 3);
+    // An unfinished year ends on launch day, then the primaries start as usual.
+    c.eval("for (var i = 0; i < 9; i++) { calm(); endRunupMonth(); }");
+    assert.ok(c.eval("!runupOpen() && launchOpen() && g.launchDay.timing === 2 && g.ap === 4"));
+    c.eval("announceNow()");
+    assert.ok(c.eval("!launchOpen() && g.t === 0 && g.m <= 14"));
+    // Skipping in April leaves the race untouched and offers every launch time.
+    c.eval("year(); var was = JSON.stringify([g.cash, g.m, g.boost, g.people.map((p) => p.power)]); skipRunup()");
+    assert.ok(c.eval("launchOpen() && was === JSON.stringify([g.cash, g.m, g.boost, g.people.map((p) => p.power)]) && runupSupport() === 0"));
+    c.eval("pickLaunch('timing', 0)");
+    assert.equal(c.eval("g.launchDay.timing"), 0);
+    // Dropping out ends the campaign, and a comeback starts clean.
+    c.eval("year(); launchRunup(); announceNow(); quitRunup()");
+    assert.ok(c.eval("g.done && !g.won && !runupOpen()"));
+    c.eval("cycle()");
+    assert.ok(c.eval("!g.runup && !g.done && g.t === 0"));
+    // Older saves and historical challenges never see it.
+    c.eval("year({ scenario: { year: 2008 } })");
+    assert.ok(c.eval("!g.runup"));
+  } finally {
+    c.eval("Math.random = __real");
+    Math.random = real;
+  }
 });
 
 test("The fall budget costs money but no actions, and stops when you run out", () => {

@@ -82,7 +82,7 @@ function hireTeam(job, i) {
   if (job === "liaison") g.team.liaisons.push(i);
   else g.team[job] = i;
   const title = job === "liaison" ? "liaison to " + liaisonGroups[i][0].toLowerCase() : teamJobs[job].title.toLowerCase();
-  g.clips.unshift([dates[g.t], "Campaign wire", `${g.name} hires ${teamName(job, i)} as ${title}`]);
+  g.clips.unshift([runupOpen() ? runupWhen() : dates[g.t], "Campaign wire", `${g.name} hires ${teamName(job, i)} as ${title}`]);
   teamChanged();
   staffDesk();
 }
@@ -93,7 +93,7 @@ function fireTeam(job, i) {
   lastActionUndo = null;
   leaveTeam(job, i);
   g.m--;
-  g.clips.unshift([dates[g.t], "Campaign wire", `${teamName(job, i)} leaves the ${g.name} campaign`]);
+  g.clips.unshift([runupOpen() ? runupWhen() : dates[g.t], "Campaign wire", `${teamName(job, i)} leaves the ${g.name} campaign`]);
   teamChanged();
   staffDesk();
 }
@@ -159,6 +159,6 @@ function staffDesk() {
      );
    })
    .join("")}</div>
- <h3>Operations</h3><p>The campaign manager, pollster and communications director are one-time hires.</p>${button("Open the war room →", "war()")}`,
+ ${runupOpen() ? "" : `<h3>Operations</h3><p>The campaign manager, pollster and communications director are one-time hires.</p>${button("Open the war room →", "war()")}`}`,
   );
 }

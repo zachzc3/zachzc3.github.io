@@ -277,7 +277,7 @@ function finishMidterm() {
   finishOwnRace();
   const meeting = beginInsider();
   render();
-  if (g.opening && !meeting) beginLaunch();
+  if (g.opening && !meeting) beginRunup();
   window.scrollTo(0, 0);
 }
 function midtermArchive() {

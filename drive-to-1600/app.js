@@ -392,6 +392,7 @@ function campaignEffects() {
       g.m * 0.002 +
       fundsSupport() +
       ownSupport() +
+      runupSupport() +
       shadySupport() +
       fallSupport() +
       rivalSupport() +
@@ -619,6 +620,7 @@ function render() {
   if (midtermOpen()) return midtermNight();
   if (insiderOpen()) return insiderPage();
   if (launchOpen()) return launchPage();
+  if (runupOpen()) return runupPage();
   if(g.ally)return allyPage();
   if (g.gov) return government();
   if (g.night != null) {
@@ -1056,7 +1058,8 @@ function guide() {
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
 <h3>Watch your rivals</h3><p>Open Rival watch from the Coalition menu to see where rivals are heading, with each one’s strength and weakness. The front-runner gets attacked, and you can spend 1 action to answer. On most levels, rivals also spend against you where you gain the most. Difficulty sets how sharp they are.</p>
 <h3>Build a voter coalition</h3><p>Open Voter coalition from the Coalition menu to recruit up to three groups. Loyal groups support you, turn out and donate. Loyalty fades each turn, so visit them. Agreeing with a group on its main issue slows that, and breaking with it later costs a lot. Groups on the other side of an issue may cool on you.</p>
-<h3>Launch your campaign</h3><p>After the midterms and party votes, choose the setting, state and timing of your launch. Each setting wins some voters and loses others. An early launch raises more money but brings fatigue and scrutiny. A late one brings momentum, but rivals reach party officials first, so endorsements take more trust.</p>
+<h3>Play the year before</h3><p>From April to December you get 3 moves a month to visit early states, raise money, find small donors and prepare for debates. You need enough donors and support to get on a debate stage. Announce whenever you like, or skip straight to the primaries.</p>
+<h3>Launch your campaign</h3><p>Choose the setting, state and timing of your launch. Each setting wins some voters and loses others. An early launch raises more money but brings fatigue and scrutiny. A late one brings momentum, but rivals reach party officials first, so endorsements take more trust.</p>
 <h3>Raise money fast</h3><p>Open Campaign money from the Campaign menu to take a loan, host donor events or publish a private poll. Loans are repaid with interest. Galas make you look out of touch, which hurts more when voters want change. A published poll that turns out wrong costs momentum.</p>
 <h3>Go on a media tour</h3><p>Open Media tour from the Media menu to publish a book, go on shows that reach different voters, or hold campus drives. You can do one show or newsroom interview per turn. A slip on air costs momentum.</p>
 <h3>Hold rallies</h3><p>Choose a town square, the fairgrounds or an indoor arena. A full house at a bigger venue adds momentum, but one under half full costs you. Bad weather halves outdoor crowds. Rallies can’t be undone.</p>
@@ -1443,7 +1446,7 @@ function career(preview=false) {
       }
     }
     render();
-    if (g.opening) return beginLaunch();
+    if (g.opening) return beginRunup();
     modal(
       office + (win ? " victory" : " defeat"),
       "<p>You received " +
@@ -4153,6 +4156,7 @@ function cycle(bonus = 0, skipArchive = false) {
     shady: null,
     fall: null,
     launchDay: null,
+    runup: null,
     rivals: {},
     blocs: null,
     tour: null,
@@ -4702,6 +4706,8 @@ function mainMenu() {
     ? "Party insiders"
     : launchOpen()
     ? "Launch day"
+    : runupOpen()
+    ? "The year before"
     : g.gov
     ? "Presidency"
     : g.stage
@@ -4831,7 +4837,7 @@ function resumeRun() {
   if (!g.people) return;
   if (layer === 1) layer = homeLayer();
   render();
-  if (g.opening && !midtermOpen() && !insiderOpen() && !launchOpen()) g.midterm?.done ? beginLaunch() : openingBrief();
+  if (g.opening && !midtermOpen() && !insiderOpen() && !launchOpen() && !runupOpen()) g.midterm?.done ? beginRunup() : openingBrief();
 }
 function menuHelp() {
   modal(
