@@ -3297,7 +3297,7 @@ function officials(i = stateIndex) {
  ${join(
    list.map((x, j) => {
      const t = termsFor(i, j);
-     return `<div class="row line"><span>${portrait(x.name)}<b>${x.name} (${x.party})</b><br>${x.role} · ${x.backing ? "Endorsed in game" : x.walked ? "Withdrew support" : (x.contact || 0) + " / " + (threshold(x) + 1) + " trust"}<p>${t.policy}${t.favor ? " · Aligned pledge" : ""}</p></span>${button(x.contact ? "Negotiate" : "Meet · 1 action", (x.contact ? "offerPanel(" : "meet(") + i + "," + j + ")", locked || !canTalk(x) || (!x.contact && !g.ap))}</div>`;
+     return `<div class="row line"><span>${portrait(x.name)}<b>${x.name} (${x.party})</b><br>${x.role}${x.role === "Senator" ? " · up in " + nextSenateRace(x.code, j) : ""} · ${x.backing ? "Endorsed in game" : x.walked ? "Withdrew support" : (x.contact || 0) + " / " + (threshold(x) + 1) + " trust"}<p>${t.policy}${t.favor ? " · Aligned pledge" : ""}</p></span>${button(x.contact ? "Negotiate" : "Meet · 1 action", (x.contact ? "offerPanel(" : "meet(") + i + "," + j + ")", locked || !canTalk(x) || (!x.contact && !g.ap))}</div>`;
    }),
  )}`,
   );
@@ -3340,14 +3340,48 @@ function meet(i, j) {
   render();
   offerPanel(i, j);
 }
+// States in each Senate class. Class 3 votes in 2028, Class 1 in 2030 and Class 2 in 2032.
+const senateClasses = [
+  "AZ CA CT DE FL HI IN ME MD MA MI MN MS MO MT NE NV NJ NM NY ND OH PA RI TN TX UT VT VA WA WV WI WY",
+  "AL AK AR CO DE GA ID IL IA KS KY LA ME MA MI MN MS MT NE NH NJ NM NC OK OR RI SC SD TN TX VA WV WY",
+  "AL AK AZ AR CA CO CT FL GA HI ID IL IN IA KS KY LA MD MO NV NH NY NC ND OH OK OR PA SC SD UT VT WA WI",
+].map((list) => list.split(" "));
+// Offices list each state's lower class first, at index 1, as officials.js does.
+const senateClass = (code, j) =>
+  [1, 2, 3].filter((k) => senateClasses[k - 1].includes(code))[j - 1];
+function senateUp(code, j, year) {
+  const k = senateClass(code, j);
+  // Tennessee fills the last two years of Marsha Blackburn's term in 2028.
+  if (g.realStart && year === 2028 && code === "TN" && k === 1) return true;
+  return k === { 0: 3, 2: 1, 4: 2 }[year % 6];
+}
+// Last November that Congress was elected. Saves from before this field work it out from the campaign.
+function congressThrough() {
+  if (g.congressYear) return g.congressYear;
+  if (g.gov) return g.year + (g.termYear > 2 ? 2 : 0);
+  return g.done && general() ? g.year : g.year - 2;
+}
+function nextSenateRace(code, j) {
+  let year = Math.max(g.year, congressThrough() + 2);
+  while (!senateUp(code, j, year)) year += 2;
+  return year;
+}
+// Runs any congressional election that the player's own story skipped, such as a midterm after a loss.
+function catchUpCongress(midterm) {
+  if (congressThrough() < g.year) downBallot();
+  if (midterm && congressThrough() < g.year + 2) downBallot(true);
+}
 function downBallot(midterm = false) {
+  g.congressYear = g.year + (midterm ? 2 : 0);
   let n = 0;
   g.legislators = [];
   for (let [i, s] of states.entries()) {
     let prior = sum(s.cs, (c) => c.d * c.n) / sum(s.cs, (c) => c.n);
-    let presidential = g.final[s.code]?.q ?? (g.p ? 1 - prior : prior);
+    // A midterm without the player in office follows the state's usual lean.
+    let presidential =
+      (midterm && !g.gov ? null : g.final[s.code]?.q) ?? (g.p ? 1 - prior : prior);
     let lean = 0.5 * prior + 0.5 * (g.p ? 1 - presidential : presidential);
-    if (midterm) lean += (g.approval - 54) * 0.005 * (g.p ? -1 : 1);
+    if (midterm && g.gov) lean += (g.approval - 54) * 0.005 * (g.p ? -1 : 1);
     for (let [j, x] of g.offices[i].entries()) {
       let seat = n++;
       let house = x.role.startsWith("House"),
@@ -3355,7 +3389,7 @@ function downBallot(midterm = false) {
       let up =
         house ||
         (senate
-          ? (i + j + g.year / 2 + (midterm ? 1 : 0)) % 3 === 0
+          ? senateUp(s.code, j, g.congressYear)
           : !!(i % 2) === midterm);
       if (up) {
         const vote =
@@ -3837,6 +3871,7 @@ function inaugurate(startYear = 1) {
   g.laws ??= [];
   g.judges ??= 0;
   if (!g.legislators) downBallot();
+  catchUpCongress(startYear > 2);
   render();
 }
 function legislature() {
@@ -3972,6 +4007,7 @@ function legislate(choice) {
   render();
 }
 function cycle(bonus = 0, skipArchive = false) {
+  catchUpCongress(true);
   g.partyWinner=null;
   g.certifiedResult=null;
   g.floorPlan=null;

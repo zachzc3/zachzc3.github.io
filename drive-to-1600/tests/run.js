@@ -583,6 +583,46 @@ test("2028 party calendars, older saves and other calendar modes", () => {
   assert.match(c.eval("calendarName()"), /^Shuffled/);
 });
 
+test("Senate seats follow the real classes, including after a loss", () => {
+  const c = loadGame();
+  c.eval("function begin(config = {}) { start(0, 0, 0, 15, 0, 0, 1, 1, false, config); }");
+  const up = (year) =>
+    JSON.parse(
+      c.eval(`JSON.stringify(g.offices.flatMap((list) => list.filter((x, j) => x.role === "Senator" && senateUp(x.code, j, ${year})).map((x) => x.name)))`),
+    );
+  c.eval("begin()");
+  assert.deepEqual([2028, 2030, 2032, 2034].map((y) => up(y).length), [35, 33, 33, 34], "2028 adds Tennessee's special election");
+  assert.ok(up(2028).includes("Mark Kelly") && !up(2028).includes("Ruben Gallego"));
+  assert.ok(up(2030).includes("Ruben Gallego") && !up(2030).includes("Mark Kelly"));
+  assert.ok(up(2032).includes("Mary Peltola") && !up(2032).includes("Lisa Murkowski"));
+  assert.equal(c.eval('nextSenateRace("AZ", 1) + " " + nextSenateRace("AZ", 2)'), "2030 2028");
+  assert.equal(c.eval('g.offices.every((l) => l.filter((x) => x.role === "Senator").length === (l[0].code === "DC" ? 0 : 2))'), true);
+
+  // Only the seats that are up can change hands.
+  const changed = () => c.eval(`(() => {
+    const before = g.offices.map((l) => l.map((x) => x.name));
+    for (let k = 0; k < 20; k++) { g.seed = k * 23 + 1; downBallot(); }
+    return g.offices.flatMap((l, i) => l.filter((x, j) => x.role === "Senator" && x.name !== before[i][j] && !senateUp(x.code, j, g.year))).length;
+  })()`);
+  assert.equal(changed(), 0);
+
+  const elections = () => c.eval('g.history.filter((h) => h.includes("Simulated Congress")).map((h) => h.slice(0, 4)).join(" ")');
+  // Losing a primary still leaves November 2028 and the 2030 midterm.
+  c.eval("begin(); g.done = true; cycle()");
+  assert.equal(elections(), "2028 2030");
+  // Losing in November adds only the midterm.
+  c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = false; cycle()");
+  assert.equal(elections(), "2028 2030");
+  assert.equal(c.eval("Number.isFinite(g.house) && g.legislators.length"), 535);
+  // A full term as president holds each election once.
+  c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) legislate(2); cycle()");
+  assert.equal(elections(), "2028 2030");
+  assert.equal(c.eval('nextSenateRace("AZ", 2)'), 2034);
+  // An older save from the second half of a term doesn't repeat its midterm.
+  c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); legislate(2); legislate(2); delete g.congressYear; cycle()");
+  assert.equal(elections(), "2028 2030");
+});
+
 test("How to play works from the main menu before a campaign exists", () => {
   const c = loadGame();
   c.eval("let shown = ''; modal = (title, body) => { shown = body; }; g = { origin: 15 }; guide()");

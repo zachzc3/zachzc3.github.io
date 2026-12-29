@@ -57,6 +57,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Primary calendar.** `calendars2028` in `app.js` holds one schedule per party, with the turns when rivals quit and Republican winner-take-all begins. `setCalendar()` uses it for 2028 and later on the Auto setting. Shuffled, classic, regional and national calendars, and scenarios before 2028, use `classicRounds` or their own order. Every calendar has twelve rounds, because the general election starts on turn 12. Update the dates as states and parties set them.
 
+**Congress.** `downBallot()` in `app.js` elects the whole House and the Senate class due that year, from `senateClasses`. `catchUpCongress()` runs elections the player skipped, such as the midterm after a loss. `g.congressYear` is the last one held, and is missing from older saves.
+
 **Money policies.** `moneyPolicies` in `expansion.js` holds every option and its effects. `moneyEffect(kind)` adds them up.
 
 **Signature issues.** All in `issues.js`:
