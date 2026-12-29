@@ -17,7 +17,7 @@ function broadWinner(s) {
   return (
     !districtRace(s) &&
     g.p &&
-    (rounds.findIndex((l) => l.includes(s.code)) >= calendarPlan().sweepTurn ||
+    (rounds.findIndex((l) => l.includes(s.code)) >= (g.sweepTurn ?? calendarPlan().sweepTurn) ||
       (g.season && ["FL", "OH"].includes(s.code)))
   );
 }

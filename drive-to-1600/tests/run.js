@@ -24,6 +24,7 @@ const scripts = [
   "mood.js",
   "midterm-data.js",
   "midterm.js",
+  "insider.js",
   "app.js",
 ];
 
@@ -168,7 +169,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 15, "Expected 15 versioned assets in index.html");
+  assert.equal(matches.length, 16, "Expected 16 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -664,6 +665,86 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Party insiders shape the calendar, convention and debates", () => {
+  const c = loadGame();
+  const open = (p, resume = 0) =>
+    c.eval(`startWithMidterm(${p}, 0, 0, 15, 0, 0, 1, 1, false, {}); g.launchPlan = { resume: ${resume} }; playMidterm(true); finishMidterm()`);
+  // Rig the draw so option `i` of every vote wins, as far as the list goes.
+  const decide = (i) =>
+    c.eval(`var real = insiderChances; insiderChances = (v) => v.options.map((_, k) => Number(k === Math.min(${i}, v.options.length - 1))); holdVotes(); insiderChances = real`);
+
+  open(0);
+  assert.equal(c.eval("insiderOpen()"), true);
+  const veteran = c.eval("g.insider.points");
+  open(0, 10);
+  assert.ok(c.eval("g.insider.points") < veteran, "A newcomer has less influence");
+  for (let r = 0; r < c.eval("resumes.length"); r++) assert.ok(c.eval(`insiderReach[${r}] > 0`));
+
+  // Points raise the odds, can't be overspent and can be taken back.
+  open(0);
+  const odds = () => c.eval("insiderChances(insiderVotes()[0])[1]");
+  const before = odds();
+  c.eval("for (let i = 0; i < 40; i++) lobby('calendar', 1, 1)");
+  assert.equal(c.eval("insiderLeft()"), 0);
+  assert.ok(odds() > before + 0.2 && odds() < 1);
+  c.eval("lobby('calendar', 1, -1); lobby('calendar', 2, -1)");
+  assert.equal(c.eval("insiderLeft()"), 1);
+  const cash = c.eval("g.cash");
+  decide(0);
+  assert.equal(c.eval("g.cash") - cash, c.eval("scaleCash(insiderRules.cash)"));
+  assert.equal(c.eval("JSON.stringify(rounds) === JSON.stringify(calendars2028[0].rounds)"), true, "The real order stays put");
+
+  // Every Democratic order keeps twelve rounds and all 51 contests, and survives a reload.
+  for (let i = 1; i < 5; i++) {
+    open(0);
+    decide(i);
+    assert.equal(c.eval("rounds[0].join()"), c.eval(`earlyOrders[${i}][1]`));
+    assert.equal(c.eval("rounds.length + ' ' + new Set(rounds.flat()).size + ' ' + rounds.flat().length"), "12 51 51");
+    assert.match(c.eval("roundTitle(calendarPlan().superTurn)"), /^Super Tuesday/);
+    assert.match(c.eval("calendarNote()"), /simulated/);
+    const again = loadGame(c.eval("JSON.stringify(g)"));
+    assert.equal(again.eval("rounds[0].join()"), c.eval("rounds[0].join()"));
+  }
+
+  // Republicans move the winner-take-all date.
+  const sweeps = (i) => {
+    open(1);
+    decide(i);
+    return c.eval("states.filter((s) => broadWinner(s)).length");
+  };
+  const normal = sweeps(0);
+  assert.ok(sweeps(1) > normal && sweeps(2) < normal);
+  assert.equal(c.eval("rounds[0].join()"), "IA");
+
+  // Debate rules change primary scores only.
+  const scoreWith = (i, resume = 0) => {
+    open(0, resume);
+    decide(i);
+    return c.eval("insiderDebateScore(8)");
+  };
+  assert.deepEqual([0, 1, 2, 3].map((i) => scoreWith(i)), [8, 6, 10, 8]);
+  assert.equal(scoreWith(3, 10), 6);
+  assert.equal(scoreWith(2), 10);
+  c.eval("var book = nationwide; g.surveyBook = {}; nationwide(); Object.values(g.surveyBook)[0].q = 0.1");
+  assert.equal(c.eval("missesDebate()"), true);
+  c.eval("Object.values(g.surveyBook)[0].q = 0.2");
+  assert.equal(c.eval("missesDebate()"), false);
+  c.eval("g.t = 14");
+  assert.equal(c.eval("insiderDebateScore(8) + ' ' + missesDebate()"), "8 false");
+
+  // The host city helps after the nomination.
+  open(0);
+  decide(1);
+  c.eval("g.boost = {}; var purse = g.cash; conventionHost()");
+  assert.equal(c.eval("g.boost.MA"), 0.015);
+  assert.ok(c.eval("g.cash > purse"));
+
+  // Later campaigns and older saves use the standard rules.
+  c.eval("g.done = true; g.t = 11; cycle()");
+  assert.equal(c.eval("g.insider"), undefined);
+  assert.equal(c.eval("insiderDebateScore(8) + ' ' + missesDebate() + ' ' + hostCity()"), "8 false undefined");
 });
 
 test("The opening midterm sets Congress, governors and the president's approval", () => {

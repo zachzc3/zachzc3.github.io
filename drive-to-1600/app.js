@@ -606,6 +606,7 @@ function shade(q) {
 function render() {
   localStorage.trail = JSON.stringify(g);
   if (midtermOpen()) return midtermNight();
+  if (insiderOpen()) return insiderPage();
   if(g.ally)return allyPage();
   if (g.gov) return government();
   if (g.night != null) {
@@ -1019,6 +1020,8 @@ function results(tab = 0) {
 }
 function calendarNote() {
   if (g.calendar !== 2028) return "The primary calendar is fictional.";
+  if (!g.p && insiderPick("calendar"))
+    return "Your party changed its early states in a 2027 vote. The order is simulated, on the dates of the Democrats’ approved 2028 calendar.";
   return g.p
     ? "Iowa, New Hampshire, Nevada and South Carolina vote first, as Republicans plan for 2028. Most of their early dates aren’t set, so the ones here are estimates."
     : "The first six states and dates follow the Democrats’ approved 2028 calendar. New Mexico and Virginia still need new laws to vote that early.";
@@ -1037,8 +1040,9 @@ function guide() {
 <h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
 <p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains 25% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
+<h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
-<h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from March 21 a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
+<h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from ${calendarPlan().dates[g.sweepTurn ?? calendarPlan().sweepTurn]} a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
   );
 }
@@ -3129,7 +3133,7 @@ function debateDesk() {
   const next = debateSlots.find((t) => t >= g.t && g.debated !== t);
   modal(
     "Debate circuit",
-    `<p>Three primary debates and two general election debates. End the scheduled turn to go on stage. Preparation carries to the next debate.</p>
+    `<p>Three primary debates and two general election debates. End the scheduled turn to go on stage. Preparation carries to the next debate.</p>${insiderPick("debates") ? `<p><b>${debateRules[insiderPick("debates")][0]}.</b> ${g.insider.results.find((r) => r.id === "debates").note}</p>` : ""}
  ${join(debateSlots.map((t) => `<div class="row line"><b>${dates[t]} · ${debateTopic(t)[0]}</b><span>${t === next ? "Up next" : t < g.t ? "Complete" : t < 12 ? "Primary" : "General"}</span></div>`))}
  ${next != null && !g.done ? button(g.prepared ? "Prepared" : "Rehearse · " + money(warPrice(4)) + " · 1 action", "work(4);debateDesk()", g.prepared || !g.ap || g.cash < warPrice(4) || g.watch) : ""}
  <hr><h3>Scorecards</h3>${
@@ -3195,6 +3199,7 @@ function debate(choice, tactic = 0, closing = null) {
   score += (g.dossier?.speech||0) + skill(1) - 1 + debateEdge(careerTraits(g.launchPlan?.career));
   score += [g.prepared ? 2 : 0, noise(g.t + 70) > 0 ? 4 : -3, 1][tactic];
   score += closingEffect(closing,rival,choice,k);
+  score = insiderDebateScore(score);
   if (score >= 5 && localProfile(g.launchPlan)) g.mayorDebates=(g.mayorDebates||0)+1;
   if (score >= 5) award("stage");
   if (choice === 3) g.cash += genCash(250, 3);
@@ -3509,8 +3514,10 @@ function advance() {
         button("File now", "ballotDesk()", !g.ap) +
         button("Skip these contests", "g.waived=g.t;dialog.close();advance()"),
     );
-  if (!g.watch && debateSlots.includes(g.t) && g.debated !== g.t)
-    return openDebate();
+  if (!g.watch && debateSlots.includes(g.t) && g.debated !== g.t) {
+    if (!missesDebate()) return openDebate();
+    skipDebate();
+  }
   settle();
   render();
   if (!g.watch && !g.convention && !g.done && g.lastRecap) showTurnRecap();
@@ -3520,7 +3527,7 @@ function convention() {
     settled = Math.max(...a) >= majority(),
     rivalWon = settled && leaderIndex(a) !== 0;
   $("main").innerHTML =
-    `${photoBanner("floor", `${g.year} ${g.partyLabel} National Convention`, rivalWon ? names()[leaderIndex(a)] + " wins the nomination" : settled ? "The nomination is yours" : "Contested convention", rivalWon ? `Your campaign ends on the convention floor, ${fmt(majority() - a[0])} delegates short of a majority.` : settled ? `You have the ${fmt(majority())} delegates you need. Now pick a running mate.` : `Nobody has the ${fmt(majority())} delegates needed. The floor decides.`, "h1")}<article class="pad conventionPage">${rivalWon ? "<h2>How the race was run</h2>" + primaryRecap() : ""}<p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : `First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises. Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands.`}</p>${!rivalWon && !g.watch ? floorPanel(a) : ""}${!settled ? cabinetTalk() : ""}${rivalWon ? "" : `<h2>Pick your running mate</h2><p>${g.name} · ${fmt(a[0])} delegates</p>`}<div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)").replace("<button ", "<button class=gold ") : join(g.people.map((p, i) => button(portrait(p.name,p.age) + p.name + " · " + p.home + " · " + fmt(a[i + 1]) + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div>${rivalWon ? "" : `<details class=raceSoFar><summary>How the race was run</summary>${primaryRecap()}</details>`}</article>`;
+    `${photoBanner("floor", `${g.year} ${g.partyLabel} National Convention${hostCity() ? " · " + hostCity()[0] : ""}`, rivalWon ? names()[leaderIndex(a)] + " wins the nomination" : settled ? "The nomination is yours" : "Contested convention", rivalWon ? `Your campaign ends on the convention floor, ${fmt(majority() - a[0])} delegates short of a majority.` : settled ? `You have the ${fmt(majority())} delegates you need. Now pick a running mate.` : `Nobody has the ${fmt(majority())} delegates needed. The floor decides.`, "h1")}<article class="pad conventionPage">${rivalWon ? "<h2>How the race was run</h2>" + primaryRecap() : ""}<p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : `First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises. Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands.`}</p>${!rivalWon && !g.watch ? floorPanel(a) : ""}${!settled ? cabinetTalk() : ""}${rivalWon ? "" : `<h2>Pick your running mate</h2><p>${g.name} · ${fmt(a[0])} delegates</p>`}<div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)").replace("<button ", "<button class=gold ") : join(g.people.map((p, i) => button(portrait(p.name,p.age) + p.name + " · " + p.home + " · " + fmt(a[i + 1]) + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div>${rivalWon ? "" : `<details class=raceSoFar><summary>How the race was run</summary>${primaryRecap()}</details>`}</article>`;
 }
 // A rival who won more delegates than you won't hand them over.
 const leadsYou = (i) => totals()[i + 1] > totals()[0];
@@ -3647,6 +3654,7 @@ function nominate(i, auto = false) {
               ? 0.0125
               : 0.02);
     });
+    conventionHost();
     g.m = clamp(g.m, -5, 6);
     if (!auto && !g.watch) {
       conventionBenefit();
@@ -4139,6 +4147,9 @@ function cycle(bonus = 0, skipArchive = false) {
   g.waived = null;
   g.mate = null;
   g.contests = null;
+  // Party rules are decided once, so later campaigns go back to the standard ones.
+  delete g.insider;
+  delete g.sweepTurn;
   g.surveyBook = {};
   g.firstReleases = false;
   g.delegateCounts = null;
@@ -4660,6 +4671,8 @@ function mainMenu() {
   const slotCount = loadSlots().filter(Boolean).length;
   const stage = midtermOpen()
     ? "Midterm night"
+    : insiderOpen()
+    ? "Party insiders"
     : g.gov
     ? "Presidency"
     : g.stage
@@ -4789,7 +4802,7 @@ function resumeRun() {
   if (!g.people) return;
   if (layer === 1) layer = homeLayer();
   render();
-  if (g.opening && !midtermOpen()) openingBrief();
+  if (g.opening && !midtermOpen() && !insiderOpen()) openingBrief();
 }
 function menuHelp() {
   modal(

@@ -260,8 +260,9 @@ function finishMidterm() {
   m.year = midtermYear();
   m.races = memorable(m.races);
   m.done = true;
+  const meeting = beginInsider();
   render();
-  if (g.opening) openingBrief();
+  if (g.opening && !meeting) openingBrief();
   window.scrollTo(0, 0);
 }
 function midtermArchive() {

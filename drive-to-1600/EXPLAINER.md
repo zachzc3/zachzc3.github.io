@@ -61,6 +61,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Opening midterm.** `launch()` calls `startWithMidterm()`, which sets `g.midterm` and shows `midtermNight()` until `finishMidterm()`. `midterm-data.js` rows line up with the seats in `officials.js`, so change both together. The 2028 real world can use the real results or shift every real margin. Other worlds vote from each state's lean. The result updates `g.offices`, `g.delegateCounts` and `g.mood.approval`. Historical challenges, career starts and older saves skip it.
 
+**Party insiders.** `finishMidterm()` calls `beginInsider()`, which shows `insiderPage()` until `holdVotes()`. `g.insider.results` holds each winning option. The first option in every list is the standard one, and `real: true` marks votes where it matches the party's real 2028 decision. A new Democratic order goes into `g.contests` with the same twelve dates, and Republicans change `g.sweepTurn`. `cycle()` clears both.
+
 **Congress.** `downBallot()` in `app.js` elects the whole House, the Senate class due that year from `senateClasses`, and the governors due from `governorYears`. `runOddYears()` holds the odd-year races and tracks them in `g.oddYear`. `openSeats` lists real governors who can’t or won’t run again. Update it as they announce. `catchUpCongress()` runs elections the player skipped, such as the midterm after a loss. `g.congressYear` is the last one held, and is missing from older saves.
 
 **Money policies.** `moneyPolicies` in `expansion.js` holds every option and its effects. `moneyEffect(kind)` adds them up.
