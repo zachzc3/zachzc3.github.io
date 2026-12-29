@@ -20,7 +20,7 @@ const rivalRules = {
   blitz: [0.024, 0.018, 0.014], // What the fall opponent's ads cost you in each planned state
   seen: 0.6, // Share that lands on harder levels, where the ads go straight to the states you need
 };
-const opponentBlitz = (i) => rivalRules.blitz[i] * (g.rivals?.fall && (g.challenge ?? 2) >= 3 ? rivalRules.seen : 1);
+const opponentBlitz = (i) => rivalRules.blitz[i] * (g.rivals?.fall && (g.challenge ?? 2) >= 3 ? rivalRules.seen : 1) * fallShield();
 const rivalStyles = {
   "Retail campaigner": { ground: 1.4, raise: 0.7, small: true, good: "Rallies work 40% better", bad: "Raises 30% less money" },
   "Party elder": { steady: true, late: 0, good: "Never loses ground between votes", bad: "Never answers your spending" },

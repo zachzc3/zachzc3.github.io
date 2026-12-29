@@ -39,6 +39,7 @@ const scripts = [
   "coalition-data.js",
   "coalition.js",
   "rivals.js",
+  "fall.js",
   "presidency.js",
   "insider.js",
   "app.js",
@@ -185,7 +186,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 32, "Expected 32 versioned assets in index.html");
+  assert.equal(matches.length, 33, "Expected 33 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -467,6 +468,34 @@ test("winning the night weakens Democratic rivals only", () => {
   assert.equal(cut(0, "[5, 9, 0, 0, 0, 0, 0]"), 1);
   assert.equal(cut(0, "[0, 0, 0, 0, 0, 0, 0]"), 1);
   assert.equal(cut(1, "[9, 5, 0, 0, 0, 0, 0]"), 1);
+});
+
+test("The fall budget costs money but no actions, and stops when you run out", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.t = 11; g.primary = { CA: { v: [9, 0, 0, 0, 0, 0, 0], a: [9999, 0, 0, 0, 0, 0, 0], n: 9, y: 9, q: 1, won: 9999, rows: [] } }");
+  assert.equal(c.eval("fallOpen() + ' ' + fallAlert()"), "false ", "Closed during the primaries");
+  c.eval("nominate(0, true)");
+  assert.ok(c.eval("general() && fallOpen() && fallAlert().includes('Set your budget')"));
+  assert.equal(c.eval("fallCost() + ' ' + fallShield()"), "0 1");
+  c.eval("var ap = g.ap; for (const key in fallPrograms) setFall(key, 1); setFall('air', 9); setFall('nope', 1)");
+  assert.equal(c.eval("g.ap - ap"), 0);
+  assert.equal(c.eval("fallAlert()"), "");
+  assert.equal(c.eval("fallLevel('air')"), 1);
+  // Levels always cost more and do more.
+  assert.ok(c.eval("Object.keys(fallPrograms).every((k) => fallPrice(k, 1) < fallPrice(k, 2) && fallPrice(k, 2) < fallPrice(k, 3))"));
+  c.eval("var cash = g.cash, price = fallCost(), near = closestStates(3).map((s) => s.code), boost = near.map((k) => g.boost[k] || 0), line = runFall()");
+  assert.equal(c.eval("cash - g.cash - price"), 0);
+  assert.ok(c.eval("near.every((k, i) => (g.boost[k] || 0) > boost[i] && line.includes(k)) && Object.keys(g.fall.votes).length === 10"));
+  assert.ok(c.eval("fallShield() < 1 && opponentBlitz(0) < rivalRules.blitz[0]"));
+  // With nothing in the bank everything stops, and cash never goes below zero.
+  c.eval("var national = g.fall.national; g.cash = 10; line = runFall()");
+  assert.equal(c.eval("fallCost() + ' ' + g.cash"), "0 10");
+  assert.ok(c.eval("line.includes('can’t afford')"));
+  assert.ok(Math.abs(c.eval("national - g.fall.national - theirSpending()")) < 1e-9, "Their spending goes on");
+  // Older saves already in the fall have no budget and lose nothing.
+  c.eval("delete g.fall");
+  assert.equal(c.eval("runFall() + fallSupport() + fallTurnout('PA') + ' ' + fallShield() + ' ' + fallOpen()"), "00 1 false");
+  c.eval("render()");
 });
 
 test("The presidency runs twelve turns, with moves, capital and decisions", () => {
