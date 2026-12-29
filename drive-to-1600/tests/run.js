@@ -22,6 +22,8 @@ const scripts = [
   "family.js",
   "stage.js",
   "mood.js",
+  "midterm-data.js",
+  "midterm.js",
   "app.js",
 ];
 
@@ -166,7 +168,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 13, "Expected 13 versioned assets in index.html");
+  assert.equal(matches.length, 15, "Expected 15 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -662,6 +664,72 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("The opening midterm sets Congress, governors and the president's approval", () => {
+  const c = loadGame();
+  const open = (p = 0, config = "{}") => c.eval(`startWithMidterm(${p}, 0, 0, 15, 0, 0, 1, 1, false, ${config})`);
+  const seats = (kind) => c.eval(`chamber("${kind}").seats.join()`);
+
+  // Every known race matches a seat, and its margin agrees with who won it.
+  open();
+  assert.equal(c.eval("midtermOpen()"), true);
+  assert.equal(c.eval("midtermStatewide.filter(([s, j, , , m]) => (g.offices[codes.indexOf(s)][j].party !== 'R') !== m > 0).length"), 0);
+  assert.equal(c.eval("Object.entries(midtermHouse).filter(([s, rows]) => rows.length !== g.offices[codes.indexOf(s)].filter((x) => x.role.startsWith('House')).length).length"), 0);
+
+  // The real night leaves every official in place.
+  c.eval("var before = JSON.stringify(g.offices); playMidterm(true)");
+  assert.equal(c.eval("JSON.stringify(g.offices) === before"), true);
+  assert.equal(c.eval("g.midterm.races.length"), 71 + 435);
+  assert.ok(c.eval("chamber('H').open") > 400, "Races are uncalled before polls close");
+  assert.ok(c.eval("g.midterm.races.every((r) => r.at >= closing[r.code] && r.at <= midtermEnd)"));
+  c.eval("while (g.midterm.hour < midtermEnd) midtermTick()");
+  assert.equal(seats("H"), "260,175");
+  assert.equal(seats("S"), "56,44");
+  assert.equal(seats("G"), "30,20");
+  assert.equal(c.eval("[chamber('S').gain, chamber('G').gain, chamber('H').gain].join()"), "9,6,45");
+  assert.ok(c.eval("g.mood.approval >= 33 && g.mood.approval <= 47"));
+  c.eval("finishMidterm()");
+  assert.equal(c.eval("midtermOpen()"), false);
+  assert.ok(c.eval("g.midterm.races.length") === 71 && c.eval("g.history.some((h) => h.startsWith('2026 · Midterms'))"));
+  c.eval("midtermArchive()");
+
+  // Simulated nights change winners but keep 100 senators, 50 governors and 435 House members.
+  let changed = 0;
+  for (let n = 0; n < 25; n++) {
+    open(n % 2);
+    c.eval("playMidterm(false); finishMidtermCount()");
+    for (const [kind, total] of [["H", 435], ["S", 100], ["G", 50]])
+      assert.equal(c.eval(`sum(chamber("${kind}").seats, (x) => x)`), total);
+    assert.equal(c.eval("g.midterm.races.filter((r) => r.margin != null && (r.party !== 'R') !== r.margin > 0).length"), 0);
+    assert.equal(c.eval("g.midterm.races.filter((r) => g.offices[codes.indexOf(r.code)][r.j].name !== r.name).length"), 0);
+    changed += c.eval("g.offices.flat().map((x) => x.name + x.party).join() !== JSON.parse(before).flat().map((x) => x.name + x.party).join()") ? 1 : 0;
+    // Senators who lose a race for governor keep their seats.
+    assert.equal(c.eval("g.offices[codes.indexOf('MN')].filter((x) => x.name === 'Amy Klobuchar').length"), 1);
+    c.eval("finishMidterm()");
+  }
+  assert.ok(changed > 20);
+
+  // A better night for the president's party means higher approval.
+  const average = (lead) => c.eval(`var t = 0; for (let n = 0; n < 40; n++) { startWithMidterm(1, 0, 0, 15, 0, 0, 1, 1, false, {}); var r = Math.random; Math.random = () => ${lead}; playMidterm(false); Math.random = r; t += g.mood.approval; } t / 40`);
+  assert.ok(average(0.9) > average(0.1) + 5);
+
+  // Randomized worlds simulate every race.
+  open(0, "{ world: 2, worldSeed: 7 }");
+  c.eval("playMidterm(true); finishMidtermCount()");
+  assert.equal(c.eval("g.midterm.real"), false);
+  assert.equal(c.eval("sum(chamber('H').seats, (x) => x)"), 435);
+  // Refreshing in the middle of the night keeps the results.
+  const saved = c.eval("g.midterm.hour = 21; JSON.stringify(g)");
+  const again = loadGame(saved);
+  assert.equal(again.eval("midtermOpen() && g.midterm.races.length === " + c.eval("g.midterm.races.length")), true);
+  again.eval("resumeRun(); finishMidtermCount(); finishMidterm()");
+
+  // Historical challenges and career starts skip it.
+  open(0, "{ scenario: { year: 1980, title: '', code: 'PA' }, year: 1980 }");
+  assert.equal(c.eval("g.midterm"), undefined);
+  c.eval("startWithMidterm(0, 0, 0, 15, 0, 1, 1, 1, false, {})");
+  assert.equal(c.eval("g.midterm"), undefined);
 });
 
 test("National mood, distance from the president and late deciders", () => {

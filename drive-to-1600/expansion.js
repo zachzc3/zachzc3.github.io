@@ -700,6 +700,7 @@ function moreTools() {
     hqItem("Debates", "Debate schedule, rehearsal & scorecard", "debateDesk()"),
   ].join("");
   const archiveItems = [
+    g.midterm?.done ? hqItem(g.midterm.year + " midterms", "Who won Congress and the governors", "midtermArchive()") : "",
     hqItem("Presidential library","Election returns, approval & achievements","careerLibrary()"),
     hqItem("Save slots","Keep up to 3 separate careers locally","savesDesk()"),
     hqItem("Campaign history", "Timeline, past maps & vote export", "historyBook()"),

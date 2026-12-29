@@ -605,6 +605,7 @@ function shade(q) {
 }
 function render() {
   localStorage.trail = JSON.stringify(g);
+  if (midtermOpen()) return midtermNight();
   if(g.ally)return allyPage();
   if (g.gov) return government();
   if (g.night != null) {
@@ -1035,6 +1036,7 @@ function guide() {
     `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win ${fmt(majority())} delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
 <h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
 <p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains 25% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
+<h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
 <h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from March 21 a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
@@ -1312,7 +1314,7 @@ function launch(confirmed = false) {
     }
   }
   const choices = draftChoices(confirmed);
-  openingQuote(() => start(...choices));
+  openingQuote(() => startWithMidterm(...choices));
 }
 function draftChoices(quick=false) {
   const career=+!$("#branch").hidden;
@@ -3354,10 +3356,10 @@ const senateClasses = [
 // Offices list each state's lower class first, at index 1, as officials.js does.
 const senateClass = (code, j) =>
   [1, 2, 3].filter((k) => senateClasses[k - 1].includes(code))[j - 1];
-function senateUp(code, j, year) {
+function senateUp(code, j, year, name) {
   const k = senateClass(code, j);
   // Tennessee fills the last two years of Marsha Blackburn's term in 2028.
-  if (g.realStart && year === 2028 && code === "TN" && k === 1) return true;
+  if (g.realStart && year === 2028 && code === "TN" && k === 1 && !(name === "Marsha Blackburn" && g.midterm && g.offices[codes.indexOf("TN")][0].name !== name)) return true;
   return k === { 0: 3, 2: 1, 4: 2 }[year % 6];
 }
 // Last November that Congress was elected. Saves from before this field work it out from the campaign.
@@ -3388,8 +3390,8 @@ function seatUp(x, j, year) {
   if (x.role.startsWith("House")) return year % 2 === 0;
   if (x.role !== "Senator") return governorUp(x.code, year);
   // Kelly Morrison's appointment to Amy Klobuchar's seat lasts until a November 2027 election.
-  if (year % 2) return g.realStart && year === 2027 && x.code === "MN" && senateClass("MN", j) === 1;
-  return senateUp(x.code, j, year);
+  if (year % 2) return g.realStart && year === 2027 && x.code === "MN" && senateClass("MN", j) === 1 && x.name !== "Amy Klobuchar";
+  return senateUp(x.code, j, year, x.name);
 }
 // Last odd year whose elections were held. Saves from before this field work it out.
 function oddYearThrough() {
@@ -4656,7 +4658,9 @@ function mainMenu() {
   const meta = loadHonors();
   const honorCount = Object.keys({ ...meta.medals, ...(g.medals || {}) }).length;
   const slotCount = loadSlots().filter(Boolean).length;
-  const stage = g.gov
+  const stage = midtermOpen()
+    ? "Midterm night"
+    : g.gov
     ? "Presidency"
     : g.stage
       ? "Political career"
@@ -4785,7 +4789,7 @@ function resumeRun() {
   if (!g.people) return;
   if (layer === 1) layer = homeLayer();
   render();
-  if (g.opening) openingBrief();
+  if (g.opening && !midtermOpen()) openingBrief();
 }
 function menuHelp() {
   modal(

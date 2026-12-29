@@ -59,6 +59,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **National mood.** All in `mood.js`. `g.mood` holds the president's approval and the player's stance. `novemberMood()` and `primaryMood()` feed `campaignEffects()`. `persuasion()` shrinks ads and rallies when the mood is against the player. `lateBreak()` moves every state together on Election Day, and polls never show it. `g.presidentParty` carries over between campaigns. Historical challenges and older saves have no `g.mood` and skip all of this.
 
+**Opening midterm.** `launch()` calls `startWithMidterm()`, which sets `g.midterm` and shows `midtermNight()` until `finishMidterm()`. `midterm-data.js` rows line up with the seats in `officials.js`, so change both together. The 2028 real world can use the real results or shift every real margin. Other worlds vote from each state's lean. The result updates `g.offices`, `g.delegateCounts` and `g.mood.approval`. Historical challenges, career starts and older saves skip it.
+
 **Congress.** `downBallot()` in `app.js` elects the whole House, the Senate class due that year from `senateClasses`, and the governors due from `governorYears`. `runOddYears()` holds the odd-year races and tracks them in `g.oddYear`. `openSeats` lists real governors who can’t or won’t run again. Update it as they announce. `catchUpCongress()` runs elections the player skipped, such as the midterm after a loss. `g.congressYear` is the last one held, and is missing from older saves.
 
 **Money policies.** `moneyPolicies` in `expansion.js` holds every option and its effects. `moneyEffect(kind)` adds them up.
