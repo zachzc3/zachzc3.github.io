@@ -1651,8 +1651,11 @@ function breakDeal(d) {
     return;
   }
   const x = g.offices[d.i][d.j];
-  x.walked = true;
-  x.backing = false;
+  // The official who made the deal may have left office since.
+  if (x.name === d.name) {
+    x.walked = true;
+    x.backing = false;
+  }
   g.boost[d.code] =
     (g.boost[d.code] || 0) - d.gain * (general() && d.primary ? 0.5 : 1);
   g.m -= 3;

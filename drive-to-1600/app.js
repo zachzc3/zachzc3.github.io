@@ -2804,6 +2804,7 @@ function settle() {
     startMomentum = g.m,
     startCash = g.cash;
   runWeek();
+  runOddYears(g.year - 1);
   newsRound();
   g.dealAttack = null;
   if (wasGeneral || g.t % 2 === 1) attackDeal();
@@ -3269,8 +3270,9 @@ function seedOffices() {
         });
     return rows.map(([role, name, party], j) => ({
       role,
+      // A member moving up to another office leaves the old seat to a simulated successor.
       name:
-        j && name === rows[0][1]
+        rows.slice(0, j).some((row) => row[1] === name)
           ? officialName(i + 600) + " (simulated successor)"
           : name,
       party,
@@ -3291,13 +3293,13 @@ function officials(i = stateIndex) {
     "Elected officials · " + s.name,
     `<select style="width:100%" onchange="officials(+this.value)">${join(states.map((st, j) => '<option value="' + j + '" ' + (j === i ? "selected" : "") + ">" + st.name + "</option>"))}</select>
  <p><b>${s.name}:</b> ${list.length} officials · ${endorsed} endorsed · ${contacted} in talks${locked ? " · Primary settled" : ""}</p>
- <p>${g.realStart ? 'Starting snapshot from the <a href="https://en.wikipedia.org/wiki/120th_United_States_Congress">incoming 120th Congress</a>, <a href="https://en.wikipedia.org/wiki/2026_United_States_gubernatorial_elections">2026 elections</a> and <a href="https://en.wikipedia.org/wiki/List_of_current_United_States_governors">governors list</a>. December 2026 sources, with later changes simulated.' : "Fictional officeholders generated for this world."} All endorsements, subsequent races and votes are simulated. Minnesota and Tennessee use fictional Senate successors for transitions.</p>
+ <p>${g.realStart ? 'Starting snapshot from the <a href="https://en.wikipedia.org/wiki/120th_United_States_Congress">incoming 120th Congress</a>, <a href="https://en.wikipedia.org/wiki/2026_United_States_gubernatorial_elections">2026 elections</a> and <a href="https://en.wikipedia.org/wiki/List_of_current_United_States_governors">governors list</a>. December 2026 sources, with later changes simulated.' : "Fictional officeholders generated for this world."} All endorsements, subsequent races and votes are simulated. Tennessee’s vacant Senate seat and Kelly Morrison’s old House seat in Minnesota use fictional successors.</p>
  <p>${g.ap} actions left · All negotiations and requests are fictional. Meet once to open talks. Build trust for unconditional support or offer a commitment. Cross-party talks take longer.</p>
  ${button("Review promises", "dealBook()")}
  ${join(
    list.map((x, j) => {
      const t = termsFor(i, j);
-     return `<div class="row line"><span>${portrait(x.name)}<b>${x.name} (${x.party})</b><br>${x.role}${x.role === "Senator" ? " · up in " + nextSenateRace(x.code, j) : ""} · ${x.backing ? "Endorsed in game" : x.walked ? "Withdrew support" : (x.contact || 0) + " / " + (threshold(x) + 1) + " trust"}<p>${t.policy}${t.favor ? " · Aligned pledge" : ""}</p></span>${button(x.contact ? "Negotiate" : "Meet · 1 action", (x.contact ? "offerPanel(" : "meet(") + i + "," + j + ")", locked || !canTalk(x) || (!x.contact && !g.ap))}</div>`;
+     return `<div class="row line"><span>${portrait(x.name)}<b>${x.name} (${x.party})</b><br>${x.role}${x.role.startsWith("House") ? "" : " · up in " + nextRace(x, j)} · ${x.backing ? "Endorsed in game" : x.walked ? "Withdrew support" : (x.contact || 0) + " / " + (threshold(x) + 1) + " trust"}<p>${t.policy}${t.favor ? " · Aligned pledge" : ""}</p></span>${button(x.contact ? "Negotiate" : "Meet · 1 action", (x.contact ? "offerPanel(" : "meet(") + i + "," + j + ")", locked || !canTalk(x) || (!x.contact && !g.ap))}</div>`;
    }),
  )}`,
   );
@@ -3361,49 +3363,96 @@ function congressThrough() {
   if (g.gov) return g.year + (g.termYear > 2 ? 2 : 0);
   return g.done && general() ? g.year : g.year - 2;
 }
-function nextSenateRace(code, j) {
-  let year = Math.max(g.year, congressThrough() + 2);
-  while (!senateUp(code, j, year)) year += 2;
-  return year;
-}
 // Runs any congressional election that the player's own story skipped, such as a midterm after a loss.
 function catchUpCongress(midterm) {
   if (congressThrough() < g.year) downBallot();
   if (midterm && congressThrough() < g.year + 2) downBallot(true);
 }
+// Governors serve four years, except in New Hampshire and Vermont, which vote every two.
+// States not listed here, and the D.C. mayor, vote in midterm years.
+const governorYears = { 0: "DE IN MO MT NC ND NH UT VT WA WV", 1: "NJ VA", 3: "KY LA MS" };
+function governorUp(code, year) {
+  const listed = (k) => governorYears[k].split(" ").includes(code);
+  if (code === "NH" || code === "VT") return year % 2 === 0;
+  return year % 4 === 2 ? ![0, 1, 3].some(listed) : listed(year % 4);
+}
+// Real governors who are term-limited or retiring at their next election, as of December 2026.
+const openSeats = { 2027: "KY MS", 2028: "MT UT", 2030: "AZ AR HI MD NE OR PA" };
+// Virginia never allows two terms in a row.
+const openSeat = (code, year) =>
+  code === "VA" || !!(g.realStart && openSeats[year]?.split(" ").includes(code));
+function seatUp(x, j, year) {
+  if (x.role.startsWith("House")) return year % 2 === 0;
+  if (x.role !== "Senator") return governorUp(x.code, year);
+  // Kelly Morrison's appointment to Amy Klobuchar's seat lasts until a November 2027 election.
+  if (year % 2) return g.realStart && year === 2027 && x.code === "MN" && senateClass("MN", j) === 1;
+  return senateUp(x.code, j, year);
+}
+// Last odd year whose elections were held. Saves from before this field work it out.
+function oddYearThrough() {
+  if (g.oddYear) return g.oddYear;
+  if (g.gov) return g.year + (g.termYear > 2 ? 1 : -1);
+  return g.year - (launchWindow() ? 3 : 1);
+}
+function nextRace(x, j) {
+  let year = Math.min(oddYearThrough() + 2, Math.max(g.year, congressThrough() + 2));
+  while (year <= (year % 2 ? oddYearThrough() : congressThrough()) || !seatUp(x, j, year)) year++;
+  return year;
+}
+// The Democratic share a state gives its down-ballot candidates that year.
+function seatLean(s, year) {
+  const prior = sum(s.cs, (c) => c.d * c.n) / sum(s.cs, (c) => c.n);
+  // Without the player in office, other years follow the state's usual lean.
+  const result = year === g.year || g.gov ? g.final[s.code]?.q : null;
+  const presidential = result ?? (g.p ? 1 - prior : prior);
+  const lean = 0.5 * prior + 0.5 * (g.p ? 1 - presidential : presidential);
+  return lean + (g.gov && year > g.year ? (g.approval - 54) * 0.005 * (g.p ? -1 : 1) : 0);
+}
+function electSeat(x, seat, lean, year) {
+  const [luck, names] = { 0: [0, 0], 1: [7, 131], 2: [5, 87], 3: [9, 173] }[year % 4];
+  const vote =
+    lean +
+    (x.party === "R" ? -0.09 : 0.09) +
+    noise(seat * 11 + luck) * (x.role.startsWith("House") ? 0.56 : 0.32);
+  const flips = vote >= 0.5 === (x.party === "R");
+  if (!flips && !(x.role === "Governor" && openSeat(x.code, year))) return;
+  x.party = flips ? (vote >= 0.5 ? "D" : "R") : x.party;
+  x.name = officialName(seat + 300 + names);
+  x.walked = false;
+  x.contact = 0;
+  x.backing = false;
+}
+function runOddYears(through) {
+  for (let year = oddYearThrough() + 2; year <= through; year += 2) {
+    const winners = [];
+    let seat = 0;
+    states.forEach((s, i) =>
+      g.offices[i].forEach((x, j) => {
+        const n = seat++;
+        if (!seatUp(x, j, year)) return;
+        electSeat(x, n, seatLean(s, year), year);
+        winners.push(`${s.name}${x.role === "Senator" ? " Senate" : ""}: ${x.name} (${x.party})`);
+      }),
+    );
+    g.oddYear = year;
+    const report = "Off-year elections · " + winners.join(" · ");
+    g.history.push(year + " · " + report);
+    g.clips.unshift(["Nov " + year, "Election results", report]);
+  }
+}
 function downBallot(midterm = false) {
-  g.congressYear = g.year + (midterm ? 2 : 0);
+  const year = g.year + (midterm ? 2 : 0);
+  runOddYears(year - 1);
+  g.congressYear = year;
   let n = 0;
   g.legislators = [];
   for (let [i, s] of states.entries()) {
-    let prior = sum(s.cs, (c) => c.d * c.n) / sum(s.cs, (c) => c.n);
-    // A midterm without the player in office follows the state's usual lean.
-    let presidential =
-      (midterm && !g.gov ? null : g.final[s.code]?.q) ?? (g.p ? 1 - prior : prior);
-    let lean = 0.5 * prior + 0.5 * (g.p ? 1 - presidential : presidential);
-    if (midterm && g.gov) lean += (g.approval - 54) * 0.005 * (g.p ? -1 : 1);
+    const lean = seatLean(s, year);
     for (let [j, x] of g.offices[i].entries()) {
       let seat = n++;
       let house = x.role.startsWith("House"),
         senate = x.role === "Senator";
-      let up =
-        house ||
-        (senate
-          ? senateUp(s.code, j, g.congressYear)
-          : !!(i % 2) === midterm);
-      if (up) {
-        const vote =
-          lean +
-          (x.party === "R" ? -0.09 : 0.09) +
-          noise(seat * 11 + (midterm ? 5 : 0)) * (house ? 0.56 : 0.32);
-        if (vote >= 0.5 === (x.party === "R")) {
-          x.party = vote >= 0.5 ? "D" : "R";
-          x.name = officialName(seat + 300 + (midterm ? 87 : 0));
-          x.walked = false;
-          x.contact = 0;
-          x.backing = false;
-        }
-      }
+      if (seatUp(x, j, year)) electSeat(x, seat, lean, year);
       if (house || senate)
         g.legislators.push({ ...x, lean: Math.random(), loyal: Math.random() });
     }
@@ -3429,6 +3478,7 @@ function advance() {
   clearToast(true);
   if (launchWindow()) {
     runWeek();
+    runOddYears(g.year - 1);
     g.firstReleases = true;
     if (layer === 2) layer = 1;
     g.ap = g.staff.includes(0) ? 5 : 4;
@@ -3990,6 +4040,7 @@ function legislate(choice) {
     0,
     100,
   );
+  if (y === 1 || y === 3) runOddYears(g.year + y);
   if (y === 2) {
     downBallot(true);
     text += " · Midterms " + g.house + " House / " + g.senators + " Senate";

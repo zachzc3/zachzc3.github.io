@@ -165,7 +165,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 11, "Expected 11 versioned assets in index.html");
+  assert.equal(matches.length, 12, "Expected 12 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -595,7 +595,8 @@ test("Senate seats follow the real classes, including after a loss", () => {
   assert.ok(up(2028).includes("Mark Kelly") && !up(2028).includes("Ruben Gallego"));
   assert.ok(up(2030).includes("Ruben Gallego") && !up(2030).includes("Mark Kelly"));
   assert.ok(up(2032).includes("Mary Peltola") && !up(2032).includes("Lisa Murkowski"));
-  assert.equal(c.eval('nextSenateRace("AZ", 1) + " " + nextSenateRace("AZ", 2)'), "2030 2028");
+  c.eval('function next(code, j) { return nextRace(g.offices[codes.indexOf(code)][j], j); }');
+  assert.equal(c.eval('next("AZ", 1) + " " + next("AZ", 2)'), "2030 2028");
   assert.equal(c.eval('g.offices.every((l) => l.filter((x) => x.role === "Senator").length === (l[0].code === "DC" ? 0 : 2))'), true);
 
   // Only the seats that are up can change hands.
@@ -617,10 +618,49 @@ test("Senate seats follow the real classes, including after a loss", () => {
   // A full term as president holds each election once.
   c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) legislate(2); cycle()");
   assert.equal(elections(), "2028 2030");
-  assert.equal(c.eval('nextSenateRace("AZ", 2)'), 2034);
+  assert.equal(c.eval('next("AZ", 2)'), 2034);
   // An older save from the second half of a term doesn't repeat its midterm.
   c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); legislate(2); legislate(2); delete g.congressYear; cycle()");
   assert.equal(elections(), "2028 2030");
+});
+
+test("Governors follow each state's real election year", () => {
+  const c = loadGame();
+  c.eval("function begin(config = {}) { start(0, 0, 0, 15, 0, 0, 1, 1, false, config); } function gov(code) { return g.offices[codes.indexOf(code)][0]; }");
+  c.eval("begin()");
+  const up = (year) => c.eval(`codes.filter((s) => s !== "DC" && governorUp(s, ${year})).join(" ")`);
+  assert.deepEqual([2027, 2028, 2029, 2030, 2031, 2032].map((y) => up(y).split(" ").length), [3, 11, 2, 36, 3, 11]);
+  assert.equal(up(2027), "KY LA MS");
+  assert.equal(up(2028), "DE IN MO MT NH NC ND UT VT WA WV");
+  assert.equal(up(2029), "NJ VA");
+  assert.equal(c.eval('["KY","NC","VA","AZ","NH"].map((s) => nextRace(gov(s), 0)).join(" ")'), "2027 2028 2029 2030 2028");
+  assert.equal(c.eval('nextRace(g.offices[codes.indexOf("MN")][1], 1)'), 2027);
+  assert.equal(c.eval('g.offices[codes.indexOf("MN")][1].name'), "Kelly Morrison");
+  assert.equal(c.eval('g.offices[codes.indexOf("MN")].filter((x) => x.name === "Kelly Morrison").length'), 1);
+
+  // The 2027 races settle when the launch turn ends, and only those seats can change.
+  c.eval("var before = g.offices.map((l) => l.map((x) => x.name)); advance()");
+  assert.equal(c.eval("g.oddYear"), 2027);
+  assert.notEqual(c.eval('gov("KY").name'), "Andy Beshear", "A term-limited governor can't win again");
+  assert.equal(c.eval('g.offices.flatMap((l, i) => l.filter((x, j) => x.name !== before[i][j] && !seatUp(x, j, 2027))).length'), 0);
+  assert.equal(c.eval('nextRace(gov("KY"), 0)'), 2031);
+  assert.equal(c.eval('nextRace(g.offices[codes.indexOf("MN")][1], 1)'), 2030);
+
+  const odd = () => c.eval('g.history.filter((h) => h.includes("Off-year elections")).map((h) => h.slice(0, 4)).join(" ")');
+  c.eval("g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) legislate(2)");
+  assert.equal(odd(), "2027 2029 2031");
+  assert.notEqual(c.eval('gov("VA").name'), "Abigail Spanberger");
+  c.eval("cycle(); advance()");
+  assert.equal(odd(), "2027 2029 2031", "The next launch doesn't repeat 2031");
+  // Out of office, the skipped races are held once.
+  c.eval("begin(); advance(); g.done = true; cycle(); advance()");
+  assert.equal(odd(), "2027 2029 2031");
+  // A broken deal doesn't fall on the official's successor.
+  c.eval("begin(); var ky = codes.indexOf('KY'), x = gov('KY'); x.contact = 9; signDeal(ky, 0, 1); advance(); breakDeal(commitments()[0])");
+  assert.equal(c.eval("commitments()[0].name + commitments()[0].broken + !!x.walked"), "Andy Beshear" + "true" + "false");
+  // An older save already past launch doesn't replay 2027.
+  c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
+  assert.equal(odd(), "");
 });
 
 test("How to play works from the main menu before a campaign exists", () => {
