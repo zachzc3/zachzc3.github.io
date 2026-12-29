@@ -2836,7 +2836,7 @@ function settle() {
     startMomentum = g.m,
     startCash = g.cash;
   closeSurprise();
-  runWeek();
+  const weekLine = runWeek();
   runOddYears(g.year - 1);
   newsRound();
   driftMood();
@@ -2870,6 +2870,7 @@ function settle() {
     exit: "",
     rivalAd: "",
     answered: "",
+    week: weekLine,
     eventLabel: "",
     eventDelta: 0,
     softened: false,
@@ -3106,6 +3107,7 @@ function showTurnRecap() {
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
+    r.week ? `<div class=recapNote><b>Your rallies:</b> ${r.week}</div>` : "",
     r.answered ? `<div class="recapNote bad"><b>Rivals answer you:</b> ${r.answered}</div>` : "",
     r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +2.5 points there.</div>` : "",
     r.blocs ? `<div class=recapNote><b>Your coalition:</b> ${r.blocs}</div>` : "",
@@ -3535,12 +3537,13 @@ function downBallot(midterm = false) {
 function advance() {
   clearToast(true);
   if (launchWindow()) {
-    runWeek();
+    const weekLine = runWeek();
     runOddYears(g.year - 1);
     g.firstReleases = true;
     if (layer === 2) layer = 1;
     g.ap = g.staff.includes(0) ? 5 : 4;
     render();
+    if (weekLine) showToast("Your rallies: " + weekLine);
     return;
   }
   if (g.done) return nextChapter();

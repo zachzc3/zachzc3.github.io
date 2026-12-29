@@ -729,6 +729,51 @@ test("Rivals plan ahead, answer you, attack the leader and scale with difficulty
   assert.ok(c.eval("b - g.boost[code]") > 0.008);
 });
 
+test("Weekly plan rallies use the same venues, weather and fatigue as ones you hold", () => {
+  const random = Math.random;
+  const c = loadGame();
+  const begin = () => c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); render = () => {}; g.t = 12; g.rival = 'Jordan Reed'; g.cash = scaleCash(90000); g.ap = 9; g.m = 0; g.fatigue = 0; g.boost = {}; g.rallied = null; g.plans = []; choose(codes.indexOf('OH')); county = -1; rallyStorm = () => false; g.lastStop = codes.indexOf('OH')");
+  begin();
+  Math.random = () => 0.5;
+  // Same venue, same state: the plan and a rally you hold give the same cost, support, momentum and fatigue.
+  const state = "[(g.boost.OH || 0).toFixed(6), g.m, g.fatigue, g.cash, g.ap].join()";
+  for (const v of [0, 1, 2]) {
+    begin();
+    c.eval(`holdRally(${v})`);
+    const held = c.eval(state);
+    begin();
+    c.eval(`openWeek(); draftWeek(0, { venue: ${v} }); bookSlot(0); runWeek()`);
+    assert.equal(c.eval(state), held, "Venue " + v);
+  }
+  // Canceling returns the action and the cost.
+  begin();
+  const before = c.eval("g.cash + ',' + g.ap");
+  c.eval("openWeek(); draftWeek(0, { venue: 2 }); bookSlot(0); unschedule(0)");
+  assert.equal(c.eval("g.cash + ',' + g.ap"), before);
+  // The plan's fatigue is what you end up with, and the warning counts it.
+  c.eval("for (const s of [0, 2, 4]) { draftWeek(s, { venue: 1 }); bookSlot(s); }");
+  assert.equal(c.eval("weekFatigue()"), 6);
+  assert.match(c.eval("turnNote()"), /Tired: costs up to 1 momentum/);
+  assert.match(c.eval("runWeek()"), /at the fairgrounds in Ohio.*at the fairgrounds in Ohio.*at the fairgrounds in Ohio/);
+  assert.equal(c.eval("g.fatigue + ',' + g.plans.length"), "6,0");
+  // A repeat stop draws fewer people, as it does for rallies you hold.
+  assert.equal(c.eval("g.rallied.states.join()"), "OH,OH,OH");
+  // Rest later in the week works off the rallies before it.
+  assert.equal(c.eval("g.fatigue = 0; weekFatigue([{ slot: 6, job: 4, i: g.lastStop }, { slot: 0, job: 0, i: g.lastStop, venue: 2 }])"), 0);
+  // The numbers on the activity cards are the ones applied.
+  for (const [job, key] of [[1, "+(g.boost.OH * 100).toFixed(1)"], [5, "+(g.boost.OH * 100).toFixed(1)"], [7, "+(g.boost.OH * 100).toFixed(1)"], [2, "g.m"]]) {
+    begin();
+    c.eval(`while (noise(g.t * 71) < -0.38) g.seed++; var said = taskNote(${job}); g.plans = [{ slot: 0, job: ${job}, i: codes.indexOf('OH'), cost: 0 }]; runWeek()`);
+    assert.equal(parseFloat(c.eval("said")), c.eval(key), "Activity " + job);
+  }
+  begin();
+  // Days differ in weather, and bookings from older saves count as fairgrounds.
+  assert.ok(c.eval("new Set([0, 1, 2, 3, 4, 5, 6].map((d) => rallyForecast(states[stateIndex], d).chance)).size") > 1);
+  c.eval("g.plans = [{ slot: 0, job: 0, i: stateIndex, cost: 100 }]; planner(0); settle()");
+  assert.match(c.eval("g.lastRecap.week"), /fairgrounds in Ohio/);
+  Math.random = random;
+});
+
 test("Two rallies a turn is sustainable and more wears you down", () => {
   const c = loadGame();
   // Adds fatigue each turn, settles, and returns the fatigue and momentum lost along the way.

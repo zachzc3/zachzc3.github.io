@@ -69,7 +69,7 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Focus groups.** All in `focus.js`, using the voter groups from `staff.js`. `g.focus` holds each group’s readings and the messages running. `focusTruth()` is the hidden answer and must never be shown before a message has run for a turn. `messageSupport()` feeds `model()`.
 
-**Rallies.** All in `rally.js`. `rallyInterest()` estimates who wants to come, `rallyResult()` turns a crowd into support and momentum, and `rallyDesk()` shows the range. Results are random, so rallies clear Undo. Rallies booked in the weekly plan still use the simpler rule in `runWeek()`.
+**Rallies.** All in `rally.js`. `rallyInterest()` estimates who wants to come, `rallyResult()` turns a crowd into support and momentum, and `rallyDesk()` shows the range. Results are random, so rallies clear Undo. `rallyNow()` applies the result, both for rallies you hold and for those booked in the weekly plan (`runWeek()`), which also have a forecast for each day. `weekFatigue()` works out what a plan will cost before the turn ends.
 
 **October surprise.** All in `surprise.js`. `strikeSurprise()` runs as each fall turn begins, `surpriseOptions()` lists the responses, and `surpriseSupport()` feeds the November model. Stories are only about the player or a fictional opponent, never a real official. No assassination attempts.
 

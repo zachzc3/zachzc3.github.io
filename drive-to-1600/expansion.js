@@ -205,13 +205,81 @@ const tasks = [
   "Flight",
   "Policy speech",
 ];
+const taskCost = (job, venue = 1) => (job === 0 ? venueCost(venue) : genCash([100, 50, 75, 0, 0, 60, 120, 90][job], 2));
+// The activity, place and venue picked in the weekly plan but not booked yet.
+let weekDraft = { job: 0, venue: 1, i: null };
+// Opens on the first free slot with the state you’re looking at.
+function openWeek() {
+  weekDraft = { job: 0, venue: 1, i: stateIndex };
+  let slot = 0;
+  while (slot < 20 && g.plans.some((p) => p.slot === slot)) slot++;
+  planner(slot);
+}
+function draftWeek(slot, change) {
+  Object.assign(weekDraft, change);
+  planner(slot);
+  $("#slotForm")?.scrollIntoView?.({ block: "start" });
+}
+// Fatigue once this turn's bookings are done, before a night's rest.
+function weekFatigue(plans = g.plans) {
+  let n = g.fatigue,
+    last = g.lastStop ?? g.origin,
+    prev = null;
+  for (const p of plans.slice().sort((a, b) => a.slot - b.slot)) {
+    // Leaving an open slot between distant stops avoids travel fatigue.
+    if (distance(last, p.i) > 230 && p.job !== 6 && prev != null && p.slot - prev === 1) n += 2;
+    last = p.i;
+    prev = p.slot;
+    if (p.job === 6) continue;
+    if (p.job === 4) n = Math.max(0, n - 6);
+    else n += p.job === 0 ? venues[p.venue ?? 1].fatigue : Math.max(0, 2 - skill(6));
+  }
+  return n;
+}
+// A second stop in one state draws a smaller crowd, so count the ones booked earlier in the week.
+const ralliesBefore = (i, slot) => g.plans.filter((p) => p.job === 0 && p.i === i && p.slot < slot).length;
+function weekVenues(slot, i) {
+  const s = states[i],
+    { chance, kind } = rallyForecast(s, Math.floor(slot / 3)),
+    interest = rallyInterest(s, null) * rallyRules.repeat ** ralliesBefore(i, slot);
+  return `<p><b>${Math.round(chance * 100)}% chance of ${kind}</b> in ${s.name} on ${weekday[Math.floor(slot / 3)]}, which would halve an outdoor crowd. Other days have their own forecast.</p>
+ <div class=venues>${join(
+   venues.map((venue, v) => {
+     const low = rallyResult(v, s, null, interest * (1 - rallyRules.luck)),
+       high = rallyResult(v, s, null, interest * (1 + rallyRules.luck)),
+       span = low.crowd === high.crowd ? fmt(high.crowd) : `${fmt(Math.round(low.crowd / 50) * 50)}–${fmt(Math.round(high.crowd / 50) * 50)}`,
+       gains = [low, high].map((x) => (x.gain * 100).toFixed(1));
+     return `<button type=button class="venue weekPick" aria-pressed="${weekDraft.venue === v}" onclick="draftWeek(${slot}, { venue: ${v} })"><b>${venue.name} · ${money(venueCost(v))}</b><small>${venue.note} · Holds ${fmt(venue.seats)}</small><span>Likely crowd ${span}</span><span class=good>${gains[0] === gains[1] ? gains[1] : gains.join("–")} points statewide</span>${venue.news ? `<span>${plusMinus(venue.news, 0)} momentum if full, ${plusMinus(-venue.news, 0)} if under half</span>` : "<span>Too small to make national news</span>"}<span>Fatigue +${venue.fatigue}</span></button>`;
+   }),
+ )}</div>`;
+}
+// Points in the state from each activity with a set gain, before any rain.
+const weekGain = (job) => ({ 1: 1 + 0.4 * skill(4), 5: 1.7, 7: 1 + 0.5 * skill(2) })[job] || 0;
+const weekInterview = () => skill(5) + g.settings[3] + (g.trait === 3 ? 1 : 0);
+function taskNote(job) {
+  const tire = Math.max(0, 2 - skill(6)),
+    fatigue = tire ? ` · Fatigue +${tire}` : "";
+  if (job === 0) return "Pick a venue. Crowds vary";
+  if (job === 2) return `${plusMinus(weekInterview(), 0)} momentum${fatigue}`;
+  if (job === 3) return `Raises ${money(fundraiserTake())}, +0.5 points${fatigue}`;
+  if (job === 4) return "Removes 6 fatigue";
+  if (job === 6) return "Avoids travel fatigue";
+  return `+${weekGain(job).toFixed(1)} points${fatigue}`;
+}
+const fundraiserTake = () => Math.round(genCash(550 + 100 * skill(3), 4) * sigFundBonus());
 function planner(slot = 0) {
+  if (!states[weekDraft.i]) weekDraft.i = stateIndex;
   let plan = g.plans.find((x) => x.slot === slot),
     maxAp = g.staff.includes(0) ? 5 : 4;
+  const { job, venue, i } = weekDraft,
+    tired = weekFatigue(),
+    next = plan ? tired : weekFatigue([...g.plans, { slot, job, i, venue }]),
+    price = taskCost(job, venue),
+    warn = fatigueNote(next);
   modal(
     "Campaign week",
     `<div class=sharedPoolNote><b>Shared action pool:</b> ${g.ap} / ${maxAp} actions left this turn${g.plans.length ? " (" + g.plans.length + " booked below)" : ""}. Weekly plan slots and instant HQ actions share the same budget.</div>
- <p>${dates[g.t]} · ${money(g.cash)} · Fatigue ${g.fatigue}</p>
+ <p>${dates[g.t]} · ${money(g.cash)} · Fatigue ${g.fatigue}${g.plans.length ? `, or ${tired} after this plan` : ""}${fatigueNote(tired) ? ` · <b class=tiredNote>Tired: ${fatigueNote(tired)}</b>` : ""}</p>
  <div class=week><b></b>${join(dayParts.map((n) => "<small>" + n + "</small>"))}${join(
    weekday.map(
      (day, d) =>
@@ -225,6 +293,7 @@ function planner(slot = 0) {
            return (
              '<button class="' +
              (slot === z ? "selected" : "") +
+             `" aria-label="${day} ${dayParts[h].toLowerCase()}, ${p ? tasks[p.job] + " in " + states[p.i].name : "open"}` +
              '" onclick="planner(' +
              z +
              ')">' +
@@ -235,23 +304,27 @@ function planner(slot = 0) {
        ),
    ),
  )}</div>
- <h3>${weekday[Math.floor(slot / 3)]} · ${dayParts[slot % 3]}</h3>
+ <div id=slotForm><h3>${weekday[Math.floor(slot / 3)]} · ${dayParts[slot % 3]}</h3>
  ${
    plan
-     ? button("Cancel & refund", "unschedule(" + slot + ")")
-     : `<div class=options><label>Activity<select id=task>${options(tasks)}</select></label><label>Location<select id=where>${options(
+     ? `<p>${plan.job === 0 ? venues[plan.venue ?? 1].name + " rally" : tasks[plan.job]} in ${states[plan.i].name}${plan.cost ? " · " + money(plan.cost) : ""}</p>${button("Cancel & refund", "unschedule(" + slot + ")")}`
+     : `<label class=weekWhere>Location <select id=where onchange="draftWeek(${slot}, { i: this.selectedIndex })">${options(
          states.map((s) => s.name),
-         stateIndex,
-       )}</select></label></div>${button("Book slot", "bookSlot(" + slot + ")", !g.ap || g.done || g.watch)}`
+         i,
+       )}</select></label><div class=weekTasks>${join(
+         tasks.map(
+           (name, k) =>
+             `<button type=button class=weekPick aria-pressed="${job === k}" onclick="draftWeek(${slot}, { job: ${k} })"><b>${name}</b><small>${k === 0 ? "From " + money(venueCost(0)) : taskCost(k) ? money(taskCost(k)) : "Free"}</small><span>${taskNote(k)}</span></button>`,
+         ),
+       )}</div>${job === 0 ? weekVenues(slot, i) : ""}${warn ? `<p class=tiredNote>This would bring you to ${next} fatigue, which ${warn}.</p>` : ""}${button(`Book ${job === 0 ? venues[venue].name.toLowerCase() + " rally" : tasks[job].toLowerCase()} · ${price ? money(price) : "Free"}`, "bookSlot(" + slot + ")", !g.ap || g.done || g.watch)}`
  }
- <div id=conflict></div><p>Rallies cost ${money(genCash(100, 2))}, town halls ${money(genCash(50, 2))}, interviews ${money(genCash(75, 2))}, canvassing ${money(genCash(60, 2))} and policy speeches ${money(genCash(90, 2))}. Flights cost ${money(genCash(120, 2))}. Rest and local fundraisers (+${money(genCash(550, 4))} and +0.5 pts in that state) are free. Leave an open slot for long trips or fly to avoid travel fatigue. The itinerary runs before ballots close.</p>`,
+ <div id=conflict role=alert></div></div><p>Leave an open slot for long trips or fly to avoid travel fatigue. The itinerary runs before ballots close. Heavy rain halves about 1 in 8 town halls, canvasses and speeches. Rally results show in your turn report.</p>`,
   );
 }
 function bookSlot(slot) {
   if (!g.ap || g.done || g.watch || g.plans.some((x) => x.slot === slot)) return;
-  let job = $("#task").selectedIndex,
-    i = $("#where").selectedIndex,
-    cost = genCash([100, 50, 75, 0, 0, 60, 120, 90][job], 2);
+  const { job, venue, i } = weekDraft,
+    cost = taskCost(job, venue);
   let conflict = g.plans.some(
     (p) =>
       Math.abs(slot - p.slot) === 1 &&
@@ -271,7 +344,7 @@ function bookSlot(slot) {
         : "That primary has ended.";
     return;
   }
-  g.plans.push({ slot, job, i, cost });
+  g.plans.push({ slot, job, i, cost, ...(job === 0 && { venue }) });
   g.cash -= cost;
   g.ap--;
   render();
@@ -289,48 +362,38 @@ function unschedule(slot) {
   render();
   planner(slot);
 }
+// Runs the week's bookings and returns a line about the rallies.
 function runWeek() {
-  let last = g.lastStop ?? g.origin,
-    prevSlot = null;
+  let last = g.lastStop ?? g.origin;
+  const rallies = [];
+  g.fatigue = weekFatigue();
   for (let p of g.plans.sort((a, b) => a.slot - b.slot)) {
     let key = codes[p.i],
-      job = p.job,
-      far = distance(last, p.i) > 230;
-    // Leaving an open slot between distant stops avoids travel fatigue.
-    if (far && job !== 6 && prevSlot != null && p.slot - prevSlot === 1)
-      g.fatigue += 2;
+      job = p.job;
     last = p.i;
-    prevSlot = p.slot;
-    if (job === 6) continue;
-    if (job === 4) {
-      g.fatigue = Math.max(0, g.fatigue - 6);
+    if (job === 6 || job === 4) continue;
+    if (job === 0) {
+      const r = rallyNow(p.venue ?? 1, states[p.i], null, Math.floor(p.slot / 3));
+      rallies.push(`${fmt(r.crowd)} at the ${venues[p.venue ?? 1].name.toLowerCase()} in ${states[p.i].name}${r.storm ? ` despite ${r.storm}` : ""}, ${plusMinus(r.gain * 100, 1)} points${r.news ? ` and ${plusMinus(r.news, 0)} momentum` : ""}`);
       continue;
     }
     if (job === 3) {
-      g.cash += Math.round(genCash(550 + 100 * skill(3), 4) * sigFundBonus());
+      g.cash += fundraiserTake();
       g.boost[key] = (g.boost[key] || 0) + 0.005;
     }
-    if (job === 2) g.m += skill(5) + g.settings[3] + (g.trait === 3 ? 1 : 0);
-    if ([0, 1, 5, 7].includes(job)) {
-      let gain =
-        job === 0
-          ? 1.4 + 0.45 * skill(0)
-          : job === 1
-            ? 1 + 0.4 * skill(4)
-            : job === 5
-              ? 1.7
-              : 1 + 0.5 * skill(2);
-      if (job === 0) gain *= persuasion();
+    if (job === 2) g.m += weekInterview();
+    if ([1, 5, 7].includes(job)) {
+      let gain = weekGain(job);
       if (noise(g.t * 71 + p.slot) < -0.38) {
         gain *= 0.5;
         g.news.push("Heavy rain cut attendance in " + key);
       }
       g.boost[key] = (g.boost[key] || 0) + gain / 100;
     }
-    g.fatigue += Math.max(0, 2 - skill(6));
   }
   g.lastStop = last;
   g.plans = [];
+  return rallies.length ? rallies.join(". ") + "." : "";
 }
 const outlets = [
   "Civic Wire",
@@ -722,7 +785,7 @@ function moreTools() {
     hqItem("Encyclopedia", "1788–2024 presidential election archive", "encyclopedia()"),
   ].join("");
   return `<div class=desk>
-    <button class=hqPrimary onclick="planner()">Weekly plan · ${g.plans.length}</button>
+    <button class=hqPrimary onclick="openWeek()">Weekly plan · ${g.plans.length}</button>
     ${hasCrisis ? `<button class=hqAlert onclick="newsroom()">● Breaking news</button>` : ""}
     ${needBallot ? `<button class=hqAlert onclick="ballotDesk()">File for ballot</button>` : ""}
     ${g.watch && !g.done ? `<button onclick="simulate()">Simulate race</button>` : ""}
