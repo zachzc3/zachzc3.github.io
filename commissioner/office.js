@@ -270,8 +270,8 @@ function tvSVG(eraId,G,S,hasRecap,staffTier){
  const media=mediaOf(G.cal(S.season));
  if(media.kind!=='tv')return oldMediaSVG(media.kind,G,S,hasRecap,staffTier);
  const lastChamp=S.champs.at(-1);
- const line1=hasRecap&&S.report?.champs?.at(-1)?S.report.champs.at(-1).n:S.tvDeal?S.tvDeal.net:lastChamp?lastChamp.n:`${G.L.name} NETWORK`;
- const line2=hasRecap?'NEW SEASON RECAP':S.tvDeal?`DEAL: $${S.tvDeal.annual}M/YR · TV ${Math.round(Math.min(100,S.tv))}`:`${G.tvOffers(S).length?'NO NETWORK DEAL':'NO NETWORKS YET'} · REACH ${Math.round(Math.min(100,S.tv))}`;
+ const line1=S.cover?.year===S.season?S.cover.lead:lastChamp?lastChamp.n:S.tvDeal?S.tvDeal.net:`${G.L.name} NETWORK`;
+ const line2=S.cover?.year===S.season?'BREAKING NEWS':lastChamp?'DEFENDING CHAMPIONS':hasRecap?'NEW SEASON RECAP':S.tvDeal?`DEAL: $${S.tvDeal.annual}M/YR · TV ${Math.round(Math.min(100,S.tv))}`:`${G.tvOffers(S).length?'NO NETWORK DEAL':'NO NETWORKS YET'} · REACH ${Math.round(Math.min(100,S.tv))}`;
  if(eraId==='classic')return `<g>
   <line x1="1040" y1="126" x2="996" y2="78" stroke="#9aa7b8" stroke-width="3" stroke-linecap="round"/>
   <line x1="1062" y1="126" x2="1106" y2="74" stroke="#9aa7b8" stroke-width="3" stroke-linecap="round"/>
@@ -316,7 +316,7 @@ function tvSVG(eraId,G,S,hasRecap,staffTier){
 function oldMediaSVG(kind,G,S,hasRecap,staffTier){
  const reach=Math.round(Math.min(100,S.tv)),champ=S.champs.at(-1),trim=staffTier>=2?'#d5a74a':'#2c170b';
  const line1=champ&&(hasRecap||!S.tvDeal)?champ.n:S.tvDeal?S.tvDeal.net:`${G.L.name} ${kind==='wire'?'WIRE':'ON THE AIR'}`;
- const line2=hasRecap?'NEW SEASON RECAP':S.tvDeal?`$${S.tvDeal.annual}M/YR · REACH ${reach}`:`MEDIA REACH ${reach}`;
+ const line2=S.cover?.year===S.season?'BREAKING NEWS':champ?'DEFENDING CHAMPIONS':hasRecap?'NEW SEASON RECAP':S.tvDeal?`$${S.tvDeal.annual}M/YR · REACH ${reach}`:`MEDIA REACH ${reach}`;
  if(kind==='wire')return `<g>
   <rect x="938" y="140" width="146" height="156" rx="5" fill="#5e371f" stroke="${trim}" stroke-width="3"/>
   <rect x="948" y="150" width="126" height="120" rx="2" fill="#26352e"/>
@@ -405,6 +405,7 @@ function officeRoomSVG(ctx){
    <rect x="20" y="54" width="178" height="248" rx="6" fill="#3d2517" stroke="${staffTier>=2?'#c5963a':'#22130b'}" stroke-width="3"/>
    <rect x="32" y="66" width="154" height="224" fill="url(#skyGrad)"/>
    ${citySkylineSVG(S.hq,era.id,yrNum)}
+   ${yrNum%3===0?Array.from({length:38},(_,i)=>`<circle class="snow" cx="${39+i*47%136}" cy="${75+i*31%180}" r="1.7" fill="white" style="animation-delay:-${i%5}s"/>`).join(''):''}
    <line x1="109" y1="66" x2="109" y2="290" stroke="#3d2517" stroke-width="4.5"/>
    <line x1="32" y1="178" x2="186" y2="178" stroke="#3d2517" stroke-width="4.5"/>
    <rect x="14" y="298" width="190" height="10" rx="3" fill="#5b3823"/>
@@ -480,7 +481,7 @@ function officeRoomSVG(ctx){
    <line x1="46" y1="368" x2="1154" y2="368" stroke="${staffTier>=2?'#d5a74a':'#96623d'}" stroke-width="${staffTier>=2?'4':'3'}"/>
    <rect x="0" y="594" width="1200" height="56" fill="#25140b"/>
    ${staffTier>=3?`<line x1="0" y1="595" x2="1200" y2="595" stroke="#d5a74a" stroke-width="2.5" opacity=".7"/>`:''}
-   <rect x="348" y="394" width="496" height="194" rx="10" fill="var(--blotter)" stroke="${staffTier>=2?'#c5963a':'#10291c'}" stroke-width="3"/>
+   <rect x="348" y="394" width="496" height="194" rx="10" fill="${S.decor==='navy'?'#193348':S.decor==='wine'?'#66313a':'var(--blotter)'}" stroke="${staffTier>=2?'#c5963a':'#10291c'}" stroke-width="3"/>
    <rect x="358" y="404" width="476" height="174" rx="6" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="1.5" stroke-dasharray="6 4"/>
    <!-- Banker's lamp -->
    <circle cx="364" cy="396" r="88" fill="url(#lampGlow)"/>
@@ -533,7 +534,7 @@ function officeRoomSVG(ctx){
     <rect x="544" y="430" width="112" height="110" rx="2" fill="#f9f5ea"/>
     <line x1="552" y1="448" x2="648" y2="448" stroke="#222" stroke-width="2.5"/>
     <text x="600" y="443" text-anchor="middle" fill="#1c2028" font-family="Georgia,serif" font-size="9.5" font-weight="700">SPORTS DAILY</text>
-    <rect x="552" y="456" width="96" height="12" rx="2" fill="#232833"/>
+    <text x="600" y="465" font-family="Georgia" text-anchor="middle" font-size="8" font-weight="bold" textLength="94" lengthAdjust="spacingAndGlyphs" fill="#232833">${esc(G.pressEdition(S).lead.slice(0,25))}</text>
     <rect x="552" y="476" width="44" height="34" rx="2" fill="#c7c0ae"/>
     <rect x="602" y="476" width="46" height="6" rx="1" fill="#8b929e"/>
     <rect x="602" y="486" width="46" height="6" rx="1" fill="#adb4bf"/>
@@ -634,7 +635,7 @@ function stationDock(ctx){
 
  const items=[
   {id:'calendar',k:'Wall',title:`${yr} Calendar`,sub:totalLeft?`${totalLeft} on schedule`:'Ready to play',pill:totalLeft?`${totalLeft}`:'Ready',pillCls:totalLeft?'':'ok',urgent:false},
-  {id:'phone',k:'Desk',title:'Owners Phone',sub:calls?`${calls} ringing`:`${S.callsLeft??2} calls left`,pill:calls?`${calls}`:'',pillCls:'',urgent:calls>0},
+  {id:'phone',k:'Desk',title:'Owners Phone',sub:calls?`${calls} pending`:`${S.callsLeft??2} calls left`,pill:calls?`${calls}`:'',pillCls:'',urgent:calls>0},
   {id:'hotline',k:'Red Line',title:`${rivalName} Hotline`,sub:S.rival?`Str ${Math.round(S.rival.str)} · ${S.rival.teams.length} clubs`:'Rival watch',pill:S.rival?(hot?'LIVE':`${S.rival.teams.length}`):'Watch',pillCls:S.rival?'':'gold',urgent:!!S.rival},
   {id:'map',k:'Wall',title:`${G.L.name} Map`,sub:`${G.teams(S).length} clubs · Enemies`,pill:bids?`${bids} bids`:'',pillCls:'gold',urgent:false},
   {id:'tv',k:'Credenza',title:mediaOf(G.cal(S.season)).title,sub:S.tvDeal?`${S.tvDeal.net}`:canDeal?'Negotiate a deal':'Recap & standings',pill:freshRecap?'Recap':(canDeal?'Deal':''),pillCls:freshRecap?'info':'gold',urgent:false},
@@ -725,6 +726,7 @@ function renderPhoneBody(ctx){
     <span class="era-tag">${esc(t.city)}</span>
    </div>
    <p class="sm mut" style="margin-top:4px">${homeLine(t)}</p>
+   ${ownerCard(t,live)}
    <div class="quote-bubble">${esc(mood.line)}</div>
    ${lastCallMsg&&lastCallMsg.id===t.id?`<div class="call-result">${esc(lastCallMsg.say)}</div>`:''}
    <div class="facts">
@@ -756,9 +758,9 @@ function renderPhoneBody(ctx){
  }
 
  const shareOpt=G.OFFICE.share;
- return `${pendingIncoming.length?`<div style="margin-bottom:16px"><span class="kicker" style="color:var(--bad)">Incoming ${G.L.name} owner calls · ${pendingIncoming.length} ringing</span><div style="margin-top:8px">${pendingIncoming.map(({it,idx})=>inboxCard(it,idx)).join('')}</div></div>`:''}
+ return `${pendingIncoming.length?`<div style="margin-bottom:16px"><span class="kicker" style="color:var(--bad)">Pending decisions · ${G.L.name} owner calls · ${pendingIncoming.length} ringing</span><div style="margin-top:8px">${pendingIncoming.map(({it,idx})=>inboxCard(it,idx)).join('')}</div></div>`:''}
  <div class="row" style="justify-content:space-between;margin-bottom:10px">
-  <div><span class="kicker">${G.L.name} Owner Switchboard · ${G.slab(S.season)}</span><p class="sm mut" style="margin:2px 0 0">Dial any ${G.L.name} owner (${callsLeft} personal ${callsLeft===1?'call':'calls'} left this year — lobbying also flips swing votes in the Boardroom!). Owner support: <b>${Math.round(S.sup)}/100</b>.</p></div>
+  <div><span class="kicker">${G.L.name} Owner Switchboard · ${G.slab(S.season)}</span><p class="sm mut" style="margin:2px 0 0">Lobbying affects votes. Resolve incoming requests separately. Dial any ${G.L.name} owner (${callsLeft} personal ${callsLeft===1?'call':'calls'} left this year — lobbying also flips swing votes in the Boardroom!). Owner support: <b>${Math.round(S.sup)}/100</b>.</p></div>
   ${live?`<button data-office="share" ${S.did.share||S.fund<shareOpt.cost(S)?'disabled':''}>Conference call: Share fund (${M(-shareOpt.cost(S))} · Owners +7)</button>`:''}
  </div>
  <div class="phone-grid">
@@ -842,7 +844,7 @@ function renderHQBody(ctx){
  const tierName=staffTotal>=12?'Tier 3 · Executive Tower Suite':staffTotal>=8?'Tier 2 · Upgraded League Suite':'Tier 1 · Classic Office Suite';
  const live=S.phase!=='end';
  const quickCities=['New York','Philadelphia','Chicago','Dallas','Los Angeles','Washington','Atlanta','Denver','Montreal','Toronto'].filter(c=>G.CITY[c]&&c!==S.hq);
- const allCities=Object.keys(G.CITY).sort();
+ const allCities=Object.keys(G.CITY).filter(c=>!G.CITY[c].abroad||G.inCity(S,c).length).sort();
 
  return `<div class="hq-hero">
   <div>
@@ -856,6 +858,7 @@ function renderHQBody(ctx){
    <p>HQ Payroll: <b>${overhead?M(-overhead*2)+' / 3 yrs (~'+M(-Math.round(overhead*2/3))+'/yr)':'$0M (base staff)'}</b></p>
   </div>
  </div>
+ <section class="card"><h3>Desk leather</h3><div class="row">${['original','navy','wine'].map(d=>`<button data-decor="${d}" aria-pressed="${(S.decor||'original')===d}" ${d==='wine'&&!S.champs.length?'disabled':''}>${d==='wine'&&!S.champs.length?'Wine · unlock after a championship':d}</button>`).join('')}</div></section>
  ${lastHQMsg?`<div class="call-result">${esc(lastHQMsg)}</div>`:''}
 
  <section class="card" style="margin-bottom:16px">
@@ -963,12 +966,14 @@ function renderPressBody(ctx){
    <h3>${esc(p.paper)}</h3>
    <div class="news-meta"><span>Dateline: ${esc(p.city)} HQ</span><span>${esc(p.year)} Season</span><span>Popularity ${Math.round(S.pop)}/100</span></div>
   </header>
+  ${S.editions?.length?`<details><summary>Bound editions · ${S.editions.length}</summary>${S.editions.slice().reverse().map(e=>`<h4>${esc(e.year)} · ${esc(e.lead)}</h4><p>${esc(e.sub)} ${e.decision!==e.sub?esc(e.decision):''}</p>`).join('')}</details>`:''}
   <div class="news-lead ${p.tone}">${esc(p.lead)}</div>
   <p style="font-size:17px;margin-top:4px">${esc(p.sub)}</p>
   <div class="card" style="margin-top:14px;background:var(--bg)">
    <span class="kicker">Public Opinion &amp; Fan Pulse</span>
    <p style="margin:4px 0 0"><b>${esc(p.pulse)}</b></p>
   </div>
+  <p><b>Inside the boardroom · Jo Lane</b> — ${esc(G.teams(S).filter(t=>t.trust).sort((a,b)=>a.trust-b.trust).map(t=>t.name+' ('+t.trust+')').slice(0,3).join(', ')||'No commitments yet.')} ${S.sup<35?'A confidence crisis is brewing.':'The chair still has room to negotiate.'}</p>
   <div class="news-cols">
    ${p.briefs.length?p.briefs.map(b=>`<div class="news-brief"><span>${esc(b.tag)}</span><p class="sm" style="margin:2px 0 0">${esc(b.text)}</p></div>`).join(''):`<p class="sm mut">No league wire items yet — make decisions or play your first season to fill the back pages.</p>`}
   </div>
@@ -1110,7 +1115,7 @@ function renderStationModal(ctx){
 
  const nav=[['calendar','Calendar'],['map','Map'],['phone','Phone'],['hotline','Red Line'],['tv',media.nav],['boardroom','Boardroom'],['press','Press'],['trophies','Trophies'],['inbox','Inbox'],['hq','HQ & Staff'],['ledger','Ledger'],['records','Archives']];
  return `<div class="station-backdrop" data-close-station>
-  <section class="station-panel" role="dialog" aria-modal="true" aria-label="${esc(meta[1])}">
+  <section class="station-panel ${station==='map'?'atlas':''}" role="dialog" aria-modal="true" aria-label="${esc(meta[1])}">
    <div class="station-head">
     <div class="station-head-l">
      <div class="station-icon" style="${station==='hotline'?'background:#991b1b;color:#fff':''}" aria-hidden="true">${meta[0]}</div>
@@ -1150,7 +1155,7 @@ function renderOfficeView(ctx){
     <span class="era-tag">${esc(era.label)}</span>
     ${S.rival?`<button class="rival-pill" data-station="hotline">● ${esc(S.rival.name)} Rival Active (${S.rival.teams.length})</button>`:''}
    </div>
-   <p class="sm mut" style="margin:0">${esc(promptLine)}</p>
+   ${end?esc(promptLine):briefing()}
   </div>
   ${end?endView():''}
   <section class="office-stage" aria-label="Interactive ${esc(G.L.full)} Commissioner's Office">
@@ -1158,6 +1163,7 @@ function renderOfficeView(ctx){
    ${deskStrip(ctx)}
   </section>
   ${stationDock(ctx)}
+  ${!station&&!end?`<nav class="mobile-office"><button data-top>Office</button><button data-station="inbox">Inbox</button><button data-station="map">Map</button><button data-station="records">League</button><button class="go" data-play>${calls+hot+memos?'Next':'Play'}</button></nav>`:''}
   ${renderStationModal(ctx)}
  </main>`;
 }

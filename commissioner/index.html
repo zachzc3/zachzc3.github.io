@@ -112,14 +112,14 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);colo
 #venueYear{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 #venueRows td{white-space:normal;overflow-wrap:anywhere}
 #venueRows table{min-width:0}
-</style><link rel="stylesheet" href="clubhouse.css"><link rel="stylesheet" href="office.css?v=5">
+</style><link rel="stylesheet" href="clubhouse.css"><link rel="stylesheet" href="office.css?v=6">
 </head><body>
 <div id="app"></div>
 <footer class="wrap mut sm">The Commissioner is an independent sports simulation. Team, league and venue names belong to their respective owners. This project is not affiliated with, sponsored by or endorsed by any league, team or commercial sponsor.</footer>
 <div id="live" class="sr" aria-live="polite"></div><dialog id="practice" aria-labelledby="lesson"></dialog><dialog id="dlg"></dialog>
 <script defer src="/projects.js" data-project="Co"></script>
 <script>const LEAGUES={};</script>
-<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=11"></script><script src="tutorial.js"></script><script src="office.js?v=6"></script>
+<script src="world.js?v=2"></script><script src="leagues/nba-real.js?v=2"></script><script src="leagues/nba.js?v=3"></script><script src="leagues/nfl-real.js?v=2"></script><script src="leagues/nfl.js?v=2"></script><script src="leagues/records.js"></script><script src="leagues/diamond-ice.js"></script><script src="leagues/venues.js?v=1"></script><script src="engine.js?v=12"></script><script src="tutorial.js"></script><script src="career.js?v=1"></script><script src="office.js?v=7"></script>
 <script>
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -127,17 +127,17 @@ const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let sandbox=false,founder=false,officeMode=true,calPace=true;
 try{founder=localStorage.getItem('commissioner_mode')==='founder';sandbox=localStorage.getItem('commissioner_mode')==='sandbox'}catch(e){}
 try{const v=localStorage.getItem('commissioner_view');if(v==='classic')officeMode=false;const p=localStorage.getItem('commissioner_pace');if(p==='term')calPace=false}catch(e){}
-const keyOf=id=>founder?'commissioner_'+id+'_founder_v1':sandbox?'commissioner_'+id+'_sandbox_v1':id==='nba'?'commissioner_v1':`commissioner_${id}_v1`;
+const keyOf=id=>(slot===1?"":"slot"+slot+"_")+(founder?'commissioner_'+id+'_founder_v1':sandbox?'commissioner_'+id+'_sandbox_v1':id==='nba'?'commissioner_v1':`commissioner_${id}_v1`);
 const lastLeague=()=>{try{const l=localStorage.getItem('commissioner_league');return LEAGUES[l]?l:'nba'}catch(e){return 'nba'}};
 let G,S=null,sel=null,view='all',tab='teams',at=null,mapMode='yours',pushing=false,station=null,calFocusIdx=null,phoneTeamId=null,boardItemIdx=null,boardOptIdx=0,lastCallMsg=null,lastRedMsg=null,lastHQMsg=null,lastTVMsg=null,freshRecap=false;
-const save=()=>{try{localStorage.setItem(keyOf(G.L.id),JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem(keyOf(G.L.id),JSON.stringify(S))}catch(e){alert('Could not autosave. Check available browser storage before leaving this page.')}};
 const load=(id=G.L.id)=>{try{const s=JSON.parse(localStorage.getItem(keyOf(id)));return s?.v===1&&s.league===id?s:null}catch(e){return null}};
-function setLeague(id){G=makeGame(LEAGUES[id],WORLD,founder);S=null;sel=null;at=null;mapMode='yours';pushing=false;station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;view='all';tab='teams';document.documentElement.dataset.league=id;try{localStorage.setItem('commissioner_league',id)}catch(e){}}
+function setLeague(id){layer='Clubs';G=makeGame(LEAGUES[id],WORLD,founder,null,opening,settings.international);S=null;sel=null;at=null;mapMode='yours';pushing=false;station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;view='all';tab='teams';document.documentElement.dataset.league=id;try{localStorage.setItem('commissioner_league',id)}catch(e){}}
 let universe=false;
 try{universe=localStorage.getItem('commissioner_universe')==='on'}catch(e){}
-function prepareGame(){
+function prepareGame(year=opening,international=settings.international){
  const l=LEAGUES[G.L.id];
- G=makeGame(l,WORLD,founder,universe?makeGame.sharedMarkets(l,LEAGUES,load):null);
+ G=makeGame(l,WORLD,founder,universe?makeGame.sharedMarkets(l,LEAGUES,load):null,year,international);
 }
 const routes={nba:'basketball',nfl:'football',mlb:'baseball',nhl:'hockey'};
 const linked=Object.keys(routes).find(id=>routes[id]===location.hash.slice(1));
@@ -192,13 +192,13 @@ function pinsNow(){
 function mapCard(){
  G.ensureOrg(S);
  const p=pinsNow(),last=S.snaps.length-1,enemies=mapMode==='enemies',real=mapMode==='real';
- const bids=p.now&&!enemies&&S.phase!=='end'?G.bidders(S).map(b=>b.c):[];
+ const bids=p.now&&!enemies&&layer!=='Expansion'&&S.phase!=='end'?G.bidders(S).map(b=>b.c):[];
  const intel=G.rivalIntel(S);
  const battles=enemies&&p.now?intel.battlegrounds.map(b=>b.city):[];
  const threats=enemies&&p.now&&!S.rival?intel.openThreats:[];
  const rivalLbl=S.rival?.name||G.L.rival?.id||'Rivals';
  const w=$('.court')?.clientWidth||Math.min(innerWidth-28,innerWidth>900?760:900);
- return `<div class="court">${mapSVG({pins:p.pins,bids,lost:p.now&&!enemies?Object.keys(S.lost):[],hq:real?null:S.hq,enemies,battles,threats,view,sel,px:w,label:real?(founder?'Founding clubs':'The real '+G.L.name):enemies?`${G.L.name} vs ${rivalLbl} & Enemies`:`Your ${G.L.name}`})}
+ return `${leagueAtlas(p)}<div class="court">${mapSVG({pins:p.pins,bids,lost:p.now&&!enemies?Object.keys(S.lost):[],hq:real?null:S.hq,enemies,battles,threats,view,sel,px:w,label:real?(founder?'Founding clubs':'The real '+G.L.name):enemies?`${G.L.name} vs ${rivalLbl} & Enemies`:`Your ${G.L.name}`})}
  <div class="mapctl"><button data-mapmode="yours" aria-pressed="${mapMode==='yours'}">Your ${esc(G.L.name)}</button><button data-mapmode="enemies" aria-pressed="${enemies}">${esc(rivalLbl)} &amp; Enemies</button><button data-mapmode="real" aria-pressed="${real}">${founder?'Founding clubs':'What really happened'}</button>
  ${last?`<label class="time"><span>${G.slab(at==null?S.season-1:S.snaps[at].y)}</span><input type="range" id="time" min="0" max="${last}" value="${at??last}" aria-label="Look back through the years"></label>`:''}</div>
  <div class="mapctl">${Object.entries(VIEWS).map(([k,v])=>`<button data-view="${k}" aria-pressed="${view===k}">${v[0]}</button>`).join('')}</div></div>
@@ -214,9 +214,11 @@ function meters(){const d=S.report?.d||{},e=S.phase==='end'?0:G.endOf(S),n=G.tea
 function reportCard(){const r=S.report;if(!r)return '';
  return `<section class="card report"><h2>What happened, ${G.slab(r.a)} to ${G.slab(r.e)}</h2>${r.champs.map(c=>`<div class="champ"><b>${G.slab(c.y)}</b><span class="sw" style="background:${c.c1}"></span><div><b>${esc(c.n)}</b> beat the ${esc(G.nick(c.o))}${c.star?`, led by ${esc(c.star)}`:''}<div class="sm mut">${c.w}–${c.l}. ${!c.real?'':c.real===c.n?'The same champion as in real life.':`In real life: ${esc(c.real)}.`}</div></div></div>`).join('')}${r.news.map(n=>`<p>${esc(n)}</p>`).join('')}<p class="mut sm">The league fund took in ${M(r.income)}.</p></section>`}
 function inboxCard(it,i){const d=it.done?null:G.describe(S,it);
- if(it.done){return `<section class="card done" id="it${i}"><h3>${esc(it.title)}</h3><p>${esc(it.done.say)}${it.fx?` <span class="fx">${fxText(it.fx)}</span>`:''}</p>${it.done.really?`<div class="really"><b>What really happened:</b> ${esc(it.done.really)}</div>`:''}</section>`}
+ if(it.done){const next=S.inbox.findIndex(x=>!x.done);return `<section class="card done" id="it${i}">${officeMode&&station==='calendar'&&calFocusIdx===i?`<button class="go" ${next>=0?'data-next="'+next+'"':'data-play'}>${next>=0?'Next decision':'Play season'} →</button>`:''}<h3>${esc(it.title)}</h3><p>${esc(it.done.say)}${it.fx?` <span class="fx">${fxText(it.fx)}</span>`:''}</p>${it.done.really?`<div class="really"><b>What really happened:</b> ${esc(it.done.really)}</div>`:''}</section>`}
  it.title=d.title;const t=d.team&&S.teams[d.team];
  return `<section class="card" id="it${i}"><div class="yr">${G.slab(Math.max(S.season,it.y))}</div><h3>${esc(d.title)}</h3><p>${esc(d.text)}</p>${t?`<p class="sm mut">${esc(t.city)}: ${ppl(G.pop(t.city,S.season))} people. Fans ${Math.round(t.fans)}/100. Finances ${word(t.health)[0].toLowerCase()}.</p>`:''}
+ ${t?`<p class="sm">${G.owner(t).role} · Trust ${t.trust||0} · ${esc(t.memory||G.owner(t).goal)}</p>`:''}
+ ${it.k==='broke'?'<p class="sm">A bailout earns trust. At review, finances below 40 cost 2 support. A recovery earns 2. Moving angers traditionalists.</p>':''}
  <div class="opts">${d.opts.map((o,j)=>`<button data-it="${i}" data-j="${j}" ${o.off?'disabled':''}><span>${esc(o.t)}</span><span class="fx">${o.off?o.why||'Not enough money':fxText(o.fx,o.risk)}</span></button>`).join('')}</div></section>`}
 function cityCard(){if(!sel)return '';G.ensureOrg(S);const c=sel,y=Math.min(S.season,G.L.last),T=G.inCity(S,c),live=S.phase!=='end',b=live&&G.bidders(S).find(b=>b.c===c),n=G.others(c,y),R=S.rival?.teams.filter(t=>t.city===c)||[],full=S.added>=G.limit,isHQ=S.hq===c;
  const real=(S.charter||G.realTeams(Math.min(y-1,G.L.last))).filter(t=>t.city===c).map(t=>t.name);
@@ -227,7 +229,7 @@ function cityCard(){if(!sel)return '';G.ensureOrg(S);const c=sel,y=Math.min(S.se
   ${t.past.length?`<p class="sm mut">Before that: ${t.past.map(p=>`${esc(p[2])}, ${G.cal(p[0])}–${p[1]}`).join('; ')}</p>`:''}
   ${live?`<div class="row"><button data-build="${t.id}" ${S.fund<G.arenaCost(S)||y-t.arena<8?'disabled':''}>Help build ${G.aven} (${M(G.arenaCost(S))})</button><button data-push="${t.id}" ${S.pushed||S.sup<pc?'disabled':''} aria-expanded="${pushing===t.id}">Push them to move (Owners −${pc})</button></div>${tg.length?`<p class="sm">Where to?</p><div class="row">${tg.map(x=>`<button data-to="${esc(x)}" data-pt="${t.id}">${esc(x)}</button>`).join('')}</div>`:''}`:''}</div>`}).join('')}
  ${R.map(t=>`<div class="really"><p class="dn" style="font-weight:700">Rival enemy club: The ${S.rival.name}’s ${esc(t.name)} play here.${T.length?' (Head-to-head battleground!)':''}</p>${officeMode?`<button data-station="hotline">Pick up Red Hotline to ${esc(S.rival.name)} →</button>`:''}</div>`).join('')}${S.lost[c]&&!T.length?`<p>The ${esc(S.lost[c].name)} left in ${G.cal(S.lost[c].y)}, and people here haven’t forgotten.</p>`:''}
- ${b?`<div class="really"><h3>${T.length?'Add a second team':'Award a team'}</h3><p class="sm mut">The buyers will pay ${M(b.fee)}. Owners don’t love sharing: support −${G.expandCost(S)}.${b.hist?' '+(b.really||`The real ${G.L.name} added a team here in ${G.cal(b.hist)}.`):''}</p>${full?'<p>You’ve reached this term’s expansion limit. Wait for the next term.</p>':`<label class="sm" for="tname">Team name</label><div class="row"><input type="text" id="tname" maxlength="34" value="${esc(b.name)}" style="flex:1 1 190px;width:auto"><button class="go" data-add="${esc(c)}">Award the team</button></div>`}</div>`:!T.length&&live?`<p class="mut">No serious buyer here right now.</p>`:''}</section>`}
+ ${b?`<div class="really"><h3>${T.length?'Add a second team':'Award a team'}</h3><p class="sm mut">The buyers will pay ${M(b.fee)}. Owners don’t love sharing: support −${G.expandCost(S)}.${b.hist?' '+(b.really||`The real ${G.L.name} added a team here in ${G.cal(b.hist)}.`):''}</p>${full?'<p>You’ve reached this term’s expansion limit. Wait for the next term.</p>':`<label class="sm" for="tname">Team name</label><div class="row"><input type="text" id="tname" maxlength="34" value="${esc(b.name)}" style="flex:1 1 190px;width:auto"><label>Color <input type="color" id="team-color" value="#1957aa"></label><button class="go" data-add="${esc(c)}">Award the team</button></div>`}</div>`:!T.length&&live?`<p class="mut">No serious buyer here right now.</p>`:''}</section>`}
 function officeCard(){const bs=G.bidders(S);return `<section class="card" id="office"><div class="kicker">League office · Optional</div><h3>Cities asking for a team</h3>${bs.length?`<div class="row" style="margin-top:9px">${bs.map(b=>`<button data-city="${esc(b.c)}">${esc(b.c)} <span class="fx">${M(b.fee)}</span></button>`).join('')}</div>`:'<p class="mut">Nobody this time.</p>'}
  <h3 style="margin-top:18px">Spend the league fund</h3><div class="opts">${Object.entries(G.OFFICE).map(([k,o])=>`<button data-office="${k}" ${S.did[k]||S.fund<o.cost(S)?'disabled':''}><span>${o.t}</span><span class="fx">${S.did[k]?'Done this term':`${M(-o.cost(S))} · ${fxText(o.fx)}`}</span></button>`).join('')}</div></section>`}
 let venueSeason;
@@ -273,6 +275,13 @@ function tabBody(){
 const tabs=()=>`<div class="tabs" id="records" role="tablist">${[['teams','Teams'],['venues','Venues'],['champs','Champions'],['riv','Rivalries'],['story','Your history']].map(([k,n])=>`<button role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}</button>`).join('')}</div><div role="tabpanel">${tabBody()}</div>`;
 const head=()=>`<header><div class="wrap bar"><a href="https://zachzc3.github.io/">← All projects</a><span class="brand">The Commissioner${S&&founder?" · Founder":S&&sandbox?" · Sandbox":""}</span><div class="r">${S?`<div class="view-pill" role="group" aria-label="View style"><button data-ui="office" aria-pressed="${officeMode}">Office</button><button data-ui="classic" aria-pressed="${!officeMode}">Classic</button></div>`:''}<button data-help>Tutorial</button><button data-theme-btn>Theme</button>${S?'<button data-home>Leagues</button><button data-new>New game</button>':''}</div></div></header>`;
 app.addEventListener('change',e=>{
+ const {id,value}=e.target;
+ if(['international','opening','hard','challenge','charter'].includes(id)){
+  if(id==='international'){settings.international=e.target.checked;setLeague(G.L.id)}
+  else if(id==='opening'){opening=+value;setLeague(G.L.id)}
+  else settings[id]=id==='hard'?!!+value:value;
+  render();$('#settings').open=true;$('#'+id).focus();return
+ }
  if(e.target.id!=='universe')return;
  universe=e.target.checked;
  try{localStorage.setItem('commissioner_universe',universe?'on':'off')}catch(e){}
@@ -281,7 +290,7 @@ const charterCities=['New York','Chicago','Boston','Philadelphia','Detroit','St.
 const charterNames=['Knights','Union','Harbors','Liberty','Motors','Archers','Admirals','Lynx'];
 let draft;
 function charterForm(){
- const cities=Object.keys(G.CITY).sort();
+ const cities=Object.keys(G.CITY).filter(c=>!G.CITY[c].abroad).sort();
  return `<section class="card"><h3>Founding clubs · 1900</h3>
  <p class="sm mut">Choose eight different cities and give each club a nickname.</p>
  ${draft.map(({city,nickname},i)=>`<div class="club">
@@ -305,29 +314,30 @@ function titleView(){const sv=load(),L=G.L;
  if(founder)draft=drafts[L.id]??=sv?.charter?.map(t=>({city:t.city,nickname:t.name.slice(t.city.length+1)}))||charterCities.map((city,i)=>({city,nickname:charterNames[i]}));
  return head()+`<main class="wrap title"><div class="setup"><h1>Build your league</h1><p class="mut">Choose the teams, settle disputes and keep the owners on your side.</p>
  <span class="kicker">01 · Choose a sport</span><div class="sports" role="group" aria-label="Choose a league">${Object.values(LEAGUES).map(l=>{const v=load(l.id);return `<button data-league="${l.id}" aria-pressed="${l.id===L.id}"><svg aria-hidden="true" viewBox="-22 -22 44 44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${emblems[l.id]}</svg><small>${routes[l.id]}</small><b>${l.name}</b><span>${v?(v.phase==='end'?'Finished':'Saved in '+makeGame(l,WORLD).slab(v.season)):founder?'1900 to 2050':`${l.first-l.off} to ${l.last}`}</span></button>`}).join('')}</div><span class="kicker">02 · Choose a mode</span><div class="pickl" role="group" aria-label="Game mode">
- <button data-mode="history" aria-pressed="${!sandbox&&!founder}"><b>Historical</b><span>Real events</span></button>
+ <button data-mode="history" aria-pressed="${!sandbox&&!founder}"><b>Rewrite History</b><span>Real events</span></button>
  <button data-mode="sandbox" aria-pressed="${sandbox}"><b>Sandbox</b><span>Fresh events</span></button>
- <button data-mode="founder" aria-pressed="${founder}"><b>Founding Father</b><span>Start in 1900</span></button>
- </div><p aria-live="polite">${founder?'Play with original clubs and unscripted events. Market estimates use 1950 populations before 1950 and 2024 populations after 2024.':sandbox?'Start in 1950 with real teams. New dilemmas and simulated results create a different history.':'Start in 1950. Real events land in your inbox, and past records influence results. You decide what changes.'}</p>
- <span class="kicker">03 · Office &amp; calendar</span><div class="pickl" role="group" aria-label="Office layout">
+ <button data-mode="founder" aria-pressed="${founder}"><b>Build Your Own League</b><span>Start in 1900</span></button>
+ </div><p aria-live="polite">${founder?'Play with original clubs and unscripted events. Market estimates use 1950 populations before 1950 and 2024 populations after 2024.':sandbox?'Start with real teams. New dilemmas and simulated results create a different history.':'Real events land in your inbox, and past records influence results. You decide what changes.'}</p>
+ <div class="row slots">Career ${[1,2,3].map(i=>`<button data-slot="${i}" aria-pressed="${slot===i}">${i}</button>`).join('')}</div>
+ <details id="settings"><summary>New career settings · ${founder?1900:opening} · ${calPace?'1 year':'Classic'}</summary>${careerOptions()}<div class="pickl" role="group" aria-label="Office layout">
  <button data-pace="office" aria-pressed="${calPace}"><b>Office · 1-Year</b><span>Current-year calendar, phone &amp; TV</span></button>
  <button data-pace="classic" aria-pressed="${!calPace}"><b>Classic · 3-Year</b><span>Original multi-year dashboard</span></button>
  </div>
- <details ${universe?'open':''}><summary>Optional · Sports Universe</summary><label class="universe"><input type="checkbox" id="universe" ${universe?'checked':''}><span><strong>Link markets across sports</strong><br>Compete for fans with your other saves in this mode. Each sport uses its latest lineup up to that year, or historical teams if no save covers it.</span></label></details>
+ </details><details ${universe?'open':''}><summary>Optional · Sports Universe</summary><label class="universe"><input type="checkbox" id="universe" ${universe?'checked':''}><span><strong>Link markets across sports</strong><br>Compete for fans with your other saves in this mode. Each sport uses its latest lineup up to that year, or historical teams if no save covers it.</span></label></details>
  ${founder?charterForm():''}
- <div class="row" style="margin-top:20px">${sv?`<button class="go" data-cont>Continue (${sv.phase==='end'?'finished':G.slab(sv.season)})</button><button data-start>Start over in ${founder?1900:1950}</button>`:`<button class="go" data-start>${founder?'Found the league →':'Start '+L.name+' career →'}</button>`}</div><p class="sm mut">Autosaved on this device. Each sport and mode has its own save.</p></div>
- <aside class="preview"><div class="previewIntro"><span class="kicker">${L.name} · ${founder?'1900':1950} – ${L.last} · ${founder?8:G.realTeams(L.first-1).length} starting teams</span>
+ <div class="row career-start" style="margin-top:12px">${sv?`<button class="go" data-cont>Continue (${sv.phase==='end'?'finished':G.slab(sv.season)})</button><button data-start>Start over in ${founder?1900:opening}</button>`:`<button class="go" data-start>${founder?'Found the league →':'Start '+L.name+' career →'}</button>`}</div><p class="sm mut">Autosaved on this device. Three careers per sport and mode.</p></div>
+ <aside class="preview"><div class="previewIntro"><span class="kicker">${L.name} · ${founder?'1900':opening} – ${L.last} · ${founder?8:G.realTeams(L.first-1).length} starting teams</span>
  <h2>${founder?'The founding eight':L.full}</h2><p>${esc(L.intro)}</p></div>
  <div class="court" id="charterMap">${founder?charterMap():mapSVG({pins:G.realTeams(L.first-1),still:1,px:Math.min(innerWidth-28,innerWidth>900?700:900),label:`The ${G.realTeams(L.first-1).length} ${L.name} teams at the start`})}</div><div class="previewFooter"><strong>New here? Try one practice term.</strong><button data-help>Play tutorial →</button></div></aside>
  </main>`}
 function endView(){const v=G.verdict(S),y=v.y,T=G.teams(S),R=S.charter||G.realTeams(y),px=innerWidth>520?Math.min(640,(Math.min(innerWidth,1360)-80)/2):innerWidth-28;
  return `<section class="card" style="margin-bottom:22px"><div class="row" style="gap:22px;align-items:flex-start"><div class="score">${v.score}</div><div style="flex:1 1 280px"><h2>${v.title}</h2><p>${S.fired?`The owners voted you out in ${S.fired}.`:`You ran the league for ${y-G.L.first+1} seasons.`} You finish with ${T.length} teams. ${founder?`${v.orig} of your eight original clubs stayed home.`:`The real ${G.L.name} has ${v.realN}. ${v.same} of your ${S.champs.length} champions match real life.`}</p>${v.parts.map(p=>`<div class="part"><b>${p[0]}</b><i style="--v:${p[1]*4}%"></i><span class="num" style="font-size:20px;font-weight:700">${Math.round(p[1])}/25</span><small>${esc(p[2])}</small></div>`).join('')}
- <div class="row" style="margin-top:14px"><button class="go" data-copy>Copy my league’s story</button><button data-new>Play again</button></div></div></div></section>
+ <div class="row" style="margin-top:14px"><button class="go" data-legacy>Download legacy PNG</button> ${mission()} <button data-copy>Copy my league’s story</button><button data-new>Play again</button></div></div></div></section>
  <div class="vs" style="margin-bottom:26px"><div><h3 style="margin-bottom:8px">Your league, ${G.slab(y)}</h3><div class="court">${mapSVG({pins:T,still:1,small:1,px})}</div></div><div><h3 style="margin-bottom:8px">${founder?'Founding clubs, 1900':'The real '+G.L.name+', '+G.slab(y)}</h3><div class="court">${mapSVG({pins:R,still:1,small:1,px})}</div></div></div>`}
 function guide(){
  const score=G.verdict(S);
  return `<details id="guide"><summary>What do the meters mean? · Scoring guide</summary>
- <p><b>Owner support</b> determines whether you keep your job. Below 12 at the end of a term, the owners fire you and your final score drops by 40%.</p>
+ <p><b>Owner support</b> determines whether you keep your job. Below ${S.settings?.hard?22:12} at the end of a term, the owners fire you and your final score drops by 40%.</p>
  <p><b>Popularity</b> helps generate income. <b>${founder&&S.season<1950?'Media':'TV'} reach</b> increases broadcast income and expansion fees. The <b>league fund</b> pays for rescues and improvements. Debt hurts owner support.</p>
  <p><b>Balance</b> affects how evenly matched teams are. Stronger clubs have less of an advantage when balance is high.</p>
  <h3>Score preview · ${score.score}/100</h3>
@@ -337,7 +347,7 @@ function guide(){
 }
 function termGuide(left){
  const total=S.inbox.length;
- const warning=S.sup<30?'Owner support is low. Finish below 12 and you lose the job.':'';
+ const warning=S.sup<30?'Owner support is low. Finish below '+(S.settings?.hard?22:12)+' and you lose the job.':'';
  return `<section class="task"><div><span class="kicker">${G.L.name} · Term ${S.term+1} · ${total-left} of ${total} decisions made</span>
  <strong>${left?'Make the remaining decisions to advance.':'Ready to play '+G.len(S)+' seasons.'}</strong>
  ${total?`<progress aria-label="Decisions completed" max="${total}" value="${total-left}"></progress>`:''}
@@ -360,7 +370,7 @@ function render(){
  const same=mark&&mark.includes('[')||mark&&mark[0]==='#'?[...(panel||app).querySelectorAll(mark)].find(e=>!e.disabled):null;
  (same||panel)?.focus({preventScroll:true});
 }
-function closeStation(){const st=station;station=null;calFocusIdx=null;render();$(`.station-dock [data-station="${st}"]`)?.focus({preventScroll:true})}
+function closeStation(){const st=station;station=null;calFocusIdx=null;render();if(st==='tv'&&S.report&&!matchMedia('(prefers-reduced-motion:reduce)').matches)$('svg [data-station="calendar"]')?.animate([{transform:'scaleY(.1)',transformOrigin:'811px 54px'},{transform:'scaleY(1)',transformOrigin:'811px 54px'}],450);$(`.station-dock [data-station="${st}"]`)?.focus({preventScroll:true})}
 function draw(){
  if(!S){app.innerHTML=titleView();return}
  if(officeMode&&window.OFFICE_UI){
@@ -384,14 +394,21 @@ app.addEventListener('click',e=>{
  const g=e.target.closest('[data-city]'),b=e.target.closest('button');
  if(g&&S&&!(b&&b.disabled)){pick(g.dataset.city);return}
  if(!b||b.disabled)return;const d=b.dataset;
+ if("top" in d){scrollTo(0,0);return}
+ if(d.slot){slot=+d.slot;try{localStorage.commissionerSlot=slot}catch{}delete drafts[G.L.id];setLeague(G.L.id);render();return}
+ if(d.layer){layer=d.layer;$('#mapbox').innerHTML=mapCard();return}
+ if('legacy' in d){legacy();return}
+ if(d.decor){keep(()=>{S.decor=d.decor;save()});return}
+ if(d.pledge){const t=S.teams[d.pledge];if(t&&t.pledged==null)keep(()=>{t.pledged=t.promise=S.season;t.trust=Math.min(5,(t.trust||0)+1);save()});return}
+ if(d.next!=null){calFocusIdx=+d.next;openStation('calendar');$('.cal-focus')?.scrollIntoView({block:'nearest'});return}
  if(d.ui){officeMode=d.ui==='office';station=null;calFocusIdx=null;try{localStorage.setItem('commissioner_view',d.ui)}catch(x){}render();return}
- if(d.pace){calPace=d.pace==='office';officeMode=calPace;try{localStorage.setItem('commissioner_pace',calPace?'year':'term');localStorage.setItem('commissioner_view',officeMode?'office':'classic')}catch(x){}render();$(`[data-pace="${d.pace}"]`)?.focus({preventScroll:true});return}
+ if(d.pace){calPace=d.pace==='office';officeMode=calPace;try{localStorage.setItem('commissioner_pace',calPace?'year':'term');localStorage.setItem('commissioner_view',officeMode?'office':'classic')}catch(x){}render();$("#settings").open=true;$(`[data-pace="${d.pace}"]`)?.focus({preventScroll:true});return}
  if(d.calItem!=null){calFocusIdx=+d.calItem;render();const cf=$('.cal-focus');if(cf)cf.scrollIntoView({behavior:'smooth',block:'start'});return}
  if('calClear' in d){calFocusIdx=null;render();return}
  if(d.phoneTeam){keep(()=>{phoneTeamId=d.phoneTeam;pushing=false});return}
  if(d.callOwner){keep(()=>{const r=G.callOwner(S,d.callOwner,d.callKind);if(r){lastCallMsg={id:d.callOwner,say:r.say};say(r.say);save()}});return}
  if(d.callRival){keep(()=>{const r=G.callRival(S,d.callRival);if(r){lastRedMsg=r.say;say(r.say);save()}});return}
- if('openEnemies' in d){mapMode='enemies';at=null;openStation('map');return}
+ if('openEnemies' in d){layer='Clubs';mapMode='enemies';at=null;openStation('map');return}
  if(d.moveHq){keep(()=>{const r=G.moveHQ(S,d.moveHq);if(r){lastHQMsg=`Moved ${G.L.name} Headquarters from ${r.old} to ${r.city} (${r.perk.tag}).`;say(lastHQMsg);save()}});return}
  if('moveHqSelect' in d){const c=$('#hqCitySel')?.value;if(c)keep(()=>{const r=G.moveHQ(S,c);if(r){lastHQMsg=`Moved ${G.L.name} Headquarters from ${r.old} to ${r.city} (${r.perk.tag}).`;say(lastHQMsg);save()}});return}
  if(d.deptUp){keep(()=>{const r=G.upgradeDept(S,d.deptUp);if(r){lastHQMsg=`Expanded ${r.dept.name} to Level ${r.level} (${r.dept.ranks[r.level-1]}).`;say(lastHQMsg);save()}});return}
@@ -413,20 +430,19 @@ app.addEventListener('click',e=>{
   if(founder&&(new Set(draft.map(t=>t.city)).size!==8||draft.some(t=>!t.nickname.trim()))){
    $('#issue').textContent='Choose eight different cities and name every club.';return
   }
-  const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;mapMode='yours';view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;save();render();scrollTo(0,0)};load()&&load().phase!=='end'?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
- if('cont' in d){prepareGame();S=load();station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;render();scrollTo(0,0);return}
+  const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace,{...settings,challenge:settings.challenge==="independent"&&(founder||sandbox||!G.L.rival||G.L.rival.close<G.L.first)?"none":settings.challenge});sel=null;at=null;mapMode='yours';view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;save();render();scrollTo(0,0)};load()?ask('Start over? Your saved league will be replaced.',go,'Start over'):go();return}
+ if('cont' in d){S=load();prepareGame(S.opening||1950,!!S.settings?.international);station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;render();scrollTo(0,0);return}
  if(d.league){if(d.league!==G.L.id){setLeague(d.league);sportLink(d.league);render();$(`[data-league=${d.league}]`)?.focus({preventScroll:true});say(G.L.full)}return}
  if('home' in d){setLeague(G.L.id);render();scrollTo(0,0);return}
- if('new' in d&&founder){setLeague(G.L.id);render();scrollTo(0,0);return}
- if('new' in d){const go=()=>{prepareGame();S=G.start(undefined,sandbox,draft,calPace);sel=null;at=null;mapMode='yours';view='all';tab='teams';station=null;calFocusIdx=null;phoneTeamId=null;boardItemIdx=null;boardOptIdx=0;lastCallMsg=null;lastRedMsg=null;lastHQMsg=null;lastTVMsg=null;freshRecap=false;save();render();scrollTo(0,0)};S.phase==='end'?go():ask('Start a new league? This one will be replaced.',go,'New game');return}
+ if('new' in d){setLeague(G.L.id);render();scrollTo(0,0);return}
  if(d.view){view=d.view;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
- if(d.mapmode){mapMode=d.mapmode;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
+ if(d.mapmode){layer='Clubs';mapMode=d.mapmode;if($('#mapbox'))$('#mapbox').innerHTML=mapCard();return}
  if(d.tab){keep(()=>{tab=d.tab;venueSeason=null});$(`[data-tab=${tab}]`)?.focus({preventScroll:true});return}
  if('close' in d){keep(()=>{sel=null});return}
  if('copy' in d){const t=G.story(S);(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>{b.textContent='Copied'},()=>{const D=$('#dlg');D.innerHTML=`<p style="margin-top:0">Copy this text:</p><textarea readonly rows="9" style="width:100%;font:16px Barlow,sans-serif">${esc(t)}</textarea><div class="row"><button id="dn">Close</button></div>`;D.showModal();D.querySelector('textarea').select();$('#dn').onclick=()=>D.close()});return}
  if(d.it!=null){const i=+d.it;keep(()=>{const r=G.choose(S,i,+d.j);if(r){say(r.say);save()}});const c=$('#it'+i);if(c&&c.getBoundingClientRect().top<0)c.scrollIntoView({block:'start'});return}
  if(d.office){keep(()=>{const o=G.office(S,d.office);if(o){say(o.t+': done');save()}});return}
- if(d.add){const n=$('#tname').value;keep(()=>{const t=G.expand(S,d.add,n);if(t){say(`${t.name} join the league`);save()}});return}
+ if(d.add){const n=$('#tname').value;keep(()=>{const t=G.expand(S,d.add,n);if(t){t.c1=$("#team-color").value;say(`${t.name} join the league`);save()}});return}
  if(d.build){keep(()=>{G.build(S,S.teams[d.build]);save()});return}
  if(d.push){keep(()=>{pushing=pushing===d.push?false:d.push});return}
  if(d.to){keep(()=>{const t=G.push(S,S.teams[d.pt],d.to);pushing=false;if(t){sel=t.city;save()}});return}
