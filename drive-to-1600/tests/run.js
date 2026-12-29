@@ -26,6 +26,7 @@ const scripts = [
   "midterm.js",
   "ownrace.js",
   "staff.js",
+  "ticket.js",
   "insider.js",
   "app.js",
 ];
@@ -171,7 +172,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 18, "Expected 18 versioned assets in index.html");
+  assert.equal(matches.length, 19, "Expected 19 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -667,6 +668,92 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("The vice presidential shortlist rewards homework", () => {
+  const c = loadGame();
+  // At the convention with a majority, and 21% of delegates for each of two rivals.
+  const begin = (mine = 2200) => c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.t = 11; g.convention = true; g.ap = 4; g.m = 0; g.cash = scaleCash(5000); g.floorPlan = 1;
+    g.primary = { CA: { a: [${mine}, 783, 783, 0, 0, 0, 0], v: [${mine}, 783, 783, 0, 0, 0, 0], n: ${mine + 1566}, y: ${mine}, q: 0.58, won: ${mine}, rows: [] } }`);
+  begin();
+
+  // Three slots, no strangers.
+  c.eval("['p0', 'p1', 'p2', 'p3', 'p99', '3-0'].forEach(vpToggle)");
+  assert.equal(c.eval("vpList().join()"), "p0,p1,p2");
+  c.eval("vpToggle('p2')");
+  assert.equal(c.eval("vpList().length"), 2);
+
+  // Vetting costs money and an interview costs an action, once each.
+  const cash = c.eval("g.cash");
+  c.eval("vpVet('p0'); vpVet('p0'); vpInterview('p0'); vpInterview('p0'); vpVet('p4')");
+  assert.equal(c.eval("g.ap"), 3);
+  assert.equal(cash - c.eval("g.cash"), c.eval("vpFee()"));
+  assert.ok(c.eval("vpCard('p0').includes('✓ Vetted') && vpCard('p0').includes('✓ Interviewed')"));
+
+  // Rivals still in the race wait until the convention.
+  c.eval("g.convention = false; g.t = 5; g.people[1].active = true; vpVet('p1'); vpInterview('p1')");
+  assert.equal(c.eval("g.ap + ' ' + vpSeen('p1').vetted"), "3 undefined");
+  c.eval("ticketDesk()");
+
+  // Officials join only after endorsing you, never from home or with a Cabinet promise, and never have a hidden problem.
+  begin();
+  const seat = c.eval("var seat = g.offices.flat().find((x) => allied(x) && x.role === 'Governor' && !x.id.startsWith('15-')); seat.id");
+  assert.equal(c.eval("vpPerson(seat.id)"), null);
+  c.eval("seat.backing = true; var local = g.offices[15].find((x) => allied(x) && x.role !== 'House 1'); local.backing = true");
+  assert.equal(c.eval("vpPerson(local.id)"), null);
+  assert.equal(c.eval("vpPerson(seat.id).risk + ' ' + !!vpProblem(vpPerson(seat.id))"), "0 false");
+  c.eval("commitments().push({ kind: 'role', role: 'Energy', name: seat.name, code: seat.code, i: 0, j: 0 })");
+  assert.equal(c.eval("vpPerson(seat.id)"), null);
+  c.eval("commitments().pop()");
+
+  // An official wins nomination alongside you, and a successor takes the seat if you win.
+  c.eval("vpToggle(seat.id); render(); nominate(seat.id)");
+  assert.equal(c.eval("g.t + ' ' + (g.mate === seat.name) + ' ' + (g.ticket === seat.code) + ' ' + g.running.home"), "12 true true 0.035");
+  c.eval("ticketDesk(); seatVicePresident()");
+  assert.notEqual(c.eval("seat.name"), c.eval("g.mate"));
+  // They bring no delegates to a contested ballot.
+  begin(1700);
+  c.eval("g.season = false; seat = g.offices.flat().find((x) => allied(x) && x.role === 'Senator' && !x.id.startsWith('15-')); seat.backing = true; vpToggle(seat.id); render()");
+  assert.ok(c.eval("vpCard(seat.id).includes('no delegates') && vpCard(seat.id).includes('2.5 points')"));
+
+  // Passing over a strong runner-up costs momentum.
+  const pick = (key, share) => {
+    begin();
+    c.eval(`g.people.forEach((p) => (p.trust = 90)); g.primary.CA.a[1] = ${share}`);
+    c.eval(`nominate('${key}')`);
+    return c.eval("g.m");
+  };
+  assert.equal(pick("p0", 1100) - pick("p4", 1100), 3 - 1 + 2);
+  assert.equal(pick("p0", 400) - pick("p4", 400), 1);
+
+  // An unvetted problem hurts far more than one you prepared for.
+  const fall = (vet) => {
+    begin();
+    c.eval("g.people[0].trust = 40; g.people[0].risk = 'a disputed travel bill'; g.year = 2028");
+    c.eval("for (g.year = 2028; !vpProblem(vpPerson('p0')); g.year += 4);");
+    if (vet) c.eval("vpToggle('p0'); vpVet('p0'); g.people[0].trust = 100");
+    c.eval("nominate('p0'); var start0 = g.m; var fallNews = []; for (g.t = 12; g.t < 18; g.t++) fallNews.push(ticketNews()); ticketDesk()");
+    return c.eval("[start0, g.m - g.running.ready - start0, g.running.home, fallNews.join('')]");
+  };
+  const blind = fall(false), ready = fall(true);
+  assert.equal(blind[1], -6);
+  assert.equal(blind[2], 0.015);
+  assert.match(blind[3], /disputed travel bill.*debate|debate.*disputed travel bill/);
+  assert.equal(ready[1] + 0, 0);
+  assert.equal(ready[2], 0.035);
+  assert.equal(blind[0] - ready[0], 1);
+
+  // It feeds the November model, survives a reload and clears for the next campaign.
+  begin();
+  c.eval("nominate('p0'); var home = states[codes.indexOf(g.ticket)]; var high = poll(home).q; g.running.home = 0.015");
+  assert.ok(c.eval("high > poll(home).q"));
+  c.eval("settle(); render()");
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("g.running.name"), c.eval("g.mate"));
+  // Older saves have a running mate but no details.
+  again.eval("delete g.running; delete g.vp; settle(); render(); ticketDesk()");
+  again.eval("g.done = true; cycle()");
+  assert.equal(again.eval("vpList().length + ' ' + g.running"), "0 null");
 });
 
 test("Senior staff trade a strength for a drawback and a salary", () => {

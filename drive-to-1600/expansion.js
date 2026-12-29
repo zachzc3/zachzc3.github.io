@@ -690,6 +690,11 @@ function moreTools() {
       "Track endorsements, policy pledges & Cabinet offers",
       "dealBook()",
     ),
+    general() && g.running
+      ? hqItem("Your running mate", g.running.name + " · " + g.running.code, "ticketDesk()")
+      : !general() && vpActive() && g.t >= vpRules.opens
+        ? hqItem("Vice president shortlist" + (vpList().length ? " · " + vpList().length : ""), "Vet and interview possible running mates", "ticketDesk()")
+        : "",
     canAlly() ? hqItem(g.done ? "Join the nominee" : "Alliances & withdrawal", "Private goal · " + ambitions[g.goal || 0], "talks()") : "",
     hqItem("Field & rivals", "Rival dossiers, alliances, rapport & wire", "profiles(0)"),
   ].join("");

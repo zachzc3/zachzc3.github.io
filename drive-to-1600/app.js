@@ -420,7 +420,7 @@ function stateEffects(s, effects) {
           : 0.02
         : 0,
     regionNoise: (g.settings[4] - 1) * noise(Math.floor(s.pos[0] / 200)) * 0.04,
-    ticketBonus: effects.gen && g.ticket === s.code ? 0.035 : 0,
+    ticketBonus: effects.gen && g.ticket === s.code ? g.running?.home ?? 0.035 : 0,
     isOrigin: s === states[g.origin],
     homeTown: states[g.origin]?.cs[g.town],
     rate: effects.gen ? 1 : fmt.rate,
@@ -1044,6 +1044,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Choose a running mate</h3><p>Open the vice president shortlist from the Coalition menu once voting starts. Vetting shows whether a rival has a hidden problem, and an interview shows how they’ll do in the vice presidential debate. You make the pick at the convention.</p>
 <h3>Hire senior staff</h3><p>Add a press secretary, a political director and up to two voter liaisons. Each has a strength, a drawback and a salary you pay every turn.</p>
 <h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from ${calendarPlan().dates[g.sweepTurn ?? calendarPlan().sweepTurn]} a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
@@ -2977,6 +2978,7 @@ function settle() {
   }
   recap.outsideAd = outsideAds();
   recap.moneyNote = moneyNote();
+  recap.ticket = ticketNews();
   const eventLabels = [
     "Union endorsement",
     "Strong interview",
@@ -3005,7 +3007,7 @@ function settle() {
       ),
   );
   const quit = payTeam();
-  for (const headline of [quit,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
+  for (const headline of [quit,recap.ticket,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
     const race=recap.contests.slice().sort((a,b)=>b.del-a.del)[0]
     const res = g.primary[race.code], winner = primaryWinner(res);
@@ -3067,6 +3069,7 @@ function showTurnRecap() {
     r.debateLine
       ? `<div class="recapNote ${r.debateScore >= 0 ? "good" : "bad"}"><b>Debate scorecard:</b> ${r.debateLine}</div>`
       : "",
+    r.ticket ? `<div class=recapNote><b>Running mate:</b> ${r.ticket}</div>` : "",
     r.entry ? `<div class=recapNote><b>New rival:</b> ${r.entry}</div>` : "",
     r.exit ? `<div class=recapNote><b>Field shakeup:</b> ${r.exit}</div>` : "",
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
@@ -3534,7 +3537,7 @@ function convention() {
     settled = Math.max(...a) >= majority(),
     rivalWon = settled && leaderIndex(a) !== 0;
   $("main").innerHTML =
-    `${photoBanner("floor", `${g.year} ${g.partyLabel} National Convention${hostCity() ? " · " + hostCity()[0] : ""}`, rivalWon ? names()[leaderIndex(a)] + " wins the nomination" : settled ? "The nomination is yours" : "Contested convention", rivalWon ? `Your campaign ends on the convention floor, ${fmt(majority() - a[0])} delegates short of a majority.` : settled ? `You have the ${fmt(majority())} delegates you need. Now pick a running mate.` : `Nobody has the ${fmt(majority())} delegates needed. The floor decides.`, "h1")}<article class="pad conventionPage">${rivalWon ? "<h2>How the race was run</h2>" + primaryRecap() : ""}<p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : `First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises. Choose a running mate. On a contested ballot, withdrawn delegates follow endorsements. Your pick adds 3.5 points in their home state and brings their delegates, unless they won more than you did. A majority on the first ballot stands.`}</p>${!rivalWon && !g.watch ? floorPanel(a) : ""}${!settled ? cabinetTalk() : ""}${rivalWon ? "" : `<h2>Pick your running mate</h2><p>${g.name} · ${fmt(a[0])} delegates</p>`}<div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)").replace("<button ", "<button class=gold ") : join(g.people.map((p, i) => button(portrait(p.name,p.age) + p.name + " · " + p.home + " · " + fmt(a[i + 1]) + " delegates" + (!settled && g.pledge === i ? " · already backing you (Labor)" : !settled && leadsYou(i) ? " · won’t bring them" : ""), "nominate(" + i + ")", !settled && g.pledge === i)))}</div>${rivalWon ? "" : `<details class=raceSoFar><summary>How the race was run</summary>${primaryRecap()}</details>`}</article>`;
+    `${photoBanner("floor", `${g.year} ${g.partyLabel} National Convention${hostCity() ? " · " + hostCity()[0] : ""}`, rivalWon ? names()[leaderIndex(a)] + " wins the nomination" : settled ? "The nomination is yours" : "Contested convention", rivalWon ? `Your campaign ends on the convention floor, ${fmt(majority() - a[0])} delegates short of a majority.` : settled ? `You have the ${fmt(majority())} delegates you need. Now pick a running mate.` : `Nobody has the ${fmt(majority())} delegates needed. The floor decides.`, "h1")}<article class="pad conventionPage">${rivalWon ? "<h2>How the race was run</h2>" + primaryRecap() : ""}<p>${rivalWon ? names()[leaderIndex(a)] + " clinched a first-ballot majority before the convention opened." : `First ballot · ${fmt(majority())} needed. If negotiations leave a deadlock, ${g.p ? "unbound" : "automatic"} delegates join the next ballot and the majority rises. On a contested ballot, withdrawn delegates follow endorsements, and a rival you pick brings their delegates unless they won more than you did. A majority on the first ballot stands.`}</p>${!rivalWon && !g.watch ? floorPanel(a) : ""}${!settled ? cabinetTalk() : ""}${rivalWon ? "" : `<h2>Pick your running mate</h2><p>${g.watch ? "" : `${g.ap} action${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}. Interviews here use actions from your first week of the fall campaign.`}</p>${vpBoard()}`}<div class=actions>${rivalWon ? button("Concede nomination →", "nominate(0)").replace("<button ", "<button class=gold ") : ""}</div>${rivalWon ? "" : `<details class=raceSoFar><summary>How the race was run</summary>${primaryRecap()}</details>`}</article>`;
 }
 // A rival who won more delegates than you won't hand them over.
 const leadsYou = (i) => totals()[i + 1] > totals()[0];
@@ -3562,8 +3565,13 @@ function endorsementChoice(p, allies) {
 }
 function nominate(i, auto = false) {
   let a = totals(),
-    p = g.people[i],
-    joins = !leadsYou(i);
+    // A number is a rival. A string is a shortlist key, for a rival or an official.
+    key = typeof i === "string" ? i : "p" + i,
+    p = key[0] === "p" ? g.people[+key.slice(1)] : null;
+  if (p) i = +key.slice(1);
+  const joins = !!p && !leadsYou(i),
+    runner = vpRunnerUp(),
+    snubbed = runner && runner !== key ? vpPerson(runner).name : null;
   const clinched = Math.max(...a) >= majority();
   if (Math.max(...a) < majority()) {
     // Resolve withdrawn-rival endorsement chains first, redirecting pledged and joining rivals to the player.
@@ -3637,10 +3645,12 @@ function nominate(i, auto = false) {
       g.year + " · " + totals()[g.people.indexOf(x) + 1] + " delegates",
     );
   if (win) {
-    g.mate = p.name;
-    g.ticket = p.home;
-    p.relation += 2;
-    g.news.push(p.name + " joins the ticket.");
+    // Someone you promised a Cabinet job has no shortlist entry, so older rules apply to them.
+    const change = vpPerson(key) ? joinTicket(key, snubbed) : 0;
+    g.mate = p ? p.name : g.running.name;
+    g.ticket = p ? p.home : g.running.code;
+    if (p) p.relation += 2;
+    g.news.push(g.mate + " joins the ticket.");
     const rivalPick = opponents()[Math.floor((noise(g.year + 77) + 0.5) * 3)];
     g.rival = rivalPick.name;
     g.opponentShift = rivalPick.type[3] / 100;
@@ -3667,6 +3677,7 @@ function nominate(i, auto = false) {
       conventionBenefit();
       award("nominee");
     }
+    g.m += change;
     g.dealAttack = null;
     attackDeal();
     for (let k in g.field) g.field[k] *= 0.5;
@@ -3933,6 +3944,7 @@ function inaugurate(startYear = 1) {
   dialog.close();
   if(g.failedBid)award("longGame");
   g.gov = true;
+  seatVicePresident();
   for (const d of commitments())
     if (!d.broken && d.kind === "role") {
       d.fulfilled = true;
@@ -4142,6 +4154,8 @@ function cycle(bonus = 0, skipArchive = false) {
     standing: g.gov ? 0 : 1,
     staff: g.role === 1 ? [0] : [],
     team: null,
+    vp: null,
+    running: null,
     ap: g.role === 1 ? 5 : 4,
     fatigue: 0,
     pollText: null,
