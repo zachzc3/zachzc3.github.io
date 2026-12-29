@@ -79,6 +79,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Campaign money.** All in `funds.js`, stored in `g.funds`. `fundsNews()` runs after income each turn to collect loan payments, check a published poll and let voters forget. `fundsSupport()` is the national cost of looking out of touch. Payments start the turn you borrow and end by Election Day, and each one you miss costs momentum, so late borrowing isn’t free.
 
+**Murky money.** All in `shady.js`, stored in `g.shady`. `shadyNews()` runs after income each turn: it drops an unanswered offer, checks whether a dirty deal comes out, may catch a fictional rival, and may bring a new offer for the next turn. An offer is dirty or clean from the start, and its answer must stay hidden until `checkShady()`. `shadySupport()` feeds the vote model, and half of a primary scandal lasts into the fall. Everyone in it is made up: never name a real donor, company, country or official. Historical challenges skip it.
+
 **Launch day.** All in `launchday.js`. `announceRun()` first gives every campaign a hometown launch at the usual time. `beginLaunch()` opens the page after the midterms and party votes, and `announceNow()` swaps in the player’s choices with `applyLaunch()`. Voter effects end at the nomination. Historical challenges and later campaigns skip it.
 
 **Weekly plan.** `weekRules` and `weekGain()` in `expansion.js` set town halls, canvassing and speeches, and `g.stops` counts repeats. Each activity should be the best choice somewhere, so compare them across states after any change.

@@ -34,6 +34,7 @@ const scripts = [
   "surprise.js",
   "tour.js",
   "funds.js",
+  "shady.js",
   "launchday.js",
   "coalition-data.js",
   "coalition.js",
@@ -183,7 +184,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 30, "Expected 30 versioned assets in index.html");
+  assert.equal(matches.length, 31, "Expected 31 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -975,6 +976,118 @@ test("Launch day swaps the usual launch for the player's choices", () => {
   assert.equal(again.eval("launchOpen()"), false);
   again.eval("g.done = true; cycle()");
   assert.equal(again.eval("g.launchDay"), null);
+});
+
+test("Murky money can be checked, taken, reported, exposed and answered", () => {
+  const c = loadGame();
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
+  const begin = (t = 5) => c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); delete g.shady; g.cash = scaleCash(9000); g.ap = 4; g.m = 0; g.t = ${t}; g.staff = []`);
+  const offer = (i, dirty, t) => { begin(t); c.eval(`g.shady = { count: 1, last: 5, deals: [], offer: { i: ${i}, dirty: ${dirty}, checked: false } }`); };
+  // Fix the dice for one call, then put them back.
+  const roll = (value, code) => c.eval(`var dice = Math.random; Math.random = () => ${value}; try { ${code} } finally { Math.random = dice }`);
+  c.eval("render = () => {}");
+  begin();
+  assert.equal(c.eval("shadySupport()"), 0);
+  assert.equal(roll(0.99, "shadyNews()"), "");
+  assert.equal(c.eval("g.shady"), undefined);
+  // Offers are likelier when you're broke, and never pass three.
+  assert.equal(roll(0.3, "shadyNews()"), "");
+  c.eval("g.cash = 0");
+  assert.ok(roll(0.3, "shadyNews()").includes("offer from"));
+  begin();
+  c.eval("g.cash = 0; for (let t = 0; t < 17; t++) { if (t === 12) continue; g.t = t; for (let n = 0; n < 5; n++) shadyNews(); }");
+  assert.ok(c.eval("g.shady.count") <= 3 && c.eval("new Set(g.shady.seen).size === g.shady.count"));
+
+  // The page never gives away an unchecked offer.
+  const page = (dirty) => { offer(1, dirty); return c.eval("(() => { const old = modal; let html = \"\"; modal = (t, b) => (html = b); shadyDesk(); modal = old; return html; })()"); };
+  assert.equal(page(true), page(false));
+  // Checking costs an action and settles it.
+  offer(2, true);
+  near(c.eval("shadyOdds({ ...g.shady.offer })"), 0.8 * (1 - 0.94 ** 13));
+  c.eval("checkShady(); checkShady()");
+  assert.equal(c.eval("g.ap + ' ' + g.shady.offer.checked"), "3 true");
+  near(c.eval("shadyOdds(g.shady.offer)"), 1 - 0.94 ** 13);
+  // Reporting works both ways, and a donor you know is clean can't be reported.
+  c.eval("reportShady(); reportShady()");
+  assert.equal(c.eval("g.m + ' ' + g.shady.offer"), "3 null");
+  offer(0, false);
+  c.eval("reportShady()");
+  assert.equal(c.eval("g.m"), -2);
+  offer(0, false);
+  c.eval("checkShady(); reportShady()");
+  assert.equal(c.eval("g.m + ' ' + !!g.shady.offer"), "0 true");
+  c.eval("takeShady()");
+  assert.equal(c.eval("shadyOdds(g.shady.deals[0])"), 0);
+  assert.equal(roll(0, "var s = shadyNews(); s").includes("comes out"), false);
+  assert.equal(c.eval("g.shady.scandal"), undefined, "Clean money never becomes a scandal");
+
+  // Dirty money pays, then breaks.
+  offer(2, true);
+  const cash = c.eval("g.cash");
+  c.eval("takeShady(); takeShady()");
+  assert.equal(c.eval("g.cash - " + cash), c.eval("shadyCash(2)"));
+  assert.equal(c.eval("g.shady.deals.length"), 1);
+  assert.equal(roll(0.99, "shadyNews()"), "");
+  assert.ok(c.eval("shadyDoubt(g.shady.deals[0])") < 0.8, "Quiet turns lower the odds");
+  roll(0, "shadyNews()");
+  near(c.eval("shadySupport()"), -0.035);
+  assert.ok(c.eval("g.m") <= -4);
+  assert.equal(c.eval("g.t = 6; scandalOpen()"), true);
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  again.eval("resumeRun(); shadyDesk()");
+  assert.equal(again.eval("scandalOpen()"), true);
+  c.eval("answerShady(0); answerShady(0)");
+  near(c.eval("shadySupport()"), -0.014);
+  assert.equal(c.eval("g.cash"), cash);
+  assert.equal(c.eval("scandalOpen()"), false);
+  // Half of a primary scandal lasts into the fall.
+  near(c.eval("g.t = 13; shadySupport() - (g.shady.rival?.turn >= 12 ? 0.008 : 0)"), -0.007);
+
+  // Claiming ignorance fails if your lawyers checked it.
+  for (const [checked, dice, share] of [[false, 0.5, 0.25], [true, 0.5, 1.3], [true, 0.1, 0.25]]) {
+    offer(1, true, 13);
+    if (checked) c.eval("checkShady()");
+    c.eval("takeShady()");
+    roll(0, "breakShady(g.shady.deals[0])");
+    roll(dice, "answerShady(1)");
+    near(c.eval("shadySupport()"), (-2 * share) / 100);
+  }
+  // Silence is an answer, and money returned early does half the damage.
+  offer(1, true, 13);
+  c.eval("takeShady(); g.cash = 1e6; returnShady(0); returnShady(0)");
+  assert.equal(c.eval("g.cash"), 1e6 - c.eval("returnCost(g.shady.deals[0])"));
+  roll(0, "breakShady(g.shady.deals[0])");
+  near(c.eval("shadySupport()"), -0.01);
+  roll(0.99, "shadyNews()");
+  assert.equal(c.eval("scandalOpen() + g.shady.scandal.answer.name"), "falseSaid nothing");
+  // A clean-money pledge makes it worse.
+  begin();
+  c.eval("g.launchPlan = { money: [0, 0, 1, 1, 0] }");
+  near(c.eval("shadyHit(1)"), 2.5);
+
+  // Rivals can take what you wave away, and get caught.
+  offer(0, true);
+  roll(0, "refuseShady()");
+  const taker = c.eval("g.shady.taker");
+  assert.ok(c.eval("g.people.some((p) => p.name === g.shady.taker)"));
+  const power = c.eval("g.people.find((p) => p.name === g.shady.taker).power");
+  assert.ok(roll(0, "catchRival()").startsWith(taker));
+  assert.ok(c.eval("g.people.find((p) => p.name === g.shady.taker).power") < power);
+  begin(14);
+  c.eval("g.rival = 'Sam Lee'");
+  roll(0, "catchRival()");
+  near(c.eval("shadySupport()"), 0.008);
+
+  // A buried secret can surface in office, and whole campaigns run with offers accepted.
+  offer(2, true, 13);
+  c.eval("takeShady(); g.approval = 52");
+  roll(0, "shadyInOffice(); shadyInOffice()");
+  assert.equal(c.eval("g.approval"), 46);
+  begin(0);
+  c.eval("for (let n = 0; n < 11; n++) { settle(); if (offerOpen()) { shadyDesk(); takeShady(); } if (scandalOpen()) { shadyDesk(); answerShady(1); } }");
+  assert.ok(c.eval("Number.isFinite(poll(states[0]).q)"));
+  c.eval("g.scenario = { year: 1980 }; delete g.shady");
+  assert.equal(roll(0, "shadyNews()"), "");
 });
 
 test("Loans, donor events and published polls all come due", () => {

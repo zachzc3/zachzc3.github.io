@@ -44,6 +44,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `focus.js`: focus groups and campaign messages
 - `rally.js`: rally venues, crowds and weather
 - `surprise.js`: the October surprise
+- `shady.js`: murky campaign money and what happens when it comes out
 - `tour.js`: books, shows and campus drives
 - `funds.js`: loans, donor events and published polls
 - `launchday.js`: where, when and how you announce
