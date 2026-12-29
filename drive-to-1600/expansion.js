@@ -706,6 +706,7 @@ function moreTools() {
       "newsroom()",
       hasCrisis ? "hqUrgent" : "",
     ),
+    tourOpen() ? hqItem("Media tour", "Book, shows, podcasts & campus drives", "tourDesk()") : "",
     hqItem("Debates", "Debate schedule, rehearsal & scorecard", "debateDesk()"),
   ].join("");
   const archiveItems = [

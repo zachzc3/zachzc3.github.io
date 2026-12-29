@@ -76,7 +76,8 @@ function runFocus(k) {
     n = (old?.n || 0) + 1,
     blur = g.staff.includes(1) ? 0.5 : 1,
     wide = focusRules.support * blur * (general() ? 1 : 0.5),
-    off = () => (Math.random() + Math.random() - 1) * blur,
+    // Even odds across the range, so about one session in eight points to the wrong issue.
+    off = () => (Math.random() * 2 - 1) * blur,
     mix = (before, now) => (before == null ? now : (before * (n - 1) + now) / n);
   g.focus.reads[k] = {
     n,

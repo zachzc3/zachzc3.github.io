@@ -449,6 +449,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     alignment(c, effects.sigSet, effects.year2008) +
     teamSupport(c, effects.gen) +
     messageSupport(c) +
+    tourSupport(c) +
     effects.shared +
     st.regionNoise +
     st.ticketBonus;
@@ -457,7 +458,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     st.rate *
     (0.85 + c.demo.turnout * 0.23) *
     (effects.gen ? 1 : 0.09 + 0.28 * base);
-  let extra = n * st.caucusMult * (g.field[c.id] || 0);
+  let extra = n * st.caucusMult * ((g.field[c.id] || 0) + tourTurnout(c));
   let clamped = Math.min(0.97, Math.max(0.03, share));
   return { n: n + extra, y: n * clamped + extra, baseN: n, baseShare: clamped, extra };
 }
@@ -1040,6 +1041,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Go on a media tour</h3><p>Open Media tour from the Media menu to publish a book, go on shows that reach different voters, or hold campus drives. You can do one show or newsroom interview per turn. A slip on air costs momentum.</p>
 <h3>Hold rallies</h3><p>Choose a town square, the fairgrounds or an indoor arena. A full house at a bigger venue adds momentum, but one under half full costs you. Bad weather halves outdoor crowds. Rallies can’t be undone.</p>
 <h3>Hold focus groups</h3><p>Open Focus groups from the Polls &amp; Data menu to study six kinds of voters. You’ll see roughly how much they support you and which issue could move them, then you can run up to two messages. Early readings can be wrong.</p>
 <h3>Choose a running mate</h3><p>Open the vice president shortlist from the Coalition menu once voting starts. Vetting shows whether a rival has a hidden problem, and an interview shows how they’ll do in the vice presidential debate. You make the pick at the convention.</p>
@@ -2987,7 +2989,7 @@ function settle() {
     "Finance scandal",
   ];
   let event =
-    (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news"), 0.15, 0.9) ? 2 : 0) +
+    (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news") + bookRisk(), 0.15, 0.9) ? 2 : 0) +
     Math.floor(Math.random() * 2);
   const softened = event > 1 && g.staff.includes(2);
   const rawDelta = [2, 3, -2, -3][event] + (softened ? 2 : 0);
@@ -3665,6 +3667,7 @@ function nominate(i, auto = false) {
     g.oppoTurn = null;
     g.boost = {};
     g.focus = null;
+    g.tour = null;
     g.surprise = null;
     g.aired = {};
     g.offices.flat().forEach((x) => {
@@ -4164,6 +4167,8 @@ function cycle(bonus = 0, skipArchive = false) {
     vp: null,
     focus: null,
     surprise: null,
+    book: null,
+    tour: null,
     running: null,
     ap: g.role === 1 ? 5 : 4,
     fatigue: 0,

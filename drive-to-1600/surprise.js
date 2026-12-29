@@ -21,6 +21,7 @@ function surpriseStories() {
     pac === 2 && "Leaked emails show a donor to your super PAC asking for favors",
     own === 2 && "A former partner says you hid losses from your investors",
     taxes === 2 && "Someone leaks the tax returns you wouldn’t release",
+    g.book?.kind === 2 && "An old friend says your memoir left out the worst part",
     "A former aide releases a recording of you mocking voters",
     "Reporters question how you described your record years ago",
     "A lawsuit you settled quietly becomes public",
@@ -36,7 +37,7 @@ function strikeSurprise() {
   if (!general() || g.surprise || g.t < surpriseRules.first || g.t > surpriseRules.first + 1) return "";
   if (g.t === surpriseRules.first && Math.random() < 0.5) return "";
   const baggage = careerTraits(g.launchPlan?.career)?.baggage ?? 20,
-    about = clamp(0.3 + baggage * 0.004, 0.3, 0.55),
+    about = clamp(0.3 + baggage * 0.004, 0.3, 0.55) + bookStory(),
     roll = Math.random(),
     // No record is clean enough to be safe. A messier one only makes it likelier.
     kind = roll < about ? "you" : roll < about + (1 - about) * 0.42 ? "them" : roll < about + (1 - about) * 0.71 ? "crash" : "war",

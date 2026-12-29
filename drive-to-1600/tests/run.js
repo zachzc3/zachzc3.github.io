@@ -30,6 +30,7 @@ const scripts = [
   "focus.js",
   "rally.js",
   "surprise.js",
+  "tour.js",
   "insider.js",
   "app.js",
 ];
@@ -175,7 +176,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 22, "Expected 22 versioned assets in index.html");
+  assert.equal(matches.length, 23, "Expected 23 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -673,6 +674,67 @@ test("Governors follow each state's real election year", () => {
   assert.equal(odd(), "");
 });
 
+test("The media tour pays out by audience and slips cost momentum", () => {
+  const c = loadGame();
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
+  const begin = () => c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.cash = scaleCash(9000); g.ap = 9; g.m = 0; g.interview = null");
+  c.eval("render = () => {}; var realRandom = Math.random; var draw = (r) => { Math.random = r == null ? realRandom : () => r; }");
+  begin();
+  assert.equal(c.eval("tourSupport(counties[0]) + tourTurnout(counties[0]) + bookRisk() + bookStory()"), 0);
+
+  // One book, early only. The advance is personal money until you give it.
+  const cash = c.eval("g.cash");
+  c.eval("publishBook(2); publishBook(0)");
+  assert.equal(c.eval("g.book.kind + ' ' + g.ap + ' ' + g.m"), "2 8 5");
+  assert.equal(c.eval("g.cash"), cash);
+  c.eval("giveAdvance(); giveAdvance()");
+  assert.equal(c.eval("g.cash") - cash, c.eval("bookAdvance(2)"));
+  assert.equal(c.eval("g.m"), 4);
+  assert.ok(c.eval("bookRisk() > 0 && surpriseStories().some((x) => x.includes('memoir'))"));
+  begin();
+  c.eval("g.t = 3; publishBook(0)");
+  assert.equal(c.eval("g.book"), undefined);
+  assert.ok(c.eval("[0, 1, 2].every((i) => { g.standing = 0; const low = bookAdvance(i); g.standing = 2; return bookAdvance(i) > low; })"));
+
+  // One appearance per turn, shared with interviews, and each show once.
+  begin();
+  c.eval("draw(0); appear(1); appear(2); interview(2); draw()");
+  assert.equal(c.eval("tourAppearances().length + ' ' + g.ap"), "1 8");
+  c.eval("g.t++; appear(1); draw(0.999); appear(0); draw()");
+  assert.equal(c.eval("tourAppearances().map((x) => x.i + ':' + x.ok).join()"), "1:true,0:false");
+  assert.equal(c.eval("g.m"), -3, "A slip costs what the card says");
+
+  // Every show pays only where its audience is common, and a slip pays nothing.
+  for (let i = 0; i < 5; i++) {
+    c.eval(`g.tour = { shows: [{ i: ${i}, ok: true }], drives: 0 }; var paid = counties.map(tourSupport)`);
+    near(c.eval("Math.max(...paid)"), c.eval(`shows[${i}].gain`));
+    assert.equal(c.eval("Math.min(...paid)"), 0);
+    assert.ok(c.eval(`showOdds(shows[${i}]) > 0 && showOdds(shows[${i}]) < 1`));
+    c.eval(`g.tour.shows[0].ok = false`);
+    assert.equal(c.eval("Math.max(...counties.map(tourSupport))"), 0);
+  }
+
+  // Campus drives find votes among the young and cost support among seniors, twice at most.
+  begin();
+  c.eval("campusDrive(); campusDrive(); campusDrive()");
+  assert.equal(c.eval("g.tour.drives + ' ' + g.ap"), "2 7");
+  near(c.eval("Math.max(...counties.map(tourTurnout))"), 0.04);
+  near(c.eval("Math.min(...counties.map(tourSupport))"), -0.008);
+  c.eval("g.t = 12; g.rival = 'Jordan Reed'; var utah = states[codes.indexOf('UT')], withDrive = poll(utah).q; g.tour = null");
+  assert.ok(c.eval("withDrive > poll(utah).q"));
+
+  // Reloads keep it, the fall starts fresh, and older saves are fine.
+  begin();
+  c.eval("draw(0); publishBook(1); appear(3); draw(); tourDesk()");
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("g.book.kind + ' ' + tourAppearances().length"), "1 1");
+  c.eval(`g.t = 11; g.convention = true; g.primary = { CA: { a: [3000, 766, 0, 0, 0, 0, 0], v: [3000, 766, 0, 0, 0, 0, 0], n: 3766, y: 3000, q: 0.8, won: 3000, rows: [] } }; nominate(0)`);
+  assert.equal(c.eval("g.tour + ' ' + g.book.kind"), "null 1");
+  c.eval("tourDesk(); delete g.book; delete g.tour; settle(); tourDesk()");
+  c.eval("g.done = true; cycle()");
+  assert.equal(c.eval("g.book"), null);
+});
+
 test("An October surprise strikes every fall and responses match their odds", () => {
   const c = loadGame();
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
@@ -841,11 +903,11 @@ test("Focus groups give a rough read and messages carry the real effect", () => 
   assert.equal(c.eval("focusRead(1).blur"), wide / 2);
   // A single session can point to the wrong issue.
   let wrong = 0;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 100; i++) {
     begin();
     wrong += c.eval("runFocus(2); focusTruth(2)[leaderIndex(focusRead(2).strengths)] < 1 ? 1 : 0");
   }
-  assert.ok(wrong > 0 && wrong < 30, wrong + " of 60 misled");
+  assert.ok(wrong > 0 && wrong < 40, wrong + " of 100 misled");
 
   // A message on your own side costs no momentum. Switching sides does, and breaks a signature issue.
   begin();
