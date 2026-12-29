@@ -500,6 +500,10 @@ header .hb{padding:6px;font-size:12px}
 #realBar span{font-size:12px;text-align:right}
 .realTimeline>.card{border-left:4px solid #178275;margin-left:6px;position:relative}
 .realTimeline>.card::before{content:"";position:absolute;top:17px;left:-8px;width:12px;height:12px;border-radius:50%;background:#ffba26;box-shadow:0 0 0 2px #216b68}
+.modeSteps label{display:block;font-size:14px;margin:5px 0}
+.modeSteps b{float:right}
+.modeSteps progress{display:block;width:100%;height:10px;accent-color:#078971}
+#modeGuide{margin-bottom:12px;background:#163b57;color:#ffdb85}
 .earthSky{overflow:hidden;border-radius:16px;margin-bottom:12px}
 .earthSky svg{display:block;width:100%;height:108px}
 .earthForm,.earthPlan,.earthFamily{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -11413,7 +11417,7 @@ function openNew() {
   <p>Live year by year in an alternate world. Every choice shapes your story.</p>
   <button id="spot">${art(featured)}<span><b>${esc(featured.name)}</b>${esc(featured.short)}</span><i>→</i></button>
   <button class="btn" id="quickLife">Start random life</button></div>
-  <div class="ol-list">${row({a:"real",t:"Main Earth",d:"1900–2030 · Careers, family and 10 modes",r:"Play →"})}${row({ a: "choose", t: "Choose your Earth", r: "Explore →" })}
+  <div class="ol-list">${row({a:"real",t:"Main Earth",d:"1900–2030 · Free play + 13 modes",r:"Play →"})}${row({ a: "choose", t: "Choose your Earth", r: "Explore →" })}
   ${row({ a: "custom", t: "Create a character", r: "Customize" })}
   ${row({ a: "mixer", t: "Mash two Earths", r: "Blend" })}</div>
   ${row({a:"route",t:"Weekly expedition",d:"Turn 18 on three featured Earths.",r:done.length+"/3"})}
@@ -14561,7 +14565,10 @@ const realModes=[
  ["Hardcore","Higher bills and tougher job reviews. Survive to 65."],
  ["Historical Mode","Follow a changing century. Witness five turning points."],
  ["Sandbox","Choose starting cash and abilities."],
- ["Butterfly Effect","Save a birthday, try another path and compare outcomes."]
+ ["Butterfly Effect","Save a birthday, try another path and compare outcomes."],
+ ["Globetrotter","Live in five countries and learn three languages."],
+ ["Hall of Fame","Join a professional team and win five season titles."],
+ ["Road to President","Win three elections, from mayor to governor to president."]
 ];
 // Game balance values: language, wages, costs, medical fees, tuition, map x and y.
 const realCountries={
@@ -14656,17 +14663,41 @@ function realState(L){
 }
 function realSetup(){
  const opts=a=>a.map((v,i)=>'<option value="'+i+'">'+esc(v)+'</option>').join("");
- sheet("Main Earth",'<div class="earthSky">'+art(primeWorld)+'</div><h4>Choose a life</h4><div class="earthForm"><label>Mode<select id="rm">'+opts(realModes.map(m=>m[0]))+'</select></label><label>Birth year<input id="ry" type="number" required min="1900" max="2030" value="2005"></label><label>Birth country<select id="rc">'+opts(primeWorld.countries.map(c=>c[0]))+'</select></label><label>Age each turn<select id="rs"><option value="12">Year</option><option value="3">Quarter</option><option value="1">Month</option></select></label></div><p id="rgoal" class="card"></p><div id="rsand" hidden><label>Cash<input type="number" id="rcash" min="0" max="1000000000" required value="50000"></label>'+STATS.map(([k,n])=>'<label>'+n+'<input type="range" id="r'+k+'" min="1" max="100" value="75"></label>').join("")+'</div><p class="note">Prices use constant dollars. Regional differences and historical effects are simplified for play. Years from 2030 are speculative.</p><button class="btn pri wide" id="rgo">Start on Main Earth</button>',openNew);
+ sheet("Main Earth",'<div class="earthSky">'+art(primeWorld)+'</div><button id="modeGuide" class="btn wide">Explore game modes & wins →</button><div class="earthForm"><label>Mode<select id="rm">'+opts(realModes.map(m=>m[0]))+'</select></label><label>Birth year<input id="ry" type="number" required min="1900" max="2030" value="2005"></label><label>Birth country<select id="rc">'+opts(primeWorld.countries.map(c=>c[0]))+'</select></label><label>Age each turn<select id="rs"><option value="12">Year</option><option value="3">Quarter</option><option value="1">Month</option></select></label></div><p id="rgoal" class="card"></p><div id="rsand" hidden><label>Cash<input type="number" id="rcash" min="0" max="1000000000" required value="50000"></label>'+STATS.map(([k,n])=>'<label>'+n+'<input type="range" id="r'+k+'" min="1" max="100" value="75"></label>').join("")+'</div><p class="note">Prices use constant dollars. Regional differences and historical effects are simplified for play. Years from 2030 are speculative.</p><button class="btn pri wide" id="rgo">Start on Main Earth</button>',openNew);
+ $("modeGuide").onclick=()=>{
+  const selected=$("rm").value;
+  const fields=["ry","rc","rs","rcash",...STATS.map(([k])=>"r"+k)];
+  const values=fields.map(k=>$(k).value);
+  const restore=(i)=>{
+   realSetup();
+   fields.forEach((k,j)=>{$(k).value=values[j];$(k).oninput?.()});
+   $("rm").value=i;$("rm").onchange();
+   if(+i===8&&+selected===8)$("ry").value=values[0];
+  };
+  menuPages("Game modes",novelCard("Choose your next life","Tap a mode to select it. Challenge wins are saved in this browser."),realModes.map(([name,desc],i)=>{
+   const record=S.realWins?.[i];
+   return [(record?"✓ ":"")+name,desc+(record?" Best finish at age "+record.age+" with "+record.name+".":""),()=>restore(i)];
+  }),()=>restore(selected));
+ };
+ for(const [k] of STATS){
+  const slider=$("r"+k),out=document.createElement("output");
+  slider.before(out);slider.oninput=()=>out.textContent=" · "+slider.value+"%";slider.oninput();
+ }
  $("rm").onchange=()=>{
   const m=+$("rm").value;
   $("rgoal").textContent=realModes[m][1];$("rsand").hidden=m!==9;
   $("rc").options[0].disabled=m===3;
   if(m===3&&+$("rc").value===0)$("rc").value="1";
-  if(m===8)$("ry").value=1900;
+  if(m===8&&$("rm").dataset.last!=="8"){$("ry").dataset.previous=$("ry").value;$("ry").value=1900}
+  if(m!==8&&$("rm").dataset.last==="8")$("ry").value=$("ry").dataset.previous;
+  $("rm").dataset.last=m;
+  if(m===10)$("rgoal").textContent+=" Open Timeline, save a birthday, age at least one year, then rewind.";
+  if(m===8)$("rgoal").textContent+=" Start in 1900 for the full timeline.";
  };
  $("rm").onchange();
  $("rgo").onclick=()=>{
   const mode=+$("rm").value;
+  if(mode===8&&realHistory.filter(([year])=>year>+$("ry").value).length<5)return toast("Choose a year before 2030 to see five milestones.");
   if(!$("ry").reportValidity()||(mode===9&&!$("rcash").reportValidity())||!olSafe())return;
   const L=newLife({world:"prime",country:primeWorld.countries[+$("rc").value][0],year:+$("ry").value});
   const d=realState(L);d.mode=mode;d.step=+$("rs").value;
@@ -14689,11 +14720,45 @@ function realScore(L){
  const d=realState(L);
  return Math.round(d.legacy+L.s.rep+L.ed.lvl*25+d.wins*10+Math.max(...d.fame)+Math.log10(1+Math.max(0,netWorth(L)))*20);
 }
+// The progress panel and win check use the same conditions.
+function modeSteps(L){
+ const d=realState(L),age=L.age;
+ switch(d.mode){
+  case 1:return [["Age",age,18],["Net worth",netWorth(L),1e6]];
+  case 2:return [["Generation",L.gen,2],["Net worth",netWorth(L),1e9]];
+  case 3:return [["Live in the US",+(L.country==="United States"),1],["Employed",+!!L.job,1],["Parent",+!!kids(L).length,1]];
+  case 4:return STATS.map(([k,n])=>[n,L.s[k],100]);
+  case 5:return [["Age",age,100]];
+  case 6:return [["Highest fame",Math.max(...d.fame),100]];
+  case 7:return [["Age",age,65]];
+  case 8:return [["Historical milestones",d.events,5]];
+  case 10:return d.comparison?[["Return to age "+d.comparison.age,age,d.comparison.age]]:[["Save a birthday",+!!d.fork,1],["Rewind after a year",0,1]];
+  case 11:return [["Countries lived in",new Set([...d.places.map(x=>x[1]),L.country]).size,5],["Languages",new Set(d.languages).size,3]];
+  case 12:return [["Signed a contract",+(!!d.signed||!!d.team),1],["Season titles",d.wins,5]];
+  case 13:return [["Offices won",d.highest||0,3]];
+  default:return [];
+ }
+}
 function realGoal(L){
  const d=realState(L);
  if(d.won)return;
- const done=[false,netWorth(L)>=1e6,L.gen>1&&netWorth(L)>=1e9,L.country==="United States"&&!!L.job&&kids(L).length>0,STATS.every(([k])=>L.s[k]>=100),L.age>=100,Math.max(...d.fame)>=100,L.age>=65,d.events>=5,false,!!d.comparison&&L.age>=d.comparison.age][d.mode];
- if(done){d.won=true;lg(L,"Challenge complete · "+realModes[d.mode][0]+".");}
+ const steps=modeSteps(L);
+ if(!steps.length||!steps.every(([,v,target])=>v>=target))return;
+ d.won=true;d.finishedAt=L.age;
+ const wins=S.realWins??={};
+ if(!wins[d.mode]||wins[d.mode].age>L.age)wins[d.mode]={name:L.name,age:L.age};
+ lg(L,"Challenge complete · "+realModes[d.mode][0]+" at age "+L.age+".");
+}
+function modePanel(L){
+ const d=realState(L);
+ if(d.won)return novelCard("✓ Challenge complete","You can keep playing this life.");
+ const steps=modeSteps(L);
+ if(!steps.length)return "";
+ const bars=steps.map(([label,value,target])=>{
+  const display=n=>label==="Net worth"?fmt(L,n):n;
+  return '<label>'+esc(label)+' <b>'+(target===1?(value?"Done":"Pending"):esc(display(value)+" / "+display(target)))+'</b><progress max="'+target+'" value="'+Math.max(0,value)+'"></progress></label>';
+ }).join("");
+ return '<div class="card modeSteps">'+bars+'</div>';
 }
 function realYear(L){
  const d=realState(L),y=L.year,a=L.age,e=realEconomy(L);
@@ -14762,7 +14827,7 @@ function realYear(L){
   }
  }
  if(d.sat&&a===18&&d.sat>=1300){L.cash+=12000;lg(L,"Your exam score earned a $12,000 scholarship.")}
- if(d.team&&d.wins>=5)d.hall=true;
+ if((d.team||d.signed)&&d.wins>=5)d.hall=true;
  if(d.level)d.fame[2]=clamp(d.fame[2]+4);
  if(d.fame.some(v=>v>=60)&&ch(.25)){lg(L,"Photographers followed you home.");h[2]=clamp(h[2]+9)}
  chapterKeep(d.timeline,[a,y,L.city,L.job?.t||statusLine(L),netWorth(L)],150);
@@ -14803,10 +14868,13 @@ function realDesk(page="Main Earth"){
   const flow=portfolio(L).flow;
   html='<div class="earthSky">'+art(primeWorld)+'</div>';
   card(L.city+" · "+y+" · "+realModes[d.mode][0],d.won?"✓ Challenge complete":realModes[d.mode][1]);
+  html+=modePanel(L);
+  const focus=[null,"Money","Dynasty","Travel","Health","Health","Fame","Money","History",null,"Timeline","Travel","Sports","Government"][d.mode];
+  if(focus&&!d.won)go("Open "+focus,"Continue your challenge",()=>realDesk(focus));
   card("Headlines · "+realNow(L)[0],realNow(L)[1]+" "+(e.slump?"Recession · ":"")+"Inflation "+e.inflation+"%");
   if(flow)card("Monthly average",cash(flow[0]/12)+" in · "+cash(flow[1]/12)+" out");
   const details=[cash(netWorth(L)),L.job?.t||"Find work",schoolStatus(L)||"Yearbook",people.length+" contacts",String(y),home?.name||home?.t||"Build a house",d.sport||"10 sports",d.office||"Elections","Medical record",L.country,Math.max(...d.fame)+" / 100","Milestones","Score "+realScore(L),d.places.length+" cities"];
-  realSections.forEach((p,i)=>link(p,details[i]));
+  realSections.forEach((p,i)=>{if(p!==focus||d.won)link(p,details[i])});
   go(y<2007?"Communications":"Smartphone","Messages, apps and news",phoneDesk);
   go("Turn length · "+d.step+" months","Switch between yearly, quarterly and monthly turns. Bills and events settle on birthdays.",()=>{d.step=d.step===12?3:d.step===3?1:12;save();again()});
  }else if(page==="Money"){
@@ -14891,7 +14959,7 @@ function realDesk(page="Main Earth"){
    if(d.team&&!d.retired)card("Contract · "+cash(d.contract), "Expires at age "+d.expiry);
    if(!d.retired){
     act("practice","Train","Improve fitness and rating",()=>{d.rating=clamp(d.rating+9);d.health[0]=clamp(d.health[0]+5)});
-    if(a>=18)for(const [team,salary] of [["Falcons",60000],["Wolves",190000]])if(d.team!==team)act("draft",(d.team?"Transfer to ":"Draft · ")+team,cash(salary)+" per season for four years · Rating "+(salary>60000?85:60),()=>{d.team=team;d.contract=salary;d.expiry=a+4},0,d.rating>=(salary>60000?85:60));
+    if(a>=18)for(const [team,salary] of [["Falcons",60000],["Wolves",190000]])if(d.team!==team)act("draft",(d.team?"Transfer to ":"Draft · ")+team,cash(salary)+" per season for four years · Rating "+(salary>60000?85:60),()=>{d.signed=true;d.team=team;d.contract=salary;d.expiry=a+4},0,d.rating>=(salary>60000?85:60));
     if(d.team)act("endorse","Endorse equipment","Earn $12,000",()=>{L.cash+=12000;fame(0,5)});
     if(a>=18)act("end","Retire","Unlock off-field careers",()=>{d.retired=true});
    }else for(const t of ["Coach","Commentator","Owner"])act("coach",t,t==="Owner"?"Team profits vary":"$35,000 per year",()=>{d.coach=t},t==="Owner"?500000:0);
@@ -14962,6 +15030,7 @@ function realDesk(page="Main Earth"){
   go("Biography","Search and download your life story",()=>journal(L));
   if(d.mode===10){
    if(!d.fork&&!d.comparison)go("Save this birthday","Create a branching point",()=>{d.fork=JSON.stringify(L);save();again()});
+   else if(d.fork&&a<=JSON.parse(d.fork).age)go("Birthday saved","Age at least one year before rewinding.",null);
    else if(d.fork)go("Rewind to age "+JSON.parse(d.fork).age,"Replace the current path and keep its final stats",()=>{
     const n=JSON.parse(d.fork);n.real.comparison={age:a,worth:netWorth(L),hap:L.s.hap,job:L.job?.t||"No job"};S.cur=n;Q=[];closeSheet();save();render();
    });
