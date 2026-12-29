@@ -1032,6 +1032,7 @@ function platformOptions() {
   if (typeof seedLaneIssues === "function") seedLaneIssues();
 }
 function previewCandidate() {
+  $("#age").value = resumeAge(!$("#branch").hidden, careerPath, $("#education").selectedIndex, runYear());
   if (!$("#launchState").dataset.custom) {
     if ($("#launchState").selectedIndex !== $("#origin").selectedIndex) {
       $("#launchState").selectedIndex = $("#origin").selectedIndex;
@@ -1081,6 +1082,7 @@ function setup(settings = false) {
   draftSeed=Math.random()*500;
   roleDraft={};
   setupStep=settingsReturn=0;
+  resetFamily();
   stopReel();
   pause();
   dialog.close();
@@ -1090,9 +1092,11 @@ function setup(settings = false) {
  <div id=candidatePage>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
  <div class=identity><div id=portrait></div><div><div class=fields><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
- <label>Starting age<input type=number required min=35 max=80 value=46 id=age oninput="previewCandidate()"></label>
+ ${homeFields()}
  ${fieldText("birthplace","Birthplace","City and state")}</div>
+ <input type=number required min=35 max=80 value=46 id=age hidden>
  <p id=ageNote aria-live=polite></p><div class=looks>${editor()}</div><button type=button class=link onclick="randomLook()">${dieSvg}Randomize appearance</button></div></div>
+ ${familyCard()}
  <div class=setupSplit>
  <section><h2>Where are you from?</h2><div class=fields>
  <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
@@ -1135,6 +1139,9 @@ function setup(settings = false) {
     previewCandidate();
   };
   $("#who").oninput = previewCandidate;
+  $("#gender").onchange = $("#orientation").onchange = changeGender;
+  $("#familyForm").oninput = familyInput;
+  drawFamilyForm();
   $("#brandPage").oninput = e=>{if(e.target.tagName==="INPUT") previewCandidate();};
   platformOptions();
   towns();
@@ -1204,7 +1211,7 @@ function route(i) {
 }
 function launch(confirmed = false) {
   let career = +!$("#branch").hidden;
-  if (!$("#age").checkValidity()) { setupPage(false); $("#age").reportValidity(); return; }
+  if (!$("#age").checkValidity()) return setupPage(2);
   if (!career && $("#resume").value === "") return;
   const plan=launchPlan();
   if (!confirmed) {
@@ -1245,7 +1252,7 @@ function draftChoices(quick=false) {
     !!career && $("#office").selectedIndex === 1,
     {
       ...configuration(),
-      seed:draftSeed, goal:quick?0:$("#ambition").selectedIndex, dossier:quick?null:dossierData(),
+      seed:draftSeed, goal:quick?0:$("#ambition").selectedIndex, dossier:quick?null:dossierData(), person:quick?null:personData(),
       challenge: $("#challenge").selectedIndex,
       archetype: $("#ideology").selectedIndex,
       launchPlan: launchPlan(),
@@ -1257,7 +1264,7 @@ function profile() {
     b = backgrounds[g.bg ?? 0];
   modal(
     g.name,
-    `${playerPortrait()}<h3>${["High school","Trade school","College","Graduate school","Law school"][g.education] || "Career record"} · ${b[0]}</h3>${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${publicBio(g.dossier)}${g.dossier?campaignArt(g.name,g.look,currentAge(),g.dossier.brand,g.year-(g.stage===1?8:g.stage===2?4:0),g.stage===1?g.localOffice:g.stage===2?(g.origin===8?"Mayor":g.senate?"U.S. Senate":"Governor"):"President"):""}${biography()}${careerRecord()}${moneyRecord()}${signatureNote()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
+    `${playerPortrait()}<h3>${["High school","Trade school","College","Graduate school","Law school"][g.education] || "Career record"} · ${b[0]}</h3>${g.announcement ? "<p>" + g.announcement + "</p>" : ""}${publicBio(g.dossier)}${homeLife()}${g.dossier?campaignArt(g.name,g.look,currentAge(),g.dossier.brand,g.year-(g.stage===1?8:g.stage===2?4:0),g.stage===1?g.localOffice:g.stage===2?(g.origin===8?"Mayor":g.senate?"U.S. Senate":"Governor"):"President"):""}${biography()}${careerRecord()}${moneyRecord()}${signatureNote()}<h3>${b[0]} · ${g.p ? "Republican" : "Democratic"}</h3><p>${s.cs[g.town ?? 0].name}, ${s.name} · ${["Broad appeal", "Large counties", "Small counties"][g.style]}</p><p>${b[1]}</p><h3>${standings[g.standing ?? 1][0]} · ${archetype()[0]}</h3><p>${standings[g.standing ?? 1][3]} The polling adjustment fades over six primary rounds. Winning a majority of scheduled contests gives a dark horse +3 momentum. Losing a majority costs a frontrunner 3 during these rounds.</p><p>${typeNote(archetype())}</p>${(g.history || []).map((h) => "<p>" + h + "</p>").join("")}${g.stage ? "<p>Win both offices to unlock the presidential race.</p>" : "<p>Presidential home-state bonus +" + (g.careerBonus ? (g.senate ? "3" : "5.5") : g.origin != null ? "2" : "0") + " points. Home county adds another 6 points before vote adjustments.</p>"}`,
   );
 }
 const tactics = [
@@ -3717,6 +3724,7 @@ function nextChapter() {
     "<p>" +
       (general() ? (g.certifiedResult || g.history.slice(-2).join("<br>")) : g.history.at(-1)) +
       "</p>" +
+      (g.won && company(g.person, g.year) ? groupPortrait(g.person, currentAge(), g.look, g.year) + `<p>${g.name} celebrates with ${company(g.person, g.year)}.</p>` : "") +
       (g.scenario?.year===g.year ? "<p>"+g.scenario.title+" · "+(g.scenario.complete?"Challenge complete":"Challenge missed")+"</p>" : "") +
       button("Presidential library","careerLibrary()") +
       (g.won
@@ -3746,6 +3754,7 @@ function inaugurate(startYear = 1) {
       logDeal("Nomination submitted · " + d.name + " · " + d.label);
     }
   if (startYear <= 2) g.terms++;
+  if (g.terms === 1 && company(g.person, g.year)) g.history.push(`${g.year} · ${g.name} moves into the White House with ${company(g.person, g.year)}`);
   g.termYear = startYear;
   if (g.terms===2) award("encore");
   g.approval = 52 + (g.settings[2] - 1) * 5;
@@ -4557,7 +4566,7 @@ function setupPage(page) {
   if(page===7 && setupStep!==7)settingsReturn=setupStep;
   if(page>2 && page<7 && $("#branch").hidden && !careerPath.length)return focusResume();
   if(page>2 && page<7 && validatePath())page=2;
-  if(page===6 && !$("#age").checkValidity())page=0;
+  if(page===6 && !$("#age").checkValidity())page=2;
   setupStep=page;
   if(page<7)visitedSteps.add(page);
   pages.forEach((id,i)=>{

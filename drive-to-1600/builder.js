@@ -193,7 +193,7 @@ function reviewDraft(){
     <p>${selectedText("standing")} · ${selectedText("ideology")} · ${selectedText("education")} · ${selectedText("background")}</p>
     <p>Signature issues · ${issuePicks.map(sideName).join(", ")||"Balanced"}<br>Announcement · ${selectedText("launchCounty")}, ${selectedText("launchState")} · ${selectedText("timing")}</p>
     <p>${cfg.launchPlan.money.map((v,i)=>moneyPolicies[i].options[v][0]).join(" · ")}</p>
-    ${publicBio(d)}${readiness(cfg.launchPlan,forecast.cash,d)}
+    ${publicBio(d)}${homeLife(cfg.person,cfg.firstAge,cfg.look,cfg.year-cfg.age+cfg.firstAge)}${readiness(cfg.launchPlan,forecast.cash,d)}
     <div class=tools>${join(steps.slice(0,6).map((step,i)=>button("Edit "+step,"setupPage("+i+")")))}</div>`;
 }
 function refreshBuilder(funds){
@@ -217,6 +217,7 @@ function refreshBuilder(funds){
   if(setupStep===0 || setupStep===1)$("#launchSummary").textContent=clean("#who","Alex Carter")+" · "+selectedText("town")+", "+codes[$("#origin").selectedIndex];
 }
 function randomLook(){
+  lookTouched=true;
   document.querySelectorAll(".feature").forEach(el=>el.selectedIndex=Math.floor(Math.random()*el.options.length));
   previewCandidate();
 }

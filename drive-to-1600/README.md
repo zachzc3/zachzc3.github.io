@@ -32,6 +32,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `app.js`: the main game
 - `expansion.js`: candidate setup, careers, money policies and the war room
 - `issues.js`: signature issues
+- `family.js`: gender, height, partner, children, pets and résumé-based age
 - `stage.js`: photo banners, the end-turn check and the primary recap
 - `season.js`: party rules, difficulty levels, rivals, midterms and the election desk
 - `data.js`, `officials.js`, `snapshot.js`: data the game loads
