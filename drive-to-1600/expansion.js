@@ -947,6 +947,7 @@ function successor() {
   delete g.education;
   g.terms = 0;
   g.laws = [];
+  g.legacyPoints = 0;
   g.judges = 0;
   g.trait = 2;
   cycle(2);

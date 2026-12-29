@@ -39,6 +39,7 @@ const scripts = [
   "coalition-data.js",
   "coalition.js",
   "rivals.js",
+  "presidency.js",
   "insider.js",
   "app.js",
 ];
@@ -184,7 +185,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 31, "Expected 31 versioned assets in index.html");
+  assert.equal(matches.length, 32, "Expected 32 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -468,6 +469,73 @@ test("winning the night weakens Democratic rivals only", () => {
   assert.equal(cut(1, "[9, 5, 0, 0, 0, 0, 0]"), 1);
 });
 
+test("The presidency runs twelve turns, with moves, capital and decisions", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.t = 18; beginNight(); certify(); g.won = true; inaugurate()");
+  assert.equal(c.eval("g.desk.season + ' ' + g.desk.moves + ' ' + g.termYear"), "0 3 1");
+  c.eval("finishSeason()");
+  assert.equal(c.eval("g.desk.season"), 0, "A decision has to be made first");
+  // A choice you can't afford does nothing.
+  c.eval("g.desk.event = 'ally'; g.desk.capital = 5; decideDesk(1)");
+  assert.equal(c.eval("g.desk.event"), "ally");
+  c.eval("decideDesk(2)");
+  assert.equal(c.eval("g.desk.event"), null);
+  c.eval("g.desk.capital = 45; moveDesk('tour'); moveDesk('tour')");
+  assert.equal(c.eval("g.desk.moves"), 2, "Each kind of move works once a turn");
+  c.eval("moveDesk('meeting'); moveDesk('summit'); moveDesk('speech')");
+  assert.equal(c.eval("g.desk.moves + ' ' + !!g.desk.used.speech"), "0 false");
+  let turns = 0;
+  while (c.eval("g.termYear") < 5 && turns++ < 20) c.eval("if (g.desk.event) decideDesk(g.desk.event === 'budget' ? 2 : [2, 1, 0].find((n) => canDecide(deskEvent().options[n]))); finishSeason()");
+  assert.equal(turns, 12);
+  assert.equal(c.eval("g.termLog.length"), 4);
+  assert.ok(c.eval("g.approval >= 0 && g.approval <= 100 && document.querySelector('main').innerHTML.includes('Legacy score')"));
+  // An older save in the middle of a term opens a desk in the same year.
+  c.eval("g.termYear = 3; delete g.desk; delete g.legacyPoints; g.laws = ['Taxes']; g.sigEnacted = []; render()");
+  assert.equal(c.eval("g.termYear + ' ' + g.desk.season + ' ' + g.legacyPoints"), "3 0 8");
+  c.eval("finishYear(); finishYear()");
+  assert.equal(c.eval("g.termYear"), 5);
+});
+
+test("Bills need 60 senators unless they use the yearly budget rule", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); g.house = 435; g.senators = 55; g.approval = 50; g.legislators.forEach((x, j) => (x.loyal = 0));");
+  assert.equal(c.eval("billNeeds({ kind: 0, budget: usesBudgetRule(0, 0) }) + ' ' + billNeeds({ kind: 0, budget: usesBudgetRule(4, 0) }) + ' ' + billNeeds({ kind: 1, budget: usesBudgetRule(0, 1) })"), "50 60 60");
+  c.eval("propose(0, 0); voteBill()");
+  assert.ok(c.eval("g.laws.includes('Taxes') && !issueLeft(0)"));
+  assert.equal(c.eval("usesBudgetRule(1, 0)"), false, "Only one budget bill a year");
+  c.eval("g.desk.moves = 3; g.desk.capital = 50; propose(4, 0)");
+  const before = c.eval("g.approval");
+  c.eval("voteBill()");
+  assert.ok(c.eval("!g.laws.includes('Guns')"), "55 senators can't pass a normal party bill");
+  assert.equal(c.eval("g.approval"), before - 3);
+  c.eval("g.desk.moves = 3; g.desk.capital = 50; moveDesk('rules'); propose(4, 0); voteBill()");
+  assert.ok(c.eval("g.laws.includes('Guns')"));
+  // Lobbying never loses votes, and stops at the limit.
+  c.eval("g.legislators.forEach((x, j) => (x.loyal = ((j * 37) % 100) / 100)); g.desk.moves = 9; g.desk.capital = 100; propose(8, 1); var counts = [billCount(g.desk.bill).house]; for (let i = 0; i < 5; i++) { lobbyBill(); counts.push(billCount(g.desk.bill).house); }");
+  assert.equal(c.eval("g.desk.bill.push"), 3);
+  assert.ok(c.eval("counts.every((x, i) => !i || x >= counts[i - 1]) && counts[3] > counts[0]"));
+});
+
+test("Every presidential decision is affordable, shows odds and names a real cabinet post", () => {
+  const c = loadGame();
+  const bad = c.eval(`(() => {
+    start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); g.t = 18; beginNight(); certify(); g.won = true; inaugurate();
+    const out = [];
+    for (const e of [...deskEvents, budgetEvent]) {
+      if (!cabinetJobs[e.job]) out.push(e.id + " job");
+      if (!e.options.some((x) => !x.cost)) out.push(e.id + " has no free choice");
+      for (const x of e.options) {
+        const odds = optionOdds(e, x);
+        if (!(odds > 0 && odds <= 1) || !x.win || (odds < 1 && !x.lose)) out.push(e.id + " " + x.name);
+      }
+      g.desk.event = e.id; render();
+      if (/undefined|NaN/.test(document.querySelector("main").innerHTML)) out.push(e.id + " page");
+    }
+    return out.join();
+  })()`);
+  assert.equal(bad, "");
+});
+
 test("contested convention resolves Labor-pledge endorsement chains and rival ties", () => {
   const c = loadGame();
   // Case A: Rival 2 endorsed Rival 0, player pledged Labor to Rival 0 -> player wins Ballot 1 with 2800!
@@ -692,11 +760,11 @@ test("Senate seats follow the real classes, including after a loss", () => {
   assert.equal(elections(), "2028 2030");
   assert.equal(c.eval("Number.isFinite(g.house) && g.legislators.length"), 535);
   // A full term as president holds each election once.
-  c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) legislate(2); cycle()");
+  c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) finishYear(); cycle()");
   assert.equal(elections(), "2028 2030");
   assert.equal(c.eval('next("AZ", 2)'), 2034);
   // An older save from the second half of a term doesn't repeat its midterm.
-  c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); legislate(2); legislate(2); delete g.congressYear; cycle()");
+  c.eval("begin(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); finishYear(); finishYear(); delete g.congressYear; cycle()");
   assert.equal(elections(), "2028 2030");
 });
 
@@ -723,7 +791,7 @@ test("Governors follow each state's real election year", () => {
   assert.equal(c.eval('nextRace(g.offices[codes.indexOf("MN")][1], 1)'), 2030);
 
   const odd = () => c.eval('g.history.filter((h) => h.includes("Off-year elections")).map((h) => h.slice(0, 4)).join(" ")');
-  c.eval("g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) legislate(2)");
+  c.eval("g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) finishYear()");
   assert.equal(odd(), "2027 2029 2031");
   assert.notEqual(c.eval('gov("VA").name'), "Abigail Spanberger");
   c.eval("cycle(); advance()");
@@ -2039,7 +2107,7 @@ test("National mood, distance from the president and late deciders", () => {
   assert.equal(c.eval("g.mood.stance"), 0);
 
   // The White House carries over. A sitting president runs on their own approval.
-  c.eval("begin(0); g.t = 18; beginNight(); certify(); g.won = true; setPresident(0); inaugurate(); for (let y = 0; y < 4; y++) legislate(2); g.approval = 57; cycle()");
+  c.eval("begin(0); g.t = 18; beginNight(); certify(); g.won = true; setPresident(0); inaugurate(); for (let y = 0; y < 4; y++) finishYear(); g.approval = 57; cycle()");
   assert.equal(c.eval("g.presidentParty + ' ' + g.mood.self + ' ' + g.mood.approval"), "0 true 57");
   near("novemberMood()", 0.021);
   c.eval("pickStance(2)");
@@ -2364,9 +2432,9 @@ test("Era-scaled presidential economy, general war chest, legacy migration, and 
 
  // Presidential governing rewards enacting signature issues (+4 approval and +10 legacy)
  const e=loadGame();
- e.eval("start(0,0,0,15,0,0,1,1,false,{signatures:[{issue:1,side:-1}]});g.won=true;g.done=true;inaugurate();g.house=435;g.senators=100;g.legislators.forEach(l=>{l.loyal=0});document.querySelector('#bill').selectedIndex=1;legislate(0)");
+ e.eval("start(0,0,0,15,0,0,1,1,false,{signatures:[{issue:1,side:-1}]});g.won=true;g.done=true;inaugurate();g.house=435;g.senators=100;g.legislators.forEach(l=>{l.loyal=0});propose(1,0);voteBill()");
  assert.ok(e.eval("g.sigEnacted.includes(1)"),"Enacted signature issue tracked");
- assert.ok(e.eval("g.history.at(-1).includes('Signature priority (+4 approval)')"),"Signature priority approval bonus logged");
+ assert.ok(e.eval("g.history.some((h) => h.includes('Signature priority (+4 approval)'))"),"Signature priority approval bonus logged");
 
  // Legacy v1 saves migrate cash cleanly to v2 scale
  const legacy=loadGame(JSON.stringify({p:0,year:2028,cash:3200}));

@@ -3506,7 +3506,7 @@ function seatLean(s, year) {
   const result = year === g.year || g.gov ? g.final[s.code]?.q : null;
   const presidential = result ?? (g.p ? 1 - prior : prior);
   const lean = 0.5 * prior + 0.5 * (g.p ? 1 - presidential : presidential);
-  return lean + (g.gov && year > g.year ? (g.approval - 54) * 0.005 * (g.p ? -1 : 1) : 0);
+  return lean + (g.gov && year > g.year ? ((g.approval - 54) * 0.005 + (g.desk?.trips || 0) * deskRules.tour / 100) * (g.p ? -1 : 1) : 0);
 }
 function electSeat(x, seat, lean, year, district = -1) {
   const [luck, names] = { 0: [0, 0], 1: [7, 131], 2: [5, 87], 3: [9, 173] }[year % 4];
@@ -4048,6 +4048,7 @@ function inaugurate(startYear = 1) {
   g.judges ??= 0;
   if (!g.legislators) downBallot();
   catchUpCongress(startYear > 2);
+  openDesk();
   render();
 }
 function legislature() {
@@ -4074,114 +4075,6 @@ function roster() {
           "</span></div>",
       ),
   );
-}
-function government() {
-  let events = [
-    "Budget deadline",
-    "Recession risk",
-    "Overseas crisis",
-    "Supreme Court vacancy",
-  ];
-  const sigs = (g.signatures || []).filter((x) => !x.broken);
-  const sigEnacted = g.sigEnacted || [];
-  const sigBar = sigs.length
-    ? `<div class=sigPriorities><b>Campaign priorities:</b> ${sigs.map((x) => `<span class="${sigEnacted.includes(x.issue) ? "done" : ""}">${issues[x.issue][0]}${sigEnacted.includes(x.issue) ? " ✓" : ""}</span>`).join("")}</div>`
-    : "";
-  const legacyScore =
-    g.approval + g.laws.length * 8 + g.judges * 5 + sigEnacted.length * 10;
-  $("main").innerHTML =
-    `<div class=hero><div class=label>Term ${g.terms} · ${g.year + g.termYear}</div>${playerPortrait()}<h1>President ${g.name}</h1></div><article class=pad><div class=tools><b>Approval ${g.approval}%</b><b>Growth ${g.growth}%</b><b>House ${g.house}/435</b><b>Senate ${g.senators}/100</b>${button("Congress", "legislature()")}${button("Promises", "dealBook()")}${button("History", "historyBook()")}</div>${sigBar}<hr>
- ${g.termYear > 4 ? "<h2>Legacy score · " + legacyScore + (sigEnacted.length ? " <small>(includes +" + sigEnacted.length * 10 + " signature priorities)</small>" : "") + "</h2>" + (g.terms < 2 ? button("Run for reelection", "cycle(Math.round((g.approval-50)/3))") : g.role === 5 ? button("Pass the torch", "successor()") : button("Retire and review", "careerLibrary()")) : `<h2>${events[g.termYear - 1]}</h2><p>Choose an annual priority. Enacting a signature issue earns +4 bonus approval and +10 legacy. A compromise wins more votes but costs two approval points. Midterms follow year two.</p><div class=tools><select id=bill>${join(issues.map((x, idx) => `<option>${activeSignature(idx) && !sigEnacted.includes(idx) ? "★ " + x[0] + " (Signature priority)" : x[0]}</option>`))}</select>${button("Push party bill", "legislate(0)")}${button("Negotiate compromise", "legislate(1)")}${button(["Cut spending", "Stimulus package", "Negotiate ceasefire", "Appoint justice"][g.termYear - 1], "legislate(2)")}</div>`}</article><article class="pad hero"><h2>Presidential record</h2>${join(
-   g.history
-     .slice(-7)
-     .reverse()
-     .map((h) => "<p>" + h + "</p>"),
- )}</article>`;
-}
-function legislate(choice) {
-  let y = g.termYear,
-    i = $("#bill").selectedIndex,
-    policy = issues[i][0],
-    text = "";
-  if (choice < 2) {
-    let yes = g.legislators.map(
-      (l, j) =>
-        l.loyal <
-        ((j < 435 ? j < g.house : j - 435 < g.senators) ? 0.91 : 0.11) +
-          choice * 0.13 -
-          Math.abs(l.lean - (g.platform[i] + 1) / 2) * 0.1 +
-          (g.approval - 50) * 0.003,
-    );
-    g.legislators.forEach((x, j) => (x.vote = yes[j] ? "Yes" : "No"));
-    let h = yes.slice(0, 435).filter(Boolean).length,
-      s = yes.slice(435).filter(Boolean).length,
-      pass = h >= 218 && s >= 51;
-    text =
-      policy +
-      " " +
-      (pass ? "passed" : "failed") +
-      " · House " +
-      h +
-      " · Senate " +
-      s +
-      " · " +
-      g.legislators[0].name +
-      (yes[0] ? " voted yes" : " voted no");
-    if (pass) {
-      g.laws.push(policy);
-      award("law");
-      g.sigEnacted ??= [];
-      if (activeSignature(i) && !g.sigEnacted.includes(i)) {
-        g.sigEnacted.push(i);
-        g.approval += 4;
-        text += " · Signature priority (+4 approval)";
-      }
-      for (const d of commitments())
-        if (!d.broken && d.kind === "policy" && d.issue === i && !d.fulfilled) {
-          d.fulfilled = true;
-          g.approval++;
-          logDeal("Pledge enacted · " + d.label + " · +1 approval");
-        }
-    }
-    g.approval += (pass ? 5 : -4) - 2 * choice;
-  } else {
-    text = [
-      "Spending cuts",
-      "Stimulus enacted",
-      "Ceasefire secured",
-      "Justice confirmed",
-    ][y - 1];
-    g.approval += [-2, 1, 5, 2][y - 1];
-    if (y === 4) g.judges++;
-  }
-  g.growth = +(
-    g.growth +
-    (y === 2 ? -3 : 0) +
-    (choice === 2 && y <= 2 ? 2 : 0) +
-    Math.random() * 2 -
-    1
-  ).toFixed(1);
-  g.approval = clamp(
-    g.approval + Math.round(g.growth - 2) - (y === 3 && choice !== 2 ? 4 : 0),
-    0,
-    100,
-  );
-  if (y === 1 || y === 3) runOddYears(g.year + y);
-  if (y === 2) {
-    downBallot(true);
-    text += " · Midterms " + g.house + " House / " + g.senators + " Senate";
-  }
-  g.history.push(g.year + y + " · " + text);
-  if (y === 4)
-    for (const d of commitments())
-      if (!d.fulfilled && !d.broken) {
-        d.missed = true;
-        g.approval = Math.max(0, g.approval - 2);
-        logDeal("Unfulfilled pledge · " + d.label + " · −2 approval");
-      }
-  (g.termLog??=[]).push({year:g.year+y,rating:g.approval,note:text});
-  g.termYear++;
-  render();
 }
 function cycle(bonus = 0, skipArchive = false) {
   vacateOwnSeat();
