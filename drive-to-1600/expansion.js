@@ -1928,7 +1928,7 @@ const quickPicks = [
     background: 0,
     home: "IA",
     town: "Polk",
-    pitch: "Iowa governor. Strong at home in the first contest.",
+    pitch: "Iowa governor. Strong at home on Super Tuesday.",
   },
   {
     name: "Jordan Reyes",

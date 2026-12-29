@@ -21,7 +21,82 @@ const classicRounds = [
   "IN NE WV KY OR",
   "NJ NM MT SD DC ID AK",
 ].map((s) => s.split(" "));
+const classicDates = [
+  "Jan 17",
+  "Jan 25",
+  "Feb 12",
+  "Feb 27",
+  "Mar 7",
+  "Mar 14",
+  "Mar 21",
+  "Mar 28",
+  "Apr 4",
+  "Apr 25",
+  "May 16",
+  "Jun 6",
+  "Aug 1",
+  "Aug 15",
+  "Sep 1",
+  "Sep 15",
+  "Oct 1",
+  "Oct 15",
+  "Nov 7",
+];
+const fallDates = classicDates.slice(12);
+// The 2028 primaries as known in December 2026. Democrats: order and dates approved by the DNC.
+// Republicans: Iowa, New Hampshire, Nevada and South Carolina keep their order, but only Nevada's
+// date is in state law. The others are estimates. States with no 2028 date keep their classic slot.
+// Entries are [date, states]. superTurn, exits (turns when a rival quits) and sweepTurn (first
+// Republican winner-take-all turn) are indexes into the twelve rounds.
+const calendars2028 = [
+  {
+    schedule: [
+      ["Jan 22", "SC"],
+      ["Feb 1", "NV"],
+      ["Feb 8", "NH"],
+      ["Feb 15", "NM"],
+      ["Feb 22", "MI"],
+      ["Feb 29", "VA"],
+      ["Mar 7", "CA TX AL AR CO IA MA ME MN NC OK RI TN UT VT"],
+      ["Mar 14", "GA MS HI WA"],
+      ["Mar 21–28", "AZ FL IL KS OH LA MO ND WY"],
+      ["Apr 4", "CT NY WI"],
+      ["Apr 25", "PA DE MD"],
+      ["May 2–Jun 6", "IN NE WV KY OR NJ MT SD DC ID AK"],
+    ],
+    superTurn: 6,
+    exits: [2, 4, 7, 8, 10],
+    sweepTurn: 8,
+  },
+  {
+    schedule: [
+      ["Jan 3", "IA"],
+      ["Jan 11", "NH"],
+      ["Feb 1", "NV"],
+      ["Feb 19", "SC"],
+      ["Feb 22", "MI"],
+      ["Mar 7", "CA TX AL AR CO MA ME MN NC OK RI TN UT VA VT"],
+      ["Mar 14", "GA MS HI WA"],
+      ["Mar 21", "AZ FL IL KS OH"],
+      ["Mar 28", "LA MO ND WY"],
+      ["Apr 4", "CT NY WI"],
+      ["Apr 25", "PA DE MD"],
+      ["May 2–Jun 6", "IN NE WV KY OR NJ NM MT SD DC ID AK"],
+    ],
+    superTurn: 5,
+    exits: [2, 4, 6, 8, 10],
+    sweepTurn: 7,
+  },
+].map(({ schedule, ...plan }) => ({
+  ...plan,
+  rounds: schedule.map(([, list]) => list.split(" ")),
+  dates: [...schedule.map(([date]) => date), ...fallDates],
+}));
+const classicPlan = { rounds: classicRounds, dates: classicDates, superTurn: 4, exits: [2, 3, 5, 7, 9], sweepTurn: 6 };
+// g.calendar is missing from older saves, which finish on the calendar they started with.
+const calendarPlan = () => (g.calendar === 2028 ? calendars2028[g.p] : classicPlan);
 let rounds = classicRounds;
+let dates = classicDates;
 function calendarFor(seed, year) {
   let n = (seed ^ Math.imul(year, 2654435761)) >>> 0;
   const take = (max) => {
@@ -51,11 +126,22 @@ function setCalendar() {
     g.calendarMode === 1 ||
     (!g.calendarMode && (g.world > 0 || g.stateRules === 1));
   if (!g.contests && Object.keys(g.primary).length) g.contests = classicRounds;
+  if (!g.contests) {
+    delete g.calendar;
+    if (!g.calendarMode && !active && g.year >= 2028) g.calendar = 2028;
+  }
   g.contests ??= extraCalendar();
-  g.contests ??= active ? calendarFor(g.worldSeed, g.year) : classicRounds;
+  g.contests ??= active ? calendarFor(g.worldSeed, g.year) : calendarPlan().rounds;
   rounds = g.contests;
+  dates = calendarPlan().dates;
   g.calendarShuffled = JSON.stringify(rounds) !== JSON.stringify(classicRounds);
   stateIndex = codes.indexOf(rounds[g.t]?.[0] || "PA");
+}
+function calendarName() {
+  if (g.calendar === 2028) return "2028 " + (g.p ? "Republican" : "Democratic") + " calendar";
+  if (g.calendarMode === 3) return "Regional sweep";
+  if (g.calendarMode === 4) return "National primary";
+  return g.calendarShuffled ? "Shuffled · seed " + g.worldSeed : "Classic order";
 }
 function roundTitle(i) {
   if (g.calendarMode === 4)
@@ -67,27 +153,6 @@ function roundTitle(i) {
       ? rounds[i].length + " contests"
       : rounds[i].join(" + ") + " vote";
 }
-const dates = [
-  "Jan 17",
-  "Jan 25",
-  "Feb 12",
-  "Feb 27",
-  "Mar 7",
-  "Mar 14",
-  "Mar 21",
-  "Mar 28",
-  "Apr 4",
-  "Apr 25",
-  "May 16",
-  "Jun 6",
-  "Aug 1",
-  "Aug 15",
-  "Sep 1",
-  "Sep 15",
-  "Oct 1",
-  "Oct 15",
-  "Nov 7",
-];
 const states = data.map(([name, path, pos, cs], i) => ({
   name,
   path,
@@ -934,7 +999,7 @@ function results(tab = 0) {
     .join("");
   modal(
     "Results & calendar",
-    `<p>${g.calendarShuffled ? "Shuffled · seed " + g.worldSeed : "Classic order"} · ${g.year} · ${gen ? "General election" : g.partyLabel + " primary"}</p>
+    `<p>${calendarName()} · ${g.year} · ${gen ? "General election" : g.partyLabel + " primary"}</p>
     <div class=scoreboard>
       <div><small>${gen ? "Electoral votes" : "Delegates"}</small><b>${fmt(score())} / ${gen ? "270" : fmt(majority())}</b></div>
       <div><small>Contests decided</small><b>${decided} / ${states.length}</b></div>
@@ -950,7 +1015,15 @@ function results(tab = 0) {
     ${generalRows ? "<h3>November 7 · General election</h3>" + generalRows : ""}`,
   );
 }
+function calendarNote() {
+  if (g.calendar !== 2028) return "The primary calendar is fictional.";
+  return g.p
+    ? "Iowa, New Hampshire, Nevada and South Carolina vote first, as Republicans plan for 2028. Most of their early dates aren’t set, so the ones here are estimates."
+    : "The first six states and dates follow the Democrats’ approved 2028 calendar. New Mexico and Virginia still need new laws to vote that early.";
+}
 function guide() {
+  // The header button is also on the main menu, before any campaign exists.
+  if (!g.people && !g.stage) return menuHelp();
   if (g.stage)
     return modal(
       "Career mode",
@@ -961,7 +1034,7 @@ function guide() {
     `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win ${fmt(majority())} delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
 <h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
 <p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains 25% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire.</p>
-<h3>Simulation rules</h3><p>Fictional primary calendar and candidates. ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from March 21 a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
+<h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from March 21 a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
   );
 }
@@ -1403,7 +1476,7 @@ ${expandedForm()}<details><summary>Sandbox rules</summary><div class=options>
 <label>Delegate rules<select id=rules><option>Party rules</option><option>Proportional</option><option>Winner takes all</option><option>Ranked choice</option><option>Districts & filing deadlines</option></select></label>
 <label>General election<select id=third><option>Two parties</option><option>Independent challenge</option><option>Ranked choice runoff</option></select></label>
 <label>Party label<input id=partyLabel maxlength=22 placeholder="Use party default"></label>
-<label>Primary calendar<select id=calendarMode><option>Auto · follow world</option><option>Shuffled by seed</option><option>Classic · Iowa first</option><option>Regional sweep</option><option>National primary</option></select></label>
+<label>Primary calendar<select id=calendarMode><option>Auto · 2028 party calendars</option><option>Shuffled by seed</option><option>Classic · Iowa first</option><option>Regional sweep</option><option>National primary</option></select></label>
 <label>State formats<select id=stateRules><option>U.S. inspired</option><option>Randomized by seed</option><option>All open primaries</option><option>All closed caucuses</option></select></label>
 <label>Play mode<select id=watch><option>Manage campaign</option><option>Observe AI</option></select></label>
 </div><p>Alternate years use fictional conditions and modern boundaries. Custom labels retain the selected party’s voter base.</p></details>`;
@@ -2855,12 +2928,12 @@ function settle() {
       report += p.name + " exits and endorses " + names()[p.endorse] + ". ";
     };
     const votedCount = Object.keys(g.primary).length;
-    if ([2, 3, 5, 7, 9].includes(g.t) && votedCount > 0) {
+    if (calendarPlan().exits.includes(g.t) && votedCount > 0) {
       dropRival();
       // In proportional primaries after Super Tuesday, a trailing rival under 6% also drops out so fields consolidate naturally.
       const awarded = sum(a, (x) => x);
       const stillActive = g.people.filter((p) => p.active);
-      if (g.t >= 4 && !g.p && awarded > 0 && stillActive.length >= 3) {
+      if (g.t >= calendarPlan().superTurn && !g.p && awarded > 0 && stillActive.length >= 3) {
         const trailing = stillActive.sort(
           (x, y) => a[g.people.indexOf(x) + 1] - a[g.people.indexOf(y) + 1],
         )[0];

@@ -537,6 +537,59 @@ test("primary field offices give 100% of mobilized votes to the player", () => {
   assert.equal(res.rivalDelta, 0, "Zero field-office votes may leak to rivals");
 });
 
+test("2028 party calendars, older saves and other calendar modes", () => {
+  const c = loadGame();
+  c.eval("function begin(p, config = {}) { start(p, 0, 0, 15, 0, 0, 1, 1, false, config); }");
+  for (const p of [0, 1]) {
+    c.eval(`begin(${p})`);
+    assert.equal(c.eval("rounds.length"), 12);
+    assert.equal(c.eval("dates.length"), 19);
+    assert.deepEqual(
+      JSON.parse(c.eval("JSON.stringify(rounds.flat().sort())")),
+      JSON.parse(c.eval("JSON.stringify(codes.slice().sort())")),
+      "Every state votes exactly once",
+    );
+    assert.match(c.eval("roundTitle(calendarPlan().superTurn)"), /^Super Tuesday/);
+  }
+  const early = (n) => c.eval(`rounds.slice(0, ${n}).map((r, i) => r.join(" ") + " " + dates[i]).join(", ")`);
+  c.eval("begin(0)");
+  assert.equal(early(6), "SC Jan 22, NV Feb 1, NH Feb 8, NM Feb 15, MI Feb 22, VA Feb 29");
+  c.eval("begin(1)");
+  assert.equal(early(4), "IA Jan 3, NH Jan 11, NV Feb 1, SC Feb 19");
+  assert.equal(c.eval('dates[rounds.findIndex((r) => r.includes("FL"))]'), "Mar 21");
+  assert.equal(c.eval('broadWinner(states[codes.indexOf("WA")])'), false, "No winner-take-all before March 21");
+  assert.equal(c.eval('broadWinner(states[codes.indexOf("AZ")])'), true);
+
+  // A new cycle under the other party picks up that party's calendar.
+  c.eval("g.p = 0; cycle()");
+  assert.equal(c.eval("rounds[0][0] + dates[0] + g.year"), "SCJan 222032");
+
+  // A save from before party calendars finishes on the calendar it started with.
+  c.eval("begin(0); delete g.calendar; g.contests = classicRounds; g.t = 3; setCalendar()");
+  assert.equal(early(2), "IA Jan 17, NH Jan 25");
+  c.eval("g.contests = null; g.primary = { IA: {} }; setCalendar()");
+  assert.equal(early(2), "IA Jan 17, NH Jan 25");
+
+  // Reloading a new save keeps its calendar.
+  c.eval("begin(0); g = normalizeCampaign(JSON.parse(JSON.stringify(g))); setCalendar()");
+  assert.equal(early(1), "SC Jan 22");
+
+  c.eval("begin(0, { calendarMode: 2 })");
+  assert.equal(early(1), "IA Jan 17");
+  c.eval("begin(0, { year: 2016 })");
+  assert.equal(early(1), "IA Jan 17");
+  c.eval("begin(0, { calendarMode: 1, worldSeed: 7 })");
+  assert.equal(c.eval("g.calendar"), undefined);
+  assert.match(c.eval("calendarName()"), /^Shuffled/);
+});
+
+test("How to play works from the main menu before a campaign exists", () => {
+  const c = loadGame();
+  c.eval("let shown = ''; modal = (title, body) => { shown = body; }; g = { origin: 15 }; guide()");
+  assert.ok(c.eval("shown").includes("Choose a path"));
+  assert.ok(!c.eval("shown").includes("undefined"));
+});
+
 test("National Primary (calendarMode 4) keeps rivals active until voting day and fires Super PACs", () => {
   const c = loadGame();
   const res = c.eval(`(() => {

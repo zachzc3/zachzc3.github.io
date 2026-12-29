@@ -35,6 +35,7 @@ The whole campaign is one global object, `g`. `render()` in `app.js` saves it to
 | `g.launchPlan` | Career, money policies and savings chosen at setup |
 | `g.person` | Gender, height, orientation, partner, children and pets. Cosmetic, and missing from older saves |
 | `g.primary`, `g.final` | Locked results by state |
+| `g.calendar` | 2028 when the campaign uses the real party calendars. Missing from older saves, which keep the classic one |
 | `g.season` | Marks campaigns that use the newer party rules |
 
 Players have saved campaigns. A new field must be optional, because older saves will not have it.
@@ -53,6 +54,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 **Setup.** Page 1 builds a career on a timeline. Page 2 covers money, starting wealth and signature issues. `launchPlan()` collects the career and money choices. `setup()` and nearby code in `app.js` handle the rest.
 
 **Delegate rules.** By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and winner-take-all in later states if a candidate reaches 50%. `sweepShare()` sets that 50%. See the top of `season.js`.
+
+**Primary calendar.** `calendars2028` in `app.js` holds one schedule per party, with the turns when rivals quit and Republican winner-take-all begins. `setCalendar()` uses it for 2028 and later on the Auto setting. Shuffled, classic, regional and national calendars, and scenarios before 2028, use `classicRounds` or their own order. Every calendar has twelve rounds, because the general election starts on turn 12. Update the dates as states and parties set them.
 
 **Money policies.** `moneyPolicies` in `expansion.js` holds every option and its effects. `moneyEffect(kind)` adds them up.
 
