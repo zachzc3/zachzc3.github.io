@@ -253,10 +253,36 @@ function weekVenues(slot, i) {
    }),
  )}</div>`;
 }
-// Points in the state from each activity with a set gain, before any rain.
-const weekGain = (job) => ({ 1: 1 + 0.4 * skill(4), 5: 1.7, 7: 1 + 0.5 * skill(2) })[job] || 0;
+// What town halls, canvassing and policy speeches add, in points.
+const weekRules = {
+  hall: { early: 1.8, base: 0.7, skill: 0.4, repeat: 0.6 }, // Early primary states expect to meet you
+  canvass: { base: 1.5, people: 4.5, curve: 0.35, min: 0.6, max: 1.8, repeat: 0.75, turnout: 0.3 }, // Volunteers reach more of a small state
+  speech: { base: 0.9, skill: 0.4, signature: 0.2, agree: 1, repeat: 0.75 }, // Best on a signature issue the state agrees with
+};
+// g.stops counts these stops by state, and the votes canvassing adds. It starts over for the fall.
+const weekStops = () => (g.stops?.fall === general() ? g.stops : null);
+const canvassTurnout = (code) => weekStops()?.votes[code] || 0;
+const earlyStates = () => (general() ? [] : rounds.filter((r) => r.length).slice(0, 4).flat());
+// How much a state agrees with you on an issue, from -1 to 1.
+const stateAgrees = (s, x) => (x.side * sum(s.cs, (c) => c.n * issueLean(c, x.issue))) / sum(s.cs, (c) => c.n);
+// The unbroken signature issue this state likes most.
+const speechTopic = (s) =>
+  (g.signatures || [])
+    .filter((x) => !x.broken)
+    .map((x) => ({ x, agree: stateAgrees(s, x) }))
+    .sort((a, b) => b.agree - a.agree)[0] || null;
+// Points from a town hall (1), canvass (5) or speech (7), before any rain. `before` counts earlier ones in the state.
+function weekGain(job, i, before = weekStops()?.count[job + states[i].code] || 0) {
+  const s = states[i],
+    { hall, canvass, speech } = weekRules;
+  if (job === 1) return ((earlyStates().includes(s.code) ? hall.early : hall.base) + hall.skill * skill(4)) * hall.repeat ** before;
+  if (job === 5) return clamp(canvass.base * (canvass.people / (s.pop / 1e6)) ** canvass.curve, canvass.min, canvass.max) * canvass.repeat ** before;
+  if (job !== 7) return 0;
+  const topic = speechTopic(s);
+  return (speech.base + speech.skill * skill(2) + (topic ? speech.signature + speech.agree * Math.max(0, topic.agree) : 0)) * speech.repeat ** before;
+}
 const weekInterview = () => skill(5) + g.settings[3] + (g.trait === 3 ? 1 : 0);
-function taskNote(job) {
+function taskNote(job, i, slot) {
   const tire = Math.max(0, 2 - skill(6)),
     fatigue = tire ? ` · Fatigue +${tire}` : "";
   if (job === 0) return "Pick a venue. Crowds vary";
@@ -264,7 +290,17 @@ function taskNote(job) {
   if (job === 3) return `Raises ${money(fundraiserTake())}, +0.5 points${fatigue}`;
   if (job === 4) return "Removes 6 fatigue";
   if (job === 6) return "Avoids travel fatigue";
-  return `+${weekGain(job).toFixed(1)} points${fatigue}`;
+  const held = weekStops()?.count[job + states[i].code] || 0,
+    before = held + g.plans.filter((p) => p.job === job && p.i === i && p.slot < slot).length,
+    gain = weekGain(job, i, before),
+    topic = job === 7 && speechTopic(states[i]),
+    why = [
+      job === 5 && `+${(gain * weekRules.canvass.turnout).toFixed(1)}% votes`,
+      job === 1 && earlyStates().includes(states[i].code) && "Early state",
+      topic && "On " + issues[topic.x.issue][0].toLowerCase(),
+      before && `Visit ${before + 1}, so less`,
+    ].filter(Boolean);
+  return `+${gain.toFixed(1)} points${why.length ? " · " + why.join(" · ") : ""}${fatigue}`;
 }
 const fundraiserTake = () => Math.round(genCash(550 + 100 * skill(3), 4) * sigFundBonus());
 function planner(slot = 0) {
@@ -314,11 +350,11 @@ function planner(slot = 0) {
        )}</select></label><div class=weekTasks>${join(
          tasks.map(
            (name, k) =>
-             `<button type=button class=weekPick aria-pressed="${job === k}" onclick="draftWeek(${slot}, { job: ${k} })"><b>${name}</b><small>${k === 0 ? "From " + money(venueCost(0)) : taskCost(k) ? money(taskCost(k)) : "Free"}</small><span>${taskNote(k)}</span></button>`,
+             `<button type=button class=weekPick aria-pressed="${job === k}" onclick="draftWeek(${slot}, { job: ${k} })"><b>${name}</b><small>${k === 0 ? "From " + money(venueCost(0)) : taskCost(k) ? money(taskCost(k)) : "Free"}</small><span>${taskNote(k, i, slot)}</span></button>`,
          ),
        )}</div>${job === 0 ? weekVenues(slot, i) : ""}${warn ? `<p class=tiredNote>This would bring you to ${next} fatigue, which ${warn}.</p>` : ""}${button(`Book ${job === 0 ? venues[venue].name.toLowerCase() + " rally" : tasks[job].toLowerCase()} · ${price ? money(price) : "Free"}`, "bookSlot(" + slot + ")", !g.ap || g.done || g.watch)}`
  }
- <div id=conflict role=alert></div></div><p>Leave an open slot for long trips or fly to avoid travel fatigue. The itinerary runs before ballots close. Heavy rain halves about 1 in 8 town halls, canvasses and speeches. Rally results show in your turn report.</p>`,
+ <div id=conflict role=alert></div></div><p>Leave an open slot for long trips or fly to avoid travel fatigue. Town halls work best in early primary states, canvassing in small states, speeches where voters share your signature issue, and rallies in big states. Repeats in one state add less. The itinerary runs before ballots close. Heavy rain halves about 1 in 8 town halls, canvasses and speeches. Rally results show in your turn report.</p>`,
   );
 }
 function bookSlot(slot) {
@@ -383,12 +419,15 @@ function runWeek() {
     }
     if (job === 2) g.m += weekInterview();
     if ([1, 5, 7].includes(job)) {
-      let gain = weekGain(job);
+      const stops = weekStops() || (g.stops = { fall: general(), count: {}, votes: {} });
+      let gain = weekGain(job, p.i);
+      stops.count[job + key] = (stops.count[job + key] || 0) + 1;
       if (noise(g.t * 71 + p.slot) < -0.38) {
         gain *= 0.5;
         g.news.push("Heavy rain cut attendance in " + key);
       }
       g.boost[key] = (g.boost[key] || 0) + gain / 100;
+      if (job === 5) stops.votes[key] = (stops.votes[key] || 0) + (gain * weekRules.canvass.turnout) / 100;
     }
   }
   g.lastStop = last;

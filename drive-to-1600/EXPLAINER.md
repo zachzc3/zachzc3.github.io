@@ -79,6 +79,8 @@ Support is a share from 0 to 1, so 0.01 is one point.
 
 **Launch day.** All in `launchday.js`. `announceRun()` first gives every campaign a hometown launch at the usual time. `beginLaunch()` opens the page after the midterms and party votes, and `announceNow()` swaps in the player’s choices with `applyLaunch()`. Voter effects end at the nomination. Historical challenges and later campaigns skip it.
 
+**Weekly plan.** `weekRules` and `weekGain()` in `expansion.js` set town halls, canvassing and speeches, and `g.stops` counts repeats. Each activity should be the best choice somewhere, so compare them across states after any change.
+
 **Voter coalitions.** All in `coalition.js`, stored in `g.blocs`. `blocNews()` runs after income each turn. `blocSupport()` and `blocTurnout()` feed `model()`. `coalition-data.js` holds public figures in `data.js` state and county order, and `app.js` copies them into `c.demo`. Never estimate a real community’s size: use a cited source, or leave the group out. The U.S. Religion Census has county figures for denominations, but its terms don’t allow republishing them. `c.demo.worship` is the real weekly worship estimate, and `c.demo.faith` is the same figure on the scale older rules use.
 
 **Rivals.** All in `rivals.js`. `planRivals()` runs at the end of each primary turn and picks every rival’s next move, so the player can see it on Rival watch. `rivalAnswers()` runs before votes are counted. `rivalRules` has one value per difficulty. Older saves and historical challenges have no `g.rivals` and keep the simpler rivals.

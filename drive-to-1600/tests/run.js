@@ -729,6 +729,28 @@ test("Rivals plan ahead, answer you, attack the leader and scale with difficulty
   assert.ok(c.eval("b - g.boost[code]") > 0.008);
 });
 
+test("Each weekly activity has its own place and repeats add less", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, {}); render = () => {}; g.signatures = []; var at = (job, code, n = 0) => weekGain(job, codes.indexOf(code), n)");
+  // Town halls pay off early, and canvassing pays off in small states.
+  assert.ok(c.eval("var early = earlyStates()[0]; var late = codes.find((x) => !earlyStates().includes(x)); at(1, early) > at(1, late) + 0.5"));
+  assert.ok(c.eval("at(5, 'VT') > at(5, 'OH') && at(5, 'OH') > at(5, 'CA')"));
+  assert.ok(c.eval("[1, 5, 7].every((job) => at(job, 'OH', 1) < at(job, 'OH') && at(job, 'OH', 2) < at(job, 'OH', 1))"));
+  // A signature issue helps a speech, most where voters agree. Breaking it ends the help.
+  const plain = c.eval("at(7, 'CA')");
+  c.eval("g.signatures = [{ issue: 5, side: 1 }]; g.platform[5] = 1; var agree = codes.slice().sort((a, b) => stateAgrees(states[codes.indexOf(b)], g.signatures[0]) - stateAgrees(states[codes.indexOf(a)], g.signatures[0]))");
+  assert.ok(c.eval("at(7, 'CA')") > plain);
+  assert.ok(c.eval("at(7, agree[0]) > at(7, agree[50])"));
+  c.eval("g.signatures[0].broken = true");
+  assert.equal(c.eval("at(7, 'CA')"), plain);
+  // Canvassing adds votes, and counts start over in the fall.
+  c.eval("g.lastStop = codes.indexOf('VT'); g.plans = [{ slot: 0, job: 5, i: codes.indexOf('VT'), cost: 0 }]; var ballots = poll(states[codes.indexOf('VT')]).n; runWeek()");
+  assert.ok(c.eval("canvassTurnout('VT') > 0 && poll(states[codes.indexOf('VT')]).n > ballots"));
+  assert.equal(c.eval("g.stops.count['5VT']"), 1);
+  c.eval("g.t = 12; g.rival = 'Jordan Reed'");
+  assert.equal(c.eval("canvassTurnout('VT') + ',' + (weekStops() === null) + ',' + earlyStates().length"), "0,true,0");
+});
+
 test("No two files define the same function, and Stand firm still works", () => {
   const dir = path.join(__dirname, ".."),
     seen = new Map();
@@ -776,7 +798,7 @@ test("Weekly plan rallies use the same venues, weather and fatigue as ones you h
   // The numbers on the activity cards are the ones applied.
   for (const [job, key] of [[1, "+(g.boost.OH * 100).toFixed(1)"], [5, "+(g.boost.OH * 100).toFixed(1)"], [7, "+(g.boost.OH * 100).toFixed(1)"], [2, "g.m"]]) {
     begin();
-    c.eval(`while (noise(g.t * 71) < -0.38) g.seed++; var said = taskNote(${job}); g.plans = [{ slot: 0, job: ${job}, i: codes.indexOf('OH'), cost: 0 }]; runWeek()`);
+    c.eval(`while (noise(g.t * 71) < -0.38) g.seed++; var said = taskNote(${job}, codes.indexOf('OH'), 0); g.plans = [{ slot: 0, job: ${job}, i: codes.indexOf('OH'), cost: 0 }]; runWeek()`);
     assert.equal(parseFloat(c.eval("said")), c.eval(key), "Activity " + job);
   }
   begin();

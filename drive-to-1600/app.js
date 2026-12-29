@@ -462,7 +462,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     st.rate *
     (0.85 + c.demo.turnout * 0.23) *
     (effects.gen ? 1 : 0.09 + 0.28 * base);
-  let extra = n * st.caucusMult * ((g.field[c.id] || 0) + tourTurnout(c) + blocTurnout(c));
+  let extra = n * st.caucusMult * ((g.field[c.id] || 0) + tourTurnout(c) + blocTurnout(c) + canvassTurnout(s.code));
   let clamped = Math.min(0.97, Math.max(0.03, share));
   return { n: n + extra, y: n * clamped + extra, baseN: n, baseShare: clamped, extra };
 }
@@ -4208,6 +4208,7 @@ function cycle(bonus = 0, skipArchive = false) {
     rivals: {},
     blocs: null,
     tour: null,
+    stops: null,
     running: null,
     ap: g.role === 1 ? 5 : 4,
     fatigue: 0,
