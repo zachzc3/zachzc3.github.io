@@ -35,7 +35,14 @@ function sharedMarkets(active,leagues,load){
  };
 }
 make.sharedMarkets=sharedMarkets;
-function make(L,W,founder=false,competition=null){
+function make(L,W,founder=false,competition=null,opening=1950,international=false){
+ // Optional fictional markets. Map positions are inset markers, population inputs are estimates.
+ if(international)W={...W,cities:{...W.cities,
+  'Mexico City':{a:'MEX',x:395,y:484,p:[3000,5100,8800,13000,15500,18400,20100,21800,22500],abroad:true},
+  'London':{a:'LDN',x:748,y:100,p:[8300,8100,7500,6800,6800,7200,8200,9000,9000],abroad:true}
+ }};
+ const later=!founder&&opening>1950;
+ if(later)L={...L,first:opening+(L.off||0),intro:'Take over the previous season’s clubs in '+opening+'. Finances and fan support are simulated.'};
  if(founder)L={...L,first:1900+L.off,last:2050,travel:null,
   intro:'Eight clubs sign the charter in 1900. Grow your league through 2050.',
   games:L.id==='mlb'||L.id==='nhl'?L.games:L.id==='nfl'?[[1900,10],[1920,12],[1961,14],[1978,16],[2021,17]]:[[1900,24],[1930,48],[1950,66],[1967,82]],
@@ -66,7 +73,7 @@ function make(L,W,founder=false,competition=null){
  /* How good a market is for one more team (or for the team already there), about -2 to 2 */
  function market(s,c,y,extra=0){
   const n=inCity(s,c).length+extra+rivalIn(s,c).length*.6;
-  return Math.log2(Math.max(.05,pop(c,y)+(L.draw?.[c]||0))/Math.pow(Math.max(1,n),.85)/need(y))-(competition ? .18*others(c,y):.1*Math.max(0,others(c,y)-1))*(pop(c,y)<4?1:.4);
+  return (CITY[c].abroad?-1.8:0)+Math.log2(Math.max(.05,pop(c,y)+(L.draw?.[c]||0))/Math.pow(Math.max(1,n),.85)/need(y))-(competition ? .18*others(c,y):.1*Math.max(0,others(c,y)-1))*(pop(c,y)<4?1:.4);
  }
  const stars5=v=>clamp(Math.round((v+2.1)*1.25*2)/2,.5,5);
  const DEFAULT_HQ={nfl:'Philadelphia',nba:'New York',mlb:'Cincinnati',nhl:'Montreal'};
@@ -130,12 +137,13 @@ function make(L,W,founder=false,competition=null){
  const fee=(s,c)=>{ensureOrg(s);const gBonus=1+((s.depts.growth||1)-1)*.08+(hqPerk(s.hq).kind==='media'?.05:0);return Math.round(clamp(12+7*market(s,c,s.season,1),5,32)*(1+s.tv/140)*(.55+s.pop/110)*gBonus)};
  const cap=(c,y)=>{const p=pop(c,y);return p>=12?3:p>=8||L.two?.includes(c)?2:1};
  const jets=(s,c)=>!L.travel||s.season>=L.travel.until||CITY[c].x>=L.travel.x;
- const canAdd=(s,c)=>jets(s,c)&&inCity(s,c).length<cap(c,s.season);
+ const canAdd=(s,c)=>!(CITY[c].abroad&&(cal(s.season)<1985||inCity(s,c).length))&&jets(s,c)&&inCity(s,c).length<cap(c,s.season);
  function openCities(s,y=s.season){return cities.filter(c=>canAdd(s,c)).map(c=>({c,m:market(s,c,y,1)})).filter(x=>x.m>-.75).sort((a,b)=>b.m-a.m)}
  function bidders(s){
   const y=s.season,e=endOf(s),out=[],used=new Set();
   if(!s.sandbox)for(const [yr,id,city,name,really] of L.bids)if(yr>=y&&yr<=e&&!teams(s).some(t=>t.real===id)&&!used.has(city)&&inCity(s,city).length<cap(city,y)){used.add(city);out.push({c:city,real:id,name,hist:yr,really,m:market(s,city,y,1)})}
   for(const x of openCities(s))if(!used.has(x.c)&&(inCity(s,x.c).length===0?x.m>-.35:x.m>.5)&&(!CITY[x.c].ca||L.id==="nhl"||y>=1984)){out.push({...x});if(out.length>=9)break}
+  if(international)for(const c of cities)if(CITY[c].abroad&&canAdd(s,c)&&!out.some(b=>b.c===c))out.push({c,m:market(s,c,y,1)});
   return out.map(b=>({...b,name:b.name||newName(s,b.c),fee:fee(s,b.c),back:s.lost[b.c]&&!inCity(s,b.c).length?s.lost[b.c]:null}));
  }
  const at=c=>L.place?.[c]||c;
@@ -149,17 +157,29 @@ function make(L,W,founder=false,competition=null){
  }
  const realFor=(s,c,name)=>Object.entries(L.real).find(([id,t])=>t.joined&&t.eras.some(e=>e[2]===name&&e[3]===c)&&t.last>=s.season&&!teams(s).some(x=>x.real===id))?.[0]||null;
 
- function start(seed,sandbox=false,clubs=[],calendar=false){
+ function start(seed,sandbox=false,clubs=[],calendar=false,settings={}){
   if(founder){
    sandbox=true;
    if(clubs.length!==8||new Set(clubs.map(t=>t.city)).size!==8||
       clubs.some(t=>!cities.includes(t.city)||!t.nickname?.trim()))throw Error('Choose eight different cities and name each club.');
   }
-  const s={v:1,sandbox,cal:!!calendar,offers:{},league:L.id,seed:seed??((Math.random()*2**31)|0),season:L.first,term:0,fund:30,pop:42,sup:62,tv:3,bal:50,hq:CITY[DEFAULT_HQ[L.id]]?DEFAULT_HQ[L.id]:cities[0],depts:{media:1,ops:1,legal:1,growth:1},teams:{},nid:1,lost:{},gone:{},riv:{},champs:[],log:[],snaps:[],inbox:[],flags:{},pending:{},stars:{},div:0,rival:null,added:0,pushed:0,moves:0,folds:0,called:{},callsLeft:2,phase:'office',report:null};
+  const s={opening:cal(L.first),settings,v:1,sandbox,cal:!!calendar,offers:{},league:L.id,seed:seed??((Math.random()*2**31)|0),season:L.first,term:0,fund:30,pop:42,sup:62,tv:3,bal:50,hq:CITY[DEFAULT_HQ[L.id]]?DEFAULT_HQ[L.id]:cities[0],depts:{media:1,ops:1,legal:1,growth:1},teams:{},nid:1,lost:{},gone:{},riv:{},champs:[],log:[],snaps:[],inbox:[],flags:{},pending:{},stars:{},div:0,rival:null,added:0,pushed:0,moves:0,folds:0,called:{},callsLeft:2,phase:'office',report:null};
   if(founder){
    for(const {city,nickname} of clubs)addTeam(s,city,city+' '+nickname.trim().slice(0,22),{health:60,fans:50,alt:0});
    s.charter=teams(s).map(({city,name,c1})=>({city,name,c1}));
-  }else for(const r of realTeams(L.first-1)){const [h,f]=L.start[r.id]||[50,45];s.teams[r.id]={id:r.id,real:r.id,name:r.name,city:r.city,c1:r.c1,c2:L.real[r.id].c2,since:L.real[r.id].eras[0][0],born:L.real[r.id].eras[0][0],health:h,fans:f,arena:L.first-12,alt:0,titles:[],finals:0,past:[]}}
+  }else for(const r of realTeams(L.first-1)){const [h,f]=later?[55,52]:L.start[r.id]||[50,45];s.teams[r.id]={id:r.id,real:r.id,name:r.name,city:r.city,c1:r.c1,c2:L.real[r.id].c2,since:L.real[r.id].eras[0][0],born:L.real[r.id].eras[0][0],health:h,fans:f,arena:L.first-12,alt:0,titles:[],finals:0,past:[]}}
+  if(later){
+   s.tv=lerp(L.tv,L.first);
+   for(const e of L.events)if(e.s<L.first){
+    const flag=e.opts[0]?.flag;
+    if(flag)s.flags[flag]=e.s;
+   }
+   if(!sandbox&&L.rival&&L.rival.s<L.first&&L.rival.close>=L.first)launch(s);
+  }
+  s.fund=settings.hard?18:30;
+  if(settings.charter==='share'){s.flags.share=L.first;s.sup-=6}
+  if(settings.charter==='cap'){s.flags.cap=L.first;s.pop-=5}
+  s.originals=teams(s).map(t=>t.id);
   s.snaps.push(snap(s,founder?L.first:L.first-1));openTerm(s);return s;
  }
  const snap=(s,y)=>({y,t:teams(s).map(t=>[t.id,t.name,t.city,t.c1]),r:s.rival?s.rival.teams.map(t=>[t.name,t.city]):[]});
@@ -285,8 +305,8 @@ function make(L,W,founder=false,competition=null){
   if(it.k==='event'){const e=it.scenario||evOf(it.e);return{title:fill(s,e.title),text:fill(s,e.text),opts:e.opts.map(o=>({t:fill(s,o.t),fx:o.fx,risk:!!o.chance}))}}
   if(it.k==='broke'){
    const c=saveCost(s),to=targets(s,t,2);
-   return{title:`The ${t.name} are out of money`,text:((!s.sandbox&&s.term===0||it.hist)&&L.broke[t.real])||`The ${short(t)} can’t make payroll in ${t.city}. ${t.titles.length?`They’ve won ${t.titles.length} ${t.titles.length>1?'titles':'title'}, but that doesn’t pay the bills.`:'Without help they’ll be gone before next season.'}`,team:t.id,
-    opts:[{t:`Bail them out for $${c}M`,fx:{fund:-c,pop:1},off:s.fund<c},...to.map(x=>({t:`Move them to ${x}`,fx:{sup:-1},city:x})),{t:'Let them fold',fx:{pop:pop(t.city,s.season)>1?-3:-1,sup:s.term?-1:1}}]};
+   return{title:`The ${t.name} are out of money`,text:((!later&&!s.sandbox&&s.term===0||it.hist)&&L.broke[t.real])||`The ${short(t)} can’t make payroll in ${t.city}. ${t.titles.length?`They’ve won ${t.titles.length} ${t.titles.length>1?'titles':'title'}, but that doesn’t pay the bills.`:'Without help they’ll be gone before next season.'}`,team:t.id,
+    opts:[{t:`Bail them out for $${c}M`,fx:{fund:-c,pop:1},off:s.fund<c},{t:'Force a sale to a local investor',sale:true,fx:{sup:-4},off:s.did.sale,why:'One forced sale per term'},...to.map(x=>({t:`Move them to ${x}`,fx:{sup:-1},city:x})),{t:'Let them fold',fx:{pop:pop(t.city,s.season)>1?-3:-1,sup:s.term?-1:1}}]};
   }
   if(it.k==='move'){
    const m=L.moves[it.m],alt=targets(s,t,4).filter(x=>x!==it.to).slice(0,2),hard=m?.defy?-6:-4,c=arenaCost(s);
@@ -322,8 +342,12 @@ function make(L,W,founder=false,competition=null){
    else if(e.again){s.flags['no_'+e.id]=s.season;delete s.pending[e.id]}
    if(j>0)s.div++;say=fill(s,say);note(s,'rule',`${fill(s,e.title)}: ${(x=>x[0].toLowerCase()+x.slice(1))(fill(s,x.t))}.`,e.really);
   }else if(it.k==='broke'){
-   const real=!s.sandbox&&s.term===0||it.hist?L.brokeReal[t.real]:'';really=real||'';
+   const real=!later&&!s.sandbox&&s.term===0||it.hist?L.brokeReal[t.real]:'';really=real||'';
    if(o.city){const old=t.name,n=nameAfterMove(s,t,o.city);moveTeam(s,t,o.city,n);s.div++;say=`The ${old} become the ${n}.`;note(s,'move',say,real)}
+   else if(o.sale){
+    s.did.sale=true;t.succession=(t.succession||0)+1;t.trust=0;delete t.promise;delete t.pledged;delete s.called[t.id];
+    t.health=clamp(t.health+25,0,100);say=t.name+' stay home under new ownership. Finances +25.';note(s,'sale',say);
+   }
    else if(j===0){t.health=clamp(t.health+34,0,100);say=`The ${short(t)} will play on in ${t.city}.`;if(real)s.div++;note(s,'save',`You bail out the ${t.name}.`,real)}
    else{say=`${t.city} loses its team.`;const c=t.name;fold(s,t);if(!real)s.div++;note(s,'fold',`The ${c} fold.`,real)}
   }else if(it.k==='move'){
@@ -337,10 +361,17 @@ function make(L,W,founder=false,competition=null){
    else{t.fans=clamp(t.fans-16,0,100);t.health=clamp(t.health-6,0,100);say=`${t.city} calls your bluff, and fans are furious.`}
   }else if(it.k==='rival'){
    really=L.rival.really;
-   if(o.n){const late=!o.risk;if(late||rnd(s)<.3){const got=takeRival(s,o.n);say=`The leagues merge. In come the ${got.join(', the ')}.`;note(s,'rival',`The ${L.rival.id} merges into the ${L.name}. ${got.length} teams join.`,L.rival.really)}else{s.fund-=5;s.rival.str=clamp(s.rival.str+3,0,100);const J=L.rival.judge||'A judge';say=`${J} blocks the merger. You’re out $5M in legal fees.`;note(s,'rival',`${J} blocks a merger with the ${s.rival.name}.`)}}
+   if(o.n){const late=!o.risk;if(late||rnd(s)<.3){const got=takeRival(s,o.n);s.failedMerger=true;say=`The leagues merge. In come the ${got.join(', the ')}.`;note(s,'rival',`The ${L.rival.id} merges into the ${L.name}. ${got.length} teams join.`,L.rival.really)}else{s.fund-=5;s.rival.str=clamp(s.rival.str+3,0,100);const J=L.rival.judge||'A judge';say=`${J} blocks the merger. You’re out $5M in legal fees.`;note(s,'rival',`${J} blocks a merger with the ${s.rival.name}.`)}}
    else if(j===0)say='Your owners win a few bidding wars. Every salary in the league goes up.';
    else say='You say nothing, and they sign two of your best players.';
   }
+  if(t&&s.teams[t.id]){
+   const aid=it.k==='broke'&&!o.city&&j===0;
+   remember(t,o.sale?0:aid?3:o.city||j===0?1:-2,cal(s.season)+' · '+o.t);
+   if(aid)t.review=s.season;
+   if(o.city)for(const peer of teams(s))if(peer!==t&&owner(peer).role==='Traditionalist')remember(peer,-1,'Opposed the move to '+o.city);
+  }
+  s.cover={year:s.season,lead:d.title,sub:say};
   it.done={j,say,really};return it.done;
  }
  function nameAfterMove(s,t,c){
@@ -373,18 +404,29 @@ function make(L,W,founder=false,competition=null){
   if(t.health>=68&&t.fans>=60)return {tone:'warm',line:`“Business is booming in ${t.city}. Keep the schedule steady and the league checks growing and we’re right behind you.”`};
   return {tone:'steady',line:`“Things are steady in ${t.city} with ${Math.round(t.fans)}/100 fan interest. Always glad to hear from the league office.”`};
  }
+ // Preferences stay with the franchise through moves. Trust is bounded so votes remain competitive.
+ function owner(t){
+  const profiles=[['Traditionalist','Keep clubs at home'],['Negotiator','Owner support'],['Broadcaster','TV growth'],['Steward','Cash reserves'],['Reformer','League parity']];
+  const i=([...String(t.id)].reduce((n,c)=>n+c.charCodeAt(0),0)+(t.succession||0))%profiles.length;
+  const [role,goal]=profiles[i];
+  return {role,goal,trust:t.trust||0};
+ }
+ function remember(t,n,why){
+  t.trust=clamp((t.trust||0)+n,-5,5);
+  t.memory=why;
+ }
  function callOwner(s,id,kind='checkin'){
   const t=s.teams[id];if(!t)return null;
   s.called=s.called||{};if(s.callsLeft==null)s.callsLeft=2;
   if(kind==='rally'){
    const cost=4;if(s.fund<cost||s.called[id]==='rally')return null;
    s.fund-=cost;t.fans=clamp(t.fans+5,0,100);t.health=clamp(t.health+5,0,100);s.sup=clamp(s.sup+1,0,100);
-   s.called[id]='rally';
+   s.called[id]='rally';remember(t,1,'Funded a local promotion in '+cal(s.season));
    note(s,'call',`You called the ${t.name} and committed $${cost}M for a local promotion in ${t.city}.`);
    return {say:`You pledged $${cost}M in league promotion for the ${short(t)}. Fans +5 · Finances +5 · Owners +1.`};
   }
   if(s.called[id]||s.callsLeft<=0)return null;
-  s.called[id]='checkin';s.callsLeft--;
+  s.called[id]='checkin';remember(t,1,'Personal call in '+cal(s.season));s.callsLeft--;
   const mood=ownerMood(s,t);
   const supGain=t.health>=50&&s.fund>=0?2:1;
   s.sup=clamp(s.sup+supGain,0,100);
@@ -497,6 +539,11 @@ function make(L,W,founder=false,competition=null){
    if(it.t===t.id)score+=optIdx===0?1.1:-.9;
    else if(t.health<40)score+=fxo.bal>0?.45:-.18;
    else if(t.health>=68)score+=fxo.fund<0?-.22:.28;
+   const {role,goal,trust}=owner(t);
+   const alignment={Traditionalist:o.city?-1:it.k==='move'?1:0,Negotiator:fxo.sup,Broadcaster:fxo.tv,Steward:fxo.fund,Reformer:fxo.bal}[role]||0;
+   score+=trust*.17+Math.sign(alignment)*.45;
+   const bloc=teams(s).some(peer=>called[peer.id]&&peer!==t&&owner(peer).role===role);
+   if(bloc)score+=.25;
    if(called[t.id])score+=1.25;
    const vote=score>=.35?'yes':score<=-.35?'no':'swing';
    const reason=called[t.id]?'Backed you after your personal phone call':
@@ -504,7 +551,7 @@ function make(L,W,founder=false,competition=null){
     vote==='yes'?(fxo.sup>0||fxo.fund>0?'Likes the financial upside':'Supports your leadership'):
     vote==='no'?(bigMkt&&(fxo.bal>0||fxo.fund<0)?'Big-market owner dislikes the cost':'Skeptical of this move'):
     'Undecided — call this owner on the phone to sway their vote';
-   return {team:t,vote,reason,lobbied:!!called[t.id]};
+   return {team:t,vote,reason:role+(bloc?" · Allied lobby":"")+" · "+goal+" · Trust "+trust+" · "+reason,lobbied:!!called[t.id]};
   });
   const yes=rows.filter(r=>r.vote==='yes').length, no=rows.filter(r=>r.vote==='no').length, swing=rows.filter(r=>r.vote==='swing').length;
   return {title:d.title,option:o.t,yes,no,swing,rows};
@@ -536,6 +583,7 @@ function make(L,W,founder=false,competition=null){
   else if(s.tvDeal&&s.tvDeal.signed===s.season){lead=`${L.name} INKS BLOCKBUSTER ${s.tvDeal.net.toUpperCase()} DEAL`;sub=`New $${s.tvDeal.annual}M/yr broadcast pact runs through ${slab(s.tvDeal.until)}.`;tone='good';}
   else if(s.pop>=72){lead=`${L.name} FEVER SWEEPS THE NATION`;sub=`Popularity climbs to ${Math.round(s.pop)}/100 with ${teams(s).length} franchises drawing packed houses.`;tone='good';}
   else {lead=`${L.name} OPENS ${y} CAMPAIGN FROM ${s.hq.toUpperCase()}`;sub=`${teams(s).length} clubs take the field as Commissioner weighs expansion, rules and growth.`;tone='steady';}
+  if(!s.fired&&s.cover?.year===s.season){lead=s.cover.lead;sub=s.cover.sub}
   const briefs=[
    ...(r?.news||[]).map(x=>({tag:'Season Wire',text:x})),
    ...s.log.slice(-5).reverse().map(l=>({tag:slab(l.y),text:l.text}))
@@ -629,7 +677,7 @@ function make(L,W,founder=false,competition=null){
   const overhead=Math.round(deptOverhead(s)*k*2);
   const tvContractPay=s.tvDeal&&s.tvDeal.until>=a?s.tvDeal.annual*(Math.min(e,s.tvDeal.until)-a+1):0;
   const gross=Math.round((5+s.tv*.17+teams(s).filter(t=>t.health>50).length*.25+dMedia*1.8)*(s.pop/60)*(n/3))+tvContractPay;
-  const income=gross-overhead;s.fund+=income;
+  const income=gross-overhead-(s.settings?.hard?n:0);s.fund+=income;
   if(s.tvDeal&&s.tvDeal.until<=e){news.push(`Your contract with ${s.tvDeal.net} has expired. Check the Office ${cal(e+1)<1950?'Radio':'TV'} to negotiate a new network deal.`);s.tvDeal=null}
   if(s.fund>130){const cut=Math.round((s.fund-130)*.6);s.fund-=cut;s.sup=clamp(s.sup+Math.min(5,cut/12),0,100);news.push(`The league fund had more than it needed, so the owners split $${cut}M of it.`)}
   // popularity drifts towards what the league has earned
@@ -647,10 +695,33 @@ function make(L,W,founder=false,competition=null){
    if(e-R.since>3&&(R.str<=9||R.teams.length<4)){news.push(`The ${R.name} folds. You have pro ${L.sport} to yourself.`);s.season=e;note(s,'rival',`The ${R.name} folds.`,L.rival.really);s.season=a;s.rival=null;s.pop=clamp(s.pop+3,0,100)}
   }
   if(s.fund<0){news.push('The league office is in debt, and owners want to know why.');}
+  for(const t of T){
+   if(t.review!=null&&e>t.review){
+    const recovered=t.health>=40;
+    s.sup=clamp(s.sup+(recovered?2:-2),0,100);
+    const line=t.name+(recovered?' recover after league aid. Owners +2.':' still struggling after bailout. Owners −2.');
+    news.push(line);note(s,'review',line);delete t.review;
+   }
+   if(t.promise!=null&&e>t.promise){
+    const kept=t.arena>t.promise;
+    remember(t,kept?2:-4,kept?'Venue promise kept':'Broken venue promise');
+    news.push(t.name+': '+t.memory+'.');note(s,'promise',t.name+': '+t.memory);delete t.promise;
+   }
+   if(t.health<30&&rnd(s)<.08){
+    delete t.promise;delete t.pledged;
+    t.succession=(t.succession||0)+1;t.trust=0;t.memory='New ownership';
+    news.push(t.name+' sold to a new owner. '+owner(t).goal+' is the priority.');
+   }
+  }
+
+  if(s.settings?.challenge==='home'&&!s.failedHome&&s.originals.some(id=>!s.teams[id]||s.teams[id].past.length))s.failedHome=true;
+
   s.season=e+1;s.term++;
   s.snaps.push(snap(s,e));
   s.report={a,e,champs:s.champs.slice(firstChamp),news,income,d:{pop:s.pop-before.pop,sup:s.sup-before.sup},n:T.length,rn:realTeams(e).length,table:T.slice().sort((x,y)=>y.w-x.w).map(t=>[t.id,t.w,t.l])};
-  if(s.sup<12){s.phase='end';s.fired=e;note(s,'end','The owners vote you out.')}
+  (s.editions??=[]).push({year:slab(e),lead:s.report.champs.at(-1)?.n+' win the title',sub:news[0]||(s.cover?.year===a?s.cover.sub:'The season closes.'),decision:s.cover?.year===a?s.cover.sub:''});
+  if(!s.report.champs.length)s.editions.at(-1).lead='No championship awarded';
+  if(s.sup<(s.settings?.hard?22:12)){s.phase='end';s.fired=e;note(s,'end','The owners vote you out.')}
   else if(s.season>L.last)s.phase='end';
   else openTerm(s);
   return s.report;
@@ -677,7 +748,7 @@ function make(L,W,founder=false,competition=null){
   if(odd.length)l.push(`Only in my league: ${odd.join(', ')}`);if(miss.length)l.push(`No team in: ${miss.join(', ')}`);
   return l.join('\n');
  }
- return{competition,cal,ven,aven,L,W,CITY,pop,others,need,market,stars5,fee,bidders,openCities,start,describe,choose,expand,expandCost,limit,push,pushCost,build,ownerMood,callOwner,DEPTS,HQ_MOVE_COST,hqPerk,ensureOrg,deptOverhead,moveHQ,upgradeDept,downgradeDept,rivalIntel,callRival,tvOffers,signTVDeal,boardVote,callVote,pressEdition,trophyShelf,OFFICE,office,arenaCost,targets,play,len,endOf,realTeams,inCity,teams,short,rivalries,verdict,story,slab,reach,realMoves,nick};
+ return{owner,competition,cal,ven,aven,L,W,CITY,pop,others,need,market,stars5,fee,bidders,openCities,start,describe,choose,expand,expandCost,limit,push,pushCost,build,ownerMood,callOwner,DEPTS,HQ_MOVE_COST,hqPerk,ensureOrg,deptOverhead,moveHQ,upgradeDept,downgradeDept,rivalIntel,callRival,tvOffers,signTVDeal,boardVote,callVote,pressEdition,trophyShelf,OFFICE,office,arenaCost,targets,play,len,endOf,realTeams,inCity,teams,short,rivalries,verdict,story,slab,reach,realMoves,nick};
 }
 root.makeGame=make;if(typeof module!=='undefined')module.exports=make;
 })(typeof window!=='undefined'?window:globalThis);
