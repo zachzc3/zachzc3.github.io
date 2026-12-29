@@ -4204,7 +4204,7 @@ function applyJob(L,j,force){
   let p;
   if(j[3]<=20&&j[1]>=150000)p=0.03+L.s.loo/600+L.s.rep/800;
   else p=0.35+(L.s.sma-j[3])/120+L.s.loo/500;
-  p+=(7-localYear(L).jobs)/100;if(L.s.sma<j[3])p-=0.25;
+  p+=(7-localYear(L).jobs)/100+((L.lineage?.rep??50)-50)/500;if(L.s.sma<j[3])p-=0.25;
   if(L.ed.lvl===3&&L.ed.tier&&j[2]===3)p+=(4-L.ed.tier)*0.06;
   p+=subOdds(L,j);
   const ok=force!=null?force:ch(clamp(p*100,3,92)/100);
@@ -7542,6 +7542,195 @@ function bills(L,income){
 }
 // a year's income and spending. Earning more means spending more; being broke means getting by on less.
 // Count consecutive fortunes, not the age of the family tree.
+// Bloodlines. Carry compact snapshots down the selected branch.
+// Values crossing worlds use years of local living costs.
+const dispositions=["Ambition","Discipline","Greed","Empathy","Loyalty","Impulsiveness","Resilience","Narcissism","Risk tolerance","Gratitude"];
+const familyAwards={
+ keeper:"Hold ten years of wealth at three successive handoffs",
+ fall:"Lose a fortune within three generations",
+ rebuild:"Rebuild ten years of wealth after a collapse",
+ healing:"Reduce inherited strain below 10",
+ roots:"Reach generation 20",
+ honored:"Earn a family reputation of 80",
+ peace:"Resolve an inheritance dispute by sharing"
+};
+function lineage(L){
+ return L.lineage??={traits:dispositions.map(t=>25+Math.floor(mix(L,t)*51)),rep:50,strain:0,history:[],awards:[],peak:0};
+}
+function climate(L,year=L.year){
+ const phases=[["Recovery",3,0],["Boom",9,4],["Overheating",2,9],["Recession",-9,3]];
+ const period=Math.floor(year/(W(L).zone===10?30:3))+Math.floor(mix({id:L.world},"cycle")*4);
+ return phases[(period%4+4)%4];
+}
+function familyWorth(L){return netWorth(L)/W(L).cost+(L.lineage?.locked||0)}
+function familyClass(L){
+ const n=familyWorth(L);
+ return n<0?"In debt":n<2?"Getting by":n<10?"Comfortable":n<40?"Affluent":"Wealthy";
+}
+function honorFamily(L,key){
+ const b=lineage(L);
+ if(!b.awards.includes(key)){
+  b.awards.push(key);lg(L,"Dynasty milestone · "+familyAwards[key]+".");
+ }
+}
+function familyPortrait(L){
+ const b=lineage(L);
+ return {name:L.name,gen:L.gen,worth:familyWorth(L),rep:b.rep,age:L.age,job:L.job?.t||L.jobsHeld.at(-1),world:W(L).name,peak:b.personalPeak||0,strain:b.strain,dec:L.decadence||0,jail:L.tl?.jail||0};
+}
+function passLineage(L,N,k,plan,amount){
+ const b=lineage(L),n=lineage(N),d=kd(L,k);
+ n.history=b.history.concat(familyPortrait(L)).slice(-100);
+ n.awards=b.awards.slice();
+ n.rep=clamp(.65*b.rep+.35*L.s.rep);
+ n.peak=Math.max(b.peak,familyWorth(L));n.rebuilding=!!b.rebuilding;n.recovered=!!b.recovered;
+ if(n.rebuilding){n.traits[0]=clamp(n.traits[0]+10);n.traits[6]=clamp(n.traits[6]+10);lg(N,"Your family is rebuilding. Reach ten years of living costs to restore its name.");}
+ n.strain=clamp(b.strain*.45+Math.max(0,50-k.close)*.6+(d.separation||0)+(L.jail?10:0)+(d.mem||[]).filter(x=>!x[1]).length*4);
+ n.startStrain=n.strain;
+ const upbringing=[d.co-50,d.be-50,d.spoil||0,k.close-50,k.close-50,d.spoil||0,d.co-50,d.spoil||0,d.co-50,-(d.spoil||0)];
+ n.traits=n.traits.map((v,i)=>clamp(v*.45+b.traits[i]*.55+upbringing[i]*.25));
+ n.streak=amount>=10*W(L).cost?(b.streak||0)+1:0;
+ if(n.streak>=3)honorFamily(N,"keeper");
+ if(N.gen>=20)honorFamily(N,"roots");
+ if(n.strain>=20)lg(N,"Family strain followed you into this life. Talk it through in People → Bloodlines.");
+ if(b.release>N.age&&amount>0){
+  const held=Math.max(0,Math.min(N.cash,Math.floor(amount/2)));
+  if(held){
+   N.cash-=held;n.locked=held/W(N).cost;n.unlock=b.release;
+   lg(N,fmt(N,held)+" is held in trust until age "+n.unlock+".");
+  }
+ }
+ const rival=plan.payouts.find(x=>x.id!==k.id&&x.id!=="cause"&&x.amount*2<amount);
+ if(rival&&amount>W(L).cost){
+  n.rival=rival.name;lg(N,rival.name+" is contesting your share. A hearing is due once you are an adult.");
+ }
+ checkFortune(N);
+}
+function checkFortune(L){
+ const b=lineage(L),v=familyWorth(L);
+ b.peak=Math.max(b.peak,v);b.personalPeak=Math.max(b.personalPeak||0,v);
+ if(!b.rebuilding&&b.peak>=20&&v<2&&!b.recovered){
+  b.rebuilding=true;
+  b.traits[0]=clamp(b.traits[0]+15);b.traits[6]=clamp(b.traits[6]+15);
+  lg(L,"Comeback · The family fortune is gone. Ambition and resilience rose. Rebuild ten years of expenses to restore the family name.");
+  if(b.history.slice(-2).some(x=>x.peak>=20||x.worth>=20)||b.personalPeak>=20)honorFamily(L,"fall");
+ }
+ if(b.rebuilding&&v>=10){
+  b.rebuilding=false;b.recovered=true;b.rep=clamp(b.rep+12);honorFamily(L,"rebuild");
+ }
+}
+function disputeEvent(L){
+ const b=lineage(L),sum=Math.floor(Math.max(0,L.cash)*.15);
+ return {id:"estateDispute",t:b.rival+" says the will was unfair. The family is watching.",c:[
+  {l:"Offer "+fmt(L,sum)+" to settle",unavailable:!sum,f:l=>{
+   l.cash-=sum;b.rep=clamp(b.rep+8);b.traits[3]=clamp(b.traits[3]+5);b.strain=clamp(b.strain-10);delete b.rival;honorFamily(l,"peace");return "The challenge ends with a handshake.";
+  }},
+  {l:"Defend the will",f:l=>{
+   delete b.rival;b.strain=clamp(b.strain+10);b.rep=clamp(b.rep-6);
+   const loss=ch(.35)?Math.floor(Math.max(0,l.cash)*.25):0;l.cash-=loss;
+   return loss?"The court orders a payment of "+fmt(l,loss)+".":"The will stands. Nobody stays for dinner.";
+  }}
+ ]};
+}
+function lineageYear(L,q){
+ const b=lineage(L),t=b.traits,c=climate(L);
+ if(b.locked&&L.age>=b.unlock){
+  const value=Math.round(b.locked*W(L).cost);L.cash+=value;delete b.locked;lg(L,"Your trust released "+fmt(L,value)+".");
+ }
+ if(b.rival&&L.age>=18)q.unshift(disputeEvent(L));
+ if(b.phase!==c[0]){
+  if(b.phase&&L.age>=16)lg(L,c[0]+" · The economic cycle now adjusts wages by "+c[1]+"% and basic costs by "+c[2]+"%.");
+  b.phase=c[0];
+ }
+ if(L.jail)for(const child of young(L))kd(L,child).separation=Math.min(25,(kd(L,child).separation||0)+3);
+ if(L.jail||L.cash<0)b.strain=clamp(b.strain+(L.jail?5:2));
+ else if(t[6]>=55)b.strain=clamp(b.strain-1);
+ if(b.strain>20&&ch(b.strain/150))add(L,"hap",-3);
+ if(L.age>=18){
+  if(L.age%3===0){
+   const loved=L.rel.find(r=>r.alive&&!r.gone&&r.close>=60);
+   if(loved)loved.close=clamp(loved.close+Math.round((t[3]+t[4]+t[9]-t[7]-100)/20));
+  }
+  b.rep=clamp(b.rep+(L.jail?-4:L.s.rep>65?2:L.s.rep<25?-2:0));
+  if(L.job&&ch(t[0]/200))L.job.perf=clamp(L.job.perf+2);
+  if(L.decadence&&t[1]>65)L.decadence=clamp(L.decadence-2);
+  if(L.moneyRules===1)t[1]=clamp(t[1]+1);
+  if(L.moneyRules===2)t[5]=clamp(t[5]+1);
+ }
+ if(b.rep>=80)honorFamily(L,"honored");
+ if(b.startStrain>=20&&b.strain<10)honorFamily(L,"healing");
+ checkFortune(L);
+ for(const r of L.rel){
+  if(!r.alive||r.gone||r.age<18||!/(Friend|Ex|Brother|Sister|Son|Daughter|Classmate)/i.test(r.role))continue;
+  const s=socialRecord(r);
+  s.savings=Math.max(-5,(s.savings||0)+(s.rich?.8:.15)+(c[1]/25)+(s.job==="Serving a sentence"?-1:0));
+  if(s.savings>=8&&!s.venture){
+   s.venture=L.year;s.savings-=4;chapterKeep(s.life,[L.age,"opened a business"],10);
+   if(r.close>=65)lg(L,r.name+" opened a business with their savings.");
+  }
+ }
+}
+function familyChart(rows){
+ const scale=Math.max(1,...rows.map(r=>Math.abs(r.worth)));
+ return rows.map(r=>'<details class="card"><summary>G'+r.gen+' · '+esc(r.name)+' · '+r.worth.toFixed(1)+' yr</summary><p>'+esc([r.world,r.age==null?"":"Age "+r.age,r.job,"Reputation "+r.rep,"Decadence "+r.dec,"Strain "+r.strain,r.jail?r.jail+" years in jail":""].filter(Boolean).join(" · "))+'</p></details><div style="margin:-4px 4px 12px;height:7px;background:#ddd6cc;border-radius:8px"><div style="border-radius:8px;height:100%;background:'+(r.worth<0?"#b93944":"#157d74")+';width:'+Math.abs(r.worth)*100/scale+'%"></div></div>').join("");
+}
+function whereabouts(){
+ const L=S.cur;
+ const html=L.rel.filter(r=>r.social||/Friend|Classmate|Ex/.test(r.role)).map(r=>{
+  const s=r.social||{};
+  return novelCard(r.name+" · "+r.role,[r.alive?r.gone?"Moved away":"Age "+r.age:"Passed away",s.job||r.kd?.job,s.city,s.venture?"Founded a business in "+s.venture:"",s.savings!=null?"Savings "+s.savings.toFixed(1)+" years":"",...(s.life||[]).slice(-3).map(x=>x[1])].filter(Boolean).join(" · "));
+ }).join("");
+ sheet("Where are they now?",html||"<p>Meet people to follow their stories here.</p>",bloodlines);
+}
+function trustMenu(back){
+ const L=S.cur,b=lineage(L);
+ menuPages("Family trust","<p>Reserve half of each heir’s share, limited to cash left after asset transfers. Funds keep their spending power. An heir already past the release age receives everything immediately.</p>",[0,21,25,30,40].map(a=>[(a===b.release?"✓ ":"")+(a?"Release at "+a:"No restriction"),"",()=>{b.release=a;save();back()}]),back);
+}
+// Same seeded economic shocks across all strategies. No live game mutations.
+function century(L,style){
+ const b=lineage(L),rows=[],w=W(L);
+ let v=familyWorth(L),dec=L.decadence||0,rep=b.rep,gen=L.gen;
+ for(let y=1;y<=100;y++){
+  const year=L.year+y*(w.zone===10?10:1),phase=climate(L,year);
+  const roll=mix(L,"outlook"+year);
+  const income=(roll<.07?0:1+b.traits[0]/100+rep/300)*(1+phase[1]/100);
+  const spend=1+phase[2]/100+[.25,.05,.48][style]+Math.max(0,v-2)*dec*[.00055,.00015,.0009][style];
+  v=Math.max(-6,v+income-spend+Math.max(0,v)*(roll-.44)*.12);
+  if(roll<dec/650)v-=Math.max(0,v)*.12;
+  dec=clamp(dec+(style===1?-5:style===2?4:v>=10?2:-2));
+  rep=clamp(rep+(v<0?-2:roll>.7?1:0));
+  if(y%25===0){
+   rows.push({gen:gen++,name:"Year +"+y,age:null,world:w.name,worth:v,dec,rep,strain:b.strain,job:"Simulated handoff"});
+   v=Math.max(0,v-.4*Math.max(0,v-10));dec=clamp(dec*.6+(v>=10?20:0));
+  }
+ }
+ return rows;
+}
+function forecast(style){
+ const L=S.cur,rows=century(L,style);
+ const intro='<div class="exhibit"><small>100 YEARS · '+esc(moneyStyles[style])+'</small><h2>'+rows.at(-1).worth.toFixed(1)+' years of expenses</h2><p>Four 25-year generations, one heir each. Compare the same economic shocks with different spending rules. This estimate leaves your save untouched.</p></div>';
+ menuPages("Dynasty forecast",intro+familyChart(rows),moneyStyles.map((label,i)=>[label,"Final wealth · "+century(L,i).at(-1).worth.toFixed(1)+" years",()=>forecast(i)]),bloodlines);
+}
+function bloodlines(){
+ const L=S.cur,b=lineage(L),rows=b.history.concat(familyPortrait(L)),c=climate(L);
+ let h='<div class="exhibit"><small>BLOODLINES · GENERATION '+L.gen+'</small><h2>'+esc(L.name.split(" ").at(-1))+' · '+familyClass(L)+'</h2><p>Reputation '+b.rep+' / 100 · Family strain '+b.strain+' / 100</p><p>'+esc(fmt(L,netWorth(L)))+' net worth · '+Math.max(b.peak,familyWorth(L)).toFixed(1)+' years of expenses at peak</p><small>'+c[0]+' · Wages '+c[1]+'% · Costs +'+c[2]+'%</small></div>';
+ if(b.rebuilding)h+=novelCard("Comeback generation","Rebuild 10 years of living costs. Ambition and resilience are boosted.");
+ if(b.locked)h+=novelCard("Held in trust",price(L,b.locked)+" · Releases at age "+b.unlock);
+ h+='<details class="card"><summary>Personality · inherited and learned</summary>'+dispositions.map((t,i)=>'<p>'+t+' · '+b.traits[i]+'<br><progress max="100" value="'+b.traits[i]+'"></progress></p>').join("")+'</details>';
+ h+='<details class="card"><summary>Dynasty milestones · '+b.awards.length+' / '+Object.keys(familyAwards).length+'</summary>'+Object.entries(familyAwards).map(([k,v])=>'<p>'+(b.awards.includes(k)?"★ ":"◇ ")+v+'</p>').join("")+'</details>';
+ const actions=[["100-year forecast","Compare three spending styles",()=>forecast(L.moneyRules||0)],["Where are they now?","Careers, savings and recent news",whereabouts]];
+ if(L.age>=18&&!L.jail)actions.push(["Family trust",b.release?"Release at "+b.release:"No restriction",()=>trustMenu(bloodlines)]);
+ if(b.rebuilding&&L.age>=16&&!L.jail)actions.push(["Take a weekend shift","Earn a quarter of annual living costs · −4 Happiness",b.shift===L.age?null:()=>{
+  b.shift=L.age;const pay=money(L,.25);L.cash+=pay;add(L,"hap",-4);b.traits[1]=clamp(b.traits[1]+2);
+  lg(L,"You worked weekends to rebuild the family fortune. You earned "+fmt(L,pay)+".");checkFortune(L);save();render();bloodlines();
+ }]);
+ if(b.strain>0)actions.push(["Talk through the past","Once a year · Lower strain and build resilience",b.talk===L.age?null:()=>{
+  b.talk=L.age;b.strain=clamp(b.strain-8);b.traits[6]=clamp(b.traits[6]+2);add(L,"hap",2);
+  lg(L,"You talked through a difficult family memory. It feels easier to carry.");save();render();bloodlines();
+ }]);
+ h+='<details class="card" '+(rows.length<=4?"open":"")+'><summary>Family wealth · years of living costs</summary><p>At succession and today, including trusts. Tap a name for details.</p>'+familyChart(rows.slice().reverse())+'</details>';
+ menuPages("Bloodlines",h,actions,openPeople);
+}
+
 function fortuneTier(L){
  const years=netWorth(L)/W(L).cost;
  return years>=40?2:years>=10?1:0;
@@ -7630,7 +7819,7 @@ function fortuneYear(L){
  const spend=Math.round(available()*rate/100);
  L.cash-=spend;
  let loss=0;
- if(score>=35&&available()>0&&L.age-(L.badDealAge??-10)>=3&&ch(score/100*(L.moneyRules===1?.025:L.moneyRules===2?.32:.18))){
+ if(score>=35&&available()>0&&L.age-(L.badDealAge??-10)>=3&&ch(score/100*((lineage(L).traits[5]+lineage(L).traits[8]+lineage(L).traits[2]+150)/300)*(L.moneyRules===1?.025:L.moneyRules===2?.32:.18))){
   L.badDealAge=L.age;
   loss=Math.floor(available()*(.04+score/1000));
   L.cash-=loss;
@@ -8454,7 +8643,7 @@ const NO1={id:"",name:"Alex Moss",sex:"f",age:40,close:50,role:"Friend"},evOf=(i
 function heirNew(L,k,nm){const x={k,n:0,by:[],you:""};if(nm)x.nm=nm;(L.hl=L.hl||[]).push(x);L.hlnew=1;add(L,"hap",5);prize(L,"s_hlstart");return x;}
 // Settle once per estate, independently of which descendant the player chooses.
 function estatePlan(L,requested) {
-  const net = Math.round(netWorth(L))+(L.wealth?.cover&&L.age>L.wealth.coverAge?Math.round(W(L).cost*2):0),
+  const net = Math.round(netWorth(L)+(L.lineage?.locked||0)*W(L).cost)+(L.wealth?.cover&&L.age>L.wealth.coverAge?Math.round(W(L).cost*2):0),
     funeral=funeralPlan(L,requested), taxable = Math.max(0, net - funeral.cost - W(L).cost * 10);
   const tax = Math.round(taxable * 0.4),
     total = Math.max(0, net - funeral.cost - tax);
@@ -8615,6 +8804,7 @@ function successorMenu(L, plan, m) {
           k.kd?.job,
           k.kd?.spoil?"Spoiled "+k.kd.spoil+"/100":null,
           "Inherits " + fmt(L, amount),
+          amount>0&&L.lineage?.release>k.age?"Up to half held until "+L.lineage.release:null,
         ]
           .filter(Boolean)
           .join(" · ");
@@ -9936,7 +10126,7 @@ function continueAs(L,k,plan=estatePlan(L)){
   if(gk){takeAfter2(L,N,k);prize(N,"s_gskip");}else takeAfter(L,N,k);N.city=L.city;N.homes=Object.assign({},L.homes);if(favor(L)!=null)addFavor(N,W(L).rule.heir(favor(L))-favor(N));if(L.law)N.law=L.law;if(L.flags.airgift)N.flags.freeair=N.flags.airgift=1;// a family's name counts for something
   if(k.age>=5&&k.age<11)N.ed.in="pri";else if(k.age>=11&&k.age<18)N.ed.in="sec";else if(k.age>=18)N.ed.lvl=Math.max(1,N.ed.lvl);
   N.fam=L.fam||L.id;face(L);N.skin=clamp(L.skin+rr(-1,1),0,4);N.hair=ch(0.65)?L.hair:rr(0,5);{const g=S.graves.find(x=>x.lid===L.id);if(g&&g.tree)g.tree.h=k.id;}{const n=kids(N).filter(x=>x.age<18).length;if(n&&!gk)lg(N,"You've got "+(n>1?n+" children":"a "+kids(N).find(x=>x.age<18).role.toLowerCase())+" of your own at home.");}lg(N,"Your "+(gk?youAre(L):"parent")+" "+L.name+" died. You inherited "+fmt(N,inheritance)+(tax?", after tax":"")+".");passShop(L,N);passBox(L,N);passHeir(L,N,k);if(plan.funeral)lg(N,"The family honored "+L.name+". "+plan.funeral.name+" · "+fmt(N,plan.funeral.cost)+" from the estate.");
-  passLegacy(L,N,k,plan);passWealth(L,N,k);serviceLegacy(L,N);inheritHabits(L,N,k,inheritance);return N;
+  passLegacy(L,N,k,plan);passWealth(L,N,k);serviceLegacy(L,N);inheritHabits(L,N,k,inheritance);passLineage(L,N,k,plan,inheritance);return N;
 }
 
 // ===== Banner art: one illustrated scene per world =====
@@ -10267,7 +10457,7 @@ function save(){if(S.cur?.alive)novel(S.cur);if(S.cur?.novel){const l=S.cur,d=l.
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id==="estateDispute")return disputeEvent(L);if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -11144,7 +11334,7 @@ function openPeople(){
   if(L.gen>1||kids(L).length){h=row({a:"tree",t:"Family tree",d:"Everybody so far",r:L.gen>1?L.gen+" generations":""})+h;m.tree=()=>{TREEBACK=openPeople;openTree();};}
   h=partyRow(L,m)+heirRow(L,m)+secRow(L,m)+h;
   if(!h||L.rel.every(r=>r.role==="Neighbour")&&!L.pet)h='<p class="note">It\'s just you'+(h?", and next door":"")+'. Make some friends in Activities.</p>'+h;
-  m.circle=circles;sheet("People",row({a:"circle",t:"Family & friends",d:"Group chat, gatherings & family secrets",r:"Open"})+h);bind(m);showNew(L,"people","");
+  m.bloodlines=bloodlines;m.circle=circles;sheet("People",row({a:"bloodlines",t:"Bloodlines",d:"Dynasty, personality, trusts and 100-year forecast",r:"G"+L.gen})+row({a:"circle",t:"Family & friends",d:"Group chat, gatherings & family secrets",r:"Open"})+h);bind(m);showNew(L,"people","");
 }
 function openLost(r){
   const L=S.cur,n=first(r.name),wid=homeOf(r),m={},there=wid===L.world,back=()=>r.alive&&r.gone?openLost(r):openPeople();
@@ -11329,6 +11519,9 @@ function deathScreen(){
   if(L.got&&L.got.length)h+='<h4>Achievements this life</h4>'+ACHS.filter(a=>L.got.includes(a[0])).map(a=>'<div class="ach on">'+ico("medal")+'<span><b>'+esc(a[1])+'</b><small>'+esc(a[2])+'</small></span></div>').join("");
   const m={unpark};
   const finG=Object.assign(grave(L),cardInfo(L));
+  if(L.lineage){
+    h+='<details class="card"><summary>Bloodlines · Generation '+L.gen+' · '+L.lineage.awards.length+' milestones</summary><p>Wealth in years of living costs</p>'+familyChart(L.lineage.history.concat(familyPortrait(L)).reverse())+L.lineage.awards.map(k=>'<p>★ '+esc(familyAwards[k])+'</p>').join("")+'</details>';
+  }
   h=h.replace("<h4>Stamped",(dayHtml(L,m)+parkRow()+bucketDeathHtml(L)+compareHtml(finG)+obitHtml(L,m)).replace(/\$/g,"$$$$")+"<h4>Stamped");
   m.service=planFuneral;
   const best=STATS.reduce((a,b)=>L.s[a[0]]>=L.s[b[0]]?a:b);
@@ -12841,7 +13034,7 @@ function ageUp(L) {
   const events = simulateYear(L);
   if(L.alive&&L.world==="prime")realYear(L);
   if(L.alive){
-    memoryYear(L,events);familyTrouble(L,events);checkExpedition(L);legacyYear(L,events);
+    lineageYear(L,events);memoryYear(L,events);familyTrouble(L,events);checkExpedition(L);legacyYear(L,events);
     if(L.age>=6&&L.age%5===0&&["saurian","deep","horizon0","horizon7"].includes(L.world))events.push(frontierEvent(L));
   }
   if(L.alive&&L.age===12&&!L.day&&townProjects[L.world])events.unshift(townChoice(L));
@@ -12954,9 +13147,10 @@ function localYear(L) {
       Math.floor(mix({ id: L.world + ":" + Math.floor(y / 4) }, "law") * 4)
     ];
   const era = Math.min(4, Math.floor(n / 15));
-  const prices = Math.round(rand("prices") * 12) - 4;
+  const cycle=climate(L);
+  const prices = Math.round(rand("prices") * 12) - 4 + cycle[2];
   const wages =
-    Math.round(rand("pay") * 14) - 6 + (policy === policies[1] ? 5 : 0);
+    cycle[1]+Math.round(rand("pay") * 14) - 6 + (policy === policies[1] ? 5 : 0);
   const storm =
     !works.includes("River barriers") &&
     rand("storm") < (policy === policies[3] ? 0.035 : 0.09);
@@ -15085,6 +15279,7 @@ function stockDesk(q){
 function wealthWill(){
  const L=S.cur,p=portfolio(L),rows=[["Will & estate","Cash shares, funeral and heirlooms",openHeir]];
  if(L.age>=18&&!L.jail){
+ rows.push(["Family trust","Set an inheritance release age",()=>trustMenu(wealthWill)]);
  rows.push(wAction(p.cover?"Cancel life insurance":"Buy life insurance","Annual premium "+moneyW(W(L).cost*.03)+" · Adds "+moneyW(W(L).cost*2)+" to estate after one year",()=>{p.cover=!p.cover;p.coverAge=L.age;return "Life cover updated."},wealthWill));
  for(const x of [...p.assets,...p.quotes.filter(q=>q.n)])rows.push([x.name,(x.insured?"Insured · ":"")+(heirs(L).find(y=>y.id===x.to)?.name||"Liquidate"),()=>menuPages("Beneficiary",novelCard(x.name,"Transfers count toward the inherited share. Holdings too large for that share are sold."),[["Liquidate","Distribute cash",()=>{delete x.to;save();wealthWill()}],...heirs(L).map(r=>[r.name,"Leave in kind",()=>{x.to=r.id;save();wealthWill()}]),...(x.k!=null?[["Manage coverage","Asset details",()=>wealthItem(x)]]:[])],wealthWill)])
  }
