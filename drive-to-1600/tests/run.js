@@ -25,6 +25,7 @@ const scripts = [
   "midterm-data.js",
   "midterm.js",
   "ownrace.js",
+  "staff.js",
   "insider.js",
   "app.js",
 ];
@@ -170,7 +171,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 17, "Expected 17 versioned assets in index.html");
+  assert.equal(matches.length, 18, "Expected 18 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -666,6 +667,88 @@ test("Governors follow each state's real election year", () => {
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
+});
+
+test("Senior staff trade a strength for a drawback and a salary", () => {
+  const c = loadGame();
+  const begin = (p = 0) => c.eval(`start(${p}, 0, 0, 15, 0, 0, 1, 1, false, {}); g.cash = scaleCash(5000); g.ap = 9; g.m = 0`);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + " is not " + b);
+  begin();
+  assert.equal(c.eval("teamSize() + teamSupport(counties[0], true) + teamBonus('news') + teamBonus('donors', 1)"), 1, "No staff, no effect");
+
+  // A hire costs an action and a fee. One person per job, two liaisons at most.
+  const cash = c.eval("g.cash");
+  c.eval("hireTeam('press', 0); hireTeam('press', 1)");
+  assert.equal(c.eval("g.team.press + ' ' + g.ap"), "0 8");
+  assert.equal(cash - c.eval("g.cash"), c.eval("teamFee()"));
+  c.eval("hireTeam('liaison', 0); hireTeam('liaison', 0); hireTeam('liaison', 2); hireTeam('liaison', 3)");
+  assert.equal(c.eval("teamLiaisons().join()"), "0,2");
+  c.eval("hireTeam('liaison', 99); hireTeam('nobody', 0)");
+  assert.equal(c.eval("teamSize()"), 3);
+
+  // Letting someone go costs momentum and frees the job.
+  c.eval("fireTeam('press', 1); fireTeam('press', 0)");
+  assert.equal(c.eval("teamSize() + ' ' + g.m"), "2 -1");
+  c.eval("hireTeam('press', 1)");
+  assert.equal(c.eval("g.team.press"), 1);
+
+  // Every listed effect is real.
+  const interview = (hire) => {
+    begin();
+    if (hire != null) c.eval(`hireTeam('press', ${hire})`);
+    c.eval("interview(2)");
+    return c.eval("g.m");
+  };
+  assert.equal(interview(0) - interview(null), Math.max(-1, -interview(null)));
+  assert.equal(interview(1) - interview(null), 1);
+  assert.ok(c.eval("teamJobs.press.people[0].news < 0 && teamJobs.press.people[1].news > 0"));
+  begin();
+  const plain = c.eval("[fundraiseAmount(), pacAmount(), campaignEffects().shared]");
+  c.eval("hireTeam('political', 1)");
+  near(c.eval("fundraiseAmount()") / plain[0], 0.85);
+  near(c.eval("pacAmount()") / plain[1], 0.85);
+  c.eval("choose(15, 0); action(2)");
+  near(c.eval("g.field[states[15].cs[0].id]"), 0.14); // This background starts at 11%.
+  begin();
+  c.eval("var x = g.offices[15].findIndex((o) => allied(o)); meet(15, x)");
+  const trust = c.eval("g.offices[15][x].contact");
+  begin();
+  c.eval("hireTeam('political', 0); meet(15, g.offices[15].findIndex((o) => allied(o)))");
+  assert.equal(c.eval("g.offices[15][x].contact"), trust + 1);
+  near(c.eval("teamSupport(counties[0], false)"), -0.004);
+  assert.equal(c.eval("teamSupport(counties[0], true)"), 0);
+
+  // Liaisons move the counties they say they do, within their limits.
+  begin();
+  for (let k = 0; k < 6; k++) {
+    const row = c.eval(`JSON.stringify(counties.map((x) => liaisonEffect(${k}, x)))`);
+    const all = JSON.parse(row);
+    assert.ok(Math.max(...all) <= 0.009 && Math.min(...all) >= -0.006);
+    assert.ok(Math.abs(c.eval(`liaisonStates(${k}).nation`)) < 0.006);
+  }
+  c.eval("g.t = 12; g.rival = 'Jordan Reed'");
+  const votes = c.eval("poll(states[codes.indexOf('WV')]).q");
+  c.eval("hireTeam('liaison', 0)");
+  assert.ok(c.eval("poll(states[codes.indexOf('WV')]).q") > votes + 0.004, "Rural outreach helps in West Virginia");
+
+  // Payroll is due every turn, and unpaid staff quit.
+  begin();
+  c.eval("hireTeam('press', 0); hireTeam('liaison', 1); var purse = g.cash; payTeam()");
+  assert.equal(c.eval("purse - g.cash"), c.eval("2 * teamSalary()"));
+  c.eval("g.cash = teamSalary(); g.m = 0");
+  assert.match(c.eval("payTeam()"), /quits over missed pay/);
+  assert.equal(c.eval("teamSize() + ' ' + g.cash + ' ' + g.m"), "1 0 -1");
+  c.eval("g.cash = scaleCash(5000); settle(); render(); staffDesk(); war()");
+
+  const spring = c.eval("teamSalary()");
+  assert.equal(c.eval("g.t = 12; teamSalary()"), 4 * spring, "Pay rises after the nomination");
+  c.eval("g.t = 1");
+
+  // Staff survive a reload and leave when the campaign ends.
+  const again = loadGame(c.eval("JSON.stringify(g)"));
+  assert.equal(again.eval("teamSize()"), 1);
+  again.eval("g.done = true; cycle()");
+  assert.equal(again.eval("teamSize()"), 0);
 });
 
 test("Candidates defend their own seat in the midterms", () => {

@@ -451,7 +451,9 @@ function interview(i) {
   g.interview = g.t;
   let gain =
     [skill(2) + 1, skill(4), skill(5) + g.settings[3], skill(0)][i] +
-    (g.trait === 3 ? 1 : 0);
+    (g.trait === 3 ? 1 : 0) +
+    teamBonus("interview");
+  gain = Math.max(0, gain);
   let note = gain + " momentum";
   if (i === 1) {
     let code = codes[stateIndex];
@@ -654,7 +656,8 @@ function moreTools() {
           "itinerary()",
         )
       : "",
-    hqItem("War room", "Staff hires, research, fatigue & polls", "war()"),
+    hqItem("Campaign staff" + (teamSize() ? " · " + teamSize() : ""), "Press secretary, political director & liaisons", "staffDesk()"),
+    hqItem("War room", "Operations, research, fatigue & polls", "war()"),
     hqItem("Policy platform", "Review or revise 10 issue stances", "platform()"),
     !general() && g.rules === 4
       ? hqItem(

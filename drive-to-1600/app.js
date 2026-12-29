@@ -198,7 +198,8 @@ const genCash = (k, mult = 4, year) =>
 const sigFundBonus = () =>
   1 + 0.05 * (g?.signatures?.filter((x) => !x.broken).length || 0);
 const fundraiseAmount = () =>
-  Math.round(genCash((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100, 4) * sigFundBonus());
+  Math.round(genCash((g.bg === 2 ? 850 : 600) + (skill(3) - 1) * 100, 4) * sigFundBonus() * teamBonus("donors", 1));
+const pacAmount = () => Math.round(genCash(1000, 4) * teamBonus("donors", 1));
 const warPrice = (i) =>
   i === 8 ? genCash(prices[i], 3) : scaleCash(prices[i]);
 let saveWarning = "";
@@ -446,6 +447,7 @@ function model(s, c, effects = campaignEffects(), st = stateEffects(s, effects))
     (st.isOrigin && c === st.homeTown ? 0.06 : 0) +
     st.originBonus +
     alignment(c, effects.sigSet, effects.year2008) +
+    teamSupport(c, effects.gen) +
     effects.shared +
     st.regionNoise +
     st.ticketBonus;
@@ -519,7 +521,7 @@ function action(i) {
   g.cash -= spent;
   g.ap--;
   if (i === 3) g.cash += raised;
-  else if (i === 2) g.field[k] = (g.field[k] || 0) + (g.bg === 0 ? 0.11 : 0.08);
+  else if (i === 2) g.field[k] = (g.field[k] || 0) + (g.bg === 0 ? 0.11 : 0.08) + teamBonus("field");
   else {
     if (i === 1) {
       tvBuy(s, null);
@@ -639,7 +641,7 @@ ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" i
 <select id=stateSelect style="font-size:17px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
 <select id=countySelect onchange="choose(stateIndex,+this.value)"><option value=-1>All counties (${s.cs.length})</option>${s.cs.map((x, i) => "<option value=" + i + " " + (i === county ? "selected" : "") + ">" + x.name + "</option>").join("")}</select>
 ${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}${rivalsHere.length ? `<p class=rivalHere>Also campaigning here: <b>${rivalsHere.map((p) => p.name).join(", ")}</b></p>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.ap} / ${g.staff.includes(0) ? 5 : 4} left${g.plans.length ? " · " + g.plans.length + " planned" : ""}</span></div><div class=actions>
-${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { const rallyPts = (persuasion() * (c ? 9 : 1.3) * (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0))).toFixed(1); return `<button onclick="action(${i})" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${[c ? "+" + rallyPts + " pts in county" : "+" + rallyPts + " pts statewide", tvInfo(s, null), c ? "Mobilize " + (g.bg === 0 ? 11 : 8) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
+${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { const rallyPts = (persuasion() * (c ? 9 : 1.3) * (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0))).toFixed(1); return `<button onclick="action(${i})" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${[c ? "+" + rallyPts + " pts in county" : "+" + rallyPts + " pts statewide", tvInfo(s, null), c ? "Mobilize " + Math.round((g.bg === 0 ? 11 : 8) + teamBonus("field") * 100) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
 ${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}</aside></article></section>
 <footer class=row><b>${ps.some((r) => r.missing) ? "Projection using national support in unpolled states" : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
   localStorage.trail = JSON.stringify(g);
@@ -1042,6 +1044,7 @@ function guide() {
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
+<h3>Hire senior staff</h3><p>Add a press secretary, a political director and up to two voter liaisons. Each has a strength, a drawback and a salary you pay every turn.</p>
 <h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from ${calendarPlan().dates[g.sweepTurn ?? calendarPlan().sweepTurn]} a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
 <p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
   );
@@ -2705,7 +2708,7 @@ function war() {
       i === 5
         ? oppoEffectLabel()
         : i === 6
-          ? `PAC reception · +${money(genCash(1000, 4))}, −2 momentum`
+          ? `PAC reception · +${money(pacAmount())}, −2 momentum`
           : i === 9
             ? `Small donors · +${money(genCash(400, 4))}, +1 momentum`
             : jobs[i];
@@ -2734,7 +2737,7 @@ function war() {
   modal(
     "War room",
     `<p>${money(g.cash)} · ${g.ap} actions · Fatigue ${g.fatigue}. Each rally adds two fatigue and three wear off each turn. At turn end, every three fatigue costs one momentum, up to two. Fatigue can’t pull momentum below −6.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
-      `<h3>Campaign staff</h3><div class=warGrid>${join([0, 1, 2].map(warBtn))}</div>` +
+      `<h3>Campaign staff</h3><div class=warGrid>${join([0, 1, 2].map(warBtn))}</div>${button("Press secretary, political director & liaisons →", "staffDesk()")}` +
       (pollBlock ? `<hr>${pollBlock}` : "") +
       `<hr><h3>Operations &amp; fundraising</h3><div class=warGrid>${join([4, 5, 6, 7, 8, 9].map(warBtn))}</div>`,
   );
@@ -2792,7 +2795,7 @@ function work(i, tier = 1) {
     g.oppoTurn = g.t;
   }
   if (i === 6) {
-    g.cash += genCash(1000, 4);
+    g.cash += pacAmount();
     g.m -= 2;
   }
   if (i === 7) g.fatigue = 0;
@@ -2981,7 +2984,7 @@ function settle() {
     "Finance scandal",
   ];
   let event =
-    (Math.random() < newsRisk(careerTraits(g.launchPlan?.career)) ? 2 : 0) +
+    (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news"), 0.15, 0.9) ? 2 : 0) +
     Math.floor(Math.random() * 2);
   const softened = event > 1 && g.staff.includes(2);
   const rawDelta = [2, 3, -2, -3][event] + (softened ? 2 : 0);
@@ -3001,7 +3004,8 @@ function settle() {
         4,
       ),
   );
-  for (const headline of [recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
+  const quit = payTeam();
+  for (const headline of [quit,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
     const race=recap.contests.slice().sort((a,b)=>b.del-a.del)[0]
     const res = g.primary[race.code], winner = primaryWinner(res);
@@ -3348,6 +3352,7 @@ function meet(i, j) {
   x.contact =
     (x.contact || 0) +
     (g.trait === 2 || skill(7) > 1 ? 1 : 0) +
+    teamBonus("trust") +
     (g.debateScore >= 4 ? 2 : 1);
   render();
   offerPanel(i, j);
@@ -4136,6 +4141,7 @@ function cycle(bonus = 0, skipArchive = false) {
     tailwind: bonus * 0.003,
     standing: g.gov ? 0 : 1,
     staff: g.role === 1 ? [0] : [],
+    team: null,
     ap: g.role === 1 ? 5 : 4,
     fatigue: 0,
     pollText: null,
