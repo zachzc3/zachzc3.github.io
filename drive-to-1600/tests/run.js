@@ -42,6 +42,7 @@ const scripts = [
   "coalition.js",
   "rivals.js",
   "fall.js",
+  "spring.js",
   "presidency.js",
   "insider.js",
   "app.js",
@@ -188,7 +189,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 35, "Expected 35 versioned assets in index.html");
+  assert.equal(matches.length, 36, "Expected 36 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -621,6 +622,42 @@ test("Every party lane is competitive, and the setup cards describe all of them"
     assert.equal(html.match(/Primaries: (hard|medium|easier)/g).length, 6);
     assert.equal(html.match(/November: (weak|average|strong)/g).length, 6);
   }
+});
+
+test("The primary budget turns cash into support without actions, and never breaks older saves", () => {
+  const c = loadGame();
+  c.eval("render = () => {}; modal = () => {}; start(0, 0, 0, 15, 0, 0, 1, 1, false, { seed: 77 }); g.firstReleases = true; startSpring(); g.cash = 90000; g.ap = 4; var first = contestCodes()[0], later = springStates().find((x) => x.t > g.t).code;");
+  const bare = c.eval("springSupport(first)");
+  assert.ok(bare < 0, "Rival ads cost support");
+  c.eval("toggleTeam(first); toggleTeam(later); setContestAds(3)");
+  assert.ok(c.eval("springSupport(first)") > bare);
+  assert.equal(c.eval("springSupport(later)"), bare, "Ads only run where people vote");
+  c.eval("var bill = springCost(), had = g.cash; runSpring()");
+  assert.equal(c.eval("had - g.cash"), c.eval("bill"));
+  assert.equal(c.eval("g.ap"), 4);
+  assert.equal(c.eval("g.spring.teams[later]"), c.eval("springRules.team.gain[0]"));
+  // Each turn adds less, up to a limit.
+  c.eval("var gains = []; for (let k = 0, built = 0; k < 6; k++) { const add = teamGain(built); gains.push(add); built += add; }");
+  assert.deepEqual([...c.eval("gains.map((x) => Math.round(x * 10) / 10)")], [...c.eval("[...springRules.team.gain, 0, 0]")]);
+  // A cushion gives back half of a bad night. Ads switch off for the next contest day.
+  c.eval("g.cash = cushionSize(); g.m = 0; endSpring(6)");
+  assert.equal(c.eval("g.m + ' ' + g.spring.ads"), "3 0");
+  c.eval("g.cash = cushionSize() - 1; g.m = 0; endSpring(6)");
+  assert.equal(c.eval("g.m"), 0);
+  // A broke campaign lays off its teams, and never goes below zero.
+  c.eval("g.cash = 0; g.m = 5; runSpring()");
+  assert.equal(c.eval("g.cash + ' ' + g.m + ' ' + teamCodes().length"), "0 3 0");
+  // You can't commit money you don't have.
+  c.eval("toggleTeam(first); setContestAds(1)");
+  assert.equal(c.eval("teamCodes().length + g.spring.ads"), 0);
+  // The button that picks for you never overspends.
+  c.eval("g.cash = 60000; suggestSpring()");
+  assert.ok(c.eval("springCost() > 0 && springCost() <= g.cash * 0.45"));
+  // Older saves and the fall.
+  c.eval("var kept = g.spring; delete g.spring");
+  assert.equal(c.eval("springSupport(first) + springCost() + runSpring() + endSpring(6) + springAlert() + springOpen()"), "0false");
+  c.eval("g.spring = kept; g.convention = false; g.t = 12");
+  assert.equal(c.eval("springSupport(first) + ' ' + springOpen()"), "0 false");
 });
 
 test("The fall budget costs money but no actions, and stops when you run out", () => {

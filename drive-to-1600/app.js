@@ -420,7 +420,7 @@ function stateEffects(s, effects) {
     fmt = effects.gen ? null : format(s);
   return {
     idx,
-    stateBoost: g.boost[s.code] || 0,
+    stateBoost: (g.boost[s.code] || 0) + springSupport(s.code),
     stateNoise: effects.gen ? 0 : noise(idx * 9) * 0.055,
     originBonus:
       g.origin === idx
@@ -645,7 +645,7 @@ function render() {
       : [];
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
-${g.done ? allyLink() : ""}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${surpriseAlert()}${shadyAlert()}${fallAlert()}${rivalAlert()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${g.done ? allyLink() : ""}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${surpriseAlert()}${shadyAlert()}${fallAlert()}${springAlert()}${rivalAlert()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article><div class=underMap>${briefing(ps)}${campaignDesk()}</div></div>
@@ -2926,6 +2926,7 @@ function settle() {
   recap.answered = rivalAnswers();
   const delegatesBefore = wasGeneral ? null : totals();
   if (!wasGeneral) {
+    recap.spring = runSpring();
     let list = states.filter((s) => rounds[g.t].includes(s.code));
     if (g.watch && g.rules === 4) (g.filed ??= {})[g.t] = true;
     for (let s of list) {
@@ -3087,6 +3088,7 @@ function settle() {
   const quit = payTeam();
   recap.blocs = blocNews();
   recap.funds = fundsNews();
+  if (!wasGeneral) recap.spring = [recap.spring, endSpring(startMomentum)].filter(Boolean).join(" ");
   recap.shady = shadyNews();
   for (const headline of [quit,recap.ticket,recap.message,recap.entry,recap.exit,recap.rivalAd,recap.dealExposed,recap.cause]) if(headline) g.clips.unshift([turnDate,"Campaign wire",headline])
   if(recap.contests.length){
@@ -3159,6 +3161,7 @@ function showTurnRecap() {
     r.rivalAd ? `<div class="recapNote bad"><b>Opposition move:</b> ${r.rivalAd}</div>` : "",
     r.week ? `<div class=recapNote><b>Your rallies:</b> ${r.week}</div>` : "",
     r.answered ? `<div class="recapNote bad"><b>Rivals answer you:</b> ${r.answered}</div>` : "",
+    r.spring ? `<div class=recapNote><b>Primary budget:</b> ${r.spring}</div>` : "",
     r.fall ? `<div class=recapNote><b>Fall budget:</b> ${r.fall}</div>` : "",
     r.outsideAd ? `<div class="recapNote good"><b>Outside help:</b> ${r.outsideAd} +2.5 points there.</div>` : "",
     r.blocs ? `<div class=recapNote><b>Your coalition:</b> ${r.blocs}</div>` : "",
@@ -4175,6 +4178,8 @@ function cycle(bonus = 0, skipArchive = false) {
     g.cash += scaleCash(12000, g.year);
   }
   nextWallet(lastWallet, lastWon);
+  delete g.spring;
+  startSpring();
   g.oppoCount = 0;
   g.oppoTurn = null;
   g.debatedTopics = [];

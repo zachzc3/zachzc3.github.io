@@ -760,6 +760,7 @@ function moreTools() {
       : "",
     hqItem("Campaign staff" + (teamSize() ? " · " + teamSize() : ""), "Press secretary, political director & liaisons", "staffDesk()"),
     hqItem("War room", "Operations, research, fatigue & polls", "war()"),
+    springOpen() ? hqItem("Primary budget" + (springCost() ? ` · ${money(springCost())} this turn` : " · Not set"), "State teams & contest-day ads, without actions", "springDesk()", springCost() ? "" : "hqUrgent") : "",
     fallOpen() ? hqItem("Fall budget" + (fallCost() ? ` · ${money(fallCost())} a turn` : " · Not set"), "Ads, turnout & replies that run every turn", "fallDesk()", fallCost() ? "" : "hqUrgent") : "",
     fundsOpen() ? hqItem("Campaign money" + (g.funds?.loan ? " · Loan" : ""), "Personal money, loans & donor events", "fundsDesk()") : "",
     shadyWorth() ? hqItem("Murky money", "Offers you took and what came out", "shadyDesk()") : "",
@@ -1187,6 +1188,7 @@ function announceRun() {
     (typeof spouseCashBonus === "function" ? spouseCashBonus(g.person, g.year) : 0);
   g.m += (g.dossier?.momentum||0) + r[3] + moneyEffect("momentum");
   g.wallet = newWallet(g.launchPlan);
+  startSpring();
   applyLaunch(g.launchPlan);
   g.lastStop = place;
   g.announcement = launchHeadline(g.launchPlan);
