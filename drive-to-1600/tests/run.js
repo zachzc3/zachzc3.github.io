@@ -600,6 +600,29 @@ test("Quick-start candidates begin close together, and a third party-line issue 
   assert.equal(c.eval("issueBase({ issue: 2, side: 1 }, false, 0, [...trio, { issue: 2, side: 1 }])"), c.eval("-issueWeight.primary"));
 });
 
+test("Every party lane is competitive, and the setup cards describe all of them", () => {
+  const c = loadGame();
+  c.eval(`var laneRun = (party, a) => { const signatures = laneIssues[party][a].map(([issue, side]) => ({ issue, side })); start(party, 0, 0, 15, 0, 0, 1, campaignTypes[party][a][1], false, { archetype: a, signatures, platform: issues.map((_, i) => signatures.find((x) => x.issue === i)?.side || 0) }); return runupPolls()[0]; }`);
+  for (const party of [0, 1]) {
+    assert.equal(c.eval(`[laneOdds, laneNotes, laneIssues].every((x) => x[${party}].length === campaignTypes[${party}].length)`), true);
+    const polls = [0, 1, 2, 3, 4, 5].map((a) => c.eval(`laneRun(${party}, ${a})`));
+    assert.ok(Math.max(...polls) - Math.min(...polls) < 0.04, `Party ${party} lanes start close together: ${polls}`);
+  }
+  // The hardest Democratic lane pays off in November.
+  assert.ok(c.eval("campaignTypes[0][5][3] > campaignTypes[0][1][3] && laneOdds[0][5][0] === 0 && laneOdds[0][5][1] === 2"));
+  // Cards for both parties: six each, the current lane marked, with its difficulty shown.
+  const d = loadGame();
+  for (const party of [0, 1]) {
+    d.eval(`document.querySelector("#party").selectedIndex = ${party}; document.querySelector("#ideology").selectedIndex = 5; laneCards()`);
+    const html = d.eval('document.querySelector("#laneCards").innerHTML');
+    assert.equal(html.match(/data-lane=/g).length, 6);
+    assert.equal(html.match(/aria-pressed=true/g).length, 1);
+    assert.match(html, /data-lane=5 aria-pressed=true/);
+    assert.equal(html.match(/Primaries: (hard|medium|easier)/g).length, 6);
+    assert.equal(html.match(/November: (weak|average|strong)/g).length, 6);
+  }
+});
+
 test("The fall budget costs money but no actions, and stops when you run out", () => {
   const c = loadGame();
   c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.t = 11; g.primary = { CA: { v: [9, 0, 0, 0, 0, 0, 0], a: [9999, 0, 0, 0, 0, 0, 0], n: 9, y: 9, q: 1, won: 9999, rows: [] } }");

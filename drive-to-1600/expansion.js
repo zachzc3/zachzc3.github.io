@@ -1854,26 +1854,63 @@ function withdrawDeal(k) {
 }
 
 // Name, ideological lane, primary adjustment, November adjustment, coalition.
+// [name, ideology, primary points, November points, where the lane is strongest]
 const campaignTypes = [
   [
-    ["Moderate", 0, -1, 1.2, "swing"],
+    ["Moderate", 0, 0.1, 1.2, "swing"],
     ["Mainstream Democrat", 1, 0.4, 0, "broad"],
     ["Progressive", 2, -0.3, -0.8, "urban"],
-    ["Social Democrat", 2, 1.4, -1, "workers"],
-    ["Labor Democrat", 1, 0.4, 0.2, "workers"],
-    ["Blue Dog Democrat", 0, -1.2, 0.8, "rural"],
+    ["Social Democrat", 2, 2, -1, "workers"],
+    ["Labor Democrat", 1, 1.2, 0.8, "workers"],
+    ["Blue Dog Democrat", 0, 2.3, 2, "rural"],
   ],
   [
-    ["Moderate", 0, -1, 1.2, "swing"],
-    ["Mainstream Republican", 1, 0, 0, "broad"],
-    ["Conservative", 2, 1.2, 0, "faith"],
-    ["MAGA", 2, 1.5, -1, "rural"],
-    ["Nationalist", 2, 1.1, -0.8, "workers"],
+    ["Moderate", 0, 0.2, 1.2, "swing"],
+    ["Mainstream Republican", 1, 0.3, 0, "broad"],
+    ["Conservative", 2, 0.5, 0, "faith"],
+    ["MAGA", 2, 0.8, -1, "rural"],
+    ["Nationalist", 2, 0.1, -0.8, "workers"],
     ["Compassionate Conservative", 1, -0.3, 0.6, "faith"],
   ],
 ];
 function archetype() {
   return campaignTypes[g.p][g.archetype ?? g.ideology ?? 1];
+}
+// How hard each lane is, from full test campaigns: [primaries, November]. 0 hard or weak, 1 average, 2 easier or strong.
+const laneOdds = [
+  [[0, 2], [2, 1], [1, 1], [0, 0], [1, 1], [0, 2]],
+  [[0, 2], [2, 1], [2, 1], [2, 0], [1, 1], [1, 1]],
+];
+const laneNotes = [
+  [
+    "Wins swing voters, but the party base wants more.",
+    "The safe choice. Fits most Democratic voters.",
+    "Popular in cities, weaker in rural counties.",
+    "Big plans for working families that worry swing voters.",
+    "Factory towns and unions. Tougher in wealthy suburbs.",
+    "Reaches rural voters other Democrats lose.",
+  ],
+  [
+    "Wins swing voters, but the party base wants more.",
+    "The safe choice. Fits most Republican voters.",
+    "Strong with churchgoers and the party base.",
+    "Fires up rural voters, but puts off the middle.",
+    "Trade and borders first. Strong in working-class towns.",
+    "Faith with a softer tone. Friendlier to the middle.",
+  ],
+];
+const laneTags = ([primary, fall]) =>
+  `<em class="${["bad", "mid", "good"][primary]}">Primaries: ${["hard", "medium", "easier"][primary]}</em><em class="${["bad", "mid", "good"][fall]}">November: ${["weak", "average", "strong"][fall]}</em>`;
+function laneCards() {
+  const party = $("#party").selectedIndex, pick = $("#ideology").selectedIndex;
+  $("#laneCards").innerHTML = campaignTypes[party]
+    .map((t, i) => `<button type=button class=ladderCard data-lane=${i} aria-pressed=${i === pick} onclick="pickLane(${i})"><b>${t[0]}</b><span>${laneNotes[party][i]}</span><span class=tags>${laneTags(laneOdds[party][i])}</span></button>`)
+    .join("");
+}
+function pickLane(i) {
+  $("#ideology").selectedIndex = i;
+  seedLaneIssues();
+  previewCandidate();
 }
 function signed(n) {
   return (n > 0 ? "+" : "") + Number(n.toFixed(1));
@@ -1885,7 +1922,7 @@ function typeNote(t) {
     signed(t[2]) +
     " primary pts · " +
     signed(t[3]) +
-    " general pts before local adjustments. " +
+    " November pts, before issues and how well the lane fits your party’s voters. " +
     {
       swing: "Stronger in closely divided counties.",
       broad: "No additional local bonus.",

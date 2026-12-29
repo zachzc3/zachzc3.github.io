@@ -1136,6 +1136,7 @@ function platformOptions() {
     .map((x) => "<option>" + x + "</option>")
     .join("");
   $("#ideology").selectedIndex = choice;
+  laneCards();
   if (typeof seedLaneIssues === "function") seedLaneIssues();
 }
 function previewCandidate() {
@@ -1173,6 +1174,7 @@ function previewCandidate() {
       b.setAttribute("aria-disabled", locked ? "true" : "false");
     }
   }
+  document.querySelectorAll("#laneCards .ladderCard").forEach((el, i) => el.setAttribute("aria-pressed", i === $("#ideology").selectedIndex));
   $("#typeHelp").textContent = typeNote(
     campaignTypes[$("#party").selectedIndex][$("#ideology").selectedIndex],
   );
@@ -1220,9 +1222,10 @@ function setup(settings = false) {
  <h2>Pick your style</h2>${styleGrid()}</div>
  <div id=policyPage class=paper hidden> <section><h2>Political identity</h2><div class=fields>
  <label>Party<select id=party onchange="platformOptions()"><option>Democratic</option><option>Republican</option></select></label>
- <label>Political lane<select id=ideology onchange="seedLaneIssues()"><option></option><option selected></option></select></label>
  <label>Coalition<select id=base><option>Broad appeal</option><option>Large counties</option><option>Small counties</option></select></label></div>
- <p id=typeHelp></p></section>${issueCards()}</div>
+ <select id=ideology hidden><option></option><option selected></option></select>
+ <h3 id=laneTitle>Political lane</h3><div id=laneCards class="moneyOptions laneCards" role=group aria-labelledby=laneTitle></div>
+ <p id=typeHelp role=status></p></section>${issueCards()}</div>
  <div id=moneyPage hidden>${moneyPage()}</div>
  <div id=brandPage class=paper hidden>${goalField()}${brandFields()}</div>
  <div id=reviewPage class=paper hidden><div id=mayorSummary hidden></div><div id=reviewBody></div></div>
