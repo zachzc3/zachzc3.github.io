@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gilded Trust</title>
+<meta name="claude:search" content="A turn-based strategy game set in the Gilded Age Northeast and Midwest, 1870 to 1900. You play a tycoon such as Rockefeller, Carnegie, Vanderbilt or a Wall Street banker, survey a randomly generated hex map for hidden oil, coal, iron and cattle, lay rail, build works, trade shares, lend money, start price wars and take over rivals to build a monopoly. Includes newspapers and scandals, bribery, a legacy score and pass-and-play for up to four players. Styled like an engraved stock certificate in deep teal and brass.">
+<meta name="description" content="Build a monopoly of your own from 1870 to 1900: play Rockefeller, Carnegie, Vanderbilt, Morgan or six other tycoons on a new map of the Northeast and Midwest every game. Survey for hidden oil, coal, iron and cattle, lay track, trade shares, take over rivals and dodge the trustbusters.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Gilded Trust">
+<meta property="og:description" content="Build a monopoly of your own from 1870 to 1900: play Rockefeller, Carnegie, Vanderbilt, Morgan or six other tycoons on a new map of the Northeast and Midwest every game. Survey for hidden oil, coal, iron and cattle, lay track, trade shares, take over rivals and dodge the trustbusters.">
+<meta property="og:url" content="https://zachzc3.github.io/gilded-trust/">
+<meta name="twitter:card" content="summary">
+<link rel="canonical" href="https://zachzc3.github.io/gilded-trust/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f2a2f;--panel:#163a41;--panel2:#1c4750;--ink:#f3ead3;--mute:#b9c2b4;--brass:#e0b13a;--brass2:#a87f1c;--line:#2d5c66;--red:#e0604f;--ok:#7fd18b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Abril Fatface",Georgia,serif;font-weight:400;margin:0;line-height:1.05}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px;text-align:left;display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%}
+.btn:hover:not(:disabled){border-color:var(--brass)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn small{color:var(--mute);white-space:nowrap}
+.btn.primary{background:var(--brass);color:#1b1404;border-color:var(--brass);font-weight:800;justify-content:center}
+.btn.primary small{color:#3a2a06}
+.btn.on{border-color:var(--brass);box-shadow:inset 0 0 0 2px var(--brass)}
+.btn.sm{padding:6px 8px;justify-content:center;font-size:13px;text-align:center}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:12px 18px;border-bottom:2px solid var(--brass2);background:linear-gradient(#123238,#0f2a2f)}
+header h1{font-size:30px;color:var(--brass)}
+header .tag{color:var(--mute);font-size:13px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 18px;margin-inline-start:auto;align-items:center}
+.stat{display:flex;flex-direction:column;line-height:1.1}
+.stat b{font-size:18px}.stat span{font-size:12px;color:var(--mute)}
+.ap{display:flex;gap:4px}.ap i{width:14px;height:14px;border-radius:50%;border:2px solid var(--brass);display:block}.ap i.f{background:var(--brass)}
+.years{display:flex;gap:2px;padding:6px 18px;background:#0c2226;overflow-x:auto}
+.years span{flex:1 0 34px;text-align:center;font-size:11px;color:var(--mute);padding:3px 0;border-radius:4px}
+.years span.now{background:var(--brass);color:#1b1404;font-weight:800}
+.years span.ev{box-shadow:inset 0 -2px var(--red)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:14px;padding:14px;max-width:1500px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.mapwrap{background:#0b2024;border:1px solid var(--line);border-radius:12px;padding:6px;position:relative;overflow-x:auto}
+svg#map{width:100%;min-width:620px;height:auto;display:block;touch-action:manipulation}
+.hex{stroke:#0b2024;stroke-width:1}
+svg#map *:not(.hex){pointer-events:none}
+.hex.sel{stroke:var(--brass);stroke-width:3}
+.hex.can{stroke:#fff;stroke-width:2;stroke-dasharray:3 2}
+.lbl{font:700 10px "Libre Franklin",sans-serif;fill:#10292e;paint-order:stroke;stroke:#e8dcb8;stroke-width:3px}
+.st{font:800 15px "Libre Franklin",sans-serif;fill:#10292e;opacity:.28;letter-spacing:2px}
+.q{font:700 11px sans-serif;fill:#10292e;opacity:.55}
+.mode{position:sticky;left:0;display:inline-block;margin:6px;background:var(--brass);color:#1b1404;font-weight:800;padding:6px 10px;border-radius:6px;font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);padding:6px 6px 2px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend svg{width:16px;height:16px}
+aside{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card h3{font-size:19px;margin-bottom:6px;color:var(--brass)}
+.acts{display:grid;gap:6px;margin-top:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px}
+.kv dt{color:var(--mute)}.kv dd{margin:0}
+.rival{display:grid;grid-template-columns:12px 1fr auto;gap:4px 8px;align-items:center;font-size:13px;margin:6px 0}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+.bar{grid-column:2/4;height:6px;background:#0b2024;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%}
+.stock{border-top:1px dashed var(--line);padding:8px 0;font-size:13px}
+.stock .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.stock .bt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.shares{display:flex;gap:2px;margin-top:4px}.shares i{flex:1;height:8px;border-radius:2px;background:#0b2024}
+.targets{display:flex;flex-wrap:wrap;gap:6px}.targets .btn{width:auto;flex:1 1 30%}
+.news{max-height:260px;overflow:auto;font-size:13px}
+.news p{margin:0 0 6px;padding-bottom:6px;border-bottom:1px dashed var(--line)}
+.news p b{color:var(--brass)}
+.muted{color:var(--mute);font-size:13px}
+.warn{color:var(--red)}
+.modal{position:fixed;inset:0;background:rgba(5,15,17,.8);display:grid;place-items:center;padding:16px;z-index:10}
+.modal.solid{background:#0f2a2f}
+.paper{background:#efe4c4;color:#1d1a12;max-width:620px;width:100%;border-radius:6px;padding:22px 24px;box-shadow:0 20px 60px rgba(0,0,0,.6);max-height:92vh;overflow:auto;border:6px double #6b5a2e}
+.paper h2{font-size:34px;text-align:center;border-bottom:3px double #1d1a12;padding-bottom:6px;margin-bottom:4px}
+.paper .date{text-align:center;font-size:12px;border-bottom:1px solid #1d1a12;padding-bottom:6px;margin-bottom:12px}
+.paper h3{font-size:22px;margin:12px 0 4px}
+.paper p{margin:0 0 8px}
+.paper table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+.paper td,.paper th{border-bottom:1px solid #b9ab84;padding:4px 6px;text-align:right}
+.paper td:first-child,.paper th:first-child{text-align:left}
+.paper .btn{background:#1d1a12;color:#efe4c4;border-color:#1d1a12;justify-content:center;margin-top:8px}
+.paper .btn small{color:#cbbf9d}
+.setup{max-width:1100px;margin:auto;padding:28px 18px}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;align-items:center}
+@media(max-width:800px){.hero{grid-template-columns:minmax(0,1fr)}}
+.hero h1{font-size:52px;color:var(--brass)}
+.site{text-align:center;padding:18px;font-size:13px}.site a{color:var(--mute)}
+.hero p{font-size:17px;max-width:60ch}
+.tycoons{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:14px 0}
+.ty{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:14px;text-align:left;display:grid;gap:4px;position:relative}
+.ty.on{border-color:var(--brass);background:var(--panel2)}
+.ty .seat{position:absolute;top:10px;right:10px;background:var(--brass);color:#1b1404;font-weight:800;font-size:12px;padding:2px 8px;border-radius:10px}
+.ty .seal{width:46px;height:46px;border-radius:50%;border:3px double var(--brass);display:grid;place-items:center;font-family:"Abril Fatface",serif;font-size:20px;color:var(--brass);flex:none}
+.ty b{font-size:17px}.ty .ind{font-size:12px;color:var(--brass);font-weight:800}
+.ty p{margin:0;font-size:13px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row .btn{width:auto}
+.seg{display:flex;gap:6px}.seg .btn{width:auto;min-width:48px;justify-content:center}
+.notes{max-width:75ch}
+.notes h3{font-size:22px;margin:18px 0 6px}
+.notes li{margin-bottom:4px}
+@media (prefers-reduced-motion:no-preference){.hex{transition:fill .25s}}
+</style>
+</head>
+<body>
+<div id="app"><div class="setup"><h2>Gilded Trust</h2><p>Loading the board…</p></div></div>
+<footer class="site"><a href="https://zachzc3.github.io/">All projects</a></footer>
+<script>
+{
+// ================= constants =================
+const COLS=18,ROWS=10,R=24,W=Math.sqrt(3)*R;
+const MASK=[
+"LLLLLL          LL",
+"LLLWLLW         LL",
+"LLLWLLWW    LLLLLL",
+"LLLWLLLW  WWLLLLLL",
+"LLLWLLLL WLLLLLLLW",
+"LLLWLLLWWLLLLLLLLW",
+"LLLLLLLLLLLLLLLWWW",
+"LLLLLLLLLLLLLLWWWW",
+"LLLLLLLLLLLLWLWWWW",
+"LLLLLLLLLL  WWWWWW"];
+const START=1870,END=1900,STEP=2,AP_MAX=3,SHARES=10,FOUNDER=4;
+const PROD=["oil","steel","meat"];
+const IND={
+ oil:{name:"Oil",works:"Refinery",needs:["oil"],base:30,dem:1.2},
+ steel:{name:"Steel",works:"Steel mill",needs:["iron","coal"],base:42,dem:.8},
+ meat:{name:"Meatpacking",works:"Packing house",needs:["cattle"],base:26,dem:1.0},
+ rail:{name:"Railroads",works:"Grand depot",needs:[]},
+ bank:{name:"Banking",works:"Bank",needs:[]}};
+const RES={oil:{name:"Oil",c:"#1b1b1b",cost:70},coal:{name:"Coal",c:"#3d3a36",cost:55},iron:{name:"Iron ore",c:"#9c4a2b",cost:60},cattle:{name:"Cattle",c:"#c58c4a",cost:50}};
+const TER={plains:{name:"Plains",c:"#c3b483",cost:15},forest:{name:"Forest",c:"#83966a",cost:22},hills:{name:"Hills",c:"#a7936c",cost:30}};
+const TYCOONS=[
+ {id:"rock",name:"John D. Rockefeller",ini:"JR",ind:"oil",perk:"Price wars cost half, and buyouts of weakened rivals are 25% cheaper."},
+ {id:"flag",name:"Henry Flagler",ini:"HF",ind:"oil",perk:"Each refinery refines one extra barrel a turn."},
+ {id:"carn",name:"Andrew Carnegie",ini:"AC",ind:"steel",perk:"Steel mills hold one more unit. Libraries and universities earn 50% more legacy."},
+ {id:"frick",name:"Henry Clay Frick",ini:"HC",ind:"steel",perk:"Coal claims dig one extra unit. Breaking strikes costs no reputation."},
+ {id:"vand",name:"Cornelius Vanderbilt",ini:"CV",ind:"rail",perk:"Track costs half. Starts with extra cash."},
+ {id:"gould",name:"Jay Gould",ini:"JG",ind:"rail",perk:"Buyouts and shares cost 30% less. Panics pay you instead of hurting you."},
+ {id:"armour",name:"Philip Armour",ini:"PA",ind:"meat",perk:"Cattle claims ship one extra head a turn."},
+ {id:"swift",name:"Gustavus Swift",ini:"GS",ind:"meat",perk:"Gets refrigerated rail cars eight years early."},
+ {id:"morgan",name:"J. Pierpont Morgan",ini:"JM",ind:"bank",perk:"Rescues in a panic win one extra share. Banks earn 25% more."},
+ {id:"cooke",name:"Jay Cooke",ini:"JC",ind:"bank",perk:"Charges 16% interest instead of 12%, but the Panic of 1873 hits you twice as hard."}];
+const COLORS=["#e0b13a","#e0604f","#5b9bea","#b67be0"];
+const CITIES=[["New York",-74.0,40.7,5],["Philadelphia",-75.2,40.0,4],["Chicago",-87.6,41.9,4],["Boston",-71.1,42.4,3],["Pittsburgh",-80.0,40.4,3],["Baltimore",-76.6,39.3,3],["Cincinnati",-84.5,39.1,3],["Cleveland",-81.7,41.5,2],["Detroit",-83.0,42.3,2],["Buffalo",-78.9,42.9,2],["Milwaukee",-87.9,43.0,2],["Albany",-73.8,42.7,2],["Indianapolis",-86.2,39.8,1],["Columbus",-83.0,40.0,1],["Toledo",-83.6,41.7,1]];
+const BOOM=["Iron Falls","Coalport","Prairie Crossing","Derrick City","Halsey Junction","Millbrook","Ashby","New Hollis","Kettle Run","Stockton Mills","Garnet","Port Lyle"];
+const PAPERS=["The Evening Clarion","The Daily Sentinel","The Morning Herald-Star","The Union Courier","The Lakeshore Gazette","The Commercial Bulletin","The Weekly Tribune-Post","The Penny Inquirer"];
+const STATE_W={coal:{PA:3,WV:3,OH:2,IL:2,IN:1.5,KY:2},iron:{MI:3,WI:2,NY:2,PA:1,NJ:1,VT:.5},oil:{PA:3,OH:2,WV:2,IN:1,NY:1,KY:.5},cattle:{IL:3,IN:2,WI:2,OH:2,MI:1,NY:.5,KY:1}};
+const COSTS={survey:20,works:150,depot:100,lobby:80,bribe:100,paper:120,story:30,phil:100,uni:300,war:40,loan:200};
+
+// ================= rng & helpers =================
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let S=null,rand=Math.random;
+const pick=a=>a[Math.floor(rand()*a.length)];
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const money=k=>(k<0?"-":"")+"$"+(Math.abs(k)>=1000?(Math.abs(k)/1000).toFixed(2)+"M":Math.round(Math.abs(k))+"k");
+const short=p=>p.name.split(" ").pop();
+
+// ================= geometry =================
+const idx=(r,c)=>r*COLS+c;
+const lonOf=(r,c)=>-90.5+1.2*c+(r%2?.6:0),latOf=r=>46.5-.9*r;
+function nbrs(i){const r=Math.floor(i/COLS),c=i%COLS,o=r%2;const d=o?[[-1,0],[-1,1],[0,-1],[0,1],[1,0],[1,1]]:[[-1,-1],[-1,0],[0,-1],[0,1],[1,-1],[1,0]];const out=[];for(const[a,b]of d){const rr=r+a,cc=c+b;if(rr>=0&&rr<ROWS&&cc>=0&&cc<COLS)out.push(idx(rr,cc))}return out}
+function center(i){const r=Math.floor(i/COLS),c=i%COLS;return[W/2+c*W+(r%2?W/2:0)+2,R+r*1.5*R+2]}
+function stateOf(lon,lat){
+ if(lon<-87.5)return lat>42.5?"WI":(lat<38.8?"KY":"IL");
+ if(lon<-84.8)return lat>41.7?"MI":(lat<38.6?"KY":"IN");
+ if(lon<-80.5){if(lat>41.8)return lon<-82.6?"MI":"NY";return lat<38.7?(lon<-82.5?"KY":"WV"):"OH"}
+ if(lon<-75.2){if(lat>42)return"NY";if(lat>39.7)return"PA";return lon<-77.7?"WV":"MD"}
+ if(lon<-73.6){if(lat>42.7)return lon<-73.5?"NY":"VT";if(lat>41)return"NY";return"NJ"}
+ if(lon<-71.8){if(lat>42.7)return lon<-72.5?"VT":"NH";if(lat>42)return"MA";return"CT"}
+ if(lat>43.1)return lon<-71?"NH":"ME";if(lat>42.7)return"NH";if(lat>41.9)return"MA";return"RI"}
+function dist(a,b){const cube=i=>{const r=Math.floor(i/COLS),c=i%COLS,x=c-(r-(r&1))/2;return[x,-x-r,r]};const A=cube(a),B=cube(b);return Math.max(Math.abs(A[0]-B[0]),Math.abs(A[1]-B[1]),Math.abs(A[2]-B[2]))}
+
+// ================= setup =================
+function lineup(picks){
+ const chosen=picks.map(id=>TYCOONS.find(t=>t.id===id));
+ const rest=()=>TYCOONS.filter(t=>!chosen.includes(t));
+ if(chosen.length===1){const me=chosen[0];const twin=rest().find(t=>t.ind===me.ind);chosen.push(twin);
+  const opts=me.ind==="rail"?["bank","bank","oil","steel","meat"]:me.ind==="bank"?["rail","rail","oil","steel","meat"]:["rail","bank"];
+  const second=pick(opts);chosen.push(...rest().filter(t=>t.ind===second))}
+ while(chosen.length<4){const inds=new Set(chosen.map(t=>t.ind));const tw=rest().filter(t=>inds.has(t.ind));chosen.push(tw.length?pick(tw):pick(rest()))}
+ return chosen.slice(0,4)}
+function newGame(picks,seed){
+ if(typeof picks==="string")picks=[picks];
+ rand=rng(seed);
+ const cells=[];
+ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+  const m=MASK[r][c],lon=lonOf(r,c),lat=latOf(r),st=stateOf(lon,lat);
+  const cell={i:idx(r,c),kind:m==="L"?"land":m==="W"?"water":"off",st,ter:"plains",res:null,amt:0,claim:null,track:null,city:-1,sm:0};
+  if(cell.kind==="land"){const hilly=["PA","WV","NY","VT","NH","KY","MA","CT","ME"].includes(st),woody=["ME","NH","VT"].includes(st)||(["MI","WI"].includes(st)&&lat>44);const x=rand();cell.ter=woody?(x<.6?"forest":x<.8?"hills":"plains"):hilly?(x<.55?"hills":x<.8?"forest":"plains"):(x<.78?"plains":x<.9?"forest":"hills")}
+  cells.push(cell)}
+ const land=cells.filter(c=>c.kind==="land");
+ const cities=[];
+ const place=(name,i,size,boom)=>{cells[i].city=cities.length;cities.push({name,i,size,boom:!!boom,works:[]})};
+ for(const[n,lon,lat,sz]of CITIES){let best=null,bd=1e9;for(const c of land){if(c.city>=0)continue;const r=Math.floor(c.i/COLS),cc=c.i%COLS;const d=(lonOf(r,cc)-lon)**2+((latOf(r)-lat)*1.3)**2;if(d<bd){bd=d;best=c}}place(n,best.i,clamp(sz+(rand()<.3?1:0)-(rand()<.3?1:0),1,5))}
+ const booms=[...BOOM].sort(()=>rand()-.5);let nb=0,tries=0;
+ while(nb<3&&tries<400){tries++;const c=pick(land);if(c.city>=0)continue;if(cities.some(ct=>dist(ct.i,c.i)<3))continue;place(booms[nb],c.i,1,true);nb++}
+ for(const c of land){if(c.city>=0)continue;const hill=c.ter==="hills"?1.4:1;if(rand()>.5)continue;let tot=0;const w={};for(const k in STATE_W){w[k]=(STATE_W[k][c.st]||.15)*((k==="coal"||k==="iron")?hill:1);tot+=w[k]}let x=rand()*tot;for(const k in w){x-=w[k];if(x<=0){c.res=k;break}}if(!c.res)c.res="coal";c.amt=1+Math.floor(rand()*3)}
+ const tys=lineup(picks);
+ const players=tys.map((t,k)=>({id:k,ty:t.id,name:t.name,ini:t.ini,ind:t.ind,ai:k>=picks.length,cash:t.id==="vand"?550:420,rep:50,inf:0,heat:0,legacy:0,papers:[],debt:0,lender:null,color:COLORS[k],free:0,out:0,share:0,alive:true,parent:null,rails:t.ind==="rail",streak:0,last:null}));
+ const stock=players.map(p=>({pool:SHARES-FOUNDER,h:{[p.id]:FOUNDER},dead:false}));
+ S={seed,year:START,turn:0,ap:AP_MAX,cells,cities,players,stock,humans:players.filter(p=>!p.ai).map(p=>p.id),cur:0,curIdx:0,pass:false,news:[],sel:-1,mode:null,modeLeft:0,flags:{},panicUntil:-1,over:null,pendingStrike:null,history:[]};
+ for(const ind of[...PROD,"bank"]){for(let k=0;k<(ind==="bank"?3:4);k++){const ct=pick(cities.filter(c=>c.works.length<c.size));ct.works.push(mkWorks("ind",ind))}}
+ for(let k=0;k<6;k++){const c=pick(land.filter(c=>c.res&&c.claim==null&&c.city<0));c.claim="ind"}
+ let lines=0;tries=0;
+ while(lines<3&&tries<200){tries++;const a=pick(cities),b=pick(cities);if(a===b)continue;const d=dist(a.i,b.i);if(d<2||d>4)continue;const p=pathLand(a.i,b.i,"ind");if(!p||p.some(i=>cells[i].track!=null))continue;p.forEach(i=>{if(cells[i].city<0)cells[i].track="ind"});lines++}
+ for(const ct of cities)reveal(ct.i,-1);
+ log(`The year is ${START}. At the table: ${players.map(p=>p.name+(p.ai?"":" (player)")).join(", ")}.`,"The Ledger");
+ return S}
+function mkWorks(o,t){return{o,t,weak:-1,war:null,strike:false}}
+const vis=(c,pid)=>((c.sm>>(pid==null?S.cur:pid))&1)===1;
+function reveal(i,pid){const m=pid<0?15:(1<<pid);S.cells[i].sm|=m;for(const n of nbrs(i))S.cells[n].sm|=m}
+function pathLand(a,b,owner){const prev=new Map([[a,-1]]),q=[a];while(q.length){const x=q.shift();if(x===b)break;for(const n of nbrs(x)){if(prev.has(n))continue;const c=S.cells[n];if(c.kind!=="land")continue;if(n!==b&&c.city>=0)continue;if(c.track!=null&&c.track!==owner&&n!==b)continue;prev.set(n,x);q.push(n)}}if(!prev.has(b))return null;const p=[];let x=b;while(x!==-1){p.unshift(x);x=prev.get(x)}return p.slice(1,-1)}
+function log(t,h){S.news.unshift({y:S.year,t,h:h||""});if(S.news.length>90)S.news.length=90}
+
+// ================= economy helpers =================
+const P=()=>S.players[S.cur];
+const ty=p=>TYCOONS.find(t=>t.id===p.ty);
+const alive=()=>S.players.filter(p=>p.alive);
+const isPanic=()=>S.turn<=S.panicUntil;
+function trackCost(p,i){let c=TER[S.cells[i].ter].cost;if(p.ty==="vand")c*=.5;else if(p.ind==="rail")c*=.75;return Math.round(c)}
+function claimCost(i){const c=S.cells[i];return RES[c.res].cost+c.amt*15}
+function buyMult(p){let m=1;if(p.ty==="gould")m*=.7;if(isPanic())m*=.5;if(S.flags.tight===S.turn)m*=1.25;return m}
+function worksCap(p,w){let c=3;if(p.ty==="flag"&&w.t==="oil")c++;if(p.ty==="carn"&&w.t==="steel")c++;if(w.t==="steel"&&S.year>=1874)c++;return c}
+function claimUnits(p,c){let u=c.amt;if(p.ty==="frick"&&c.res==="coal")u++;if(p.ty==="armour"&&c.res==="cattle")u++;if(c.res==="cattle"&&S.flags.drought===S.turn)u=Math.floor(u/2);if(c.res==="cattle"&&S.flags.bumper===S.turn)u++;return u}
+function reefer(p){return S.year>=1878||p.ty==="swift"}
+function demand(ind){let d=0;for(const c of S.cities)d+=c.size;d*=IND[ind].dem;if(ind==="oil"&&S.year>=1880)d*=.8;if(ind==="steel")d*=1+(S.year-START)/40;return d}
+function ownerWorks(o){const out=[];for(const ct of S.cities)for(const w of ct.works)if(w.o===o)out.push({w,ct});return out}
+const trackCount=o=>S.cells.filter(c=>c.track===o).length;
+const claimCount=o=>S.cells.filter(c=>c.claim===o).length;
+function route(start,owner,targetFn){
+ const dq=[start],cost=new Map([[start,0]]),prev=new Map([[start,-1]]);
+ while(dq.length){const x=dq.shift();const cx=S.cells[x];if(x!==start&&cx.city>=0&&targetFn(cx.city)){const riv={};let y=x;while(y!==-1){const t=S.cells[y].track;if(t!=null&&t!==owner)riv[t]=(riv[t]||0)+1;y=prev.get(y)}return{to:cx.city,riv}}
+  for(const n of nbrs(x)){const c=S.cells[n];if(c.kind!=="land")continue;if(c.track==null&&c.city<0)continue;const w=(c.track!=null&&c.track!==owner)?1:0;const nc=cost.get(x)+w;if(!cost.has(n)||nc<cost.get(n)){cost.set(n,nc);prev.set(n,x);w?dq.push(n):dq.unshift(n)}}}
+ return null}
+function railNet(o){
+ const nodes=new Set();for(const c of S.cells)if(c.track===o){nodes.add(c.i);for(const n of nbrs(c.i))if(S.cells[n].city>=0)nodes.add(n)}
+ const comp=new Map();let k=0;
+ for(const s of nodes){if(comp.has(s))continue;const q=[s];comp.set(s,k);while(q.length){const x=q.shift();for(const n of nbrs(x)){if(!nodes.has(n)||comp.has(n))continue;if(S.cells[x].track!==o&&S.cells[n].track!==o)continue;comp.set(n,k);q.push(n)}}k++}
+ const groups=[];for(const[i,g]of comp){if(S.cells[i].city>=0)(groups[g]=groups[g]||[]).push(S.cells[i].city)}
+ return groups.filter(Boolean)}
+function railShare(o){const serve=new Map();const owners=[...alive().filter(p=>p.rails).map(p=>p.id),"ind"];for(const ow of owners){const set=new Set();for(const g of railNet(ow))if(new Set(g).size>=2)g.forEach(c=>set.add(c));for(const c of set){if(!serve.has(c))serve.set(c,[]);serve.get(c).push(ow)}}let s=0;for(const[c,l]of serve)if(l.includes(o))s+=S.cities[c].size/l.length;return s/S.cities.reduce((a,c)=>a+c.size,0)}
+function loansOut(o){return alive().filter(p=>p.lender===o).reduce((a,p)=>a+p.debt,0)}
+function bankPower(o){return ownerWorks(o).filter(x=>x.w.t==="bank").length*2+Math.floor(loansOut(o)/100)}
+function bankShare(o){let tot=0;for(const ct of S.cities)for(const w of ct.works)if(w.o==="ind"&&w.t==="bank")tot+=2;for(const p of alive())if(p.ind==="bank")tot+=bankPower(p.id);return tot?bankPower(o)/tot:0}
+function book(p){return p.cash+ownerWorks(p.id).length*COSTS.works+claimCount(p.id)*60+trackCount(p.id)*15-p.debt}
+function price(id){const p=S.players[id];return Math.max(15,Math.round(book(p)/SHARES*(isPanic()?.5:1)))}
+function holds(holder,co){return S.stock[co].h[holder]||0}
+function netWorth(p){let v=book(p);S.stock.forEach((st,co)=>{if(co!==p.id&&!st.dead)v+=holds(p.id,co)*price(co)});return Math.round(v)}
+function finalScore(p){return netWorth(p)+p.legacy*10+p.rep*3}
+function epithet(p){if(p.legacy>=60)return"Remembered as a great philanthropist";if(p.rep<25)return"Remembered as a robber baron";if(p.legacy>=25)return"Remembered as a builder of the nation";return"Remembered as a captain of industry"}
+const rate=o=>o!=null&&S.players[o].ty==="cooke"?.16:.12;
+function heat(p,n){p.heat=clamp(p.heat+Math.round(n*(p.papers.length?.5:1)),0,100)}
+
+// ================= production =================
+function produce(){
+ const tolls=S.flags.ica?.12:.25;
+ const res=S.players.map(()=>({rev:0,toll:0,raw:0,bank:0,int:0,div:0,outBy:{}}));
+ const Q={oil:0,steel:0,meat:0};
+ for(const ct of S.cities)for(const w of ct.works)if(w.o==="ind"&&PROD.includes(w.t))Q[w.t]+=w.war!=null?0:2;
+ const plans=[];
+ for(const p of alive()){
+  const used=new Set();const inds=new Set([...ownerWorks(p.id).map(x=>x.w.t)].filter(t=>PROD.includes(t)));
+  for(const X of inds){
+   const ws=ownerWorks(p.id).filter(x=>x.w.t===X);
+   let cap=0;for(const{w,ct}of ws){let c=worksCap(p,w);if(w.strike||w.war!=null)c=0;if(ct.works.some(o=>o.war===p.id))c=Math.floor(c/2);cap+=c}
+   if(X==="meat"&&!reefer(p))cap=Math.ceil(cap*.6);
+   const cs=new Set(ws.map(x=>S.cities.indexOf(x.ct)));const parts={};
+   for(const c of S.cells){if(c.claim!==p.id||used.has(c.i)||!IND[X].needs.includes(c.res))continue;const r=route(c.i,p.id,ci=>cs.has(ci));if(r){used.add(c.i);(parts[c.res]=parts[c.res]||[]).push({u:claimUnits(p,c),r})}}
+   let sup;if(X==="steel"){const iron=(parts.iron||[]).reduce((a,b)=>a+b.u,0),coal=(parts.coal||[]).reduce((a,b)=>a+b.u,0);sup=Math.min(iron,coal)*2}else sup=(parts[IND[X].needs[0]]||[]).reduce((a,b)=>a+b.u,0);
+   const out=Math.min(sup,cap);Q[X]+=out;plans.push({p,X,out,parts})}
+  for(const c of S.cells){if(c.claim!==p.id||used.has(c.i))continue;const rr=route(c.i,p.id,()=>true);if(!rr)continue;let v=claimUnits(p,c)*10;const ks=Object.keys(rr.riv);if(ks.length){const t=v*tolls;v-=t;if(ks[0]!=="ind")res[+ks[0]].toll+=t}res[p.id].raw+=v}}
+ for(const{p,X,out,parts}of plans){const r=res[p.id];const share=Q[X]?out/Q[X]:0;
+  const pr=IND[X].base*clamp(demand(X)/Math.max(Q[X],1),.6,1.8)*(1+.6*share*share);let rev=out*pr;
+  const all=Object.values(parts).flat();const tot=all.reduce((a,b)=>a+b.u,0)||1;
+  for(const pt of all){const ks=Object.keys(pt.r.riv);if(!ks.length)continue;const ow=ks.sort((a,b)=>pt.r.riv[b]-pt.r.riv[a])[0];const t=rev*(pt.u/tot)*tolls;rev-=t;if(ow!=="ind")res[+ow].toll+=t}
+  r.rev+=rev;r.outBy[X]=(r.outBy[X]||0)+out}
+ for(const p of alive()){const r=res[p.id];
+  if(p.rails){let inc=0;for(const g of railNet(p.id)){const set=[...new Set(g)];if(set.length<2)continue;let sz=0;for(const ci of set){const ct=S.cities[ci];sz+=ct.size*(ct.works.some(w=>w.o===p.id&&w.t==="rail"&&!w.strike)?2:1)}inc+=Math.round(3.5*sz*Math.sqrt(set.length-1))}if(S.flags.railStrike===S.turn&&p.inf<1)inc=0;r.rev+=inc}
+  for(const{w,ct}of ownerWorks(p.id))if(w.t==="bank"&&!w.strike)r.bank+=ct.size*12*(p.ty==="morgan"?1.25:1)}
+ for(const p of alive()){if(p.debt<=0)continue;const i=Math.round(p.debt*rate(p.lender));p.cash-=i;res[p.id].int-=i;if(p.lender!=null&&S.players[p.lender].alive){S.players[p.lender].cash+=i;res[p.lender].int+=i}}
+ for(const p of alive()){const r=res[p.id];
+  p.share=p.ind==="rail"?railShare(p.id):p.ind==="bank"?bankShare(p.id):(Q[p.ind]?(r.outBy[p.ind]||0)/Q[p.ind]:0);
+  p.out=p.ind==="rail"?trackCount(p.id):p.ind==="bank"?bankPower(p.id):(r.outBy[p.ind]||0);
+  let gross=r.rev+r.toll+r.raw+r.bank;
+  if(S.flags.panic===S.turn)gross*=p.ty==="gould"?1.2:(p.ty==="cooke"&&S.year===1872)?.4:.7;
+  const upkeep=ownerWorks(p.id).length*10+trackCount(p.id);
+  p.cash+=Math.round(gross-upkeep);
+  const st=S.stock[p.id];let paid=0;for(const h in st.h){const hid=+h;if(hid===p.id||!S.players[hid].alive)continue;const d=Math.round(gross*.2*st.h[h]/SHARES);if(d>0){S.players[hid].cash+=d;res[hid].div+=d;paid+=d}}p.cash-=paid;
+  p.last={gross:Math.round(gross),upkeep,int:r.int,divPaid:paid,divIn:0}}
+ for(const p of alive())p.last.divIn=res[p.id].div;
+ for(const ct of S.cities)for(const w of ct.works){if(w.war!=null)w.weak=S.turn+1;w.war=null;w.strike=false}
+ return res}
+
+// ================= actions =================
+function canAct(p,cost){return (p.ai||S.ap>0)&&p.cash>=cost}
+function spend(p,cost){p.cash-=cost;if(!p.ai)S.ap--}
+const A={
+ survey(p,i){const c=S.cells[i];if(c.kind!=="land"||vis(c,p.id))return false;if(!canAct(p,COSTS.survey))return false;spend(p,COSTS.survey);reveal(i,p.id);const found=[i,...nbrs(i)].map(n=>S.cells[n]).filter(x=>x.res&&x.city<0);if(!p.ai)log(found.length?`Surveyors report ${found.map(x=>RES[x.res].name.toLowerCase()).join(", ")} near ${nearCity(i)}.`:`Surveyors found nothing near ${nearCity(i)}.`);return true},
+ claim(p,i){const c=S.cells[i];if(!c.res||c.claim!=null||c.city>=0)return false;if(!p.ai&&!vis(c,p.id))return false;const k=claimCost(i);if(!canAct(p,k))return false;spend(p,k);c.claim=p.id;log(`${p.name} stakes a ${RES[c.res].name.toLowerCase()} claim near ${nearCity(i)}.`);return true},
+ build(p,ci){const ct=S.cities[ci];if(ct.works.length>=ct.size)return false;
+  if(p.ind==="rail"){if(ct.works.some(w=>w.o===p.id))return false;if(!railNet(p.id).some(g=>g.includes(ci)))return false;if(!canAct(p,COSTS.depot))return false;spend(p,COSTS.depot)}
+  else{if(p.ind==="bank"&&ct.works.some(w=>w.o===p.id&&w.t==="bank"))return false;if(!canAct(p,COSTS.works))return false;spend(p,COSTS.works)}
+  ct.works.push(mkWorks(p.id,p.ind));log(`${p.name} opens a ${IND[p.ind].works.toLowerCase()} in ${ct.name}.`);return true},
+ track(p,i){const c=S.cells[i];if(c.kind!=="land"||c.track!=null||c.city>=0)return false;if(!trackOk(p,i))return false;const k=p.free>0?0:trackCost(p,i);if(p.cash<k)return false;p.cash-=k;if(p.free>0)p.free--;c.track=p.id;return true},
+ buyClaim(p,i){const c=S.cells[i];if(c.claim==null||c.claim===p.id)return false;const k=buyCost(p,{kind:"claim",i});if(!canAct(p,k))return false;const from=c.claim;spend(p,k);payTo(from,k);c.claim=p.id;if(from!=="ind"){p.rep-=4;heat(p,8)}log(`${p.name} buys out ${ownerName(from)}'s ${RES[c.res].name.toLowerCase()} claim near ${nearCity(i)}.`);return true},
+ buyWorks(p,ci,wi){const ct=S.cities[ci],w=ct.works[wi];if(!w||w.o===p.id||w.t!==p.ind)return false;const k=buyCost(p,{kind:"works",ci,wi});if(!canAct(p,k))return false;const from=w.o;spend(p,k);payTo(from,k);w.o=p.id;w.weak=-1;if(from!=="ind"){p.rep-=6;heat(p,10)}log(`${p.name} absorbs ${ownerName(from)}'s ${IND[w.t].works.toLowerCase()} in ${ct.name}.`);return true},
+ buyLine(p,i){const c=S.cells[i];if(c.track==null||c.track===p.id)return false;const from=c.track;const line=lineOf(i);const k=buyCost(p,{kind:"line",i});if(!canAct(p,k))return false;spend(p,k);payTo(from,k);line.forEach(n=>S.cells[n].track=p.id);if(from!=="ind"){p.rep-=5;heat(p,8)}log(`${p.name} takes over ${line.length} hexes of ${ownerName(from)} track near ${nearCity(i)}.`);return true},
+ war(p,ci){const ct=S.cities[ci];if(!ct.works.some(w=>w.o===p.id&&w.t===p.ind))return false;const tg=ct.works.filter(w=>w.o!==p.id&&w.t===p.ind&&w.war==null);if(!tg.length)return false;const k=p.ty==="rock"?COSTS.war/2:COSTS.war;if(!canAct(p,k))return false;spend(p,k);tg.forEach(w=>w.war=p.id);p.rep-=3;heat(p,8);log(`${p.name} slashes prices in ${ct.name}. Competitors there sell at a loss this year.`,"Price war");return true},
+ lobby(p){if(!canAct(p,COSTS.lobby))return false;spend(p,COSTS.lobby);p.inf++;if(!p.ai)log(`${p.name} dines with senators in Washington. Influence is now ${p.inf}.`);return true},
+ bribe(p){if(!canAct(p,COSTS.bribe))return false;spend(p,COSTS.bribe);p.inf+=2;heat(p,15);if(!p.ai)log(`An envelope changes hands in a Senate cloakroom. ${p.name}'s influence is now ${p.inf}.`);return true},
+ paper(p){if(p.papers.length>=2)return false;if(!canAct(p,COSTS.paper))return false;spend(p,COSTS.paper);const n=PAPERS.find(x=>!S.players.some(q=>q.papers.includes(x)))||"The Gazette";p.papers.push(n);p.heat=Math.max(0,p.heat-15);log(`${p.name} buys ${n}. Its reporters will now look elsewhere.`,"Press");return true},
+ story(p,t){const q=S.players[t];if(!p.papers.length||!q||!q.alive||q.id===p.id)return false;if(!canAct(p,COSTS.story))return false;spend(p,COSTS.story);q.heat=clamp(q.heat+25,0,100);q.rep-=5;log(`${p.papers[0]} runs a damning story about ${q.name}.`,"Press");return true},
+ phil(p){if(!canAct(p,COSTS.phil))return false;spend(p,COSTS.phil);p.rep=Math.min(100,p.rep+8);p.legacy+=p.ty==="carn"?15:10;log(`${p.name} endows a public library.`,"Legacy");return true},
+ uni(p){if(!canAct(p,COSTS.uni))return false;spend(p,COSTS.uni);p.rep=Math.min(100,p.rep+15);p.legacy+=p.ty==="carn"?52:35;log(`${p.name} founds a university bearing the family name.`,"Legacy");return true},
+ borrow(p){if(p.debt>=600)return false;if(S.ap<=0&&!p.ai)return false;const lender=lenderFor(p);if(lender!=null&&S.players[lender].cash<COSTS.loan)return false;if(!p.ai)S.ap--;if(lender!=null)S.players[lender].cash-=COSTS.loan;p.cash+=COSTS.loan;p.debt+=COSTS.loan;p.lender=lender;log(`${p.name} borrows ${money(COSTS.loan)} from ${lender!=null?S.players[lender].name:"Wall Street"}.`,"Credit");return true},
+ repay(p){if(p.debt<=0)return false;const k=Math.min(p.debt,200);if(!canAct(p,k))return false;spend(p,k);p.debt-=k;if(p.lender!=null&&S.players[p.lender].alive)S.players[p.lender].cash+=k;if(p.debt<=0){p.debt=0;p.lender=null}log(`${p.name} pays down ${money(k)} of debt.`,"Credit");return true},
+ lend(p,t){const q=S.players[t];if(p.ind!=="bank"||!q.alive||q.id===p.id||q.debt>=600||(q.debt>0&&q.lender!==p.id))return false;if(!canAct(p,COSTS.loan))return false;if(q.ai&&q.cash>350&&rand()<.7){if(!p.ai){S.ap--;log(`${q.name} turns down your loan. They don't need the money.`,"Credit")}return true}spend(p,COSTS.loan);q.cash+=COSTS.loan;q.debt+=COSTS.loan;q.lender=p.id;log(`${p.name} lends ${money(COSTS.loan)} to ${q.name} at ${Math.round(rate(p.id)*100)}%.`,"Credit");return true},
+ rescue(p,t){const q=S.players[t];if(p.ind!=="bank"||!isPanic()||!q.alive||q.id===p.id)return false;const n=p.ty==="morgan"?4:3;if(holds(q.id,q.id)<n)return false;if(!canAct(p,150))return false;spend(p,150);q.cash+=150;S.stock[q.id].h[q.id]-=n;S.stock[q.id].h[p.id]=holds(p.id,q.id)+n;log(`${p.name} rescues ${q.name} with ${money(150)} in the panic and takes ${n} of their shares.`,"Rescue");shareAlarm(q);return true},
+ buyShares(p,co){const st=S.stock[co];if(st.dead||!S.players[co].alive||st.pool<=0)return false;const n=Math.min(2,st.pool);const k=Math.round(price(co)*n*(p.ty==="gould"?.7:1));if(!canAct(p,k))return false;spend(p,k);st.pool-=n;st.h[p.id]=holds(p.id,co)+n;if(co!==p.id){log(`${p.name} buys ${n} shares of ${S.players[co].name}'s company.`,"Exchange");shareAlarm(S.players[co])}else log(`${p.name} buys back ${n} of their own shares.`,"Exchange");return true},
+ sellShares(p,co){const st=S.stock[co];if(st.dead)return false;const n=Math.min(2,holds(p.id,co));if(n<=0)return false;if(S.ap<=0&&!p.ai)return false;if(!p.ai)S.ap--;const k=Math.round(price(co)*n*.9);p.cash+=k;st.h[p.id]-=n;st.pool+=n;log(co===p.id?`${p.name} sells ${n} of their own shares to raise ${money(k)}.`:`${p.name} sells ${n} shares of ${S.players[co].name}'s company.`,"Exchange");return true},
+ takeover(p,co){const q=S.players[co];if(!q.alive||co===p.id||holds(p.id,co)<6)return false;if(S.ap<=0&&!p.ai)return false;if(!p.ai)S.ap--;absorb(p,q);return true}};
+function lenderFor(p){if(p.debt>0)return p.lender;const banks=alive().filter(b=>b.ind==="bank"&&b.id!==p.id&&b.cash>=COSTS.loan).sort((a,b)=>b.cash-a.cash);return banks.length?banks[0].id:null}
+function shareAlarm(q){const top=S.players.filter(x=>x.id!==q.id&&x.alive).map(x=>({x,n:holds(x.id,q.id)})).sort((a,b)=>b.n-a.n)[0];if(top&&top.n>=4)log(`${top.x.name} now owns ${top.n} of ${q.name}'s ${SHARES} shares. Six means a takeover.`,"Takeover watch")}
+function absorb(p,q){
+ const pr=price(q.id),st=S.stock[q.id];
+ for(const h in st.h){const hid=+h;if(hid===p.id||hid===q.id)continue;const amt=st.h[h]*pr;S.players[hid].cash+=amt;q.cash-=amt}
+ for(const ct of S.cities)for(const w of ct.works)if(w.o===q.id)w.o=p.id;
+ for(const c of S.cells){if(c.claim===q.id)c.claim=p.id;if(c.track===q.id)c.track=p.id;c.sm|=((c.sm>>q.id)&1)<<p.id}
+ p.cash+=q.cash;p.debt+=q.debt;if(p.lender==null)p.lender=q.lender;p.inf+=q.inf;if(q.rails)p.rails=true;p.papers.push(...q.papers.slice(0,Math.max(0,2-p.papers.length)));
+ S.stock.forEach(s2=>{if(s2.h[q.id]){s2.h[p.id]=(s2.h[p.id]||0)+s2.h[q.id];delete s2.h[q.id]}});
+ for(const b of S.players)if(b.lender===q.id)b.lender=p.id;
+ st.dead=true;q.alive=false;q.parent=p.id;q.cash=0;q.debt=0;heat(p,15);
+ log(`${p.name} takes control of ${q.name}'s company. Every works, claim and mile of track now flies the new flag.`,"Takeover");
+ if(!q.ai&&!S.humans.some(h=>S.players[h].alive))S.over={kind:"takeover",who:p.id}}
+function trackOk(p,i){return nbrs(i).some(n=>{const c=S.cells[n];if(c.track===p.id||c.claim===p.id)return true;if(c.city>=0){const ct=S.cities[c.city];return p.rails||ct.works.some(w=>w.o===p.id)||p.free>0}return false})}
+function lineOf(i){const o=S.cells[i].track,seen=new Set([i]),q=[i];while(q.length){const x=q.shift();for(const n of nbrs(x))if(!seen.has(n)&&S.cells[n].track===o){seen.add(n);q.push(n)}}return[...seen]}
+function buyCost(p,t){let base;
+ if(t.kind==="claim"){const c=S.cells[t.i];base=claimCost(t.i)*(c.claim==="ind"?1.4:2.2)}
+ else if(t.kind==="works"){const w=S.cities[t.ci].works[t.wi];base=COSTS.works*(w.o==="ind"?1.3:2.2);if(w.weak>=S.turn){base*=w.o==="ind"?.5:.7;if(p.ty==="rock")base*=.75}}
+ else{const line=lineOf(t.i);base=line.length*18*(S.cells[t.i].track==="ind"?1.3:2.2)}
+ const indie=(t.kind==="claim"&&S.cells[t.i].claim==="ind")||(t.kind==="works"&&S.cities[t.ci].works[t.wi].o==="ind")||(t.kind==="line"&&S.cells[t.i].track==="ind");if(indie)base*=1+1.5*(p.share||0);
+ return Math.round(base*buyMult(p))}
+function payTo(o,k){if(o!=="ind"&&o!=null)S.players[o].cash+=Math.round(k*.8)}
+function ownerName(o){return o==="ind"?"an independent":S.players[o].name}
+function nearCity(i){let b=null,bd=99;for(const ct of S.cities){const d=dist(ct.i,i);if(d<bd){bd=d;b=ct}}return b?b.name:"the frontier"}
+
+// ================= events =================
+function callLoans(){for(const p of alive()){if(p.debt<=0)continue;const ln=p.lender;const due=Math.round(p.debt/2);const pay=Math.max(0,Math.min(due,p.cash));p.cash-=pay;p.debt-=pay;if(ln!=null)S.players[ln].cash+=pay;let short=due-pay;let lost=0;while(short>0&&holds(p.id,p.id)>0){S.stock[p.id].h[p.id]--;if(ln!=null&&S.players[ln].alive)S.stock[p.id].h[ln]=holds(ln,p.id)+1;else S.stock[p.id].pool++;short-=60;p.debt-=60;lost++}p.debt=Math.max(0,p.debt);if(!p.debt)p.lender=null;const who=ln!=null?S.players[ln].name:"Wall Street";log(lost?`${who} calls in ${p.name}'s loans. Short of cash, ${p.name} hands over ${lost} shares.`:`${who} calls in half of ${p.name}'s loans. ${money(pay)} is paid.`,"Credit");if(lost)shareAlarm(p)}}
+const FIXED={
+ 1870:[{h:"Great Fire in Chicago",t:"Flames sweep the city. Chicago works produce nothing this year, but the rebuilding grows the city.",f(){const c=S.cities.find(c=>c.name==="Chicago");if(c){c.works.forEach(w=>w.strike=true);c.size=Math.min(5,c.size+1)}}}],
+ 1872:[{h:"Panic of 1873",t:"Jay Cooke & Company fails and banks close their doors. Earnings fall 30%, banks call in half of every loan, and shares and buyouts cost half for two turns. Bankers can rescue struggling rivals for a stake.",f(){S.flags.panic=S.turn;S.panicUntil=S.turn+1;callLoans()}}],
+ 1874:[{h:"Bessemer converters spread",t:"Cheap steel arrives. Every steel mill makes one more unit from now on.",f(){}}],
+ 1876:[{h:"The Great Railroad Strike",t:"Rail workers walk out across the country. Railroads earn nothing this year unless they hold political influence, and strikes are more likely everywhere.",f(){S.flags.railStrike=S.turn;S.flags.strikeUp=S.turn}}],
+ 1878:[{h:"Refrigerated rail cars roll",t:"Dressed beef can now travel east without spoiling. Packing houses run at full capacity. Edison's lamp is also coming, so kerosene demand will fall from 1880.",f(){}}],
+ 1882:[{h:"The trust agreement",t:"Lawyers find a way to hold rival firms under one board. From now on, a tycoon who holds 70% of an industry for two year-ends in a row forms a trust and wins.",f(){S.flags.trusts=1}}],
+ 1886:[{h:"Interstate Commerce Act",t:"Congress caps what railroads may charge. Tolls on rival track drop from 25% to 12%.",f(){S.flags.ica=1}}],
+ 1888:[{h:"The muckrakers sharpen their pens",t:"Reformers and reporters turn on the trusts. Scandals are now more likely for anyone with more than half their industry.",f(){S.flags.muck=1}}],
+ 1890:[{h:"Sherman Antitrust Act",t:"Any tycoon with 60% of an industry now risks a federal suit each turn, and more so with high press heat. Two points of influence make a suit go away.",f(){S.flags.sherman=1}}],
+ 1892:[{h:"Homestead and the Panic of 1893",t:"A bloody strike at a steel works shocks the nation, then railroads go bankrupt. Earnings fall 30%, banks call in half of every loan, and shares and buyouts cost half for two turns.",f(){S.flags.panic=S.turn;S.panicUntil=S.turn+1;S.flags.steelStrike=S.turn;callLoans()}}],
+ 1896:[{h:"The election of 1896",t:"Business money floods the campaign. Every point of influence pays out $40k.",f(){alive().forEach(p=>p.cash+=p.inf*40)}}]};
+const RANDOM=[
+ {h:"Gusher!",f(){const c=S.cells.filter(c=>c.kind==="land"&&!c.res&&c.city<0&&["PA","OH","WV","NY","IN"].includes(c.st));if(!c.length)return"";const x=pick(c);x.res="oil";x.amt=3;reveal(x.i,-1);return`A wildcatter strikes oil near ${nearCity(x.i)}. The field is open to whoever claims it first.`}},
+ {h:"Boom town",f(){const c=pick(S.cities.filter(c=>c.size<5));if(!c)return"";c.size++;return`Settlers pour into ${c.name}. It grows to size ${c.size}, with room for another works.`}},
+ {h:"Immigrant ships arrive",f(){const big=[...S.cities].sort((a,b)=>b.size-a.size).slice(0,2);big.forEach(c=>c.size=Math.min(5,c.size+1));return`New arrivals swell ${big.map(c=>c.name).join(" and ")}. Demand rises everywhere.`}},
+ {h:"Mine disaster",f(){const c=S.cells.filter(c=>c.res==="coal"&&c.claim!=null&&c.claim!=="ind"&&S.players[c.claim].alive);if(!c.length)return"A shaft collapses at an independent mine. No tycoon is blamed.";const x=pick(c);x.amt=Math.max(1,x.amt-1);const p=S.players[x.claim];p.rep-=5;heat(p,15);return`A shaft collapses at ${p.name}'s coal claim near ${nearCity(x.i)}. Output falls and the papers are furious.`}},
+ {h:"Drought on the prairie",f(){S.flags.drought=S.turn;return"Pastures dry up. Cattle claims ship half as many head this year."}},
+ {h:"Bumper year",f(){S.flags.bumper=S.turn;return"Rain comes on time. Every cattle claim ships an extra head."}},
+ {h:"Congress grants land",f(){alive().filter(p=>p.rails).forEach(p=>p.free+=4);return"Every railroad gets 4 free hexes of track to lay."}},
+ {h:"Tight money",f(){S.flags.tight=S.turn;return"New York banks call in loans. Buyouts cost 25% more this year."}},
+ {h:"Bull market",f(){alive().filter(p=>p.ind==="bank").forEach(p=>p.cash+=60);return"Stocks climb on Wall Street. Every banker books an extra $60k."}},
+ {h:"A quiet year",f(){return"Business as usual. Prices hold."}}];
+const SCANDALS=[p=>`How ${short(p)} crushed the small men: an inside account`,p=>`Workers go hungry while ${short(p)} builds a marble mansion`,p=>`Senators on ${short(p)}'s payroll?`,p=>`The ${IND[p.ind].name.toLowerCase()} octopus: ${short(p)}'s secret rebates exposed`,p=>`Widows ruined by ${short(p)}'s stock schemes`];
+
+// ================= turn flow =================
+function startTurn(){
+ S.ap=AP_MAX;const items=[];
+ for(const e of FIXED[S.year]||[]){e.f();items.push({h:e.h,t:e.t});log(e.t,e.h)}
+ const r=pick(RANDOM);const t=r.f();if(t){items.push({h:r.h,t});log(t,r.h)}
+ for(const p of alive()){let ch=p.heat/120;if(S.flags.muck&&p.share>.5)ch*=1.5;if(rand()<ch){const hl=pick(SCANDALS)(p);p.rep-=8;p.heat=Math.round(p.heat/2);const m=`${hl}. ${p.name}'s reputation drops 8.`;items.push({h:"Scandal",t:m});log(m,"Scandal")}}
+ if(S.flags.sherman)for(const p of alive()){if(p.share>=.6&&rand()<.25+p.heat/200){if(p.inf>=2){p.inf-=2;const m=`${p.name} faces a federal antitrust suit. Friends in the Senate make it vanish (influence -2).`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}else{const fine=Math.round(Math.max(0,p.cash)*.15);p.cash-=fine;p.rep-=5;const m=`${p.name} is fined ${money(fine)} under the Sherman Act.`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}}}
+ for(const p of alive())p.heat=Math.max(0,p.heat-5);
+ S.curIdx=0;S.cur=firstHuman(0);S.pass=S.humans.filter(h=>S.players[h].alive).length>1;
+ return items}
+function firstHuman(from){for(let k=from;k<S.humans.length;k++)if(S.players[S.humans[k]].alive){S.curIdx=k;return S.humans[k]}return -1}
+function humanDone(){S.mode=null;S.sel=-1;const nx=firstHuman(S.curIdx+1);if(nx>=0){S.cur=nx;S.ap=AP_MAX;S.pass=true;return"pass"}return endTurn()}
+function endTurn(){
+ for(const p of S.players)if(p.ai&&p.alive)aiTurn(p);
+ if(S.over)return"over";
+ const strikeP=p=>.04+Math.max(0,50-p.rep)/400+(S.flags.strikeUp===S.turn?.15:0);
+ const hs=[];
+ for(const ct of S.cities)for(const w of ct.works){if(w.o==="ind"||w.strike)continue;const p=S.players[w.o];let pr=strikeP(p);if(S.flags.steelStrike===S.turn&&w.t==="steel")pr+=.4;if(rand()<pr){if(p.ai){if(p.cash>120)p.cash-=40;else w.strike=true}else hs.push({ci:S.cities.indexOf(ct),wi:ct.works.indexOf(w),o:w.o})}}
+ if(hs.length){S.pendingStrike=hs;return"strike"}
+ return finishTurn()}
+function settleStrike(choice){
+ const list=S.pendingStrike||[];const o=list[0].o;const p=S.players[o];const mine=list.filter(s=>s.o===o);
+ for(const s of mine){const w=S.cities[s.ci].works[s.wi];if(!w)continue;if(choice==="pay")p.cash-=40;else if(choice==="break"){if(p.ty!=="frick")p.rep-=8;heat(p,12)}else w.strike=true}
+ const names=[...new Set(mine.map(s=>S.cities[s.ci].name))].join(", ");
+ log(choice==="pay"?`${p.name} meets the strikers' terms in ${names}.`:choice==="break"?`Hired guards break ${p.name}'s strike in ${names}. The papers are not kind.`:`${p.name} lets the strike run in ${names}. Those works sit idle this year.`,"Labor");
+ S.pendingStrike=list.filter(s=>s.o!==o);if(!S.pendingStrike.length){S.pendingStrike=null;return finishTurn()}return"strike"}
+function finishTurn(){
+ produce();
+ const Qs={oil:0,steel:0,meat:0};for(const ct of S.cities)for(const w of ct.works)if(w.o==="ind"&&PROD.includes(w.t))Qs[w.t]+=2;for(const p of alive())if(PROD.includes(p.ind))Qs[p.ind]+=p.out;
+ for(const ind in Qs){const ratio=demand(ind)/Math.max(Qs[ind],1);if(ratio>1.1&&rand()<Math.min(.85,ratio/3)){const open=S.cities.filter(c=>c.works.length<c.size);if(open.length){const ct=pick(open);ct.works.push(mkWorks("ind",ind));log(`High ${IND[ind].name.toLowerCase()} prices draw a new independent ${IND[ind].works.toLowerCase()} to ${ct.name}.`,"Competition")}}}
+ if(alive().some(p=>p.ind==="bank"&&p.share>.45)&&rand()<.5){const open=S.cities.filter(c=>c.works.length<c.size);if(open.length){const ct=pick(open);ct.works.push(mkWorks("ind","bank"));log(`Local merchants open an independent bank in ${ct.name}.`,"Competition")}}
+ if(alive().some(p=>p.ind==="rail"&&p.share>.45)&&rand()<.6){for(let t=0;t<60;t++){const x=pick(S.cities),y=pick(S.cities);if(x===y)continue;const d=dist(x.i,y.i);if(d<2||d>4)continue;const pa=pathLand(x.i,y.i,"ind");if(!pa||!pa.length||pa.some(i=>S.cells[i].track!=null))continue;pa.forEach(i=>S.cells[i].track="ind");log(`Local investors build an independent line between ${x.name} and ${y.name}.`,"Competition");break}}
+ for(const h of S.humans){const p=S.players[h];if(p.alive&&p.last)log(`${p.name}: earned ${money(p.last.gross)}, upkeep ${money(p.last.upkeep)}${p.last.int?`, interest ${money(-p.last.int)}`:""}${p.last.divIn?`, dividends in ${money(p.last.divIn)}`:""}. ${IND[p.ind].name} share ${Math.round(p.share*100)}%.`,"Ledger")}
+ S.history.push(S.players.map(p=>netWorth(p)));
+ for(const p of alive())if(p.cash<-150){p.cash+=200;p.debt+=260;p.rep-=5;log(`${p.name} is forced into an emergency loan at ruinous rates.`,"Credit")}
+ if(S.flags.trusts){for(const p of alive()){const was=p.streak||0;p.streak=(p.share>=.7&&p.out>0)?was+1:0;if(p.streak===1)log(`${p.name} controls ${Math.round(p.share*100)}% of ${IND[p.ind].name.toLowerCase()}. Hold it one more turn to form a trust.`,"Trust watch")}const w=alive().filter(p=>p.streak>=2).sort((a,b)=>b.share-a.share)[0];if(w){S.over={kind:"trust",who:w.id};return"over"}}
+ if(S.year>=END){const ranked=alive().sort((a,b)=>finalScore(b)-finalScore(a));S.over={kind:"time",who:ranked[0].id};return"over"}
+ S.year+=STEP;S.turn++;return"next"}
+
+// ================= AI =================
+function aiTurn(p){p.railed=-1;p.bought=-1;
+ aiFinance(p);
+ for(let a=0;a<AP_MAX;a++){if(!p.alive||S.over)return;if(rand()<.25)continue;if(!aiAct(p))break}}
+function aiFinance(p){
+ if(p.cash<90&&p.debt<400&&p.ind!=="bank")A.borrow(p);
+ if(p.cash>700&&p.debt>0)A.repay(p);
+ const st=S.stock[p.id];const threat=S.players.some(x=>x.id!==p.id&&x.alive&&holds(x.id,p.id)>=3);
+ if(threat&&st.pool>0&&p.cash>price(p.id)*2+60)A.buyShares(p,p.id);
+ if(p.cash<40&&holds(p.id,p.id)>3)A.sellShares(p,p.id)}
+function aiStock(p){
+ const targets=alive().filter(q=>q.id!==p.id);
+ for(const q of targets)if(holds(p.id,q.id)>=6)return A.takeover(p,q.id);
+ if(p.cash>450&&rand()<.35){const cand=targets.filter(q=>S.stock[q.id].pool>0).sort((a,b)=>(holds(p.id,b.id)-holds(p.id,a.id))||(price(a.id)-price(b.id)))[0];if(cand&&p.cash>price(cand.id)*2+250)return A.buyShares(p,cand.id)}
+ return false}
+function aiAct(p){
+ if(aiStock(p))return true;
+ const ws=ownerWorks(p.id);
+ if(p.ind==="bank"){
+  const mine=new Set(ws.filter(x=>x.w.t==="bank").map(x=>S.cities.indexOf(x.ct)));
+  if(isPanic()){const q=alive().filter(q=>q.id!==p.id&&q.cash<150&&holds(q.id,q.id)>=3)[0];if(q&&p.cash>250&&A.rescue(p,q.id))return true}
+  if(p.cash>(mine.size?290:160)){let best=-1,bs=-1;S.cities.forEach((ct,k)=>{if(ct.works.length>=ct.size||mine.has(k))return;if(ct.size>bs){bs=ct.size;best=k}});if(best>=0&&A.build(p,best))return true}
+  for(const[k,ct]of S.cities.entries())for(const[wi,w]of ct.works.entries()){if(w.t!=="bank"||w.o===p.id||p.bought===S.turn)continue;const cost=buyCost(p,{kind:"works",ci:k,wi});if(w.o==="ind"&&p.cash>cost+150&&A.buyWorks(p,k,wi)){p.bought=S.turn;return true}}
+  const bor=alive().filter(q=>q.id!==p.id&&q.cash<150&&q.debt<400&&(q.debt===0||q.lender===p.id)&&q.ai)[0];if(bor&&p.cash>350&&A.lend(p,bor.id))return true;
+  return aiPolitics(p)}
+ if(p.ind==="rail"){
+  const inNet=new Set(railNet(p.id).flat());
+  if(p.cash>60&&p.railed!==S.turn&&(S.turn%2===0||rand()<.25)){p.railed=S.turn;
+   let starts=S.cells.filter(c=>c.track===p.id).map(c=>c.i);
+   if(!starts.length){const big=[...S.cities].sort((a,b)=>b.size-a.size);starts=[big[Math.floor(rand()*3)].i]}
+   let best=null;for(const s of starts)for(const ct of S.cities){if(inNet.has(S.cities.indexOf(ct))&&S.cells[s].track===p.id)continue;if(ct.i===s)continue;const d=dist(s,ct.i);if(d>6)continue;const score=d-ct.size*.6;if(!best||score<best.score)best={s,ct,score}}
+   if(best){const path=pathLand(best.s,best.ct.i,p.id);if(path){const todo=path.filter(i=>S.cells[i].track==null).slice(0,3);let n=0;for(const i of todo)if(A.track(p,i))n++;if(n)return true}}}
+  const ci=S.cities.findIndex((ct,k)=>ct.works.length<ct.size&&!ct.works.some(w=>w.o===p.id)&&railNet(p.id).some(g=>g.includes(k))&&ct.size>=3);
+  if(ci>=0&&p.cash>COSTS.depot+40&&A.build(p,ci))return true;
+  const indie=S.cells.find(c=>c.track==="ind");if(indie&&p.cash>buyCost(p,{kind:"line",i:indie.i})+60&&A.buyLine(p,indie.i))return true;
+  return aiPolitics(p)}
+ const needs=IND[p.ind].needs;
+ const myCities=new Set(ws.filter(x=>x.w.t===p.ind).map(x=>S.cities.indexOf(x.ct)));
+ if(!myCities.size){let best=-1,bs=-1;S.cities.forEach((ct,k)=>{if(ct.works.length>=ct.size)return;let s=ct.size*.5;for(const c of S.cells)if(c.res&&needs.includes(c.res)&&c.claim==null&&dist(c.i,ct.i)<=2)s+=c.amt*2;if(s>bs){bs=s;best=k}});return best>=0&&A.build(p,best)}
+ for(const c of S.cells){if(c.claim!==p.id||!needs.includes(c.res))continue;if(route(c.i,p.id,ci=>myCities.has(ci)))continue;let tgt=null,bd=99;for(const ci of myCities){const d=dist(c.i,S.cities[ci].i);if(d<bd){bd=d;tgt=ci}}if(tgt==null)continue;const path=pathLand(c.i,S.cities[tgt].i,p.id);if(!path)continue;const todo=path.filter(i=>S.cells[i].track==null).slice(0,3);let n=0;for(const i of todo)if(A.track(p,i))n++;if(n)return true}
+ let need=needs;if(p.ind==="steel"){const iron=S.cells.filter(c=>c.claim===p.id&&c.res==="iron").reduce((a,c)=>a+c.amt,0),coal=S.cells.filter(c=>c.claim===p.id&&c.res==="coal").reduce((a,c)=>a+c.amt,0);need=[iron<=coal?"iron":"coal"]}
+ const cap=ws.filter(x=>x.w.t===p.ind).reduce((a,x)=>a+worksCap(p,x.w),0);
+ const sup=S.cells.filter(c=>c.claim===p.id&&needs.includes(c.res)).reduce((a,c)=>a+c.amt,0);
+ if(sup<cap*1.1){let best=null,bd=99;for(const c of S.cells){if(!c.res||c.claim!=null||c.city>=0||!need.includes(c.res))continue;for(const ci of myCities){const d=dist(c.i,S.cities[ci].i)-c.amt*.5;if(d<bd){bd=d;best=c}}}const has=S.cells.some(c=>c.claim===p.id&&needs.includes(c.res));if(best&&(bd<4||!has)&&p.cash>claimCost(best.i)+(has?30:0)&&A.claim(p,best.i))return true}
+ for(const[k,ct]of S.cities.entries())for(const[wi,w]of ct.works.entries()){if(w.t!==p.ind||w.o===p.id)continue;if(p.bought===S.turn)break;const cost=buyCost(p,{kind:"works",ci:k,wi});if((w.o==="ind"||(w.weak>=S.turn&&rand()<.5))&&p.cash>cost+120&&A.buyWorks(p,k,wi)){p.bought=S.turn;return true}}
+ if(sup>=cap&&p.cash>COSTS.works+120){let best=-1,bs=-1;S.cities.forEach((ct,k)=>{if(ct.works.length>=ct.size||myCities.has(k))return;let s=ct.size;for(const c of S.cells)if(c.claim===p.id&&dist(c.i,ct.i)<=3)s+=2;if(s>bs){bs=s;best=k}});if(best>=0&&A.build(p,best))return true}
+ if(rand()<.3&&p.out>0&&p.cash>150)for(const ci of myCities){const ct=S.cities[ci];if(ct.works.some(w=>w.o!==p.id&&w.t===p.ind&&w.war==null)&&A.war(p,ci))return true}
+ return aiPolitics(p)}
+function aiPolitics(p){
+ if(S.flags.sherman&&p.share>.5&&p.inf<3&&p.cash>COSTS.bribe+80)return rand()<.5?A.bribe(p):A.lobby(p);
+ if(p.heat>45&&!p.papers.length&&p.cash>COSTS.paper+120)return A.paper(p);
+ if(p.papers.length&&rand()<.15){const lead=alive().filter(q=>q.id!==p.id).sort((a,b)=>netWorth(b)-netWorth(a))[0];if(lead&&p.cash>100)return A.story(p,lead.id)}
+ if(p.rep<30&&p.cash>COSTS.phil+80)return A.phil(p);
+ if(S.year>=1884&&p.cash>900&&rand()<.4)return A.uni(p);
+ if(S.year>=1880&&p.cash>500&&rand()<.25)return A.phil(p);
+ return false}
+
+// ================= persistence =================
+const KEY="gilded-trust-v2";
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
+
+globalThis.GT={newGame,startTurn,endTurn,humanDone,settleStrike,produce,netWorth,finalScore,get S(){return S},set S(v){S=v},A,aiTurn,setRand(f){rand=f},lineup};
+
+if(typeof document!=="undefined"){
+// ================= UI =================
+const app=document.querySelector("#app");
+let ui={screen:"setup",n:1,picks:["rock"],seed:Math.floor(Math.random()*1e6),modal:null};
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+function hexPts(i){const[x,y]=center(i);let s="";for(let k=0;k<6;k++){const a=Math.PI/180*(60*k-30);s+=(x+R*Math.cos(a)).toFixed(1)+","+(y+R*Math.sin(a)).toFixed(1)+" "}return s}
+function resGlyph(res,x,y,s=1){const c=RES[res].c;
+ if(res==="oil")return`<path d="M${x} ${y-7*s} C${x+6*s} ${y} ${x+5*s} ${y+6*s} ${x} ${y+6*s} C${x-5*s} ${y+6*s} ${x-6*s} ${y} ${x} ${y-7*s}Z" fill="${c}"/>`;
+ if(res==="coal")return`<polygon points="${x-6*s},${y+4*s} ${x-3*s},${y-5*s} ${x+5*s},${y-4*s} ${x+6*s},${y+3*s} ${x},${y+6*s}" fill="${c}" stroke="#000" stroke-width=".6"/>`;
+ if(res==="iron")return`<rect x="${x-5*s}" y="${y-5*s}" width="${10*s}" height="${10*s}" transform="rotate(45 ${x} ${y})" fill="${c}"/>`;
+ return`<ellipse cx="${x}" cy="${y+1*s}" rx="${5*s}" ry="${4*s}" fill="${c}"/><path d="M${x-5*s} ${y-2*s} q-2 -5 -4 -4 M${x+5*s} ${y-2*s} q2 -5 4 -4" stroke="${c}" stroke-width="1.8" fill="none"/>`}
+const colorOf=o=>o==="ind"?"#8b8b86":S.players[o].color;
+const multi=()=>S.humans.length>1;
+const youTag=p=>p.ai?"":multi()?" (player)":" (you)";
+
+function render(){
+ if(ui.screen==="setup")return renderSetup();
+ if(S.cur<0||!P()){S.cur=S.humans.find(h=>S.players[h].alive)??S.humans[0]}
+ const me=P();
+ const yrs=[];for(let y=START;y<=END;y+=STEP)yrs.push(`<span class="${y===S.year?"now":""} ${FIXED[y]?"ev":""}" title="${FIXED[y]?esc(FIXED[y].map(e=>e.h).join("; ")):""}">${y}</span>`);
+ app.innerHTML=`
+ <header><div><h1>Gilded Trust</h1><div class="tag">Build a monopoly of your own · ${esc(me.name)}, ${IND[me.ind].name}</div></div>
+ <div class="stats">
+  <div class="stat"><b>${S.year}–${String(S.year+1).slice(2)}</b><span>Turn ${S.turn+1} of 16</span></div>
+  <div class="stat"><div class="ap">${[0,1,2].map(k=>`<i class="${k<S.ap?"f":""}"></i>`).join("")}</div><span>Actions left</span></div>
+  <div class="stat"><b>${money(me.cash)}</b><span>Cash${me.debt?` · owes ${money(me.debt)}`:""}</span></div>
+  <div class="stat"><b>${Math.round(me.share*100)}%</b><span>${IND[me.ind].name} share</span></div>
+  <div class="stat"><b>${me.rep}</b><span>Reputation</span></div>
+  <div class="stat"><b>${me.inf}</b><span>Influence</span></div>
+  <div class="stat"><b class="${me.heat>=50?"warn":""}">${me.heat}</b><span>Press heat</span></div>
+  <div class="stat"><b>${me.legacy}</b><span>Legacy</span></div>
+ </div></header>
+ <div class="years" aria-label="Years">${yrs.join("")}</div>
+ <main>
+  <section>
+   <div class="mapwrap">${S.mode==="track"?`<div class="mode">Laying track: ${S.modeLeft} hex${S.modeLeft===1?"":"es"} left. Click dashed hexes.</div>`:""}${mapSVG()}
+   <div class="legend">${Object.keys(RES).map(k=>`<span><svg viewBox="-9 -9 18 18">${resGlyph(k,0,0,.9)}</svg>${RES[k].name}</span>`).join("")}<span><svg viewBox="0 0 16 16"><rect width="16" height="16" fill="${TER.plains.c}" opacity=".45"/><text x="8" y="12" text-anchor="middle" font-size="11" font-weight="700" fill="#10292e">?</text></svg>Not surveyed</span>${S.players.map(p=>`<span><i class="dot" style="background:${p.color}"></i>${esc(short(p))}${p.alive?"":" (taken over)"}</span>`).join("")}<span><i class="dot" style="background:#8b8b86"></i>Independents</span></div>
+   </div>
+   <div class="card" style="margin-top:12px"><h3>The Ledger</h3><div class="news">${S.news.slice(0,40).map(n=>`<p><b>${n.y}${n.h?" · "+esc(n.h):""}</b> ${esc(n.t)}</p>`).join("")}</div></div>
+  </section>
+  <aside>${selPanel()}${globalPanel()}${moneyPanel()}${stockPanel()}${rivalsPanel()}</aside>
+ </main>${modalHTML()}`;
+ bind();save()}
+
+function mapSVG(){
+ const me=P();const w=COLS*W+W/2+4,h=ROWS*1.5*R+R/2+4;let s=`<svg id="map" viewBox="0 0 ${w.toFixed(0)} ${h.toFixed(0)}" role="img" aria-label="Map of the Northeast and Midwest">`;
+ const can=S.mode==="track"?new Set(S.cells.filter(c=>c.kind==="land"&&c.track==null&&c.city<0&&trackOk(me,c.i)).map(c=>c.i)):null;
+ for(const c of S.cells){if(c.kind==="off")continue;const fill=c.kind==="water"?"#4f7f95":TER[c.ter].c;
+  s+=`<polygon class="hex ${S.sel===c.i?"sel":""} ${can&&can.has(c.i)?"can":""}" data-i="${c.i}" points="${hexPts(c.i)}" fill="${fill}" ${c.kind==="land"&&!vis(c)?'fill-opacity=".55"':""}/>`}
+ const groups={};for(const c of S.cells)if(c.kind==="land")(groups[c.st]=groups[c.st]||[]).push(center(c.i));
+ for(const k in groups){const g=groups[k];if(g.length<2)continue;const x=g.reduce((a,b)=>a+b[0],0)/g.length,y=g.reduce((a,b)=>a+b[1],0)/g.length;s+=`<text class="st" x="${x}" y="${y}" text-anchor="middle">${k}</text>`}
+ for(const c of S.cells){if(c.claim==null)continue;if(c.claim!==me.id&&!vis(c))continue;s+=`<polygon points="${hexPts(c.i)}" fill="none" stroke="${colorOf(c.claim)}" stroke-width="3.5" stroke-linejoin="round" style="transform-box:fill-box;transform-origin:center;transform:scale(.84)"/>`}
+ const done=new Set();
+ for(const c of S.cells){if(c.track==null)continue;const[x,y]=center(c.i);const col=colorOf(c.track);let links=0;
+  for(const n of nbrs(c.i)){const d=S.cells[n];const key=Math.min(c.i,n)+"-"+Math.max(c.i,n);if(done.has(key))continue;
+   if(d.track===c.track||d.city>=0||d.claim===c.track){done.add(key);links++;const[x2,y2]=center(n);s+=`<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="#1a1410" stroke-width="6" stroke-linecap="round"/><line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="3.5" stroke-linecap="round"/><line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="#1a1410" stroke-width="6" stroke-dasharray="1.5 5" opacity=".6"/>`}}
+  if(!links)s+=`<circle cx="${x}" cy="${y}" r="4" fill="${col}" stroke="#1a1410" stroke-width="2"/>`}
+ for(const c of S.cells){if(c.kind!=="land"||c.city>=0)continue;const[x,y]=center(c.i);
+  if(!vis(c)){s+=`<text class="q" x="${x}" y="${y+4}" text-anchor="middle">?</text>`;continue}
+  if(c.res){s+=resGlyph(c.res,x,y-3,1.05);for(let k=0;k<c.amt;k++)s+=`<circle cx="${x-5+k*5}" cy="${y+11}" r="1.8" fill="#10292e"/>`}}
+ for(const ct of S.cities){const[x,y]=center(ct.i);const r=5+ct.size*1.6;
+  s+=`<circle cx="${x}" cy="${y}" r="${r}" fill="#f3ead3" stroke="#10292e" stroke-width="2"/>`;
+  ct.works.forEach((w,k)=>{const a=(-90+k*(360/Math.max(ct.size,ct.works.length,1)))*Math.PI/180;const wx=x+(r+3)*Math.cos(a),wy=y+(r+3)*Math.sin(a);s+=w.t==="bank"?`<circle cx="${wx}" cy="${wy}" r="4.5" fill="${colorOf(w.o)}" stroke="#10292e" stroke-width="1.5"/>`:`<rect x="${wx-4}" y="${wy-4}" width="8" height="8" fill="${colorOf(w.o)}" stroke="#10292e" stroke-width="1.5"/>`});
+  s+=`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="10" font-weight="800" fill="#10292e">${ct.size}</text><text class="lbl" x="${x}" y="${y-r-6}" text-anchor="middle">${esc(ct.name)}</text>`}
+ return s+"</svg>"}
+
+function btn(act,label,cost,dis,extra="",cls="btn"){return`<button class="${cls}" data-act="${act}" ${extra} ${dis?"disabled":""}>${label}${cost!=null?`<small>${cost}</small>`:""}</button>`}
+function selPanel(){
+ const me=P();if(S.sel<0)return`<div class="card"><h3>${esc(short(me))}'s move</h3><p class="muted">Click any hex on the map to see what's there and what you can do. Start by surveying near a big city, staking claims, and opening your first ${IND[me.ind].works.toLowerCase()}.</p>${guide()}</div>`;
+ const c=S.cells[S.sel],noAp=S.ap<=0;
+ if(c.kind!=="land")return`<div class="card"><h3>${c.kind==="water"?"Open water":"Beyond the map"}</h3><p class="muted">Shipping lanes come in a later version.</p></div>`;
+ let h=`<div class="card"><h3>${c.city>=0?esc(S.cities[c.city].name):"Near "+esc(nearCity(c.i))}</h3><dl class="kv"><dt>State</dt><dd>${c.st}</dd><dt>Land</dt><dd>${TER[c.ter].name}</dd>`;
+ if(c.city>=0){const ct=S.cities[c.city];h+=`<dt>Size</dt><dd>${ct.size} (works slots ${ct.works.length}/${ct.size})</dd></dl>`;
+  h+=`<div class="acts">`+ct.works.map((w,wi)=>{const mine=w.o===me.id;const label=`${IND[w.t].works} · ${mine?"yours":esc(ownerName(w.o))}${w.weak>=S.turn?" (weakened)":""}${w.strike?" (on strike)":""}`;
+   if(mine||w.t!==me.ind)return`<div class="muted" style="display:flex;gap:6px;align-items:center"><i class="dot" style="background:${colorOf(w.o)}"></i>${label}</div>`;
+   const k=buyCost(me,{kind:"works",ci:c.city,wi});return btn("buyWorks",`Buy out: ${label}`,money(k),noAp||me.cash<k,`data-ci="${c.city}" data-wi="${wi}"`)}).join("");
+  if(me.ind==="rail"){const ok=railNet(me.id).some(g=>g.includes(c.city));h+=btn("build",`Build a grand depot${ok?"":" (connect your track here first)"}`,money(COSTS.depot),noAp||!ok||ct.works.length>=ct.size||ct.works.some(w=>w.o===me.id)||me.cash<COSTS.depot,`data-ci="${c.city}"`)}
+  else{const dup=me.ind==="bank"&&ct.works.some(w=>w.o===me.id&&w.t==="bank");h+=btn("build",`Open a ${IND[me.ind].works.toLowerCase()}${ct.works.length>=ct.size?" (city full)":dup?" (one per city)":""}`,money(COSTS.works),noAp||ct.works.length>=ct.size||dup||me.cash<COSTS.works,`data-ci="${c.city}"`)}
+  const war=PROD.includes(me.ind)&&ct.works.some(w=>w.o===me.id&&w.t===me.ind)&&ct.works.some(w=>w.o!==me.id&&w.t===me.ind&&w.war==null);
+  if(war)h+=btn("war","Start a price war here",money(me.ty==="rock"?COSTS.war/2:COSTS.war),noAp,`data-ci="${c.city}"`);
+  return h+`</div></div>`}
+ h+=`<dt>Resource</dt><dd>${!vis(c)?"Unknown until surveyed":c.res?`${RES[c.res].name}, ${c.amt} a turn`:"None"}</dd>`;
+ if(c.claim!=null&&(vis(c)||c.claim===me.id))h+=`<dt>Claim</dt><dd>${c.claim===me.id?"Yours":esc(ownerName(c.claim))}</dd>`;
+ if(c.track!=null)h+=`<dt>Track</dt><dd>${c.track===me.id?"Yours":esc(ownerName(c.track))}</dd>`;
+ if(c.claim===me.id){const myW=ownerWorks(me.id).filter(x=>PROD.includes(x.w.t)&&IND[x.w.t].needs.includes(c.res));const cs=new Set(myW.map(x=>S.cities.indexOf(x.ct)));const r=myW.length?route(c.i,me.id,ci=>cs.has(ci)):null;const r2=r||route(c.i,me.id,()=>true);h+=`<dt>Status</dt><dd style="color:${r2?"var(--ok)":"var(--red)"}">${r?`Feeds your works in ${esc(S.cities[r.to].name)}`:r2?`Sells raw in ${esc(S.cities[r2.to].name)}`:"Not connected. Lay track to a city"}</dd>`}
+ h+=`</dl><div class="acts">`;
+ if(!vis(c))h+=btn("survey","Survey this area (reveals 7 hexes)",money(COSTS.survey),noAp||me.cash<COSTS.survey);
+ if(vis(c)&&c.res&&c.claim==null){const k=claimCost(c.i);h+=btn("claim",`Stake a ${RES[c.res].name.toLowerCase()} claim`,money(k),noAp||me.cash<k)}
+ if(vis(c)&&c.claim!=null&&c.claim!==me.id){const k=buyCost(me,{kind:"claim",i:c.i});h+=btn("buyClaim","Buy out this claim",money(k),noAp||me.cash<k)}
+ if(c.track!=null&&c.track!==me.id){const k=buyCost(me,{kind:"line",i:c.i});h+=btn("buyLine",`Buy this whole line (${lineOf(c.i).length} hexes)`,money(k),noAp||me.cash<k)}
+ return h+`</div></div>`}
+function guide(){const me=P();const tips={oil:"Refineries in cities turn connected oil claims into kerosene.",steel:"Mills need both iron ore and coal. Output is twice the smaller of the two.",meat:"Packing houses turn connected cattle into dressed beef. Full speed needs refrigerated cars.",rail:"You earn from every city your track links. Others pay you tolls to cross your line.",bank:"Banks earn from their city's size. Lending to rivals and rescuing them in panics grows your share and wins you their stock."};return`<p class="muted"><b style="color:var(--ink)">${IND[me.ind].name}:</b> ${tips[me.ind]} ${esc(ty(me).perk)}</p>`}
+function globalPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>q.id!==me.id);
+ return`<div class="card"><h3>Anywhere</h3><div class="acts">
+ ${S.mode==="track"?btn("trackDone","Finish laying track",null,false,"","btn on"):btn("track",`Lay up to 3 hexes of track${me.free?` (${me.free} free)`:""}`,`from ${money(trackCost(me,S.cells.find(c=>c.kind==="land"&&c.ter==="plains").i))}/hex`,noAp)}
+ ${btn("lobby","Lobby Washington (+1 influence)",money(COSTS.lobby),noAp||me.cash<COSTS.lobby)}
+ ${btn("bribe","Bribe a senator (+2 influence, +15 heat)",money(COSTS.bribe),noAp||me.cash<COSTS.bribe)}
+ ${me.papers.length<2?btn("paper","Buy a newspaper (halves heat gains)",money(COSTS.paper),noAp||me.cash<COSTS.paper):""}
+ ${me.papers.length?`<div class="muted">Plant a story in ${esc(me.papers[0])} (${money(COSTS.story)}): +25 heat to</div><div class="targets">${rivals.map(q=>btn("story",esc(short(q)),null,noAp||me.cash<COSTS.story,`data-t="${q.id}"`,"btn sm")).join("")}</div>`:""}
+ ${btn("phil","Fund a library (+8 rep, legacy)",money(COSTS.phil),noAp||me.cash<COSTS.phil)}
+ ${btn("uni","Found a university (+15 rep, big legacy)",money(COSTS.uni),noAp||me.cash<COSTS.uni)}
+ <button class="btn primary" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>
+ </div><div class="row" style="margin-top:8px"><button class="btn" data-act="notes" style="width:auto">Design notes</button><button class="btn" data-act="newgame" style="width:auto">New game</button></div></div>`}
+function moneyPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>q.id!==me.id);
+ const lender=me.debt>0?me.lender:lenderFor(me);const lname=lender!=null?S.players[lender].name:"Wall Street";
+ let h=`<div class="card"><h3>Bank & credit</h3><p class="muted">${me.debt?`You owe ${money(me.debt)} to ${esc(lname)} at ${Math.round(rate(me.lender)*100)}% a turn. In a panic, half is called in, and shares cover what you can't pay.`:`Borrow ${money(COSTS.loan)} from ${esc(lname)} at ${Math.round(rate(lender)*100)}% a turn.`}</p><div class="acts">`;
+ h+=btn("borrow",`Borrow ${money(COSTS.loan)}`,me.debt>=600?"limit reached":null,noAp||me.debt>=600||(lender!=null&&S.players[lender].cash<COSTS.loan));
+ if(me.debt)h+=btn("repay","Pay down debt",money(Math.min(me.debt,200)),noAp||me.cash<Math.min(me.debt,200));
+ if(me.ind==="bank"){const lent=alive().filter(q=>q.lender===me.id);h+=`<div class="muted">Loans out: ${lent.length?lent.map(q=>`${esc(short(q))} ${money(q.debt)}`).join(", "):"none"}.</div><div class="muted">Lend ${money(COSTS.loan)} to</div><div class="targets">${rivals.map(q=>btn("lend",esc(short(q)),null,noAp||me.cash<COSTS.loan||q.debt>=600||(q.debt>0&&q.lender!==me.id),`data-t="${q.id}"`,"btn sm")).join("")}</div>`;
+  if(isPanic())h+=`<div class="muted">Panic rescue: pay ${money(150)} for ${me.ty==="morgan"?4:3} of their founder shares</div><div class="targets">${rivals.map(q=>btn("rescue",esc(short(q)),null,noAp||me.cash<150||holds(q.id,q.id)<(me.ty==="morgan"?4:3),`data-t="${q.id}"`,"btn sm")).join("")}</div>`}
+ return h+`</div></div>`}
+function stockPanel(){const me=P(),noAp=S.ap<=0;
+ const rows=S.players.map(q=>{const st=S.stock[q.id];if(st.dead)return`<div class="stock muted">${esc(q.name)}: taken over by ${esc(S.players[q.parent].name)}</div>`;
+  const pr=price(q.id),mine=holds(me.id,q.id);const segs=[];for(const o of S.players)for(let k=0;k<holds(o.id,q.id);k++)segs.push(o.color);while(segs.length<SHARES)segs.push("");
+  const k2=Math.round(pr*Math.min(2,st.pool)*(me.ty==="gould"?.7:1));
+  return`<div class="stock"><div class="top"><span><i class="dot" style="background:${q.color}"></i> ${esc(short(q))}${q.id===me.id?" (yours)":""}</span><b>${money(pr)}/share</b></div>
+  <div class="shares" title="Who owns the ${SHARES} shares">${segs.map(c=>`<i style="${c?`background:${c}`:""}"></i>`).join("")}</div>
+  <div class="muted">You own ${mine} · ${st.pool} on the market${st.pool?` · 2 cost ${money(k2)}`:""}</div>
+  <div class="bt">${btn("buyS",q.id===me.id?"Buy back":"Buy 2",null,noAp||st.pool<=0||me.cash<k2,`data-t="${q.id}"`,"btn sm")}${btn("sellS","Sell 2",null,noAp||mine<=0,`data-t="${q.id}"`,"btn sm")}${q.id===me.id?"<span></span>":btn("take","Take over",null,noAp||mine<6,`data-t="${q.id}"`,"btn sm")}</div></div>`}).join("");
+ return`<div class="card"><h3>Stock exchange</h3><p class="muted">Every company has ${SHARES} shares. Own 6 of a rival's and you can take over their whole company. Shares pay 20% of earnings as dividends.</p>${rows}</div>`}
+function rivalsPanel(){
+ const rows=S.players.map(p=>`<div class="rival"><i class="dot" style="background:${p.color}"></i><span>${esc(p.name)}${youTag(p)} · ${IND[p.ind].name}<br><span class="muted">${p.alive?`${money(netWorth(p))} net worth · rep ${p.rep} · heat ${p.heat} · legacy ${p.legacy}`:"Taken over"}</span></span><b>${p.alive?Math.round(p.share*100)+"%":"–"}</b><div class="bar"><i style="width:${p.alive?Math.round(p.share*100):0}%;background:${p.color}"></i></div></div>`).join("");
+ return`<div class="card"><h3>Standings</h3>${rows}<p class="muted">Share of each tycoon's own industry. Hold 70% for two turns in a row, from 1882 on, to form a trust and win. Otherwise the best final score in 1900 wins: net worth, plus legacy and reputation.</p></div>`}
+
+function finalTable(){const ranked=[...S.players].sort((a,b)=>(b.alive-a.alive)||(finalScore(b)-finalScore(a)));
+ return`<table><thead><tr><th>Tycoon</th><th>Net worth</th><th>Legacy</th><th>Rep</th><th>Score</th></tr></thead><tbody>${ranked.map(p=>p.alive?`<tr><td>${esc(p.name)}<br><small>${epithet(p)}</small></td><td>${money(netWorth(p))}</td><td>+${money(p.legacy*10)}</td><td>+${money(p.rep*3)}</td><td><b>${money(finalScore(p))}</b></td></tr>`:`<tr><td>${esc(p.name)}<br><small>Taken over by ${esc(S.players[p.parent].name)}</small></td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</tbody></table>`}
+function modalHTML(){
+ if(S.over){const w=S.players[S.over.who];const human=!w.ai;
+  const head=S.over.kind==="trust"?`${esc(w.name)} forms the ${IND[w.ind].name} Trust`:S.over.kind==="takeover"?`${esc(w.name)} swallows the last rival`:`${esc(w.name)} ends the century on top`;
+  const body=S.over.kind==="trust"?`With ${Math.round(w.share*100)}% of the ${IND[w.ind].name.toLowerCase()} business under one board, the competition is over.`:S.over.kind==="takeover"?"A hostile takeover ends the game for the last player at the table.":"No one managed a full trust, so history's verdict decides it.";
+  return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">Final edition · ${S.year}</div><h3>${head}</h3><p>${human?(multi()?"A player wins. ":"Your empire stands. "):"A rival's empire stands. "}${body}</p>${finalTable()}<button class="btn" data-act="newgame">Play again on a new map</button></div></div>`}
+ if(S.pendingStrike){const o=S.pendingStrike[0].o,p=S.players[o];const mine=S.pendingStrike.filter(s=>s.o===o);const names=[...new Set(mine.map(s=>S.cities[s.ci].name))].join(", ");const n=mine.length;
+  return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>Strike!</h2><div class="date">${S.year}${multi()?" · "+esc(p.name)+" decides":""}</div><p>Workers at ${multi()?esc(short(p))+"'s":"your"} ${n>1?n+" works":"works"} in ${esc(names)} have walked out over wages and hours.</p><button class="btn" data-act="strike" data-c="pay">Meet their terms<small>${money(40*n)}</small></button><button class="btn" data-act="strike" data-c="break">Hire guards to break it<small>${p.ty==="frick"?"+heat":"-"+8*n+" rep, +heat"}</small></button><button class="btn" data-act="strike" data-c="wait">Wait it out<small>no output there this year</small></button></div></div>`}
+ if(ui.modal&&ui.modal.kind==="news")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">${S.year}–${S.year+1}</div>${ui.modal.items.map(it=>`<h3>${esc(it.h)}</h3><p>${esc(it.t)}</p>`).join("")}${ui.modal.summary?`<p style="border-top:1px solid #1d1a12;padding-top:8px">${esc(ui.modal.summary)}</p>`:""}<button class="btn" data-act="closeModal">To business</button></div></div>`;
+ if(S.pass){const p=P();return`<div class="modal solid"><div class="paper" role="dialog" aria-modal="true" style="text-align:center"><h2>Pass the device</h2><div class="date">${S.year}–${S.year+1}</div><p style="font-size:18px">Hand it to <b>${esc(p.name)}</b>.</p><p>${IND[p.ind].name} · ${money(p.cash)} cash · ${Math.round(p.share*100)}% share</p><button class="btn" data-act="unpass">I'm ${esc(short(p))}. Start my turn</button></div></div>`}
+ if(ui.modal&&ui.modal.kind==="notes")return`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 2</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`;
+ return""}
+
+const NOTES=`<h3>The pitch</h3><p>You are a Gilded Age tycoon on a fresh, randomly seeded map of the Northeast and Midwest. Nobody knows where the oil, coal, iron and cattle are until they pay to survey. Each two-year turn you get three moves. Hold 70% of your industry for two turns in a row after 1882 and you form a trust and win. Otherwise the best final score in 1900 wins.</p>
+<h3>New in version 2</h3><ul><li><b>Stock exchange:</b> every company has 10 shares. Founders start with 4 and the market holds 6, so anyone can raid you. Own 6 and you can take over the whole company, with all its works, claims, track and cash. Buy back your own shares to defend, or sell them to raise money. Shares pay 20% of earnings as dividends.</li><li><b>Bankers:</b> J. Pierpont Morgan and Jay Cooke run banks in cities, lend to rivals at interest, and in the Panics of 1873 and 1893 can rescue a struggling tycoon in exchange for founder shares. In a panic, half of every loan is called in, and anyone short pays in shares.</li><li><b>Press and politics:</b> price wars, hostile buyouts, strikebreaking and bribes raise your press heat. High heat brings muckraker scandals and makes antitrust suits after 1890 more likely. Buy a newspaper to halve heat gains and plant stories about rivals. Bribe senators for fast influence at the cost of heat.</li><li><b>Game night:</b> up to four players can share one device. A pass screen hides each player's map between turns, and each player only sees what they've surveyed.</li><li><b>Legacy:</b> libraries and universities add legacy. The 1900 score is net worth, plus $10k per legacy point and $3k per reputation point, and the final Ledger says how history remembers each tycoon.</li></ul>
+<h3>What each classic game lends</h3><ul><li><b>Territory game feel:</b> one owner per track hex, so rail lines block and wall off rivals. Crossing someone's line costs a toll.</li><li><b>Life-path feel:</b> reputation, strikes, scandals, philanthropy and a legacy score, with history hitting on a fixed timeline.</li><li><b>Property-trading feel:</b> scarce works slots in each city, buyouts, and squeezing rivals until they're cheap to take.</li></ul>
+<h3>Ideas for later</h3><ul><li>Shipping on the Great Lakes and the Erie Canal, with Cleveland and Buffalo as ports.</li><li>Coal, timber, copper and textiles as smaller industries.</li><li>Family and heirs between eras.</li><li>Playing over the internet instead of on one device.</li><li>A fully fictional map option.</li></ul>
+<h3>Rules of thumb</h3><ul><li>Price wars zero out rivals' works in a city this turn and make them cheaper to buy next turn.</li><li>High prices draw new independents into cities, and buying out independents costs more the bigger your share already is.</li><li>Computer rivals can see the whole map in this version, so survey early.</li></ul>`;
+
+function renderSetup(){
+ const seats=k=>ui.picks.indexOf(k);const saved=load();
+ app.innerHTML=`<div class="setup"><div class="hero"><div><h1>Gilded Trust</h1><p>Build a monopoly of your own. It's 1870 and the Union is industrializing. Pick a tycoon, scout a map that's different every game, trade shares, buy senators, and squeeze out every rival before the trustbusters arrive.</p></div>
+ <svg viewBox="0 0 300 180" style="width:100%" aria-hidden="true"><rect width="300" height="180" rx="10" fill="#163a41"/><path d="M0 140 L40 120 70 128 110 96 150 110 190 70 230 88 270 50 300 60 300 180 0 180Z" fill="#a7936c"/><path d="M0 160 L60 150 120 158 180 140 240 150 300 136 300 180 0 180Z" fill="#c3b483"/><g fill="#1a1410"><rect x="196" y="38" width="14" height="40"/><rect x="216" y="26" width="12" height="52"/><rect x="186" y="70" width="60" height="22"/></g><g fill="#f3ead3" opacity=".75"><circle cx="210" cy="30" r="8"/><circle cx="222" cy="14" r="10"/><circle cx="236" cy="6" r="7"/></g><path d="M20 168 L280 120" stroke="#1a1410" stroke-width="7"/><path d="M20 168 L280 120" stroke="#e0b13a" stroke-width="3"/><path d="M20 168 L280 120" stroke="#1a1410" stroke-width="7" stroke-dasharray="2 7" opacity=".6"/><path d="M90 70 l10 -34 10 34z M84 70 h32" stroke="#1a1410" stroke-width="3" fill="none"/><path d="M100 76 c6 8 6 14 0 14 c-6 0 -6 -6 0 -14z" fill="#1b1b1b"/></svg></div>
+ <div class="row" style="margin-top:18px"><h3 style="color:var(--brass);font-size:24px">Players at the table</h3><div class="seg">${[1,2,3,4].map(n=>`<button class="btn ${ui.n===n?"on":""}" data-n="${n}" aria-pressed="${ui.n===n}">${n}</button>`).join("")}</div><span class="muted">${ui.n===1?"Solo against three computer tycoons.":`Game night: ${ui.n} people share this device${ui.n<4?`, plus ${4-ui.n} computer tycoon${4-ui.n>1?"s":""}`:""}.`}</span></div>
+ <p class="muted">${ui.n===1?"Choose your tycoon.":`Tap tycoons in order: the first tap is player 1, and so on. ${ui.picks.length} of ${ui.n} chosen.`}</p>
+ <div class="tycoons">${TYCOONS.map(t=>`<button class="ty ${seats(t.id)>=0?"on":""}" data-ty="${t.id}" aria-pressed="${seats(t.id)>=0}">${ui.n>1&&seats(t.id)>=0?`<span class="seat">Player ${seats(t.id)+1}</span>`:""}<div class="row"><div class="seal">${t.ini}</div><div><b>${esc(t.name)}</b><div class="ind">${IND[t.ind].name}</div></div></div><p>${esc(t.perk)}</p></button>`).join("")}</div>
+ <div class="row"><button class="btn primary" data-act="start" style="width:auto;padding-inline:28px" ${ui.picks.length===ui.n?"":"disabled"}>Start in 1870</button><span class="muted">Map seed ${ui.seed}</span><button class="btn" data-act="reseed" style="width:auto">Shuffle map</button>${saved&&!saved.over?`<button class="btn" data-act="resume" style="width:auto">Resume saved game</button>`:""}<button class="btn" data-act="notes" style="width:auto">Design notes</button></div>
+ <p class="muted" style="margin-top:14px">The map is a rough sketch of the region, and each game hides the resources in new places. Games save in this browser.</p>
+ ${ui.modal&&ui.modal.kind==="notes"?`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 2</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`:""}</div>`;
+ bind()}
+
+function bind(){
+ app.querySelectorAll("[data-ty]").forEach(b=>b.onclick=()=>{const id=b.dataset.ty;if(ui.n===1)ui.picks=[id];else{const k=ui.picks.indexOf(id);if(k>=0)ui.picks.splice(k,1);else if(ui.picks.length<ui.n)ui.picks.push(id)}render()});
+ app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{ui.n=+b.dataset.n;ui.picks=ui.picks.slice(0,ui.n);render()});
+ app.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act,b.dataset));
+ const svg=app.querySelector("#map");if(svg)svg.onclick=e=>{const t=e.target.closest("[data-i]");if(t)click(+t.dataset.i)}}
+function act(a,d){const me=S?P():null;
+ switch(a){
+  case"start":S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);ui.screen="game";beginYear(false);return;
+  case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
+  case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
+  case"notes":ui.modal={kind:"notes"};return render();
+  case"closeModal":ui.modal=null;return render();
+  case"unpass":S.pass=false;return render();
+  case"newgame":S=null;ui={...ui,screen:"setup",modal:null,seed:Math.floor(Math.random()*1e6)};try{localStorage.removeItem(KEY)}catch(e){}return render();
+  case"survey":A.survey(me,S.sel);break;
+  case"claim":A.claim(me,S.sel);break;
+  case"build":A.build(me,+d.ci);break;
+  case"buyWorks":A.buyWorks(me,+d.ci,+d.wi);break;
+  case"buyClaim":A.buyClaim(me,S.sel);break;
+  case"buyLine":A.buyLine(me,S.sel);break;
+  case"war":A.war(me,+d.ci);break;
+  case"lobby":A.lobby(me);break;
+  case"bribe":A.bribe(me);break;
+  case"paper":A.paper(me);break;
+  case"story":A.story(me,+d.t);break;
+  case"phil":A.phil(me);break;
+  case"uni":A.uni(me);break;
+  case"borrow":A.borrow(me);break;
+  case"repay":A.repay(me);break;
+  case"lend":A.lend(me,+d.t);break;
+  case"rescue":A.rescue(me,+d.t);break;
+  case"buyS":A.buyShares(me,+d.t);break;
+  case"sellS":A.sellShares(me,+d.t);break;
+  case"take":A.takeover(me,+d.t);break;
+  case"track":S.mode="track";S.modeLeft=3;S.modeUsed=false;break;
+  case"trackDone":S.mode=null;break;
+  case"strike":return afterEnd(settleStrike(d.c));
+  case"end":return afterEnd(humanDone())}
+ render()}
+function afterEnd(r){if(r==="next")return beginYear(true);render()}
+function beginYear(showSummary){const items=startTurn();let sum="";if(showSummary&&!multi()){const me=P();if(me&&me.last)sum=`Last turn you grossed ${money(me.last.gross)} and paid ${money(me.last.upkeep)} in upkeep${me.last.int?` and ${money(-me.last.int)} in interest`:""}${me.last.divIn?`, and collected ${money(me.last.divIn)} in dividends`:""}. Your share of ${IND[me.ind].name.toLowerCase()} stands at ${Math.round(me.share*100)}%.`}ui.modal={kind:"news",items,summary:sum};S.sel=-1;render()}
+function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0)S.mode=null}render();return}S.sel=i;render()}
+
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({S,ui}));
+function boot(d){if(d&&d.S){S=d.S;ui={...ui,...d.ui};rand=Math.random}else{const s=load();if(s&&!s.over){S=s;ui.screen="game";rand=Math.random}}render()}
+hot?.ready?hot.ready(boot):boot(hot?.data??{});
+}
+}
+</script>
+<script defer src="/projects.js" data-project="Gt"></script>
+</body>
+</html>
