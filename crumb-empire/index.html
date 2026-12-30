@@ -22,11 +22,21 @@ h1 small{display:block;font:600 13px/1.3 Nunito,sans-serif;color:var(--mut);lett
 .chip b{display:block;font:700 20px/1.15 Fredoka,sans-serif}
 .chip span{font-size:13px;color:var(--mut)}
 .chip.big b{font-size:26px;color:var(--honey)}
-#gear{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;min-height:44px;font-weight:700}
+.hbtns{display:flex;gap:6px;flex-wrap:wrap}
+.hb{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px;min-height:44px;font-weight:700;font-size:14px}
+.hb[aria-pressed=true]{border-color:var(--honey);color:var(--honey)}
+#ticker{position:absolute;left:0;right:0;bottom:0;background:rgba(20,10,5,.82);border-top:2px solid var(--honey);overflow:hidden;white-space:nowrap;pointer-events:none;font-weight:800;font-size:14px;line-height:30px;height:30px}
+#tick{display:inline-block;padding-left:100%;animation:tick 16s linear infinite}
+#tick::before{content:'COLONY NEWS · ';color:var(--honey)}
+@keyframes tick{to{transform:translateX(-100%)}}
+.shake{animation:shk .45s}
+@keyframes shk{20%{transform:translate(-6px,3px)}40%{transform:translate(6px,-3px)}60%{transform:translate(-4px,2px)}80%{transform:translate(3px,-1px)}}
+.item.hero select{font:inherit;font-size:16px;background:#26170c;color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 8px;margin-left:4px;max-width:100%}
+html{touch-action:manipulation}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);min-height:520px}
 #stage{position:relative;overflow:hidden;background:#1a0f08}
 #cv{display:block;width:100%;height:100%;touch-action:manipulation;cursor:pointer}
-#hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:60%}
+#hud{position:absolute;left:10px;top:10px;z-index:2;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:60%}
 #hud .tag{background:rgba(26,15,8,.78);border-radius:10px;padding:4px 10px;font-weight:700;font-size:14px;width:max-content;max-width:100%}
 #hud .tag.warn{background:rgba(160,40,20,.9)}
 #hud .tag.good{background:rgba(150,95,0,.9)}
@@ -96,6 +106,14 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr)
 .mood{font-size:12px;font-weight:800;color:var(--mut);margin-left:6px}
 @media(max-width:820px){
  body{height:auto;display:block}
+ header{padding:8px 10px;gap:6px 10px}
+ #tabs{position:sticky;top:0;z-index:5;background:var(--panel)}
+ #tabs button{font-size:15px;padding:10px 12px;min-height:48px}
+ .item{min-height:72px;padding:10px 12px}
+ .acts button{min-height:46px;font-size:14px}
+ .bar button{min-height:44px;padding:4px 16px}
+ .hb{min-height:40px;padding:0 10px;font-size:13px}
+ #ticker{font-size:13px}
  main{grid-template-columns:minmax(0,1fr)}
  #stage{height:52vh;min-height:320px}
  #panel{border-left:0;border-top:2px solid var(--line);overflow:visible}
@@ -104,7 +122,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr)
  .chip b{font-size:17px}.chip.big b{font-size:21px}
  #res{justify-content:flex-start}
 }
-@media(prefers-reduced-motion:reduce){.toast{animation:none}}
+@media(prefers-reduced-motion:reduce){.toast,.shake,#tick{animation:none}#tick{padding-left:8px}}
 </style>
 </head>
 <body>
@@ -115,13 +133,14 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr)
   <div class="chip"><b id="rM">0</b><span>might</span></div>
   <div class="chip" id="qcChip" hidden><b id="rQ">0</b><span>quantum crumbs</span></div>
  </div>
- <button id="gear" aria-label="Save and settings">Save</button>
+ <div class="hbtns"><button id="sfxB" class="hb" aria-pressed="false">Sound off</button><button id="musB" class="hb" aria-pressed="false">Music off</button><button id="gear" class="hb" aria-label="Save and settings">Save</button></div>
 </header>
 <main>
  <section id="stage">
   <canvas id="cv" tabindex="0" aria-label="Your ant colony. Tap to gather crumbs."></canvas>
   <div id="hud"></div>
   <div id="toasts" aria-live="polite"></div>
+  <div id="ticker" aria-hidden="true"><span id="tick">Breaking: a lone ant queen moves in behind the garden shed</span></div>
  </section>
  <aside id="panel">
   <nav id="tabs" role="tablist">
@@ -323,14 +342,15 @@ function rates(s,offline){
  let base=0,might=0;
  const hd=hundreds(s);for(const r of R){const n=s.own[r.id];if(!n)continue;const tm=tierMult(s,r.id)*(1+.05*(hd-(n>=100?1:0)));base+=n*r.cps*tm;might+=n*r.might*tm;}
  g*=s.own.trex>=25?1.25:1;
- might*=(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'));
- g*=1+.02*rlv('lab');
+ might*=(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));
+ g*=(1+.02*rlv('lab'))*(1+.08*hq('nap'))*(1+.05*hq('nerd'));
  let cps=base*g;
  if(!offline){
   if(OB&&OB.kind==='blight'&&!OB.done)cps*=.5;
   if(s.fx.kind==='rush'&&t<s.fx.until)cps*=7;
+  if(s.fx.kind==='dizzy'&&t<s.fx.until)cps*=.5;
  }
- let tap=(1*(s.ups.m1?2:1)*(s.ups.m2?2:1)*(s.ups.m5?10:1)*q*(um().tap||1)*(1+.25*rlv('royal')))+base*g*((s.ups.m3?.03:0)+(s.ups.m4?.06:0));
+ let tap=(1*(s.ups.m1?2:1)*(s.ups.m2?2:1)*(s.ups.m5?10:1)*q*(um().tap||1)*(1+.25*rlv('royal'))*(1+.15*hq('tap')))+base*g*((s.ups.m3?.03:0)+(s.ups.m4?.06:0));
  if(!offline&&s.fx.kind==='frenzy'&&t<s.fx.until)tap*=15;
  return {cps,tap,might,g};
 }
@@ -351,18 +371,19 @@ function modal(html,btns){$('mbody').innerHTML=html;$('mbtns').innerHTML='';for(
 
 /* ---------- core actions ---------- */
 function earn(x){S.crumbs+=x;S.total+=x;S.life+=x;}
-const floaters=[],ripples=[];
+const floaters=[],ripples=[],crumbs=[];
 function tap(px,py){
  const r=rates(S);earn(r.tap);S.taps++;
  floaters.push({x:px,y:py,t:'+'+fmt(r.tap),b:performance.now()});
  ripples.push({x:px,y:py,b:performance.now()});
- if(floaters.length>30)floaters.shift();
+ for(let i=0;i<4;i++)crumbs.push({x:px,y:py,vx:rnd(-90,90),vy:rnd(-160,-60),b:performance.now()});if(crumbs.length>60)crumbs.splice(0,crumbs.length-60);
+ if(floaters.length>30)floaters.shift();play('tap');
 }
 function buy(id){
  const r=RI[id];if(!unlocked(r))return;
  let n=S.mode==='max'?maxN(r):S.mode;if(n<1)return;
  const c=costOf(r,n);if(c>S.crumbs)return;
- S.crumbs-=c;S.own[id]+=n;
+ S.crumbs-=c;S.own[id]+=n;play('buy',R.indexOf(r));if(r.e)setTimeout(()=>play('squeak',R.indexOf(r)),90);
  if(S.own[id]===n)toast('<b>'+esc(r.name)+'</b> joined the colony! '+esc(r.d));
  syncSprites();
 }
@@ -377,7 +398,7 @@ function conquer(){
  let extra='';
  if(holder){const rv=RV(holder),first=!S.court[holder];S.court[holder]=1;S.rv[holder].beat++;
   extra='<p><b>Showdown won!</b> You chased '+esc(rv.q)+"'s "+esc(rv.crew)+' out. '+(first?esc(rv.join)+' All crumbs +10%.':'She swore revenge and is already racing for the next place.')+'</p>';}
- modal('<h2>You took over '+esc(nx.name)+'!</h2>'+extra+'<p>'+esc(nx.line)+'</p><p>All crumbs +25%. New recruits and new trouble are waiting.</p>',[{label:'Onward',cls:'pri'}]);
+ play('fanfare');shake();modal('<h2>You took over '+esc(nx.name)+'!</h2>'+extra+'<p>'+esc(nx.line)+'</p><p>All crumbs +25%. New recruits and new trouble are waiting.</p>',[{label:'Onward',cls:'pri'}]);
  buildBg();syncSprites();
 }
 function rivalTick(dt){
@@ -399,7 +420,7 @@ function rivalPower(id){const v=S.rv[id];const base=(STAGES[S.stage+1]||STAGES[6
 function raidChance(id){const m=rates(S).might,st=rivalPower(id);return clamp(.5+.5*(m-st)/Math.max(m,st,1),.05,.95);}
 function diplo(kind,id){
  const r=RV(id),v=S.rv[id],t=now();if(!r)return;
- if(kind==='gift'){const c=giftCost();if(t<v.gift||S.crumbs<c)return;S.crumbs-=c;v.gift=t+30000;v.mood=Math.min(100,v.mood+35);
+ if(kind==='gift'){const c=giftCost();if(t<v.gift||S.crumbs<c)return;S.crumbs-=c;v.gift=t+30000;v.mood=Math.min(100,v.mood+35*(1+.5*hq('charm')));
   toast('You sent '+esc(r.q)+' a basket of crumbs. She is now <b>'+moodName(v.mood).toLowerCase()+'</b>.');}
  if(kind==='truce'){if(v.mood<30||t<v.tcd||S.held[S.stage+1])return;v.truce=t+180000;v.tcd=t+300000;
   toast(esc(r.q)+' signed a truce with a tiny feather pen. Her race and her raids are paused for 3 minutes.');}
@@ -412,7 +433,7 @@ function diplo(kind,id){
    toast('The raid on the '+esc(r.crew)+' flopped. '+lost+' soldier'+(lost>1?'s':'')+' '+INJURY[Math.floor(Math.random()*INJURY.length)]+'.',true);}}
  v.truce=kind==='raid'?0:v.truce;
 }
-function qcGain(){return Math.max(0,Math.floor(Math.cbrt(S.life/1e12)*(1+.1*rlv('lab')))-S.qc);}
+function qcGain(){return Math.max(0,Math.floor(Math.cbrt(S.life/1e12)*(1+.1*rlv('lab'))*(1+.05*hq('nerd')))-S.qc);}
 function jump(){
  const g=qcGain();if(S.stage<6||g<1)return;
  const next=uni(S.universe+1);
@@ -442,8 +463,9 @@ function spawnOb(){
  const elig=RIVALS.filter(x=>now()>=S.rv[x.id].truce&&S.rv[x.id].mood<30);if(o.id==='raid'&&elig.length){const wt=elig.map(x=>(S.rv[x.id].mood<=-30?3:1)*(1+S.rv[x.id].p));let k=Math.random()*wt.reduce((a,b)=>a+b,0),rv=elig[0];for(let i=0;i<elig.length;i++){k-=wt[i];if(k<=0){rv=elig[i];break;}}OB.rival=rv.id;OB.name=rv.crew+' raid';OB.txt=rv.q+"'s "+rv.crew+' are raiding your hill. Tap them!';
   if(rv.id==='timber'){const n=OB.foes.length;for(let i=0;i<n;i++)OB.foes.push({x:1.0+(n+i)*.02+rnd(0,.02),y:GY+rnd(-.012,.006),hp:1,ph:Math.random()*6,dead:0});}}
  S.obsSeen[o.id]=1;
- if(o.kind!=='blight'&&r.might>=OB.power*1.6){OB.auto=t+2500;toast('<b>'+esc(OB.name)+'!</b> Your bouncers have it handled.');}
- else toast('<b>'+esc(OB.name)+'!</b> '+esc(OB.txt),true);
+ if(S.shield&&o.kind!=='blight'){S.shield=0;OB.auto=t+2000;toast('<b>'+esc(OB.name)+'!</b> The wasp\'s cousins showed up to handle it.');}
+ else if(o.kind!=='blight'&&r.might>=OB.power*1.6){OB.auto=t+2500;toast('<b>'+esc(OB.name)+'!</b> Your bouncers have it handled.');}
+ else{toast('<b>'+esc(OB.name)+'!</b> '+esc(OB.txt),true);play('alarm');}
 }
 function endOb(win,msg){
  if(!OB)return;const r=rates(S,true);
@@ -452,7 +474,7 @@ function endOb(win,msg){
   if(OB.kind==='swarm'){const left=OB.foes.filter(f=>!f.dead).length;const fire=OB.rival==='blaze'?2:1;loss=S.crumbs*Math.min(.35*fire,left*.03*fire)*half;
    if(OB.rival==='sugar'){const w=Math.floor(S.own.worker*.1*half);if(w){S.own.worker-=w;syncSprites();msg=w+' workers took the candy bribe.';}}}
   else{loss=S.crumbs*.2*half;const w=Math.floor(S.own.worker*.1*half);S.own.worker-=w;if(w)syncSprites();}
-  loss*=1-Math.min(.8,.08*rlv('vault'));S.crumbs-=loss;toast('<b>'+esc(OB.name)+'</b> got away with '+fmt(loss)+' crumbs. '+esc(msg||'Ouch.'),true);}
+  loss*=1-Math.min(.8,.08*rlv('vault'));S.crumbs-=loss;play('bad');shake();toast('<b>'+esc(OB.name)+'</b> got away with '+fmt(loss)+' crumbs. '+esc(msg||'Ouch.'),true);}
  OB.done=true;OB.endAt=now();
  const f=(S.perks.weather?2:1)/(um().obs||1);
  S.nextOb=now()+rnd(70,150)*1000*f;
@@ -476,9 +498,9 @@ function obTick(dt){
 function hitOb(px,py){
  if(!OB||OB.done)return false;
  if(OB.kind==='swarm'){let best=null,bd=1e9;for(const f of OB.foes){if(f.dead)continue;const d=Math.hypot(f.x*W-px,f.y*H-py);if(d<bd){bd=d;best=f;}}
-  if(best&&bd<Math.max(30,W*.04)){best.dead=now();OB.kills++;floaters.push({x:px,y:py,t:'Bonk!',b:performance.now()});return true;}return false;}
+  if(best&&bd<Math.max(30,W*.04)){best.dead=now();OB.kills++;play('bonk');floaters.push({x:px,y:py,t:'Bonk!',b:performance.now()});return true;}return false;}
  const d=Math.hypot(OB.x*W-px,OB.y*H-py);
- if(d<Math.max(48,W*.08)){OB.hits++;OB.shake=performance.now();floaters.push({x:px,y:py,t:OB.hits+'/'+OB.need,b:performance.now()});
+ if(d<Math.max(48,W*.08)){OB.hits++;play('bonk');OB.shake=performance.now();floaters.push({x:px,y:py,t:OB.hits+'/'+OB.need,b:performance.now()});
   if(OB.hits>=OB.need){if(OB.kind==='boss')endOb(true);else{OB.done=true;OB.endAt=now();S.wins++;S.nextOb=now()+rnd(70,150)*1000*((S.perks.weather?2:1)/(um().obs||1));toast('<b>'+esc(OB.name)+'</b> cleared! Back to full speed.');}}
   return true;}
  return false;
@@ -491,14 +513,14 @@ function seedTick(){
  if(!SEED&&t>S.nextSeed&&S.taps>=10){SEED={x:rnd(.48,.95),y:rnd(.1,GY-.06),b:t,until:t+12000};}
  if(SEED&&t>SEED.until){SEED=null;schedSeed();}
 }
-function schedSeed(){const f=(S.ups.g1?2:1)*(S.perks.magnet?2:1)*(um().gold||1)*(1+.1*rlv('disco'));S.nextSeed=now()+rnd(60,150)*1000/f;}
+function schedSeed(){const f=(S.ups.g1?2:1)*(S.perks.magnet?2:1)*(um().gold||1)*(1+.1*rlv('disco'))*(1+.15*hq('luck'));S.nextSeed=now()+rnd(60,150)*1000/f;}
 function hitSeed(px,py){
  if(!SEED)return false;if(Math.hypot(SEED.x*W-px,SEED.y*H-py)>Math.max(34,W*.045))return false;
  const r=rates(S),k=Math.random(),dur=(S.ups.g2?2:1)*(1+.1*rlv('disco'));S.seeds++;
  if(k<.45){const g=Math.max(r.cps*120,r.tap*60,50);earn(g);toast('<b>Golden crumb!</b> A crumb windfall: +'+fmt(g)+'.');}
  else if(k<.8){S.fx={kind:'rush',until:now()+30000*dur};toast('<b>Golden crumb!</b> Sugar rush: crumbs x7 for '+30*dur+' seconds.');}
  else{S.fx={kind:'frenzy',until:now()+15000*dur};toast('<b>Golden crumb!</b> Tap frenzy: taps x15 for '+15*dur+' seconds. Tap tap tap!');}
- SEED=null;schedSeed();return true;
+ play('gold');SEED=null;schedSeed();return true;
 }
 
 /* ---------- loop ---------- */
@@ -510,6 +532,10 @@ function tick(){
  if(S.perks.robo)earn(r.tap*5*dt);
  obTick(dt);seedTick();
  rivalTick(dt);
+ if(!S.nextHero)S.nextHero=t+rnd(180,360)*1000;if(!S.nextEv)S.nextEv=t+rnd(150,300)*1000;
+ const free=$('modal').hidden;
+ if(free&&t>S.nextHero&&pop(S)>=15&&(S.heroes||[]).length<6){S.nextHero=t+rnd(240,480)*1000;hatchHero();}
+ else if(free&&t>S.nextEv&&S.taps>=30&&(!OB||OB.done)){S.nextEv=t+rnd(180,360)*1000;runEvent();}
  if(t-lastFeat>1000){lastFeat=t;checkFeats(r);}
  S.last=t;
 }
@@ -545,7 +571,7 @@ function tabSig(){
  if(t==='recruit')return t+S.stage+S.mode+R.filter(unlocked).length;
  if(t==='upgrades')return t+SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).map(u=>u.id).join()+Object.keys(S.ups).length+'|'+comingUp().map(u=>u.id).join()+'|'+Object.keys(S.ms||{}).length;
  if(t==='conquer')return t+S.stage+JSON.stringify(S.held)+Object.keys(S.court).length+(pop(S)>=5);
- if(t==='rooms')return t+ROOMS.filter(roomOn).length+JSON.stringify(S.rooms||{});
+ if(t==='rooms')return t+ROOMS.filter(roomOn).length+JSON.stringify(S.rooms||{})+JSON.stringify(S.heroes||[]);
  if(t==='science')return t+S.qc+S.qcSpent+S.stage+Object.keys(S.perks).length;
  return t+Object.keys(S.feats).length;
 }
@@ -593,9 +619,13 @@ function build(){
   h+='<div class="bar">Every room in your colony does a job. Level them up to make it better. Tap a room in the colony to see what it does.</div>';
   let shown=0;
   for(const rm of ROOMS){const u=RUSE[rm.id];
-   if(roomOn(rm)){const l=rlv(rm.id);h+='<button class="item" data-room="'+rm.id+'"><span class="ic">'+({royal:'👑',nursery:'🍼',vault:'🏦',gym:'🏋️',disco:'🪩',spa:'🛁',lab:'🧪'}[rm.id])+'</span><span><b>'+esc(rm.name)+' · level '+l+'</b><small>'+esc(u.use)+'. Now: '+esc(u.fx(l))+'.</small>'+(l<RMAX?'<small>Next level: '+esc(u.fx(l+1))+'.</small>':'')+'<span class="cost" data-cost></span></span><span class="own">'+l+'</span></button>';}
+   if(roomOn(rm)){const l=rbase(rm.id),e=rlv(rm.id),hm=mgr(rm.id);h+='<button class="item" data-room="'+rm.id+'"><span class="ic">'+({royal:'👑',nursery:'🍼',vault:'🏦',gym:'🏋️',disco:'🪩',spa:'🛁',lab:'🧪'}[rm.id])+'</span><span><b>'+esc(rm.name)+' · level '+l+'</b><small>'+esc(u.use)+'. Now: '+esc(u.fx(e))+'.</small>'+(hm?'<small>Run by '+esc(hm.n)+': +2 levels.</small>':'')+(l<RMAX?'<small>Next level: '+esc(u.fx(e+1))+'.</small>':'')+'<span class="cost" data-cost></span></span><span class="own">'+l+'</span></button>';}
    else if(shown<1){shown++;h+='<div class="item locked"><span class="ic">❔</span><span><b>'+esc(rm.name)+'</b><small>'+esc(u.use)+'. Opens at '+rm.at+' recruits'+(rm.id==='lab'?' or when you take over The United Hills':'')+'.</small></span><span></span></div>';}
   }
+  h+='<div class="sec">Heroes</div>';
+  const hs=S.heroes||[];
+  if(!hs.length)h+='<p class="note">Now and then a special ant hatches with a name and a quirk. Your first hero shows up once you have 15 recruits.</p>';
+  for(let i=0;i<hs.length;i++){const hr=hs[i];h+='<div class="item hero"><span class="ic">⭐</span><span><b>'+esc(hr.n)+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+'.</small><label class="note">Runs: <select data-hero="'+i+'"><option value="">No room</option>'+ROOMS.filter(roomOn).map(rm=>'<option value="'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</select></label></span><span></span></div>';}
  }else if(t==='science'){
   const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
   h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p><p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+(S.perks.brain?8:5)+'% to everything.</p>';
@@ -625,7 +655,7 @@ function update(){
  for(const el of L.querySelectorAll('[data-up]')){const u=UP[el.dataset.up];const ok=S.crumbs>=u.cost;el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=fmt(u.cost)+' crumbs';ce.classList.toggle('no',!ok);}
  for(const el of L.querySelectorAll('[data-cp]')){const f=clamp(UP[el.dataset.cp].pr(S),0,1);el.style.width=f*100+'%';}
  for(const el of L.querySelectorAll('[data-cpt]')){el.textContent=Math.floor(clamp(UP[el.dataset.cpt].pr(S),0,1)*100)+'%';}
- for(const el of L.querySelectorAll('[data-room]')){const id=el.dataset.room,l=rlv(id),c=roomCost(id),ok=l<RMAX&&S.crumbs>=c;el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=l>=RMAX?'Max level':'Level up for '+fmt(c)+' crumbs';ce.classList.toggle('no',l<RMAX&&!ok);}
+ for(const el of L.querySelectorAll('[data-room]')){const id=el.dataset.room,l=rbase(id),c=roomCost(id),ok=l<RMAX&&S.crumbs>=c;el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=l>=RMAX?'Max level':'Level up for '+fmt(c)+' crumbs';ce.classList.toggle('no',l<RMAX&&!ok);}
  for(const el of L.querySelectorAll('[data-perk]')){const p=PERKS.find(x=>x.id===el.dataset.perk);const has=S.perks[p.id];const ok=!has&&S.qc-S.qcSpent>=p.cost;el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=has?'Owned':p.cost+' quantum crumbs';ce.classList.toggle('no',!has&&!ok);}
  const nx=STAGES[S.stage+1];
  if(nx&&L.querySelector('[data-conquer]')){
@@ -652,13 +682,14 @@ function update(){
  const tags=['<div class="tag">'+esc(STAGES[S.stage].name)+' · '+fmt(pop(S))+' recruits · '+esc(hillName())+'</div>'];
  if(S.taps<8)tags.push('<div class="tag good">Tap the hill to gather crumbs</div>');
  else if(S.own.worker<1&&S.crumbs>=15)tags.push('<div class="tag good">Recruit your first worker ant</div>');
- if(S.fx.until>now())tags.push('<div class="tag good">'+(S.fx.kind==='rush'?'Sugar rush x7':'Tap frenzy x15')+' · '+secs(S.fx.until-now())+'</div>');
+ if(S.fx.until>now())tags.push('<div class="tag good">'+({rush:'Sugar rush x7',frenzy:'Tap frenzy x15',dizzy:'Dizzy ants: crumbs halved'}[S.fx.kind]||'')+' · '+secs(S.fx.until-now())+'</div>');
  const hd=S.held[S.stage+1];if(hd)tags.push('<div class="tag warn">'+esc(RV(hd).q)+' holds '+esc(STAGES[S.stage+1].name)+' · crumbs -10%</div>');
  else if(S.stage<6){const lead=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0];const lp=S.rv[lead.id].p;if(lp>=.5)tags.push('<div class="tag warn">'+esc(lead.q)+' is '+Math.floor(lp*100)+'% of the way to '+esc(STAGES[S.stage+1].name)+'</div>');}
  for(const r of RIVALS){const tr=S.rv[r.id].truce-now();if(tr>0)tags.push('<div class="tag good">Truce with '+esc(r.q)+' · '+secs(tr)+'</div>');}
  if(OB&&!OB.done){const left=OB.kind==='swarm'?OB.foes.filter(f=>!f.dead).length+' left':OB.hits+'/'+OB.need+' taps';tags.push('<div class="tag warn">'+esc(OB.name)+' · '+left+' · '+secs(OB.until-now())+'</div>');}
  const hh=tags.join('');if($('hud').innerHTML!==hh)$('hud').innerHTML=hh;
 }
+$('list').addEventListener('change',e=>{const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;const v=sl.value;if(v)for(const o of hs)if(o!==hr&&o.room===v)o.room='';hr.room=v;buildBg();lastRender='';render();if(v)toast('<b>'+esc(hr.n)+'</b> now runs the '+esc(ROOMS.find(r=>r.id===v).name)+'. +2 levels!');});
 $('list').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.buy)buy(b.dataset.buy);
@@ -674,6 +705,10 @@ $('list').addEventListener('click',e=>{
 });
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;render();});
 $('gear').addEventListener('click',settings);
+function sndUI(){const sd=S.sound||{};$('sfxB').textContent=sd.fx?'Sound on':'Sound off';$('sfxB').setAttribute('aria-pressed',!!sd.fx);$('musB').textContent=sd.music?'Music on':'Music off';$('musB').setAttribute('aria-pressed',!!sd.music);}
+$('sfxB').addEventListener('click',()=>{S.sound=S.sound||{};S.sound.fx=!S.sound.fx;ac();sndUI();play('buy',3);});
+$('musB').addEventListener('click',()=>{S.sound=S.sound||{};S.sound.music=!S.sound.music;ac();mNext=0;sndUI();});
+$('tick').addEventListener('animationiteration',()=>{$('tick').textContent=headline();});
 
 /* ---------- scene ---------- */
 let W=0,H=0,DPR=1,SC=1;const GY=.56;const bg=document.createElement('canvas');
@@ -704,9 +739,96 @@ const RUSE={
  lab:{base:2.5e6,use:'Ant scientists at work',fx:l=>'Crumbs +'+2*l+'%, '+10*l+'% more quantum crumbs when you jump universes'}
 };
 const RMAX=10;
-const rlv=id=>{const rm=ROOMS.find(r=>r.id===id);return rm&&roomOn(rm)?((S.rooms||{})[id]||1):0;};
-const roomCost=id=>RUSE[id].base*Math.pow(6,rlv(id)-1);
-function upRoom(id){const l=rlv(id);if(!l||l>=RMAX)return;const c=roomCost(id);if(S.crumbs<c)return;S.crumbs-=c;S.rooms=S.rooms||{};S.rooms[id]=l+1;const rm=ROOMS.find(r=>r.id===id);toast('<b>'+esc(rm.name)+'</b> is now level '+(l+1)+'. '+esc(RUSE[id].fx(l+1))+'.');buildBg();}
+/* heroes */
+const HNAMES=['Gary','Linda','Big Steve','Tiny Tina','Professor Crumbs','Doug','Agnes','Sir Antony','Brenda','Kevin','Mabel','Chad','Dolores','Rocco','Pip'];
+const QUIRKS={
+ nap:{t:'works twice as hard, then naps for an hour',fx:'+8% crumbs'},
+ tap:{t:'has ridiculously strong mandibles',fx:'+15% taps'},
+ brute:{t:'once lifted an entire grape',fx:'+12% might'},
+ luck:{t:'found a four-leaf clover and will not stop talking about it',fx:'golden crumbs 15% more often'},
+ charm:{t:'is weirdly charming',fx:'gifts to rival queens work 50% better'},
+ nerd:{t:'reads way too many books',fx:'+5% crumbs and +5% quantum crumbs'}
+};
+const hq=k=>(S.heroes||[]).filter(h=>h.q===k).length;
+function hatchHero(silent){S.heroes=S.heroes||[];if(S.heroes.length>=6)return null;const used=S.heroes.map(h=>h.n);const names=HNAMES.filter(n=>!used.includes(n));const n=names[Math.floor(Math.random()*names.length)]||('Ant #'+Math.floor(rnd(100,999)));const ks=Object.keys(QUIRKS),q=ks[Math.floor(Math.random()*ks.length)];const h={n,q,room:''};S.heroes.push(h);lastRender='';play('fanfare');
+ if(!silent)modal('<h2>A hero hatched!</h2><p><b>'+esc(n)+'</b> '+esc(QUIRKS[q].t)+'.</p><p>Bonus: '+esc(QUIRKS[q].fx)+'. You can also put '+esc(n)+' in charge of a room in the Rooms tab for +2 levels.</p>',[{label:'Welcome, '+n+'!',cls:'pri'}]);return h;}
+/* choice events */
+const EVENTS=[
+ {id:'wasp',t:'A wasp in sunglasses offers you "premium protection" for COST crumbs.',cost:.1,yes:'Pay the wasp',no:'Shoo him away',
+  y:()=>{if(Math.random()<.5){S.shield=1;return 'Deal! His cousins will handle your next obstacle.';}return 'The wasp flew off with your crumbs. He was not a licensed wasp.';},n:()=>'The wasp sulks and buzzes off, muttering something rude.'},
+ {id:'cater',t:'A lost caterpillar asks your colony for directions.',yes:'Help her',no:'Pretend not to see her',
+  y:()=>{const g=Math.max(rates(S,true).cps*90,rates(S).tap*40,50);earn(g);return 'A while later, a butterfly drops off a thank-you basket: +'+fmt(g)+' crumbs.';},n:()=>'She is still out there somewhere. Lost. Forever.'},
+ {id:'picnic',t:'Your scouts spotted an unguarded family picnic.',yes:'Raid the picnic',no:'Too risky',
+  y:()=>{if(Math.random()<.7){const g=Math.max(rates(S,true).cps*150,rates(S).tap*80,80);earn(g);return 'Jackpot! A whole sandwich: +'+fmt(g)+' crumbs.';}const w=Math.floor(S.own.worker*.05);S.own.worker-=w;syncSprites();return 'A flip-flop came out of nowhere. '+w+' workers are now very flat.';},n:()=>'Probably smart. That uncle had a flyswatter.'},
+ {id:'shroom',t:'Some ants found a glowing purple mushroom.',yes:'Eat it',no:'Leave it alone',
+  y:()=>{if(Math.random()<.5){S.fx={kind:'frenzy',until:now()+20000};return 'Everyone feels AMAZING. Taps x15 for 20 seconds!';}S.fx={kind:'dizzy',until:now()+20000};return 'Everyone is dizzy and walking in circles. Crumbs are halved for 20 seconds.';},n:()=>'The mushroom looks disappointed.'},
+ {id:'shovel',t:'A beetle salesman offers a "barely used" golden shovel for COST crumbs.',cost:.05,yes:'Buy the shovel',no:'No thanks',
+  y:()=>{const on=ROOMS.filter(r=>roomOn(r)&&rbase(r.id)<RMAX);if(Math.random()<.25||!on.length)return 'It was a spoon. A very small spoon.';const rm=on[Math.floor(Math.random()*on.length)];S.rooms=S.rooms||{};S.rooms[rm.id]=rbase(rm.id)+1;buildBg();lastRender='';return 'Your ants dug a whole new wing. The '+rm.name+' went up a level!';},n:()=>'The beetle says this deal will never come again. It will.'},
+ {id:'talent',t:'Your ants want to hold a talent show. It costs COST crumbs for snacks.',cost:.03,yes:'Hold the show',no:'Not today',
+  y:()=>{const h=hatchHero(true);if(h)return h.n+' won with an interpretive dance and became a hero! '+QUIRKS[h.q].fx+'.';const g=Math.max(rates(S,true).cps*60,40);earn(g);return 'The juggling act was so good that the crowd threw '+fmt(g)+' crumbs.';},n:()=>'The ants are sad, but they will keep practicing.'},
+ {id:'scout',t:'A lost scout from RIVAL wandered into your hill.',rival:1,yes:'Send her home',no:'Recruit her',
+  y:r=>{S.rv[r.id].mood=Math.min(100,S.rv[r.id].mood+40);return r.q+' sends a thank-you note in very angry handwriting. She likes you more now.';},
+  n:r=>{S.own.worker+=5;S.rv[r.id].mood=Math.max(-100,S.rv[r.id].mood-30);syncSprites();return 'The scout brought 4 friends. +5 workers, but '+r.q+' is furious.';}},
+ {id:'rain',t:'The ants want to do a rain dance.',yes:'Dance!',no:'Keep it dry',
+  y:()=>{if(Math.random()<.6){const g=Math.max(rates(S,true).cps*45,30);earn(g);return 'It rained crumbs! +'+fmt(g)+'.';}if(!OB){S.nextOb=0;}return 'It rained. Just rain. A lot of rain.';},n:()=>'Dry, safe and a little boring.'}
+];
+function runEvent(){
+ const pool=EVENTS.filter(e=>!e.rival||pop(S)>=5);const e=pool[Math.floor(Math.random()*pool.length)];
+ const cost=e.cost?Math.max(10,Math.floor(S.crumbs*e.cost)):0;const r=e.rival?RIVALS[Math.floor(Math.random()*RIVALS.length)]:null;
+ const txt=e.t.replace('COST',fmt(cost)).replace('RIVAL',r?r.q+"'s "+r.crew:'');
+ play('alarm');
+ modal('<h2>Something came up</h2><p>'+esc(txt)+'</p>',[
+  {label:e.yes,cls:'pri',fn:()=>{if(cost&&S.crumbs<cost){toast("You don't have enough crumbs for that right now.",true);return;}S.crumbs-=cost;const out=e.y(r);setTimeout(()=>toast(esc(out)),60);}},
+  {label:e.no,fn:()=>{const out=e.n(r);setTimeout(()=>toast(esc(out)),60);}}]);
+}
+/* news ticker */
+let lastNews='';
+function headline(){
+ const st=STAGES[S.stage].name,nx=STAGES[S.stage+1],lead=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0],top=R.filter(r=>S.own[r.id]).pop(),hero=(S.heroes||[])[Math.floor(Math.random()*((S.heroes||[]).length||1))];
+ const H=[
+  ()=>'Local farmer baffled as cows unionize with ants',
+  ()=>'Queen Blaze denies puddle incident',
+  ()=>'Don Sucrose spotted buying 400 pounds of gummy bears',
+  ()=>'Big Timber says his gang is "just here for the wood"',
+  ()=>'Scientists confirm ants can carry 50 times their weight, ants unimpressed',
+  ()=>'Area queen taps hill '+fmt(S.taps)+' times, still not tired',
+  ()=>'Neighbors of '+st.replace(/^The /,'the ')+' report "a lot of tiny footsteps lately"',
+  ()=>nx?'Experts say '+nx.name+' "probably safe" from ants. Experts wrong':null,
+  ()=>top&&top.e?'Colony now employs '+fmt(S.own[top.id])+' '+top.pl.toLowerCase()+'. HR department overwhelmed':null,
+  ()=>S.own.frog?'Frog union demands longer lunch breaks, more flies':null,
+  ()=>S.own.raccoon?'Raccoons deny involvement in missing trash cans':null,
+  ()=>S.own.trex?'Cloned T-rex asks to be called "Terry"':null,
+  ()=>lead&&S.rv[lead.id].p>.5&&nx?lead.q+' boasts she will reach '+nx.name+' "any minute now"':null,
+  ()=>Object.keys(S.court||{}).length?'Former rival queen now runs the colony snack table':null,
+  ()=>hero?hero.n+', who '+QUIRKS[hero.q].t+', named employee of the month':null,
+  ()=>'Golden crumb sightings up '+Math.floor(rnd(20,400))+'% this week',
+  ()=>'Crumb prices soar after colony buys "basically all of them"',
+  ()=>S.stage>=2?'Mayor of Crumbleton seen wearing antennae to work':null,
+  ()=>S.stage>=4?'State lawmakers propose official state crumb':null,
+  ()=>S.stage>=6?'Moon issues statement: "Please do not"':null,
+  ()=>S.universe>1?'Visitors from '+uni(S.universe-1).name+' complain the cheese here is wrong':null,
+  ()=>'Weather: sunny, with a 60% chance of crumbs',
+  ()=>'Disco reports record attendance, three ants injured doing the worm'
+ ];
+ let out='';for(let i=0;i<20&&(!out||out===lastNews);i++)out=H[Math.floor(Math.random()*H.length)]()||'';lastNews=out;return out;
+}
+/* sound (made in the browser, no files) */
+let AC=null;
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC;}
+function tone(f,d,type,vol,when,slide){const a=ac();if(!a)return;const t=a.currentTime+(when||0);const o=a.createOscillator(),g=a.createGain();o.type=type||'square';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(vol||.06,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+.02);}
+function noise(d,vol,freq){const a=ac();if(!a)return;const b=a.createBuffer(1,Math.floor(a.sampleRate*d),a.sampleRate),ch=b.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=(Math.random()*2-1)*(1-i/ch.length);const src=a.createBufferSource();src.buffer=b;const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;const g=a.createGain();g.gain.value=vol;src.connect(f);f.connect(g);g.connect(a.destination);src.start();}
+const SFX={tap:()=>noise(.05,.18,1300+Math.random()*900),buy:i=>tone(480+i*45,.12,'triangle',.07,0,1.8),squeak:i=>{tone(1000-i*35,.08,'square',.035,0,1.6);tone(1300-i*35,.07,'square',.03,.08,.7);},
+ gold:()=>[0,1,2,3].forEach(k=>tone(880*Math.pow(1.26,k),.15,'sine',.06,k*.06)),alarm:()=>{tone(440,.16,'sawtooth',.04);tone(330,.16,'sawtooth',.04,.18);},bonk:()=>tone(240,.08,'square',.06,0,.5),
+ fanfare:()=>[523,659,784,1047,784,1047].forEach((f,k)=>tone(f,.2,'square',.05,k*.11)),bad:()=>tone(300,.35,'triangle',.07,0,.4)};
+function play(k,a){if(S.sound&&S.sound.fx)try{SFX[k](a||0);}catch(e){}}
+const MEL=[0,4,7,4,9,7,4,2,0,4,7,12,11,7,9,null,5,9,12,9,7,4,2,4,0,2,4,7,4,2,0,null],BASS=[0,0,7,7,5,5,7,7];let mStep=0,mNext=0;
+function musicTick(){if(!(S.sound&&S.sound.music)||!AC||AC.state!=='running')return;if(mNext<AC.currentTime)mNext=AC.currentTime+.05;while(mNext<AC.currentTime+.45){const n=MEL[mStep%32],w=mNext-AC.currentTime;if(n!==null)tone(392*Math.pow(2,n/12),.17,'triangle',.03,w);if(mStep%4===0)tone(98*Math.pow(2,BASS[(mStep/4|0)%8]/12),.34,'square',.02,w);mStep++;mNext+=.2;}}
+function shake(){const st=$('stage');st.classList.remove('shake');void st.offsetWidth;st.classList.add('shake');}
+const rbase=id=>{const rm=ROOMS.find(r=>r.id===id);return rm&&roomOn(rm)?((S.rooms||{})[id]||1):0;};
+const mgr=id=>(S.heroes||[]).find(h=>h.room===id);
+const rlv=id=>{const b=rbase(id);return b?b+(mgr(id)?2:0):0;};
+const roomCost=id=>RUSE[id].base*Math.pow(6,rbase(id)-1);
+function upRoom(id){const l=rbase(id);if(!l||l>=RMAX)return;const c=roomCost(id);if(S.crumbs<c)return;S.crumbs-=c;S.rooms=S.rooms||{};S.rooms[id]=l+1;const rm=ROOMS.find(r=>r.id===id);toast('<b>'+esc(rm.name)+'</b> is now level '+(l+1)+'. '+esc(RUSE[id].fx(l+1))+'.');buildBg();}
 function rng(seed){return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};}
 function resize(){const b=cv.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=b.width;H=b.height;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);SC=clamp(Math.min(W/720,H/520),.7,1.5);buildBg();syncSprites();}
 let bgSig='';
@@ -818,6 +940,7 @@ function frame(t){
   if(rm.id==='spa'){for(let i=0;i<7;i++){const p=(t/1400+i/7)%1;ctx.strokeStyle='rgba(180,220,255,'+(1-p)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(cx+(i-3)*7*SC,cy+ry*.4-p*ry*1.1,2.5*SC,0,7);ctx.stroke();}}
   if(rm.id==='lab'){for(let i=0;i<3;i++){ctx.fillStyle=['#7cf0b2','#ff7ae0','#7ad3ff'][i];ctx.globalAlpha=.6+.4*Math.sin(t/300+i);ctx.fillRect(cx+(i-1)*14*SC-3*SC,cy+ry*.1,6*SC,ry*.45);ctx.globalAlpha=1;}drawAnt(cx+rx*.5,cy+ry*.4,Math.PI,1.3*SC,'#f2f2f2',1.2,t/200,0);}
   if(rm.id==='royal')drawQueen(cx,cy+ry*.25,t);
+  const hm=mgr(rm.id);if(hm){const hx=cx-rx*.55,hy=cy+ry*.35;drawAnt(hx,hy,Math.sin(t/900)*.3,1.5*SC,'#b8571f',1.1,t/150,0,false);ctx.fillStyle='#ffd36a';ctx.font='700 '+Math.round(11*SC)+'px Nunito,sans-serif';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillText('★ '+hm.n,hx,hy-8*SC);}
  }
  // tunnel ants
  for(const s of spr){
@@ -847,6 +970,8 @@ function frame(t){
  for(let i=flyers.length-1;i>=0;i--){const f=flyers[i],a=(t-f.b)/1000;if(a>3.5){flyers.splice(i,1);continue;}drawAnt((f.x+f.vx*a)*W,(f.y+f.vy*a)*H,-Math.PI/2+f.vx,1.5*SC,'#3a1e10',1,t/40,0,true);}
  // rain during flood
  if(OB&&!OB.done&&OB.id==='flood'){ctx.strokeStyle='rgba(170,210,255,.6)';ctx.lineWidth=1;for(let i=0;i<70;i++){const x=(i*97.3+t*.3)%W,y=(i*53.1+t*.9)%gy;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-3,y+10);ctx.stroke();}const lvl=H*(1-.22*clamp((now()-OB.start)/8000,0,1)*(1-OB.hits/OB.need));ctx.fillStyle='rgba(70,130,200,.45)';ctx.fillRect(0,lvl,W,H-lvl);}
+ for(let i=crumbs.length-1;i>=0;i--){const c=crumbs[i],a=(t-c.b)/1000;if(a>.7){crumbs.splice(i,1);continue;}ctx.globalAlpha=1-a/.7;ctx.fillStyle='#e8b04a';ctx.beginPath();ctx.arc(c.x+c.vx*a,c.y+c.vy*a+380*a*a,2.6*SC,0,7);ctx.fill();}
+ ctx.globalAlpha=1;
  // ripples & floaters
  for(let i=ripples.length-1;i>=0;i--){const r=ripples[i],a=(t-r.b)/450;if(a>1){ripples.splice(i,1);continue;}ctx.strokeStyle='rgba(255,200,80,'+(1-a)+')';ctx.lineWidth=2;ctx.beginPath();ctx.arc(r.x,r.y,8+a*26,0,7);ctx.stroke();}
  ctx.textAlign='center';ctx.textBaseline='middle';
@@ -904,6 +1029,7 @@ function start(data){
  window.claude?.hot?.snapshot?.(()=>({S}));
  setInterval(tick,100);setInterval(render,250);setInterval(save,5000);
  addEventListener('visibilitychange',()=>{if(document.hidden)save();});addEventListener('pagehide',save);
+ sndUI();setInterval(musicTick,100);$('tick').textContent=headline();
  render();requestAnimationFrame(frame);
 }
 const hot=window.claude?.hot;
