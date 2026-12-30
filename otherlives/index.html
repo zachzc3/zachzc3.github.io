@@ -688,6 +688,7 @@ header .hb{padding:6px;font-size:12px}
 #hlMain:hover .primeBall{scale:1.035}
 #hlMain b{padding:13px 26px;border-radius:40px;background:#ffda65;color:#152850;box-shadow:0 5px #cf7b26,0 9px 16px #06123577}
 #otherModes summary{text-align:center}
+.born{margin:12px 0}.bornFace svg{width:96px;height:96px}.bornRow{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line)}.bornRow:last-child{border:0}.bornRow dt{color:var(--mut)}.bornRow dd{margin:0;text-align:right;font-weight:700}.bornRow small{display:block;font-weight:400;color:var(--mut)}
 </style></head>
 <body>
 <div id="app" hidden>
@@ -2028,6 +2029,250 @@ WORLDS[0].countries=[
 ["Peru",["Lima","Cusco","Arequipa"],["Thiago","Liam","Mateo","Adrian"],["Valentina","Camila","Luciana","Ximena"],["Quispe","Flores","Rojas","Huaman"],"latam"]
 ];
 WORLDS[0].colleges=true;WORLDS.forEach(w=>{if(w.id==="nixon"||w.id==="soccer")w.colleges=true;});
+// ===== Birthplaces =====
+// Every country, how often a random life starts there, and its cities with fame scores from 1 to 5.
+// country | birth odds % | city:fame;... and, for countries not in the table above:
+// | region | language | school system | shared name bank | boys | girls | surnames | wages, costs, medical fees, tuition, map x and y
+const PLACES=`
+United States|25.|Phoenix:3;Chicago:4;Atlanta:4;Seattle:4;Boston:4;Dallas:4;Denver:3;Miami:4;New York:5;Los Angeles:5;Nashville:3;Minneapolis:3;Houston:4;Philadelphia:4;San Diego:3;San Antonio:3;Detroit:3;Portland:3;Charlotte:2;Baltimore:3;Cleveland:3;Pittsburgh:3;New Orleans:4;Memphis:3;St. Louis:3;Salt Lake City:3;Las Vegas:4;Milwaukee:3;Kansas City:3;Honolulu:3;Anchorage:2;Orlando:3;Sacramento:2;San Francisco:4;Oklahoma City:2;Indianapolis:2;Washington, D.C.:4;Albuquerque:2;Boise:1;Omaha:2;Austin:3;Tampa:2;Cincinnati:2;Columbus:2;Buffalo:2;Tucson:2;Louisville:2;Raleigh:2;Jacksonville:2;Fresno:1;El Paso:2;Des Moines:1
+Canada|2.|Toronto:4;Vancouver:4;Montreal:4;Calgary:3;Ottawa:3;Halifax:2;Winnipeg:2;Edmonton:3;Quebec City:3;Victoria:2;St. John's:1
+United Kingdom|2.919|London:5;Manchester:4;Birmingham:3;Leeds:2;Glasgow:3;Edinburgh:4;Cardiff:3;Belfast:3;Bristol:2;Liverpool:4;Newcastle upon Tyne:2;Sheffield:2;Swansea:1;Aberdeen:1;Nottingham:2
+Ireland|0.36086|Dublin:4;Cork:2;Galway:2;Limerick:1
+France|2.76128|Paris:5;Lyon:3;Marseille:4;Toulouse:2;Bordeaux:3;Lille:2;Nice:3;Strasbourg:2;Nantes:2
+Germany|3.72381|Berlin:5;Hamburg:4;Munich:4;Cologne:3;Leipzig:2;Frankfurt:4;Stuttgart:3;Dusseldorf:3;Dresden:3;Bremen:2
+Spain|1.72086|Madrid:4;Barcelona:5;Valencia:3;Seville:3;Bilbao:2;Malaga:2;Zaragoza:1
+Italy|2.24172|Rome:5;Milan:4;Naples:4;Turin:3;Florence:4;Bologna:2;Venice:4;Palermo:3;Genoa:2
+Portugal|0.36862|Lisbon:4;Porto:3;Braga:1;Coimbra:1
+Netherlands|0.8697|Amsterdam:5;Rotterdam:3;Utrecht:2;The Hague:3
+Belgium|0.5353|Brussels:4;Antwerp:3;Ghent:2;Leuven:1
+Denmark|0.30696|Copenhagen:4;Aarhus:2;Odense:1
+Sweden|0.47855|Stockholm:4;Gothenburg:3;Malmo:2;Uppsala:1
+Norway|0.33953|Oslo:4;Bergen:3;Trondheim:1;Tromso:2
+Poland|1.18649|Warsaw:4;Krakow:4;Gdansk:3;Wroclaw:2;Poznan:2;Lodz:2
+Greece|0.33334|Athens:4;Thessaloniki:3;Patras:1;Heraklion:1
+Switzerland|0.59128|Zurich:4;Geneva:4;Basel:2;Bern:2
+Ukraine|0.78198|Kyiv:4;Lviv:3;Odesa:3;Kharkiv:3;Dnipro:2;Donetsk:2
+Russia|2.59787|Moscow:5;Saint Petersburg:5;Kazan:2;Novosibirsk:2;Yekaterinburg:2;Vladivostok:3;Volgograd:2;Sochi:3;Murmansk:1;Yakutsk:1
+Turkey|0.48193|Istanbul:5;Ankara:3;Izmir:3;Antalya:3;Gaziantep:1
+Lebanon|0.05712|Beirut:4;Tripoli:2;Byblos:1
+Israel|0.23278|Tel Aviv:4;Jerusalem:4;Haifa:2
+Saudi Arabia|0.4316|Riyadh:4;Jeddah:3;Dammam:1;Mecca:4;Medina:3
+United Arab Emirates|0.23636|Dubai:5;Abu Dhabi:4;Sharjah:2
+Egypt|0.55573|Cairo:5;Alexandria:4;Giza:3;Luxor:2
+Morocco|0.2743|Casablanca:4;Rabat:2;Marrakesh:4;Fes:2;Tangier:3
+Nigeria|0.73991|Lagos:4;Ibadan:2;Enugu:1;Abuja:3;Kano:2;Port Harcourt:2
+Ghana|0.20963|Accra:4;Kumasi:2;Tamale:1
+Kenya|0.27211|Nairobi:4;Mombasa:3;Kisumu:1;Nakuru:1
+Ethiopia|0.40727|Addis Ababa:4;Bahir Dar:1;Mekelle:1
+South Africa|0.49186|Johannesburg:4;Cape Town:5;Durban:3;Pretoria:3;Gqeberha:1
+India|5.|Mumbai:5;Delhi:5;Bengaluru:4;Chennai:4;Kolkata:4;Pune:2;Jaipur:3;Hyderabad:4;Ahmedabad:3;Lucknow:2;Varanasi:3;Kochi:2;Amritsar:3;Surat:1;Guwahati:1
+Pakistan|0.52534|Karachi:4;Lahore:4;Islamabad:3;Peshawar:2;Faisalabad:1
+Bangladesh|0.45068|Dhaka:4;Chittagong:2;Sylhet:1
+China|8.16997|Beijing:5;Shanghai:5;Chengdu:3;Guangzhou:4;Shenzhen:4;Xi'an:3;Hong Kong:4;Wuhan:4;Chongqing:3;Hangzhou:3;Nanjing:3;Tianjin:3;Harbin:2;Kunming:2;Urumqi:1;Lhasa:2;Macau:3
+Japan|2.25341|Tokyo:5;Osaka:4;Sapporo:3;Fukuoka:2;Nagoya:3;Kyoto:4;Hiroshima:4;Yokohama:3;Kobe:3;Sendai:2;Naha:1
+South Korea|1.23018|Seoul:5;Busan:4;Incheon:3;Daegu:2;Gwangju:2;Daejeon:1
+Philippines|0.37513|Manila:4;Cebu:3;Davao:2;Quezon City:3
+Vietnam|0.35392|Hanoi:4;Ho Chi Minh City:4;Da Nang:2;Hue:2
+Thailand|0.33142|Bangkok:5;Chiang Mai:3;Phuket:3
+Indonesia|0.74293|Jakarta:4;Surabaya:2;Bandung:2;Bali (Denpasar):4;Yogyakarta:2;Medan:2
+Singapore|0.22537|Singapore:5
+Australia|1.31123|Sydney:5;Melbourne:4;Brisbane:3;Perth:3;Adelaide:2;Hobart:1;Darwin:1;Canberra:2
+New Zealand|0.22882|Auckland:4;Wellington:3;Christchurch:2;Queenstown:1;Dunedin:1
+Mexico|1.64072|Mexico City:5;Guadalajara:3;Monterrey:3;Oaxaca:2;Merida:2;Tijuana:3;Puebla:2;Cancun:3;Ciudad Juarez:2
+Cuba|0.26481|Havana:4;Santiago de Cuba:2;Camaguey:1
+Jamaica|0.10091|Kingston:4;Montego Bay:3;Ocho Rios:1
+Colombia|0.69425|Bogota:4;Medellin:4;Cali:3;Cartagena:3;Barranquilla:2
+Brazil|2.0678|Sao Paulo:5;Rio de Janeiro:5;Recife:2;Salvador:3;Curitiba:2;Porto Alegre:2;Brasilia:3;Belo Horizonte:2;Fortaleza:2;Manaus:3
+Argentina|0.80591|Buenos Aires:5;Cordoba:2;Rosario:2;Mendoza:2;Ushuaia:1
+Chile|0.4855|Santiago:4;Valparaiso:2;Concepcion:1
+Peru|0.53279|Lima:4;Cusco:3;Arequipa:2
+Austria|0.42331|Vienna:4;Salzburg:3;Graz:1;Innsbruck:2|europe|German|de|de|Maximilian Lukas David Florian Sebastian Philipp Simon Elias|Anna Lena Marie Katharina Magdalena Theresa Valentina Eva|Gruber Huber Bauer Wagner Steiner Moser Hofer Leitner|95 98 32 32 55 32
+Finland|0.25326|Helsinki:4;Tampere:2;Turku:1|europe|Finnish|no||Eino Onni Mikko Juhani Antti Ville Lauri Aleksi Janne Olli Tuomas Sami|Aino Helmi Emilia Sanna Laura Kaisa Noora Venla Outi Riikka Heli Satu|Korhonen Virtanen Makinen Nieminen Laine Heikkinen Koskinen|94 97 32 32 58 24
+Iceland|0.03157|Reykjavik:4;Akureyri:1|europe|Icelandic|no||Jon Gunnar Sigurdur Olafur Aron Einar Kristjan Baldur Arnar Bjarni Hlynur Snorri|Gudrun Anna Katrin Sigridur Birta Hildur Freyja Salka Edda Ragna Disa Asta|Briem Blondal Thorarensen Hafstein Nordal Zoega|101 104 32 32 46 21
+Luxembourg|0.06169|Luxembourg City:3|europe|Luxembourgish|fr|fr|Luc Tom Ben Felix Max Pol Charel Jang|Lena Anouk Claire Lynn Charlotte Martine Nora Josee|Schmit Muller Weber Hoffmann Wagner Thill Kieffer|108 112 32 32 53 30
+Malta|0.03131|Valletta:3|europe|Maltese|uk||Luke Matthew Jake Karl Mark Joseph Gianluca Matteo Nicholas Keith Carmelo Ryan|Maria Martina Amy Kristina Francesca Elena Rebecca Graziella Lara Maya Bernice Claire|Borg Camilleri Vella Farrugia Zammit Galea Micallef Grech|90 93 32 32 55 39
+Cyprus|0.05371|Nicosia:3;Limassol:2|europe|Greek|cw|gr|Andreas Christos Marios Giorgos Costas Michalis Panayiotis Stelios|Maria Eleni Christina Androulla Panayiota Despina Elena Stavroula|Georgiou Ioannou Charalambous Christodoulou Constantinou Demetriou|83 86 32 32 61 39
+Monaco|0.01507|Monaco:4|europe|French|fr|fr|Louis Pierre Jean-Luc Stefano Alexandre Nicolas Marc Antoine|Charlotte Caroline Stephanie Sophie Alexandra Louise Clara Chiara|Rossi Bernard Novella Medecin Notari Marsan|118 123 32 32 53 34
+Andorra|0.01332|Andorra la Vella:2|europe|Catalan|es|es|Marc Jordi Pau Joan Pol Arnau Xavier Albert|Laia Marta Nuria Julia Mireia Anna Carla Montserrat|Pujol Vila Serra Casals Font Ribes|92 95 32 32 52 35
+San Marino|0.01158|San Marino:2|europe|Italian|it|it|Marco Matteo Lorenzo Andrea Davide Filippo Federico Simone|Giulia Sara Elisa Martina Chiara Valentina Federica Alessia|Gasperoni Casadei Guidi Zanotti Selva Righi|96 99 32 32 55 34
+Liechtenstein|0.01433|Vaduz:2|europe|German|de|de|Lukas David Fabian Marco Noah Simon Samuel Manuel|Laura Anna Lena Sarah Julia Nina Elena Selina|Marxer Beck Hasler Frick Ospelt Buchel Wohlwend|115 119 32 32 54 32
+Venezuela|0.39189|Caracas:4;Maracaibo:2;Valencia:1|latam|Spanish|es|es|Jose Luis Carlos Daniel Jesus Miguel Andres Victor|Maria Andreina Gabriela Daniela Yulimar Patricia Valentina Oriana|Gonzalez Rodriguez Perez Hernandez Blanco Marquez Rivas|52 55 45 41 32 54
+Ecuador|0.33009|Quito:3;Guayaquil:3;Cuenca:1|latam|Spanish|es|es|Luis Jorge Carlos Diego Byron Wilson Fernando Kevin|Maria Gabriela Daniela Veronica Paola Nicole Mayra Karla|Zambrano Cedeno Guaman Mendoza Vera Andrade Quishpe|62 64 45 41 29 61
+Bolivia|0.22942|La Paz:3;Santa Cruz de la Sierra:2;Sucre:1|latam|Spanish|es|es|Juan Marcelo Edwin Alvaro Ramiro Jhonny Freddy Rodrigo|Maria Lidia Ximena Carla Roxana Wara Paola Alejandra|Mamani Quispe Flores Condori Choque Rojas Vargas|55 57 45 41 33 71
+Paraguay|0.17|Asuncion:3;Ciudad del Este:1|latam|Spanish|es|es|Hugo Derlis Oscar Nestor Rodrigo Celso Fredy Blas|Liz Rocio Lourdes Fatima Mirta Gloria Leticia Larissa|Benitez Gonzalez Villalba Gimenez Ayala Ortiz Cabrera|61 63 45 41 36 75
+Uruguay|0.17055|Montevideo:3;Salto:1|latam|Spanish|es|es|Diego Martin Facundo Santiago Nicolas Alvaro Gonzalo Matias|Florencia Lucia Camila Agustina Valentina Natalia Antonella Paula|Rodriguez Silva Pereira Olivera Suarez Cabrera Techera|81 84 45 41 36 80
+Guyana|0.06613|Georgetown:2|latam|English|cw|jm|Rohan Devon Ravi Leon Shawn Kemo Anil Travis|Shanta Kamla Natasha Alicia Shivani Tricia Onika Reshma|Persaud Singh Williams Ramnarine Khan Joseph Thomas|79 82 45 41 35 56
+Suriname|0.03909|Paramaribo:2|latam|Dutch|no|nl|Clarence Ricardo Ravi Wensley Romeo Stanley Anand Jerrel|Sharon Priya Cheryl Shanti Lilian Naomi Radha Melissa|Pinas Ramdin Kartosen Amatali Wijngaarde Jagesar Vrede|59 61 45 41 36 57
+Guatemala|0.319|Guatemala City:3;Quetzaltenango:1|latam|Spanish|es|es|Luis Carlos Jose Edgar Mynor Byron Erick Marvin|Maria Ana Ixchel Heidy Marta Karen Gabriela Lourdes|Lopez Perez Morales Garcia Chavajay Castillo Tzoc|60 62 45 41 26 51
+Honduras|0.19881|Tegucigalpa:3;San Pedro Sula:2|latam|Spanish|es|es|Carlos Jose Wilson Marvin Darwin Elvis Selvin Roger|Maria Karla Suyapa Daysi Xiomara Wendy Gabriela Iris|Hernandez Mejia Zelaya Lopez Flores Banegas Aguilar|51 53 45 41 27 51
+El Salvador|0.15482|San Salvador:3;Santa Ana:1|latam|Spanish|es|es|Jose Carlos Mauricio Edwin Wilber Nelson Rene Salvador|Maria Ana Claudia Xiomara Roxana Guadalupe Marcela Karen|Hernandez Martinez Rivas Flores Portillo Orellana Alfaro|58 61 45 41 27 52
+Nicaragua|0.14384|Managua:3;Leon:1|latam|Spanish|es|es|Carlos Denis Francisco Norman Ernesto Yader Omar Lester|Maria Gioconda Karla Martha Scarleth Yamileth Claudia Heyling|Gutierrez Lopez Urbina Chavarria Espinoza Zamora Obando|47 49 45 41 27 53
+Costa Rica|0.19533|San Jose:3;Limon:1|latam|Spanish|es|es|Jose Andres Esteban Keylor Bryan Allan Mauricio Gerardo|Maria Daniela Sofia Karol Priscilla Yendry Fiorella Adriana|Vargas Jimenez Mora Rojas Solano Chaves Quesada|76 79 45 41 28 54
+Panama|0.18563|Panama City:4;Colon:1|latam|Spanish|es|es|Luis Roman Rolando Alberto Irving Jose Omar Ricardo|Maria Yaneth Irma Kathia Yarissa Itzel Melissa Ana|Rodriguez Gonzalez Moreno Batista Pinzon Quintero Arosemena|78 81 45 41 29 55
+Belize|0.03339|Belize City:2;Belmopan:1|latam|English|cw|jm|Marlon Kevin Elroy Jaime Dean Orlando Andy Tyrone|Shakira Leela Marisela Tanya Crystal Ava Rosita Karen|Young Flowers Castillo Reyes Usher Garcia Gillett|64 66 45 41 27 50
+Haiti|0.19457|Port-au-Prince:3;Cap-Haitien:1|latam|Haitian Creole|fr|fr|Jean Pierre Wilner Emmanuel Frantz Ricardo Jimmy Evens|Marie Rose Fabiola Nadege Guerline Mirlande Widline Esther|Joseph Pierre Jean Charles Louis Etienne Desir|41 45 45 41 31 49
+Dominican Republic|0.27785|Santo Domingo:4;Santiago de los Caballeros:2|latam|Spanish|es|es|Juan Pedro Robinson Starlin Wander Rafael Junior Ramon|Maria Yokasta Altagracia Rosanna Yesenia Carolina Miguelina Massiel|Rodriguez Martinez Pena Encarnacion Rosario Guzman Almonte|69 72 45 41 32 49
+Trinidad and Tobago|0.08604|Port of Spain:3;San Fernando:1|latam|English|cw|jm|Dwight Kieron Brian Akeem Navin Sunil Jason Kerwin|Nicole Anisa Crystal Kamini Michelle Shelly-Ann Rhea Keisha|Mohammed Singh Ramdeen Joseph Baptiste Ali Charles|78 80 45 41 34 54
+Bahamas|0.05662|Nassau:3|latam|English|cw|jm|Tavarro Tavaris Dario Lamont Rico Trevor Kendrick Garnet|Shantel Tamika Anthonique Latoya Bianca Pauline Debbie Tia|Rolle Ferguson Smith Knowles Butler Cooper Johnson|89 92 45 41 30 45
+Barbados|0.03948|Bridgetown:3|latam|English|uk|jm|Dwayne Shai Kirk Gordon Jason Kemar Omar Ryan|Robyn Mia Shontelle Hayley Deandra Kerri Rihana Alison|Clarke Brathwaite Greenidge Worrell Haynes Alleyne Holder|83 86 45 41 35 52
+Saint Lucia|0.02614|Castries:2|latam|English|cw|jm|Daren Kervin Derek Johnson Sherman Garth Allen Lyndell|Juliana Levern Shanice Zaraah Nadia Cherelle Marie Jeanne|Charles Joseph Hippolyte Edward Emmanuel Alexander|73 76 45 41 34 52
+Saint Vincent and the Grenadines|0.01976|Kingstown:1|latam|English|cw|jm|Kemal Obed Ralston Delorn Kimani Sunil Marlon Cameron|Pamela Shafiqua Kineke Natasha Skarlette Zoila Rochelle Tricia|Ollivierre Browne Williams John Gonsalves Cupid|69 71 45 41 34 52
+Grenada|0.0212|St. George's:2|latam|English|cw|jm|Kirani Lindon Rondell Anderson Devon Junior Keith Maurice|Trisha Kimberly Meleni Kellyann Joan Nadia Halle Lisa|James Charles Joseph Peters Mitchell Francis|70 73 45 41 34 53
+Dominica|0.01717|Roseau:1|latam|English|cw|jm|Alick Garvin Liam Roosevelt Shane Curtis Kaleb Julian|Althea Francine Jerelle Kaya Annette Leandra Rosie Chloe|Joseph Athanaze Shillingford Baron Charles Xavier|68 71 45 41 34 51
+Antigua and Barbuda|0.02262|St. John's:2|latam|English|cw|jm|Vivian Andy Curtly Devon Rahkeem Cejhae Gaston Miguel|Joella Priscilla Samantha Asha Shermain Heather Claudette Kaia|Joseph Francis Benjamin Richards Simon Roberts|80 83 45 41 34 50
+Saint Kitts and Nevis|0.01787|Basseterre:1|latam|English|cw|jm|Kim Jason Antoine Elquemedo Denzil Mark Lestrod Warren|Virginia Tameka Kimberly Hazel Meritzer Tishelle Amya Marcella|Collins Liburd Douglas Hanley Browne Williams|81 84 45 41 34 50
+Algeria|0.36575|Algiers:3;Oran:2;Constantine:1|africa|Arabic|fr|ar|Mohamed Yacine Sofiane Riyad Karim Islam Amine Rachid|Amina Yasmine Meriem Nesrine Lynda Fatima Sabrina Assia|Benali Bouzid Saadi Mansouri Brahimi Hamidi Meziane|59 61 58 45 52 38
+Tunisia|0.13087|Tunis:3;Sfax:1|africa|Arabic|fr|ar|Mohamed Wajdi Aymen Youssef Hatem Skander Nizar Seif|Ines Ons Mariem Rim Olfa Sonia Yosra Emna|Trabelsi Belhadj Jaziri Gharbi Mejri Chebbi Hammami|54 56 58 45 54 39
+Libya|0.11385|Tripoli:3;Benghazi:2|africa|Arabic|cw|ar|Ahmed Muftah Salem Faraj Osama Khaled Anas Moataz|Fatma Hajer Salwa Aisha Mabrouka Najla Reem Hana|Al-Werfalli Al-Misrati Al-Gharyani Bensaoud Zlitni Al-Mabrouk|60 63 58 45 56 41
+Sudan|0.20305|Khartoum:3;Port Sudan:1|africa|Arabic|cw|ar|Mohamed Osman Abubakr Mustafa Eltayeb Hisham Mutaz Siddig|Amna Alaa Rasha Hadeel Sara Ikhlas Safia Marwa|Osman Elhassan Abdalla Eltayeb Bashir Idris|40 45 58 45 61 50
+South Sudan|0.08301|Juba:2|africa|English|cw||Deng Garang Kuol Akol Majok Lual Bol Peter James John Wani Ladu|Achol Nyandeng Adut Awut Ayen Nyakim Mary Abuk Rebecca Keji Poni Alek|Deng Garang Lado Malual Gatluak Ajak Chol|40 45 58 45 60 57
+Somalia|0.10141|Mogadishu:3;Hargeisa:1|africa|Somali|cw||Abdi Mohamed Farah Yusuf Hassan Liban Guled Cabdi Mahad Ismail Bashir Warsame|Hodan Ayaan Fadumo Hibo Ifrah Sahra Amina Hawa Ladan Deqa Idil Nasteho|Warsame Farah Abdullahi Ali Jama Hersi Mohamud|40 45 58 45 64 57
+Djibouti|0.03162|Djibouti:2|africa|Somali|fr||Ayanleh Hassan Omar Moumin Abdourahman Ismail Houssein Djama Ali Youssouf|Zourah Fathia Hibo Kadra Roukia Hasna Amina Souad Deka Mariam|Guelleh Robleh Waiss Djama Bouh Aptidon|51 53 58 45 63 53
+Eritrea|0.03832|Asmara:2|africa|Tigrinya|cw|et|Zersenay Biniam Yonas Tekle Natnael Merhawi Daniel Filmon|Selam Mosana Winta Luwam Feven Nazret Semhar Danait|Tesfay Kidane Haile Ghebreyesus Tekle Berhane|40 45 58 45 62 51
+Uganda|0.20868|Kampala:3;Gulu:1|africa|English|cw||Joshua Moses Jacob Denis Okello Ssali Ivan Brian Kato Opio Mukasa Emmanuel|Stella Peruth Nakato Halimah Winnie Patience Babirye Sarah Apio Nansubuga Grace Phiona|Okello Mukasa Nsubuga Kiprotich Byaruhanga Ssempijja Otim|40 45 58 45 60 59
+Tanzania|0.27216|Dar es Salaam:3;Zanzibar City:3;Arusha:2|africa|Swahili|cw||Juma Hassan Emmanuel Baraka Rashid Hamisi Godfrey Joseph Said Alphonce Salum Frank|Neema Asha Zuhura Rehema Upendo Mwajuma Happiness Halima Zawadi Anna Saida Furaha|Mushi Massawe Mwakyusa Juma Kimaro Nyerere Shayo|40 45 58 45 62 63
+Rwanda|0.09399|Kigali:3|africa|Kinyarwanda|cw||Eric Claude Patrick Olivier Innocent Emmanuel Valens Yves Moise Kevin Thierry|Claudine Diane Aline Jeanne Ange Clarisse Solange Umutoni Keza Ineza Esperance Divine|Uwimana Mugisha Habimana Niyonzima Nshimiyimana Mukamana|40 45 58 45 60 61
+Burundi|0.07717|Bujumbura:2|africa|Kirundi|fr||Pierre Jean Venuste Saidi Fiston Cedric Olivier Pacifique Egide Dieudonne|Francine Ketty Aline Odette Belyse Nadine Chantal Consolate Diane Ange|Ndayizeye Niyonkuru Nkurunziza Hakizimana Ndikumana Irakoze|40 45 58 45 60 62
+DR Congo|0.32503|Kinshasa:4;Lubumbashi:2;Goma:2|africa|French|fr|fr|Dieumerci Chancel Cedric Patrick Yannick Tresor Junior Arsene|Fally Grace Bibiche Naomie Christelle Deborah Mamie Rachel|Kabongo Ilunga Mbuyi Tshibangu Mutombo Kalala Lukaku|40 45 58 45 58 64
+Republic of the Congo|0.0717|Brazzaville:2;Pointe-Noire:1|africa|French|fr|fr|Thievy Prince Delvin Christopher Francis Serge Guy Bienvenu|Natacha Prudence Carine Gracia Sylvie Prisca Mireille Armelle|Makosso Ngoma Mabiala Loemba Nganga Itoua|47 48 58 45 55 63
+Cameroon|0.16779|Douala:3;Yaounde:3|africa|French|fr|fr|Samuel Vincent Eric Rigobert Alexandre Martin Collins Clinton|Gaelle Ajara Francoise Nathalie Brenda Estelle Ngono Mireille|Mbarga Etoundi Fotso Kamga Nkoulou Njoya Tchoupo|41 45 58 45 54 58
+Gabon|0.06928|Libreville:2|africa|French|fr|fr|Pierre Mario Didier Anthony Denis Guelor Aaron Ulrich|Ruddy Audrey Pierrette Prisca Sandrine Nadege Carine Laure|Obame Ondo Nguema Moussavou Mba Ndong|66 68 58 45 54 60
+Equatorial Guinea|0.05225|Malabo:2|africa|Spanish|es|es|Emilio Iban Pablo Santiago Federico Carlos Jose Pedro|Genoveva Gloria Milagrosa Trinidad Concha Dolores Jade Ruth|Nsue Esono Ndong Mba Edu Bikoro|62 65 58 45 54 58
+Central African Republic|0.04901|Bangui:2|africa|Sango|fr|fr|Geoffrey Louis Foxi Hilaire Amos Eloge Cedric Trezor|Elisabeth Chloe Tania Judith Marie Brigitte Gloria Edith|Kondogbia Mabide Yangba Ngbokoto Zoumara Grebaye|40 45 58 45 57 57
+Chad|0.11283|N'Djamena:2|africa|Arabic|fr|ar|Mahamat Ali Idriss Casimir Moussa Abakar Ezechiel Japhet|Zara Haoua Achta Bibiro Hadje Fatime Khadidja Carine|Mahamat Djimasta Ngarta Ngaro Hissein Abakar|40 45 58 45 56 53
+Niger|0.12809|Niamey:2;Agadez:1|africa|Hausa|fr||Moussa Issoufou Abdoulaye Ibrahim Amadou Seydou Boubacar Hassane Omar Idrissa|Aichatou Hadiza Mariama Fati Ramatou Zeinabou Balkissa Rakia Salamatou Hawa|Maiga Issoufou Harouna Mahamadou Garba Oumarou|40 45 58 45 53 51
+Mali|0.13142|Bamako:3;Timbuktu:2|africa|French|fr||Moussa Amadou Seydou Ibrahim Adama Modibo Mamadou Cheick Boubacar Yves|Aminata Fatoumata Oumou Mariam Kadiatou Rokia Awa Djeneba Assa Nana|Traore Keita Diarra Coulibaly Toure Diallo Sissoko|40 45 58 45 50 51
+Burkina Faso|0.12419|Ouagadougou:3;Bobo-Dioulasso:1|africa|French|fr||Ibrahim Bertrand Aristide Issa Charles Alain Blaise Jonathan Hugues Moussa|Aminata Marthe Laurentine Awa Salimata Florence Mariam Rasmata Adele Fatou|Ouedraogo Sawadogo Kabore Zongo Compaore Traore Ilboudo|40 45 58 45 51 53
+Senegal|0.12976|Dakar:4;Saint-Louis:1|africa|French|fr||Mamadou Ousmane Sadio Cheikh Ibrahima Modou Pape Abdoulaye Moussa Lamine|Fatou Aminata Awa Mariama Ndeye Khady Aissatou Coumba Sokhna Astou|Diop Ndiaye Fall Sarr Gueye Faye Mbaye|43 45 58 45 47 51
+Gambia|0.03552|Banjul:2|africa|English|cw||Lamin Ebrima Modou Omar Musa Alieu Bakary Saikou Assan Yankuba|Fatou Isatou Awa Gina Mariama Jainaba Binta Kumba Haddy Sainabou|Jallow Ceesay Touray Jammeh Njie Sanneh|40 45 58 45 47 52
+Guinea-Bissau|0.03221|Bissau:1|africa|Portuguese|pt|pt|Mamadu Braima Carlos Domingos Augusto Bacar Amilcar Joao|Taciana Fatumata Maria Teresa Aissato Domingas Binta Carmen|Sanha Vieira Gomes Mane Djalo Ca|40 45 58 45 47 53
+Guinea|0.12181|Conakry:2|africa|French|fr||Mamadou Alpha Naby Ibrahima Sekou Mory Abdoulaye Amadou Thierno Ousmane|Fatoumata Mariama Aissatou Kadiatou Hadja Makale Oumou Aminata Binta Djenabou|Diallo Camara Bah Barry Sylla Conde Keita|47 49 58 45 48 54
+Sierra Leone|0.0651|Freetown:3;Bo:1|africa|English|cw||Mohamed Alhaji Ibrahim Foday Sorie Samuel Musa Abu Kei Santigie|Mariatu Isata Fatmata Hawa Adama Kadiatu Jeneba Finda Sia Zainab|Kamara Sesay Koroma Conteh Bangura Turay Kargbo|40 45 58 45 48 55
+Liberia|0.05113|Monrovia:3|africa|English|cw||George Emmanuel Prince Joseph James Francis Moses Varney Oliver Sam|Ellen Leymah Comfort Patience Musu Hawa Princess Garmai Kebbeh Martha|Johnson Weah Kollie Cooper Sirleaf Toe Flomo|40 45 58 45 48 56
+Ivory Coast|0.20478|Abidjan:4;Bouake:1|africa|French|fr||Didier Yaya Serge Wilfried Seydou Franck Kouadio Ismael Koffi Arouna|Marie-Josee Murielle Awa Aya Affoue Adjoua Ruth Fatou Akissi Nadege|Kouassi Kone Kouame Ouattara Yao Toure Koffi|47 49 58 45 50 56
+Togo|0.06957|Lome:2|africa|French|fr||Emmanuel Kossi Komlan Kodjo Yao Floyd Alaixys Koffi Edem Mensah|Afi Akouvi Ayele Claire Adjoa Essi Mawuli Kafui Dede Akossiwa|Agbeko Lawson Mensah Amegah Adjei Tchalla|40 45 58 45 52 56
+Benin|0.10528|Cotonou:2;Porto-Novo:1|africa|French|fr||Stephane Razak Rodrigue Sessi Cedric Khaled Codjo Steve Jodel Romuald|Angelique Odile Noelie Afiavi Rosine Reine Sena Pelagie Nadia Huguette|Hounsou Ahouansou Dossou Adjovi Agossa Zinsou|40 45 58 45 52 56
+Cape Verde|0.0246|Praia:2;Mindelo:1|africa|Portuguese|pt|pt|Ryan Nelson Heldon Jorge Djaniny Vozinha Kelvin Ivan|Cesaria Mayra Sara Lura Eliane Carla Nancy Ivanilda|Tavares Mendes Lopes Monteiro Evora Fortes Gomes|57 59 58 45 45 51
+Sao Tome and Principe|0.01666|Sao Tome:1|africa|Portuguese|pt|pt|Luis Jordao Harramiz Carlos Faustino Marcos Gika Ricardo|Alda Conceicao Celma Olinda Gorete Naide Lecabela Tania|Neto Trovoada Carvalho Ceita Pires Braganca|49 51 58 45 53 60
+Mauritania|0.06047|Nouakchott:2|africa|Arabic|fr|ar|Mohamed Sidi Cheikh Aboubakar Ely Moctar Ismael Khalil|Mariem Aminetou Fatimetou Dimi Malouma Zeinebou Salka Lalla|Mbareck Diagana Abeid Lemrabott Sow Kane|44 46 58 45 47 49
+Angola|0.23815|Luanda:3;Huambo:1|africa|Portuguese|pt|pt|Jose Manuel Mateus Joao Domingos Gelson Bastos Adilson|Teresa Luisa Isabel Leila Domingas Yola Ana Marcelina|Santos Domingos Neto Manuel Cardoso Quissanga Lopes|49 51 58 45 55 66
+Zambia|0.12737|Lusaka:3;Livingstone:2|africa|English|cw||Chanda Mwansa Kalusha Fashion Patson Kennedy Mutale Emmanuel Bwalya Stoppila|Barbra Racheal Mutinta Chileshe Natasha Thandiwe Mulenga Precious Luyando Esther|Banda Phiri Mwale Tembo Mulenga Zulu Bwalya|40 45 58 45 59 70
+Zimbabwe|0.12647|Harare:3;Bulawayo:2|africa|English|cw||Tendai Tatenda Tinashe Farai Knowledge Blessing Takudzwa Kudakwashe Tafadzwa Simba|Rudo Chipo Tsitsi Nyasha Rutendo Kirsty Tariro Ropafadzo Vimbai Nokuthula|Moyo Ncube Sibanda Dube Ndlovu Chigumbura Mutasa|45 47 58 45 60 71
+Malawi|0.11122|Lilongwe:2;Blantyre:2|africa|Chichewa|cw||Chimwemwe Blessings Limbani Mphatso Yamikani Gabadinho Dalitso Kondwani Wongani Peter|Temwa Chikondi Thoko Tiyamike Tadala Memory Alinafe Fatsani Chisomo Mercy|Banda Phiri Mhango Chirwa Nyirenda Kachale Gondwe|40 45 58 45 61 69
+Mozambique|0.14986|Maputo:3;Beira:1|africa|Portuguese|pt|pt|Eduardo Armando Alberto Edson Tico Mia Reinildo Clesio|Maria Graca Lurdes Paulina Lina Noemia Celeste Alcinda|Mondlane Machel Chissano Sitoe Cossa Langa Mabunda|40 45 58 45 61 74
+Namibia|0.0563|Windhoek:3;Swakopmund:1|africa|English|cw|za|Frankie Peter Johannes Ananias Helao Simon Deon Tangeni|Christine Beatrice Ndapewa Hilma Helalia Selma Johanna Agnes|Shikongo Nangolo Amupanda Shilongo Hamutenya Beukes|55 57 58 45 56 73
+Botswana|0.06611|Gaborone:3;Francistown:1|africa|Setswana|cw|za|Kabelo Thabo Tebogo Mogogi Letsile Isaac Tumelo Kagiso|Amantle Kgosi Boitumelo Lesego Mpule Naledi Onalenna Goitseone|Seretse Molefe Kgosi Moeti Tau Modise Mosweu|64 67 58 45 59 74
+Eswatini|0.0337|Mbabane:1|africa|Swazi|cw|za|Sibusiso Mandla Musa Sabelo Bongani Sandile Mfanafikile Themba|Nomcebo Lungile Temalangeni Nokwanda Zanele Phindile Sibonelo Hlobisile|Dlamini Nkosi Simelane Mamba Maseko Shongwe|53 55 58 45 60 76
+Lesotho|0.03311|Maseru:2|africa|Sesotho|cw|za|Thabo Tau Tseko Lebohang Khotso Motlalepula Teboho Retselisitsoe|Lineo Palesa Mamello Khahliso Mpho Refiloe Nthabiseng Limpho|Mokoena Mosisili Molapo Letsie Thabane Ramaili|40 45 58 45 59 77
+Madagascar|0.13893|Antananarivo:3;Toamasina:1|africa|Malagasy|fr||Hery Rivo Andry Faniry Tojo Njaka Mamy Solofo Lalaina Tahina|Voahangy Haja Miora Nirina Onja Fara Lova Soa Hanta Tiana|Rakoto Rabe Randria Rasoa Razafy Ravelo|40 45 58 45 65 71
+Mauritius|0.05506|Port Louis:2|africa|Mauritian Creole|uk||Rajesh Kevin Vikash Jean-Marc Akash Yannick Imran Stephan Ravin Olivier|Anjali Marie Priya Noemi Shabneez Kate Vanessa Yashna Sandrine Meera|Ramgoolam Bhunjun Seegobin Lagesse Jugnauth Dookun Perrine|71 74 58 45 67 72
+Seychelles|0.02108|Victoria:2|africa|Seychellois Creole|cw|fr|Danny Kevin Roy Patrick Jean-Paul Wavel Andrew Barry|Sandra Marie Lissa Felicity Natasha Joanna Shantana Audrey|Payet Hoareau Camille Ramkalawan Morel Esparon|77 80 58 45 67 63
+Comoros|0.0235|Moroni:1|africa|Comorian|fr|ar|Said Ali Fardou Faiz Youssouf Nadjim Ahmed Chaker|Anturia Zahara Moinaecha Echati Sitti Nadia Halima Fatima|Abdou Mohamed Said Soilihi Mchangama Bacar|41 45 58 45 63 67
+North Korea|0.34643|Pyongyang:4;Hamhung:2;Chongjin:1;Wonsan:1|asia|Korean|cn|kr|Chol-su Yong-ho Kwang-myong Chol-min Myong-guk Il-guk Song-chol Nam-chol|Kum-hui Un-ju Yong-mi Sol-ju Hyang-mi Un-hui Kyong-hui Ok-ju|Kim Ri Pak Choe Jong Han Ryang|40 45 46 42 87 36
+Taiwan|0.31585|Taipei:4;Kaohsiung:2;Tainan:1|asia|Mandarin|cn|zh|Chih-ming Chun-hung Wei-lun Kuan-yu Chia-hao Yu-hsuan Tzu-wei Po-han|Shu-fen Ya-ting Mei-ling Yi-chun Hsin-yi Chia-ying Pei-shan Yu-ting|Chen Lin Huang Chang Wu Tsai Hsu|86 89 46 42 85 46
+Malaysia|0.24545|Kuala Lumpur:4;George Town:2;Kota Kinabalu:1|asia|Malay|cw||Ahmad Amir Farid Wei-Jie Hafiz Kumar Azlan Danish Jun-Kit Faiz Haziq Ravi|Nurul Siti Mei-Ling Aisyah Farah Priya Xin-Yi Izzati Shalini Nadia Hui-Wen Sofea|Abdullah Ismail Tan Lim Rahman Wong Subramaniam Hassan|70 73 46 42 81 57
+Myanmar|0.18576|Yangon:3;Mandalay:3|asia|Burmese|cw||Aung Kyaw Zaw Min Htet Thant Ko Myo Naing Phyo Ye Soe|Khin Su Thida Phyu-Phyu Hnin Nandar Moe Zin Yamin Aye|Win Oo Htun Lwin Tun Naing Thein|40 45 46 42 78 48
+Cambodia|0.09807|Phnom Penh:3;Siem Reap:3|asia|Khmer|cw||Sok Dara Vuthy Rith Samnang Sophal Piseth Bunthoeun Kosal Veasna|Sreymom Bopha Chanthy Sophea Kunthea Sreyneang Rachana Maly Theary Phalla|Chea Sok Kim Heng Chhay Prak Ouk|46 48 46 42 80 53
+Laos|0.05812|Vientiane:2;Luang Prabang:2|asia|Lao|cw||Bounmy Khamphet Somphone Vilay Soulivong Phonesavanh Anousone Kham Sengdao Thongchanh|Manivanh Noy Keo Phonethip Latsamy Bouavanh Chansouk Dalavanh Vansy Souksavanh|Phommachanh Vongsa Souvannavong Sisoulith Inthavong Chanthavong|44 46 46 42 80 49
+Brunei|0.0297|Bandar Seri Begawan:2|asia|Malay|cw||Azim Hakeem Adi Faiq Hazwan Rahman Nazirul Azri Mateen Zulkifli|Nur Amirah Hazirah Rabiatul Adibah Izzah Syazana Hafizah Maziah Wardina|Sulaiman Omar Yusof Salleh Metussin Matali|87 90 46 42 83 57
+Timor-Leste|0.02384|Dili:2|asia|Tetum|pt|pt|Xanana Augusto Francisco Nelio Domingos Mariano Celestino Ramos|Rosa Domingas Olandina Maria Milena Fatima Adelia Filomena|Soares Lobato Ximenes Belo Guterres Amaral|40 45 46 42 86 65
+Mongolia|0.04593|Ulaanbaatar:3;Erdenet:1|asia|Mongolian|ru||Batbayar Ganbold Temuulen Enkhbat Otgonbayar Munkh-Erdene Tuvshin Bilguun Altan Sukhbat|Oyunaa Sarangerel Bolormaa Nomin Enkhjin Anu Altantsetseg Solongo Munkhzul Khulan|Dorj Batsukh Purev Tserendorj Davaa Gantulga|60 62 46 42 81 31
+Nepal|0.12703|Kathmandu:4;Pokhara:2|asia|Nepali|cw|in|Bikash Prakash Suman Rajesh Pasang Dipendra Nabin Sandeep|Sita Anuradha Sabina Pramila Laxmi Manisha Sarita Asmita|Shrestha Gurung Tamang Thapa Sherpa Adhikari Rai|40 45 46 42 75 43
+Bhutan|0.02117|Thimphu:2|asia|Dzongkha|cw||Karma Tshering Jigme Dorji Kinley Sonam Ugyen Chencho Namgay Tandin|Pema Deki Choden Yangchen Kezang Dechen Tshomo Sangay Wangmo Lhamo|Wangchuk Dorji Penjor Wangdi Tenzin Gyeltshen|53 55 46 42 76 44
+Sri Lanka|0.12502|Colombo:3;Kandy:2;Jaffna:1|asia|Sinhala|cw||Kumar Chaminda Nuwan Sanath Lasith Dinesh Pradeep Arjuna Mahesh Ruwan Suresh Asanka|Dilhani Chandrika Nadeesha Sanduni Yasodha Kumari Ishara Anusha Priyanka Chamari Tharushi Malini|Perera Fernando Silva Jayawardena Bandara Sivakumar Mendis|53 55 46 42 74 55
+Maldives|0.02301|Male:3|asia|Dhivehi|cw||Ali Ibrahim Hussain Ahmed Ismail Moosa Shifan Azim Nasheed Hamza|Aminath Mariyam Fathimath Aishath Shaufa Khadeeja Hawwa Shifa Zeenath Raufa|Rasheed Naseer Shareef Waheed Didi Manik|72 74 46 42 72 58
+Afghanistan|0.14459|Kabul:4;Herat:2;Kandahar:3|asia|Dari|cw||Ahmad Rashid Farhad Najib Hamid Zabi Rohullah Mirwais Habib Omid Aziz Jawad|Farida Zohra Shabnam Parwana Laila Nilofar Mina Soraya Malalai Zarghona Roya Palwasha|Ahmadi Karimi Noori Rahimi Stanekzai Hotak Sharifi|40 45 46 42 70 40
+Iran|0.3453|Tehran:4;Isfahan:3;Shiraz:2;Mashhad:2;Tabriz:2|mideast|Persian|cw||Amir Reza Hossein Mehdi Ali Dariush Kourosh Babak Farhad Saeed Arash Navid|Zahra Maryam Shirin Nasrin Parisa Leila Azadeh Mahsa Niloufar Fatemeh Sara Golnaz|Hosseini Ahmadi Mohammadi Karimi Rezaei Moradi Jafari|58 60 42 45 66 39
+Iraq|0.22058|Baghdad:4;Basra:3;Mosul:3;Erbil:2|mideast|Arabic|cw|ar|Ali Hussein Younis Mustafa Haider Ahmed Karrar Bashar|Zainab Noor Nadia Shaimaa Duaa Rasha Hiba Marwa|Al-Jubouri Al-Tikriti Hassan Al-Saadi Kadhim Al-Bayati|59 61 42 45 64 40
+Syria|0.10621|Damascus:4;Aleppo:3;Homs:2|mideast|Arabic|cw|ar|Omar Firas Mahmoud Yasser Anas Bassel Kinan Hadi|Rima Nour Sulafa Hala Ghada Yusra Lama Rasha|Haddad Khoury Al-Masri Hamwi Darwish Shami Halabi|40 45 42 45 62 39
+Jordan|0.08806|Amman:3;Aqaba:1|mideast|Arabic|cw|ar|Mousa Yazan Ahmad Laith Hussein Zaid Baha Amer|Rania Haya Dana Hala Tala Rawan Farah Abeer|Al-Majali Haddad Al-Tamari Obeidat Khatib Zoubi|57 59 42 45 61 42
+Palestine|0.05107|Gaza City:4;Ramallah:2;Bethlehem:3|mideast|Arabic|cw|ar|Mahmoud Yousef Khaled Mohammed Odai Marwan Basel Ibrahim|Hanan Suad Nour Rula Shireen Samah Aya Lina|Barghouti Darwish Khalidi Al-Masri Nasser Shaheen Awad|52 54 42 45 61 41
+Kuwait|0.11487|Kuwait City:3|mideast|Arabic|cw|ar|Jassim Bader Fahad Abdulaziz Nasser Yousef Mubarak Talal|Shaikha Fajer Dalal Noura Hessa Munira Latifa Anfal|Al-Sabah Al-Mutairi Al-Enezi Al-Rashidi Al-Ajmi Al-Kandari|87 90 42 45 65 43
+Qatar|0.13011|Doha:4|mideast|Arabic|cw|ar|Hamad Akram Hassan Almoez Khalifa Nasser Mutaz Abdulla|Moza Al-Anoud Sara Noor Maryam Hind Buthaina Dana|Al-Thani Al-Marri Al-Kuwari Al-Sulaiti Al-Emadi Al-Naimi|99 102 42 45 66 45
+Bahrain|0.0537|Manama:3|mideast|Arabic|cw|ar|Isa Salman Hamad Ali Abdulla Mohamed Yousif Komail|Sabeeka Fatema Ruqaya Maryam Zainab Noora Shaikha Amal|Al-Khalifa Al-Doseri Al-Hashimi Marhoon Al-Aradi Fardan|85 88 42 45 65 44
+Oman|0.09204|Muscat:3;Salalah:1|mideast|Arabic|cw|ar|Qaboos Ali Said Ahmed Badr Salim Khamis Haitham|Shamsa Buthaina Aisha Maryam Jokha Asma Mazoon Thuraya|Al-Busaidi Al-Habsi Al-Balushi Al-Harthi Al-Maskari Al-Rawahi|80 83 42 45 67 48
+Yemen|0.14167|Sanaa:3;Aden:2|mideast|Arabic|cw|ar|Ali Abdullah Saleh Nasser Hamid Naseem Mohsen Fuad|Tawakkol Nadia Bushra Arwa Sabah Amat Balqis Samia|Al-Sanaani Al-Hamdani Saleh Al-Ahmar Al-Yafai Al-Hakimi|40 45 42 45 64 52
+Kazakhstan|0.17986|Almaty:3;Astana:3|asia|Kazakh|ru||Nursultan Daulet Gennady Dinmukhamed Yerlan Alikhan Askar Marat Timur Arman Sanzhar Kanat|Aigerim Dinara Aliya Zarina Madina Aruzhan Gulnara Saltanat Kamila Assel Zhanna Tomiris|Akhmetov Omarov Ospanov Kim Suleimenov Iskakov|72 75 46 42 72 32
+Uzbekistan|0.16675|Tashkent:3;Samarkand:3|asia|Uzbek|ru||Islom Jasur Rustam Sherzod Bobur Otabek Aziz Farrukh Timur Ulugbek Jahongir Sardor|Dilnoza Nilufar Zulfiya Malika Gulnora Shahnoza Nodira Kamola Feruza Lola Madina Umida|Karimov Rakhimov Yusupov Saidov Tashkentov Umarov|52 54 46 42 70 36
+Kyrgyzstan|0.05588|Bishkek:2;Osh:1|asia|Kyrgyz|ru||Azamat Bakyt Nurlan Almaz Ulan Maksat Temir Chingiz Ruslan Emil|Aizada Cholpon Aisuluu Jamila Gulzat Meerim Nurgul Begimai Aigul Altynai|Asanov Bekov Toktogulov Usenov Abdyldaev Mamytov|44 46 46 42 72 35
+Tajikistan|0.06507|Dushanbe:2;Khujand:1|asia|Tajik|ru||Firuz Rustam Daler Jamshed Dilshod Alijon Farhod Parviz Sorbon Bakhtiyor|Zarina Mavzuna Nigora Shahlo Manizha Farzona Parvina Tahmina Gulchehra Sitora|Rahmonov Nazarov Sharipov Saidov Boboev Davlatov|40 45 46 42 71 37
+Turkmenistan|0.06875|Ashgabat:2|asia|Turkmen|ru||Serdar Merdan Batyr Dovlet Arslan Maksat Rahim Oguz Myrat Yhlas|Ogulsapar Maral Aynur Gozel Jennet Bahar Sona Altyn Leyla Guljan|Annayev Orazov Durdyev Atayev Amanov Berdiev|58 61 46 42 68 37
+Papua New Guinea|0.07393|Port Moresby:3;Lae:1|oceania|Tok Pisin|cw||David Michael John Justin Kila Assad Steven Dika Vagi Ryan|Grace Ruth Rellie Kopi Toea Rutha Veronica Dorcas Geua Martha|Kila Wai Namah Toua Pala Kaupa Vele|49 51 38 62 92 65
+Fiji|0.02426|Suva:3;Nadi:2|oceania|Fijian|cw||Jerry Osea Waisale Semi Ratu Ravinesh Vijay Josua Viliame Roy Ajay Sunil|Mere Litia Salote Ana Priya Asinate Shalini Kelera Vani Unaisi Roshni Adi|Tuwai Kumar Singh Rabuka Radradra Prasad Serevi|60 62 38 62 101 71
+Solomon Islands|0.01974|Honiara:2|oceania|Pijin|cw||Benjamin Joses Henry Gagame Manasseh Rick Peter Jeremiah Nelson Clay|Millicent Sharon Mary Jemimah Jenly Ella Dorothy Rose Afu Naomi|Totori Feni Sogavare Wale Maelanga Tanito|42 45 38 62 96 66
+Vanuatu|0.01591|Port Vila:2|oceania|Bislama|cw||Jean Joe Nalin Patrick Kensy Bong Ralph Willie Moses Edwin|Hilda Loriana Miller Leah Marie Rachel Selina Votausi Anna Julie|Kalsakau Natapei Kaltak Tari Masauvakalo Regenvanu|53 55 38 62 98 71
+Samoa|0.01483|Apia:2|oceania|Samoan|cw||Sione Tuilagi Brian Falaniko Manu Iosefa Tavita Ioane Tupou Peni|Sina Fiame Leilani Moana Ele Lupe Tina Losa Masina Penina|Tuilagi Lealaiauloto Fa'asavalu Leota Schuster Tamasese|57 59 38 62 4 68
+Tonga|0.01306|Nuku'alofa:2|oceania|Tongan|cw||Sione Tevita Pita Semisi Siale Viliami Taniela Mateo Finau Sitiveni|Mele Salote Ana Sela Lupe Ofa Seini Kalolaine Losaline Pilolevu|Taufa Fifita Tupou Vunipola Taufahema Kioa|59 62 38 62 3 73
+Kiribati|0.01284|South Tarawa:1|oceania|Gilbertese|cw||David Tioti Anote Taneti Nooa Kaimauri Timon Ruben Tebwe Ioane|Tarataake Kaotitaake Tangaroa Maere Teima Tekinati Nei Terubea Ruta Rina|Katoatau Tong Maamau Takoto Tebao Teannaki|45 46 38 62 99 59
+Tuvalu|0.01059|Funafuti:1|oceania|Tuvaluan|cw||Etimoni Karalo Tavau Enele Okilani Tausau Kausea Saulo Alopua Manaui|Asenate Teimana Pelenike Lapule Selina Losa Tapugao Sina Malia Fakaala|Sopoaga Teii Maibuca Tinilau Natano Ielemia|60 62 38 62 101 65
+Nauru|0.01095|Yaren:1|oceania|Nauruan|cw||Marcus Itte Yukio Elson Ika Tyrone Aiden Baron Lionel Ludwig|Charisma Nancy Liebon Reanna Maximina Sheeva Kiana Angelita Lola Bernice|Stephen Detenamo Harris Adeang Brechtefeld Keke|73 76 38 62 98 60
+Palau|0.01134|Koror:1|oceania|Palauan|us||Surangel Rodman Tommy Thomas Kuniwo Johnson Elias Jesse Noel Adrian|Dirngulbai Valerie Florence Amber Marina Osisang Yuri Faustina Sandra Bilung|Remengesau Whipps Nakamura Teriong Ngiraked Rubasch|75 78 38 62 89 56
+Micronesia|0.01289|Weno:1|oceania|Chuukese|us||Manuel John Peter Tosiwo Emanuel Wesley Redley Jack Myron Kino|Elaine Larissa Yolanda Debra Misko Kerlin Tasha Merlina Jane Sinter|Mori Nakayama Christian Killion Simina Panuelo|54 56 38 62 94 56
+Marshall Islands|0.01163|Majuro:1|oceania|Marshallese|us||David Anton Amata Litokwa Kessai Phillip Jefferson Haley Rubon Giordan|Kathy Hilda Darlene Neimon Angela Amber Mattlan Selina Hemity Biram|Heine Note Kabua Nemra Zedkaia Loeak|62 65 38 62 99 56
+Czechia|0.59977|Prague:5;Brno:2;Ostrava:1|europe|Czech|ru|pl|Jan Petr Tomas Jakub Martin Ondrej Vojtech Lukas|Tereza Lucie Katerina Eliska Barbora Petra Adela Klara|Jelinek Dvorak Marek Benes Kucera Prochazka Pospisil|86 89 32 32 56 30
+Slovakia|0.33299|Bratislava:3;Kosice:1|europe|Slovak|ru|pl|Marek Peter Juraj Milan Samuel Matus Jozef Andrej|Zuzana Lucia Katarina Dominika Nikola Simona Viktoria Petra|Kovac Horvath Varga Toth Balaz Molnar|82 85 32 32 57 31
+Hungary|0.47056|Budapest:4;Debrecen:1|europe|Hungarian|ru||Bence Mate Laszlo Gabor Istvan Zoltan Adam Peter Balazs Attila Tamas Levente|Anna Zsofia Eszter Katalin Reka Hanna Judit Eva Dora Boglarka Ildiko Nora|Nagy Kovacs Toth Szabo Horvath Varga Kiss|80 83 32 32 57 32
+Romania|0.69781|Bucharest:4;Cluj-Napoca:2;Timisoara:2|europe|Romanian|ru||Andrei Mihai Alexandru Stefan Ion Cristian Radu Bogdan Vlad Gheorghe Florin Matei|Maria Ioana Elena Andreea Simona Ana Alina Gabriela Raluca Daria Mihaela Larisa|Popescu Ionescu Popa Radu Dumitru Stan Munteanu|77 80 32 32 58 33
+Bulgaria|0.3165|Sofia:3;Plovdiv:2;Varna:1|europe|Bulgarian|ru||Georgi Ivan Dimitar Hristo Nikolay Petar Stoyan Kaloyan Martin Boris Plamen Todor|Maria Elena Desislava Ivanka Viktoria Tsvetana Gergana Yoana Stefka Nadezhda Kalina Rositsa|Ivanov Dimitrov Petrov Georgiev Stoyanov Kolev|75 78 32 32 58 35
+Moldova|0.13137|Chisinau:2|europe|Romanian|ru||Ion Vasile Andrei Mihai Sergiu Alexandru Igor Artur Radu Denis Victor Nicolae|Maria Natalia Doina Cristina Maia Ana Tatiana Olga Daniela Aliona Elena Irina|Rusu Ceban Munteanu Ciobanu Lungu Popa Cojocaru|62 65 32 32 59 32
+Belarus|0.32773|Minsk:3;Brest:1|europe|Belarusian|ru|ru|Aliaksandr Dzmitry Maksim Siarhei Vitali Yauhen Andrei Ivan|Sviatlana Volha Aryna Darya Maryia Hanna Nastassia Viktoryia|Kavalchuk Zhuk Novik Melnik Kravets Bondar|65 67 32 32 59 28
+Lithuania|0.23069|Vilnius:3;Kaunas:1|europe|Lithuanian|ru||Jonas Mantas Lukas Tomas Arvydas Domantas Darius Rokas Vytautas Gintaras Paulius Matas|Ruta Egle Gabija Ieva Austeja Laura Dalia Rasa Migle Ugne Greta Jurgita|Kazlauskas Petrauskas Jankauskas Butkus Stankevicius Balcius|84 87 32 32 58 27
+Latvia|0.1587|Riga:3;Daugavpils:1|europe|Latvian|ru||Janis Andris Martins Kristaps Edgars Juris Artis Roberts Valdis Raimonds Toms Peteris|Anna Liga Ilze Laura Kristine Elina Anete Dace Inese Zane Marta Baiba|Berzins Kalnins Ozols Liepins Krumins Balodis|81 84 32 32 58 26
+Estonia|0.14499|Tallinn:3;Tartu:1|europe|Estonian|no||Rasmus Martin Markus Kristjan Ott Tanel Siim Madis Priit Jaan Karl Mart|Kertu Liis Maarja Kadri Anett Triin Kaia Piret Laura Helena Liisa Merike|Tamm Saar Sepp Magi Kask Kukk Rebane|85 88 32 32 59 25
+Slovenia|0.20055|Ljubljana:3;Maribor:1|europe|Slovenian|ru||Luka Jan Matej Anze Goran Primoz Tadej Marko Ziga Jure Miha Rok|Ana Tina Maja Petra Nika Eva Spela Ilka Janja Katja Mojca Zala|Novak Horvat Kovacic Krajnc Zupan Potocnik Kos|86 90 32 32 56 32
+Croatia|0.25424|Zagreb:3;Split:3;Dubrovnik:3|europe|Croatian|ru||Luka Ivan Marko Ante Josip Mateo Ivica Domagoj Zvonimir Dino Tomislav Mario|Ana Marija Ivana Petra Lucija Janica Blanka Sara Mia Nikolina Dora Katarina|Horvat Kovacevic Babic Maric Juric Novak Kovacic|81 84 32 32 56 34
+Bosnia and Herzegovina|0.165|Sarajevo:4;Mostar:2|europe|Bosnian|ru||Edin Amar Mirza Emir Haris Dino Miralem Damir Sead Marko Nedim Adnan|Amina Lejla Emina Selma Jasmina Aida Merima Ivana Azra Lamija Sanela Dragana|Hadzic Begic Kovacevic Delic Hodzic Maric|66 68 32 32 56 34
+Serbia|0.29592|Belgrade:4;Novi Sad:2|europe|Serbian|ru||Novak Marko Nikola Stefan Milos Aleksandar Dusan Vladimir Nemanja Luka Bogdan Dejan|Jelena Ana Milica Ivana Jovana Tijana Marija Dragana Teodora Sanja Katarina Vesna|Jovanovic Petrovic Nikolic Markovic Djordjevic Ilic|71 74 32 32 57 33
+Montenegro|0.06465|Podgorica:2;Kotor:1|europe|Montenegrin|ru||Stefan Nikola Marko Luka Vuk Danilo Petar Stevan Mirko Balsa|Milena Jovanka Ana Danka Katarina Marija Bojana Jelena Andjela Ksenija|Popovic Vucinic Radulovic Vukovic Savicevic Perovic|71 74 32 32 57 35
+Kosovo|0.10187|Pristina:2;Prizren:1|europe|Albanian|ru|alb|Arber Valon Milot Granit Besnik Lirim Ilir Kushtrim|Majlinda Rita Dua Nora Arta Blerta Vjosa Teuta|Krasniqi Gashi Berisha Hoxha Shala Kelmendi|61 63 32 32 57 35
+North Macedonia|0.11664|Skopje:3;Ohrid:1|europe|Macedonian|ru||Goran Aleksandar Darko Stefan Eljif Kiril Nikola Boban Filip Igor|Elena Marija Biljana Ana Kristina Tamara Sara Vesna Ivana Simona|Stojanovski Trajkovski Petrovski Dimitrov Ristovski Pandev|67 69 32 32 57 35
+Albania|0.14164|Tirana:3;Durres:1|europe|Albanian|ru|alb|Ardit Elseid Erion Lorik Armando Gentian Ermal Klodian|Elina Inva Ornela Ermonela Elhaida Mirela Eda Jonida|Hoxha Shehu Leka Dervishi Gjoni Prifti Kola|68 70 32 32 57 35
+Georgia|0.18386|Tbilisi:3;Batumi:2|europe|Georgian|ru||Giorgi Davit Luka Irakli Levan Nika Zurab Tornike Lasha Vakhtang Sandro Shota|Nino Mariam Ana Tamar Ketevan Salome Eka Natia Sopho Lika Khatia Elene|Beridze Kapanadze Gelashvili Lomidze Maisuradze Kvaratskhelia|65 67 32 32 63 35
+Armenia|0.15519|Yerevan:3;Gyumri:1|europe|Armenian|ru||Tigran Hayk Armen Levon Gevorg Aram Vahan Narek Henrikh Artur Davit Garik|Anahit Ani Mariam Lilit Nare Hasmik Gayane Sona Arpi Tatev Sirusho Karine|Sargsyan Grigoryan Harutyunyan Petrosyan Hakobyan Mkhitaryan|65 68 32 32 64 36
+Azerbaijan|0.34299|Baku:4;Ganja:1|europe|Azerbaijani|ru||Elchin Rashad Vugar Teimour Farid Orkhan Tural Emin Ramil Kamran Anar Samir|Aysel Gunay Leyla Sevda Nigar Aygun Narmin Zuleykha Lala Sabina Konul Fidan|Aliyev Mammadov Huseynov Hasanov Guliyev Abbasov|63 65 32 32 65 36`;
+const FAME=[0,1,2,4,8,24],PLACE_ECON={};
+for(const line of PLACES.trim().split("\n")){
+  const [name,odds,cities,region,lang,sys,bank,boys,girls,last,econ]=line.split("|"),list=cities.split(";").map(x=>x.split(":"));
+  let c=WORLDS[0].countries.find(x=>x[0]===name);
+  if(!c){
+    c=[name,[],boys.split(" "),girls.split(" "),last.split(" "),region];WORLDS[0].countries.push(c);
+    PLACE_ECON[name]={sys,bank,econ:[lang,...econ.split(" ").map(Number)]};
+  }
+  c[1]=list.map(x=>x[0]);c[6]=+odds;c[7]=list.map(x=>FAME[x[1]]);
+}
+function weighted(list,odds){let r=Math.random()*odds.reduce((a,b)=>a+b,0);for(let i=0;i<list.length;i++){r-=odds[i];if(r<0)return list[i];}return list[list.length-1];}
+// Worlds without odds of their own pick evenly.
+const drawCountry=w=>w.countries.every(c=>c[6])?weighted(w.countries,w.countries.map(c=>c[6])):pick(w.countries);
+const drawCity=c=>c[7]?weighted(c[1],c[7]):pick(c[1]);
+// What a place was called at the time: [first year, last year, name, kind]. kind 1: only the name changed. kind 2: a handover.
+const ERAS={};
+const era=(names,...e)=>names.split("|").forEach(n=>ERAS[n]=e);
+era("Russia|Ukraine|Belarus|Georgia|Armenia|Azerbaijan|Kazakhstan|Uzbekistan|Turkmenistan|Tajikistan|Kyrgyzstan",[1922,1991,"Soviet Union"]);
+era("Lithuania|Latvia|Estonia|Moldova",[1940,1991,"Soviet Union"]);
+era("Ukraine/Lviv|Belarus/Brest",[1922,1939,"Poland"],[1940,1991,"Soviet Union"]);
+era("Slovenia|Croatia",[1929,1991,"Yugoslavia"]);era("Bosnia and Herzegovina",[1929,1991,"Yugoslavia"]);
+era("North Macedonia",[1929,1991,"Yugoslavia"],[1992,2018,"Macedonia",1]);
+era("Serbia|Montenegro",[1929,2002,"Yugoslavia"],[2003,2005,"Serbia and Montenegro"]);
+era("Kosovo",[1929,2002,"Yugoslavia"],[2003,2005,"Serbia and Montenegro"],[2006,2007,"Serbia"]);
+era("Czechia",[1945,1992,"Czechoslovakia"],[1993,2015,"Czech Republic",1]);era("Slovakia",[1945,1992,"Czechoslovakia"]);
+era("Germany",[1949,1990,"West Germany"]);era("Germany/Leipzig|Germany/Dresden",[1949,1990,"East Germany"]);
+era("Yemen/Sanaa",[1962,1989,"North Yemen"]);era("Yemen/Aden",[1967,1989,"South Yemen"]);
+era("South Sudan",[1956,2010,"Sudan"]);era("Eritrea",[1952,1992,"Ethiopia"]);era("Namibia",[1915,1989,"South West Africa"]);
+era("Timor-Leste",[1975,2001,"East Timor"]);era("Palau",[1947,1994,"Trust Territory of the Pacific Islands"]);
+era("Micronesia|Marshall Islands",[1947,1986,"Trust Territory of the Pacific Islands"]);
+era("Zimbabwe",[1965,1979,"Rhodesia"]);era("Vanuatu",[1906,1979,"New Hebrides"]);era("DR Congo",[1971,1996,"Zaire",1]);
+era("Myanmar",[1948,1988,"Burma",1]);era("Eswatini",[1968,2017,"Swaziland",1]);era("Burkina Faso",[1960,1983,"Upper Volta",1]);
+era("China/Hong Kong",[1900,1996,"a British territory",2]);era("China/Macau",[1900,1999,"a Portuguese territory",2]);
+const eraOf=(cn,city,y)=>(ERAS[cn+"/"+city]||ERAS[cn]||[]).find(e=>y>=e[0]&&y<=e[1]);
+const landAt=(cn,city,y)=>(eraOf(cn,city,y)||[])[2]||cn;
+// L.country always keeps the present-day name, which everything else looks up. This is only for showing.
+function landOf(L,year=L.year){return L.world==="prime"?landAt(L.country,L.city,year):L.country;}
+function newLand(L){
+  const was=eraOf(L.country,L.city,L.year-1),now=landOf(L);if(!was||was[2]===now)return;
+  const T=plc(L.city),the=n=>/^(Soviet|Czech R|Trust)/.test(n)?"the "+n:n;
+  lg(L,"History: "+(was[3]===2?T+" is part of "+now+" now. The flags changed overnight. The bus didn't.":was[3]===1?cap1(the(was[2]))+" is called "+the(now)+" now. The post still arrives.":T+" was in "+the(was[2])+" last year. This year it's in "+the(now)+". You haven't moved."));
+}
+
 // The names are all made up. [name, country, tier 1-5, yearly cost in US dollars (rough)]
 const COLLEGES=[
 ["Crimson Yard University","United States",1,82000],["Redwood Valley University","United States",1,84000],["Beacon Institute of Technology","United States",1,82000],["Elm Court University","United States",1,83000],["Old Ivy University","United States",1,80000],["Kings Heights University","United States",1,85000],["University of the Windy City","United States",1,85000],["Pacific Institute of Science","United States",1,82000],["Liberty Bell University","United States",1,84000],
@@ -2121,7 +2366,7 @@ function nameBank(w,cn){const c=w.countries.find(x=>x[0]===cn);if(c&&c[2])return
 function rndName(w,cn,sex){const b=nameBank(w,cn);return pick(sex==="m"?b.m:b.f)+" "+pick(b.l);}
 function an(t){t=t.toLowerCase();return (/^(?!uni|use|eu|one)[aeiou]/.test(t)?"an ":"a ")+t;}
 function first(n){n=n.replace(/^Sir (?=.)/,"");return n.split(" ")[0].match(/^(Comrade|Admiral)$/)?n.split(" ").slice(0,2).join(" "):n.split(" ")[0];}
-function moveCountry(L,cn){const was=L.country;mvOf(L);const c=W(L).countries.find(x=>x[0]===cn)||pick(W(L).countries);L.country=c[0];L.city=pick(c[1]);if(was!==L.country)landed(L,was);}
+function moveCountry(L,cn){const was=L.country;mvOf(L);const c=W(L).countries.find(x=>x[0]===cn)||pick(W(L).countries);L.country=c[0];L.city=drawCity(c);if(was!==L.country)landed(L,was);}
 let RID=1;
 function palAsk(L){if(!L.pal||L.pal.at!==L.age){const s=ch(0.5)?"m":"f";L.pal={at:L.age,s,n:newName(L,s)};}return L.pal;}
 function mkRel(L,role,o){const sex=o.sex||(ch(0.5)?"m":"f");const r=Object.assign({id:"r"+(L.nid++),role,sex,name:o.name||newName(L,sex),age:o.age||0,close:o.close==null?rr(45,85):o.close,alive:true,gone:false},o);r.sex=sex;L.rel.push(r);return r;}
@@ -2150,7 +2395,7 @@ function lg(L,t){CHANGES=changes(L,t);logLines(L).push([t].concat(CHANGES).join(
 function hasA(L,k){return L.assets.some(a=>a.k===k);}
 function eduName(L){if(L.ed.lvl===3&&L.ed.college)return L.ed.college+" degree"+degreeText(L);return ["No diploma",(L.ed.hs||W(L).sch[1])+" diploma",W(L).sch[3]+" certificate",W(L).sch[2]+" degree"+degreeText(L)][L.ed.lvl];}
 function setJob(L,t){const j=W(L).jobs.find(x=>x[0]===t);if(!j)return;L.job={t:j[0],pay:j[1],perf:60,yrs:0,dg:j[4]||1};L.retired=false;}
-function tok(L,s){if(typeof s==="function")s=s(L);const p=partner(L);return s.replace(/\{city\}/g,L.city).replace(/\{country\}/g,L.country).replace(/\{ride\}/g,W(L).lab.ride).replace(/\{partner\}/g,p?first(p.name):"your partner").replace(/\{any\}/g,()=>first(newName(L,ch(0.5)?"m":"f")));}
+function tok(L,s){if(typeof s==="function")s=s(L);const p=partner(L);return s.replace(/\{city\}/g,L.city).replace(/\{country\}/g,landOf(L)).replace(/\{ride\}/g,W(L).lab.ride).replace(/\{partner\}/g,p?first(p.name):"your partner").replace(/\{any\}/g,()=>first(newName(L,ch(0.5)?"m":"f")));}
 
 // ===== Names =====
 // WORLDS only gives each place a few first names. These are more of the same sort, so that two people you know hardly ever share one. [boys, girls]
@@ -2229,6 +2474,8 @@ lazy:["Bartleby Otis Humphrey Wilf Monty Barney Quentin Rollo Desmond Hector Gil
 };
 const NAMED={brass:"vic",reds:"red",rome:"rom",atomic:"fif",drowned:"sea",mexica:"mex",saurian:"stone",tsar:"ru",chrome:"neon",arcane:"fey",imperial:"col",union1812:"us",napoleon:"nap",nouvelle:"nap",many:"west",kalmar:"nrs",quake:"cal",byzantine:"byz",nixon:"sev",soccer:"cal",anglo:"early",steamrome:"rom",cats:"us",vinland:"nrs",khanate:"steppe",disco:"sev",spacewest:"west",pharaoh:"nile",pirates:"pir",knights:"kni",deep:"rock",snowball:"ice",britmars:"vic",bugs:"bug",samuraiwest:"jp",ming:"zh",prohibition:"jazz",atlantis:"myth",olympic:"wor",deco:"air",robots:"bot",fungal:"fey",dinorome:"rom",redmars:"sov",pocket:"us",gameshow:"tv",winged:"fey",vienna:"tea",abyss:"dee",lunarsoviet:"sov",tesla:"inv",lostfound:"lost",reunion:"back",thirteen:"luck",sunday:"lazy",
 "United States":"us",Canada:"us","United Kingdom":"uk",Ireland:"ie",France:"fr",Germany:"de",Spain:"es",Italy:"it",Portugal:"pt",Netherlands:"nl",Belgium:"fr",Denmark:"nor",Sweden:"nor",Norway:"nor",Poland:"pl",Greece:"gr",Switzerland:"de",Ukraine:"uk2",Russia:"ru",Turkey:"tr",Lebanon:"ar",Israel:"he","Saudi Arabia":"ar","United Arab Emirates":"ar",Egypt:"ar",Morocco:"ar",Nigeria:"ng",Ghana:"gh",Kenya:"ke",Ethiopia:"et","South Africa":"za",India:"in",Pakistan:"pk",Bangladesh:"pk",China:"zh",Japan:"jp","South Korea":"kr",Philippines:"ph",Vietnam:"vn",Thailand:"th",Indonesia:"id",Singapore:"zh",Australia:"uk","New Zealand":"nz",Mexico:"es",Cuba:"es",Jamaica:"jm",Colombia:"es",Brazil:"pt",Argentina:"es",Chile:"es",Peru:"es"};
+NAMES.alb=["Agim Bekim Fatmir Skender Luan Petrit Driton Altin Genc Shpend","Mimoza Drita Shpresa Liridona Valbona Besa Albana Fjolla Lule Zana"];
+Object.entries(PLACE_ECON).forEach(([c,x])=>{if(x.bank)NAMED[c]=x.bank;});
 function moreNames(w,cn,sex){const c=w.countries.find(x=>x[0]===cn),k=NAMED[c&&c[2]?cn:w.names?w.id:"United States"],m=NAMES[k];return m?m[sex==="m"?0:1].split(" "):[];}
 // everybody whose name you'd mix up, and then the smaller set that it really can't be
 function taken(L,near){const s=new Set(L.name?[first(L.name)]:[]),put=n=>{if(n)s.add(first(n));};
@@ -2325,9 +2572,9 @@ function broadcastEvent(L,id){
 
 function newLife(o){
   const w=WM[o.world]||pick(WORLDS);
-  const c=w.countries.find(x=>x[0]===o.country)||pick(w.countries);
+  const c=w.countries.find(x=>x[0]===o.country)||drawCountry(w);
   const sex=o.sex||(ch(0.5)?"m":"f");
-  const L={v:1,id:Date.now()+"-"+rr(1,1e6),world:w.id,country:c[0],city:c[1].includes(o.city)?o.city:pick(c[1]),sex,name:o.name||(o.raw?rndName(w,c[0],sex):newName({world:w.id,country:c[0]},sex)),age:o.age||0,year:o.year||rr(w.born[0],w.born[1]),
+  const L={v:1,id:Date.now()+"-"+rr(1,1e6),world:w.id,country:c[0],city:c[1].includes(o.city)?o.city:drawCity(c),sex,name:o.name||(o.raw?rndName(w,c[0],sex):newName({world:w.id,country:c[0]},sex)),age:o.age||0,year:o.year||(w.id==="prime"?rr(1980,2020):rr(w.born[0],w.born[1])),
     s:{hap:rr(60,95),hea:rr(70,100),sma:rr(10,95),loo:rr(10,95),rep:rr(35,60)},cash:o.cash||0,loan:0,loanPay:0,
     ed:{lvl:0,in:null,yrs:0},job:null,retired:false,pension:0,jail:0,ill:null,rel:[],assets:[],log:[],flags:{},seen:{},done:[],nid:1,
     alive:true,visited:[w.id],gen:o.gen||1,jobsHeld:[],cause:null,peak:0};
@@ -2341,7 +2588,7 @@ function newLife(o){
   }
   L.start={w:w.id,c:L.country,t:L.city,s:sex,y:L.year-L.age,st:STATS.map(([k])=>L.s[k])};// for the replay link
   if(o.family)o.family.forEach(r=>{r.id="r"+(L.nid++);L.rel.push(r);});
-  if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:""));}
+  if(L.age===0){(w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});lg(L,"You were born a "+(sex==="m"?"boy":"girl")+" in "+L.city+", "+landOf(L)+".");lg(L,"This is Earth-"+w.num+", "+w.name+". "+w.short+(favor(L)!=null?" "+w.rule.intro:""));}
   else{lg(L,"You are now living as "+L.name+", age "+L.age+", in "+L.city+".");}
   if(o.kin&&!o.age){L.rel=o.kin.map(r=>Object.assign({},r));L.nid=1+Math.max(0,...L.rel.map(r=>+String(r.id).slice(1)||0));}
   if(L.age===0){castAtBirth(L);if(!o.noParents&&!o.kin)originRoll(L);birthFamily(L);}
@@ -4351,7 +4598,7 @@ function genActs(L){
     {k:"love",n:"Look for love",d:"Meet someone.",min:16,req:L=>!partner(L),sub:L=>[{l:L.age<18?"Meet a girl":"Meet a woman",f:L=>findLove(L,"f")},{l:L.age<18?"Meet a boy":"Meet a man",f:L=>findLove(L,"m")},{l:"Meet anyone",f:L=>findLove(L,ch(0.5)?"m":"f")}]},
     {k:"friend",n:"Make a friend",d:"Someone to call.",min:5,f:L=>{if(ch(0.6)){const r=mkRel(L,"Friend",{age:clamp(L.age+rr(-3,3),5,110)});add(L,"hap",5);return line(L,"pal",r,"",r.name);}return line(L,"palno");}},
     {k:"lotto",n:"Buy a lottery ticket",d:"Costs "+fmt(L,c*0.001)+". Long odds.",cost:0.001,min:18,f:L=>{if(ch(0.002)){const g=c*rr(80,400);L.cash+=g;add(L,"hap",30);L.flags.lotto=1;return "YOU WON THE JACKPOT: "+fmt(L,g)+"!";} if(ch(0.05)){const g=Math.round(c*0.02);L.cash+=g;return "You won a small prize: "+fmt(L,g)+".";} return line(L,"lotto");}},
-    {k:"move",n:"Move somewhere new",d:"Another town, or another country, or home.",cost:0.3,min:18,sub:L=>W(L).countries.filter(x=>x[0]!==L.country).map(x=>({l:x[0],f:L=>{if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}moveCountry(L,x[0]);add(L,"hap",5);return "You packed up and moved to "+L.city+", "+L.country+".";}}))},
+    {k:"move",n:"Move somewhere new",d:"Another town, or another country, or home.",cost:0.3,min:18,sub:L=>W(L).countries.filter(x=>x[0]!==L.country).sort((a,b)=>a[0].localeCompare(b[0])).map(x=>({l:x[0],f:L=>{if(L.job){L.jobsHeld.push(L.job.t);L.job=null;}moveCountry(L,x[0]);add(L,"hap",5);return "You packed up and moved to "+L.city+", "+L.country+".";}}))},
     {k:"pet",n:"Get a pet",d:"You're only going to look.",min:16,cost:0.05,req:L=>!L.pet&&!L.flags.dog&&!L.flags.cat,sub:L=>petKinds(L).map(k=>({l:cap1(an(PETS[k][0])),f:L=>{newPet(L,k);Q.unshift(petEv(L,"a_name"));return "You were only going to look. You've come home with "+an(PETS[k][0])+".";}})).concat([{l:"An old dog that nobody's picked",f:L=>{newPet(L,"dog",8);Q.unshift(petEv(L,"a_name"));return "You were only going to look. The old dog at the end didn't get up. It just moved over.";}}])},
     {k:"crime",n:"Shady dealings",d:"Fast money. Real risk. Do it well, and somebody might notice.",min:14,sub:L=>W(L).crimes.map(cr=>({l:cr[0]+" ("+Math.round(cr[2]*100)+"% risk)",f:L=>crimeDo(L,cr)}))},
     {k:"rift",n:"Search for a rift",d:"Rumours say the walls between worlds are thin here.",min:16,f:L=>{if(ch(0.12)){L._rift=1;return "You followed a hum only you could hear down an alley, and there it was.";} add(L,"hap",-1);return "You spent nights wandering the city, listening. Nothing.";}}
@@ -6579,8 +6826,8 @@ function nbHtml(L,r,m){
 
 // ===== Moving somewhere new =====
 // L.mv = {w: which Earth, hc, ht: the country and town you think of as home, at: your age when you got here, lang: how well you speak it, sick: how homesick you are, been: countries you've lived in, n: moves, to: where you're about to go, cit: 1 once you're a citizen, kids: 1 if children came too, set: where you've said home is}
-const TONGUE=[/^(United States|Canada|United Kingdom|Ireland|Australia|New Zealand|Jamaica|England|Free Dominion of Canada|Britannic Empire|State of Ontario|State of British Columbia|California Republic|Republic of Texas|Mainland United States|Republic of California)/,/^(Spain|Mexico|Cuba|Colombia|Argentina|Chile|Peru|Free Cuba|Spanish Remnant|Gran Colombia)/,/^(Portugal|Brazil)/,/^(Germany|Switzerland|German Empire|German Republic)/,/^(France|Belgium|Imperial France|Atomic France|State of Quebec|Republic of Quebec|Kingdom of New France|Louisiana)/,/^(Lebanon|Saudi Arabia|United Arab Emirates|Egypt|Morocco)/];
-const sameTalk=(a,b)=>a===b||TONGUE.some(r=>r.test(a)&&r.test(b)),plc=t=>String(t).replace(/ \(.*\)/,"").replace(/, .*/,"");
+const TONGUE=[/^(United States|Canada|United Kingdom|Ireland|Australia|New Zealand|Jamaica|England|Free Dominion of Canada|Britannic Empire|State of Ontario|State of British Columbia|California Republic|Republic of Texas|Mainland United States|Republic of California)/,/^(Spain|Mexico|Cuba|Colombia|Argentina|Chile|Peru|Free Cuba|Spanish Remnant|Gran Colombia)/,/^(Portugal|Brazil)/,/^(Germany|Switzerland|German Empire|German Republic)/,/^(France|Belgium|Imperial France|Atomic France|State of Quebec|Republic of Quebec|Kingdom of New France|Louisiana)/,/^(Lebanon|Saudi Arabia|United Arab Emirates|Egypt|Morocco)/,/^(Serbia|Croatia|Bosnia and Herzegovina|Montenegro)$/,/^(Iran|Afghanistan|Tajikistan)$/,/^(Malaysia|Brunei|Indonesia)$/,/^(Czechia|Slovakia)$/];
+const sameTalk=(a,b)=>a===b||!!realCountries[a]&&realCountries[a][0]===realCountries[b]?.[0]||TONGUE.some(r=>r.test(a)&&r.test(b)),plc=t=>String(t).replace(/ \(.*\)/,"").replace(/, .*/,"");
 function mvOf(L){
   if(!L.mv||L.mv.w!==L.world){const s=L.start&&L.start.w===L.world&&L.gen<2?L.start:null,hc=s?s.c:L.country;L.mv={w:L.world,hc,ht:s?s.t:L.city,at:L.age,lang:hc===L.country?100:75,sick:hc===L.country?0:15,been:hc===L.country?[hc]:[hc,L.country],n:0};}
   return L.mv;
@@ -6608,7 +6855,7 @@ function doMove(L,c,t,all){
   if(far)L.rel.forEach(r=>{if(r.alive&&!r.gone&&!(all&&co.includes(r))&&!co.includes(r))r.close=clamp(r.close-rr(2,6));});
   add(L,"hap",back?6:5);const e=back?(yrs>=3?"mv_back":""):far?"mv_first":"mv_town";if(e&&!L.seen[e]){L.seen[e]=1;Q.push(mvEv(L,e));}if(back&&yrs>=10)prize(L,"s_mvback");
   const who=!co.length?"":all?" with "+(co.length>2?"everybody":co.map(r=>first(r.name)).join(" and ")):" by yourself";
-  return (back?"You went home, to "+plc(t)+who+". You'd been away for "+Math.max(1,yrs)+" year"+(yrs>1?"s":"")+".":"You moved to "+t+(far?", "+c:"")+who+". "+(far?sameTalk(c,m.hc)?"They speak the same language as you. They don't mean the same things by it.":"You've learned 'hello', 'sorry' and 'where is it?'":pick(["It's a different bus.","You've got the same furniture, and nowhere that it goes."])))+t2;
+  return (back?"You went home, to "+plc(t)+who+". You'd been away for "+Math.max(1,yrs)+" year"+(yrs>1?"s":"")+".":"You moved to "+t+(far?", "+landOf(L):"")+who+". "+(far?sameTalk(c,m.hc)?"They speak the same language as you. They don't mean the same things by it.":"You've learned 'hello', 'sorry' and 'where is it?'":pick(["It's a different bus.","You've got the same furniture, and nowhere that it goes."])))+t2;
 }
 const MVEV={// once a life: who it can happen to, once you live abroad
   mv_word:(L,m)=>m.lang<55,mv_dinner:(L,m)=>m.lang<75,mv_dream:(L,m)=>m.lang>=55&&!sameTalk(L.country,m.hc),mv_parcel:(L,m)=>m.sick>=20&&parents(L).length>0,mv_ring:(L,m)=>parents(L).some(p=>p.age>=65)&&L.age-m.at>=2,mv_test:(L,m)=>L.age-m.at>=5&&!m.cit,mv_kid:(L,m)=>m.lang<80&&!!mvKid(L),mv_same:(L,m)=>m.sick>=15,mv_sky:(L,m)=>L.age-m.at<=4,mv_where:(L,m)=>L.age-m.at>=10};
@@ -6683,7 +6930,7 @@ function mvStory(L,q){
 const spotIn=(L,c,k)=>c[1][Math.floor(mix(L,"spot"+k+c[0]+L.age)*c[1].length)];
 function openMove(){
   const L=S.cur,M={},m=mvOf(L),w=W(L),no=whyNot(L),n=nearFolk(L).length,here=countryOf(L),out=abroad(L),bar=(a,v,bad)=>'<div class="st"><span>'+a+'</span><i><em class="'+((bad?100-v:v)<30?"lo":(bad?100-v:v)<60?"md":"hi")+'" style="width:'+v+'%"></em></i><b>'+Math.round(v)+'%</b></div>';
-  let h='<div class="card"><small>You live in</small><b>'+esc(L.city)+', '+esc(L.country)+'</b>'+(out?'<p>Since you were '+m.at+'. You\'re from '+esc(plc(m.ht))+(m.cit?", and you're a citizen here now":"")+'.</p>'+bar("Language",m.lang)+bar("Homesick",m.sick,1):"")+'</div>';
+  let h='<div class="card"><small>You live in</small><b>'+esc(L.city)+', '+esc(landOf(L))+'</b>'+(out?'<p>Since you were '+m.at+'. You\'re from '+esc(plc(m.ht))+(m.cit?", and you're a citizen here now":"")+'.</p>'+bar("Language",m.lang)+bar("Homesick",m.sick,1):"")+'</div>';
   if(no)h+='<p class="note">'+esc(no)+'</p>';
   if(out){const act=(k,t,d,f)=>{const dn=L.done.includes("mv:"+k);M[k]=()=>{L.done.push("mv:"+k);const x=f();lg(L,x);after(x,openMove);};return row({a:k,t,d,r:dn?"Done":"",off:dn});},p=parents(L).sort((a,b)=>b.close-a.close)[0];h+='<h4>This year</h4>';
     if(m.lang<95)h+=act("learn","Work on the language","Out loud, to people.",()=>{m.lang=clamp(m.lang+rr(5,10)*(1.25-m.lang/100));add(L,"sma",ch(0.4)?1:0);return pick(["You practised on the man at the market. He's started bringing his brother, to listen.","You learned forty new words. Thirty of them are for sorts of rain.","You told somebody a joke in it. They laughed at the wrong bit, but they laughed."]);});
@@ -6695,7 +6942,7 @@ function openMove(){
   const tn=here[1].filter(t=>t!==L.city).sort((a,b)=>mix(L,"tn"+a+L.age)-mix(L,"tn"+b+L.age)).slice(0,3);if(tn.length)h+='<h4>Another town</h4>'+tn.map((t,i)=>put("t"+i,L.country,t,"A different bus, and the same money.")).join("");
   const cs=w.countries.filter(c=>c[0]!==L.country&&!(out&&c[0]===m.hc)),pickd=cs.slice().sort((a,b)=>mix(L,"cn"+a[0]+L.age)-mix(L,"cn"+b[0]+L.age)).slice(0,4);
   if(pickd.length)h+='<h4>Another country</h4>'+pickd.map((c,i)=>put("c"+i,c[0],spotIn(L,c,""),c[0]+". "+(sameTalk(c[0],m.hc)?"They speak what you speak, nearly.":"You'd have to learn how to talk."))).join("")+(cs.length>4?row({a:"all",t:"Anywhere else",d:"There are "+(cs.length-4)+" more."}):"");
-  M.all=()=>{const X={},l=cs.filter(c=>!pickd.includes(c));sheet("Anywhere else",l.map((c,i)=>{const t=spotIn(L,c,"");X["x"+i]=()=>openGo(c[0],t);return row({a:"x"+i,t:c[0],d:t,r:fmt(L,mvCost(L,c[0],0)),off:!!no});}).join(""),openMove);bind(X);};
+  M.all=()=>{const X={},l=cs.filter(c=>!pickd.includes(c)).sort((a,b)=>a[0].localeCompare(b[0]));sheet("Anywhere else",l.map((c,i)=>{const t=spotIn(L,c,"");X["x"+i]=()=>openGo(c[0],t);return row({a:"x"+i,t:c[0],d:t,r:fmt(L,mvCost(L,c[0],0)),off:!!no});}).join(""),openMove);bind(X);};
   sheet("Move somewhere new",h,openActs);bind(M);
 }
 function openGo(c,t){
@@ -8290,6 +8537,7 @@ const SYSTEMS={
   jp:["{c} Shogakko","{c} Chugakko","{c} Kotogakko",15,0,"-sensei","-sensei"],
   cn:["{c} Primary School","{c} Junior Middle School","{c} Senior Middle School",15,0,"Teacher ","Teacher "]};
 const SYS_OF={};Object.entries({us:"United States|Canada|Philippines|Free Cuba",uk:"United Kingdom|England",fr:"France|Belgium|Morocco|Lebanon",de:"Germany|Switzerland",it:"Italy",es:"Spain|Mexico|Cuba|Colombia|Argentina|Chile|Peru",pt:"Portugal|Brazil",no:"Netherlands|Denmark|Sweden|Norway",ru:"Russia|Ukraine|Poland",jp:"Japan",cn:"China|South Korea|Vietnam"}).forEach(([k,v])=>v.split("|").forEach(c=>SYS_OF[c]=k));
+Object.entries(PLACE_ECON).forEach(([c,x])=>SYS_OF[c]=x.sys);
 const MID={// the school in the middle, in worlds with schools of their own
   brass:"Cog and Lever Middle School",reds:"School of the Second Five-Year Plan",rome:"Schola Media",atomic:"Junior Atomic School",drowned:"Low Tide Middle School",mexica:"House of Songs",saurian:"Hatchling Middle School",tsar:"Progymnasium",chrome:"Junior Circuit School",arcane:"School of Minor Hexes",imperial:"Crown Middle School",union1812:"Maple Middle School",napoleon:"College Imperial",nouvelle:"Petit College",many:"Border Middle School",kalmar:"Mellomskola",quake:"Fault Line Middle School",byzantine:"School of the Lesser Mosaic",anglo:"Junior High School",steamrome:"Schola Vaporis",cats:"Scratching Post Middle School",vinland:"Oar School",khanate:"Pony School",disco:"Half-Turn Middle School",spacewest:"Two-Dome Schoolhouse",pharaoh:"House of Reeds",pirates:"Lower Deck School",knights:"School for Squires",deep:"Candle Middle School",snowball:"Slush Middle School",britmars:"Red Dust Middle School",bugs:"Pupa Middle School",samuraiwest:"Wooden Sword School",ming:"County School",prohibition:"Junior High School",atlantis:"Shallows Middle School",olympic:"Hurdles Middle School",deco:"Mezzanine Middle School",robots:"Beta Version Middle School",fungal:"Buttoncap Middle School",dinorome:"Schola Dentium",redmars:"School of the Young Dome-Builders",pocket:"Eggcup Middle School",gameshow:"Bonus Round Middle School",winged:"First Flap Middle School",vienna:"Half-Cup School",abyss:"Twilight Zone Middle School",lunarsoviet:"Low Gravity Middle School",tesla:"Direct Middle School",thirteen:"Slightly Higher Middle School",sunday:"Elevenses Middle School",lostfound:"Unlabelled Middle School",reunion:"One and a Half Times Round School"};
 const REAL=["prime","nixon","soccer"],sysOf=L=>REAL.includes(L.world)?SYSTEMS[SYS_OF[L.country]||"cw"]:null;
@@ -10555,7 +10803,7 @@ function render(){
   if(!L){$("app").hidden=true;return;}
   $("home").hidden=true;
   $("app").hidden=false;const w=W(L);theme(w);
-  $("banner").innerHTML=art(w)+'<div class="bt"><div class="bg">'+globe(w,46)+'</div><div><b>'+esc(eN(w))+' <small>'+esc(w.name)+'</small></b><span>'+esc(L.city)+", "+esc(L.country)+" · "+esc(yearStr(L))+'</span></div></div>';
+  $("banner").innerHTML=art(w)+'<div class="bt"><div class="bg">'+globe(w,46)+'</div><div><b>'+esc(eN(w))+' <small>'+esc(w.name)+'</small></b><span>'+esc(L.city)+", "+esc(landOf(L))+" · "+esc(yearStr(L))+'</span></div></div>';
   $("who").innerHTML='<div class="av">'+face(L)+'</div><div class="wn"><h2>'+esc(L.name)+'</h2><p>'+esc(statusLine(L))+'</p></div><div class="wm"><span>Age</span><b>'+L.age+'</b></div><div class="wm"><span>Bank</span><b class="'+(L.cash<0?"neg":"")+'">'+esc(fmt(L,L.cash))+'</b></div>';
   const prev=render.last;
   if(prev?.id===L.id&&L.cash>prev.cash)jing("coin");
@@ -11312,7 +11560,7 @@ function openCareer(){
     m.quit=()=>{const t=quit(L);lg(L,t);after(t,openCareer);};m.retire=()=>{const t=retire(L);lg(L,t);after(t,openCareer);};}
   h+=shopHtml(L,m)+starRow(L,m)+postRow(L,m);
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
-    h+='<h4>Jobs in '+esc(L.country)+'</h4>';
+    h+='<h4>Jobs in '+esc(landOf(L))+'</h4>';
     w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
       h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":subOdds(L,j)>0?"Your degree helps":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:lacksSub(L,j)?"Needs a degree in "+DEGREES[needSub(j)][0]:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
       m["j"+i]=()=>{
@@ -11532,7 +11780,7 @@ function deathScreen(){
   const L=S.cur;if(!L||L.alive)return;
   if(!L.buried){if(L.day)dayDone(L);const g=Object.assign(grave(L),cardInfo(L));mem();S.mem.lives++;if(L.novel?.claimed)g.origin=L.novel.origin;g.estate=estatePlan(L);g.ending=finale(L);g.legacy=chapter(L).gifts.at(-1);S.graves.push(g);if(S.graves.length>200)S.graves.shift();L.buried=1;save();jing("died");}
   const plan=S.graves.find(g=>g.lid===L.id)?.estate||estatePlan(L);const w=W(L);
-  let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(L.country)+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p>'+esc(epitaph(L))+'.</p></div>'+
+  let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(landOf(L))+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p>'+esc(epitaph(L))+'.</p></div>'+
     '<div class="grid3"><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div><div class="card"><small>Education</small><b>'+esc(eduName(L))+'</b></div><div class="card"><small>Worlds walked</small><b>'+L.visited.length+'</b></div></div>';
   if(L.broadcast)h+='<div class="card"><small>Ordinary Street · Closing credits</small><b>'+esc(L.name)+' · '+(L.broadcast.role==="lead"?"Original lead":"Supporting cast")+'</b><p>'+esc(L.broadcast.ending||"On air until the final episode")+'</p></div>';
   if(L.service?.branch)h+=novelCard(L.service.out==="Dishonorable"?"Service record":"Military funeral · Guard of honor",L.service.branch+" · "+serviceRanks[L.service.rank]+" · "+L.service.years+" years · "+L.service.medals.join(", "));h+=familyPaper(L)+finaleCard(L);h+='<h4>Stamped in your passport</h4><div class="stps">'+[...new Set(L.visited)].filter(i=>WM[i]).map(i=>stamp(WM[i],{on:1,fresh:(L.fresh||[]).includes(i),note:(L.fresh||[]).includes(i)?"New stamp":"Been before"})).join("")+'</div>';
@@ -11720,7 +11968,7 @@ function renderMixer(back){
   $("mixGo").onclick=()=>{
     const w=ensureMixedWorld("mix__"+mixPick[0]+"__"+mixPick[1]);if(!w)return;
     const nm=$("mixName").value.trim(),L=newLife({world:w.id,sex:$("mixSex").value||null});
-    if(nm){L.name=nm.slice(0,40);L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+". Your name is "+L.name+".":t);}
+    if(nm){L.name=nm.slice(0,40);L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+landOf(L)+". Your name is "+L.name+".":t);}
     S.cur=L;Q=[];closeSheet();save();render();jing("born");
   };
   draw();
@@ -11841,7 +12089,7 @@ function earthPicker(){
   sift();
   bind({go:()=>{const nm=$("nName").value.trim();const o={world:pickW||pick(pool.length?pool:WORLDS).id,sex:$("nSex").value||null,country:$("nCountry")?$("nCountry").value:null,city:$("nCity")?$("nCity").value:null};
     pickDraft={name:"",sex:"",country:"",city:""};
-    const L=newLife(characterOptions(o));applyCharacter(L);if(nm){L.name=nm.slice(0,40);L.rel.forEach(r=>{if(first(r.name)===first(L.name))r.name=first(newName(L,r.sex))+" "+r.name.split(" ").slice(-1)[0];});refreshBirthFamily(L);L.kin=L.rel.map(r=>({...r}));L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+L.country+". Your name is "+L.name+".":t);}
+    const L=newLife(characterOptions(o));applyCharacter(L);if(nm){L.name=nm.slice(0,40);L.rel.forEach(r=>{if(first(r.name)===first(L.name))r.name=first(newName(L,r.sex))+" "+r.name.split(" ").slice(-1)[0];});refreshBirthFamily(L);L.kin=L.rel.map(r=>({...r}));L.log[0].lines=L.log[0].lines.map(t=>t.startsWith("You were born")?"You were born a "+(L.sex==="m"?"boy":"girl")+" in "+L.city+", "+landOf(L)+". Your name is "+L.name+".":t);}
     S.cur=L;Q=[];closeSheet();save();render();jing("born");}});
 }
 
@@ -12086,7 +12334,7 @@ function renderHome() {
           <div class="hl-resume-info">
             <span class="hl-resume-tag">${live ? "Active life in progress" : "Most recent life"} · ${esc(eN(W(L)))} · ${esc(W(L).name)}</span>
             <b>${esc(L.name)}</b>
-            <small>${esc(statusLine(L))} · ${esc(L.city)}, ${esc(L.country)}</small>
+            <small>${esc(statusLine(L))} · ${esc(L.city)}, ${esc(landOf(L))}</small>
           </div>
           <div class="hl-resume-meta">
             <span>Age ${L.age}</span>
@@ -12118,10 +12366,10 @@ function renderHome() {
     </div>
 
     <section class="primeLaunch">
-      <button type="button" id="hlMain" aria-label="Earth Prime · Open player development">
+      <button type="button" id="hlMain" aria-label="Earth Prime · Start a new life">
         <strong>Earth <span>Prime</span></strong>
         <span class="primeBall"><canvas width="512" height="512" aria-hidden="true"></canvas></span>
-        <b>Create your player →</b>
+        <b>Start a new life →</b>
       </button>
       ${resumeCard}
     </section>
@@ -12285,7 +12533,7 @@ function renderHome() {
       jing("born");
     }
   };
-  if($("hlQuick")) $("hlQuick").onclick = realSetup;
+  if($("hlQuick")) $("hlQuick").onclick = primeStart;
   if ($("hlPick")) $("hlPick").onclick = () => browse();
 
   $("hlPrev").onclick = () => {
@@ -12315,7 +12563,7 @@ function renderHome() {
     renderHome();
   };
   $("hlMixGo").onclick = () => { mixPick = [homeMix[0], homeMix[1]]; openMixer(openHome); };
-  $("hlMain").onclick = realSetup;
+  $("hlMain").onclick = primeStart;
   spinPrime($("hlMain").querySelector("canvas"));
   $("hlBrowse").onclick = () => browse();
   $("hlFresh").onclick = () => menuPages("Six new Earths", "", WORLDS.filter(x => x.zone >= 12).map(x => [x.name, x.short, () => browse(x.id, true)]), openHome);
@@ -14607,7 +14855,7 @@ function novelYear(L,q){
  if(r.plot&&r.plot!=="mT"&&a===18){s.job=pick(realJobPool(L))[0];s.classOf=L.year}
  if(r.age>=18&&ch(.12)&&!partnerIs(r)){
  const news=pick(["earned a promotion","moved abroad","made headlines","was convicted of fraud","changed careers"]);
- s.update=news;if(news==="earned a promotion"){s.level=(s.level||0)+1;s.rich=true}if(news==="was convicted of fraud"){s.job="Serving a sentence";s.rich=false;s.release=a+2}if(news==="changed careers")s.job=pick(realJobPool(L))[0];if(news==="moved abroad")s.city=pick(pick(W(L).countries)[1]);if(news==="made headlines")s.fame=true;
+ s.update=news;if(news==="earned a promotion"){s.level=(s.level||0)+1;s.rich=true}if(news==="was convicted of fraud"){s.job="Serving a sentence";s.rich=false;s.release=a+2}if(news==="changed careers")s.job=pick(realJobPool(L))[0];if(news==="moved abroad")s.city=drawCity(drawCountry(W(L)));if(news==="made headlines")s.fame=true;
  chapterKeep(s.life,[a,news],10);chapterKeep(d.feed,r.name+" "+news+".",14);
  }
  if(kids(L).includes(r)&&r.age>=6&&!r.ambition){r.ambition=pick(realJobPool(L))[0];lg(L,r.name+" wants to be "+an(r.ambition)+".")}
@@ -15564,6 +15812,7 @@ const realCountries={
  Mexico:["Spanish",61,60,45,39,24,45],
  Australia:["English",106,109,38,62,86,75]
 };
+Object.entries(PLACE_ECON).forEach(([c,x])=>realCountries[c]=x.econ);
 const realHistory=[
  [1900,"Railways connect growing industrial cities."],[1903,"The Wright brothers fly at Kitty Hawk."],
  [1914,"World War I begins. International trade falters."],[1918,"An influenza pandemic spreads across the world."],
@@ -15602,9 +15851,9 @@ function realState(L){
 }
 function realSetup(){
  const opts=a=>a.map((v,i)=>'<option value="'+i+'">'+esc(v)+'</option>').join("");
- sheet("Player development",'<div class="earthForm"><label>Full name<input id="primeName" maxlength="36" placeholder="Random name" autocomplete="off"></label><label>Sex<select id="primeSex"><option value="">Random</option><option value="f">Female</option><option value="m">Male</option></select></label><label>Game mode<select id="rm">'+opts(realModes.map(m=>m[0]))+'</select></label><label>Birth year<input id="ry" type="number" required min="1900" max="2030" value="2005"></label><label>Birth country<select id="rc">'+opts(primeWorld.countries.map(c=>c[0]))+'</select></label><label>Age each turn<select id="rs"><option value="12">Year</option><option value="3">Quarter</option><option value="1">Month</option></select></label></div><button id="modeGuide" class="btn wide">Mode guide &amp; achievements →</button><p id="rgoal" class="card"></p><div id="rsand" hidden><label>Cash<input type="number" id="rcash" min="0" max="1000000000" required value="50000"></label>'+STATS.map(([k,n])=>'<label>'+n+'<input type="range" id="r'+k+'" min="1" max="100" value="75"></label>').join("")+'</div><p class="note">Prices use constant dollars. Regional differences and historical effects are simplified for play. Years from 2030 are speculative.</p><button class="btn pri wide" id="rgo">Start on Earth Prime</button>',openNew);
+ sheet("Player development",'<div class="earthForm"><label>Full name<input id="primeName" maxlength="36" placeholder="Random name" autocomplete="off"></label><label>Sex<select id="primeSex"><option value="">Random</option><option value="f">Female</option><option value="m">Male</option></select></label><label>Game mode<select id="rm">'+opts(realModes.map(m=>m[0]))+'</select></label><label>Birth year<input id="ry" type="number" required min="1900" max="2030" value="2005"></label><label>Birth country<select id="rc"><option value="-1">Random</option>'+primeWorld.countries.map((c,i)=>[c[0],i]).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,i])=>'<option value="'+i+'">'+esc(n)+'</option>').join("")+'</select></label><label>Age each turn<select id="rs"><option value="12">Year</option><option value="3">Quarter</option><option value="1">Month</option></select></label></div><button id="modeGuide" class="btn wide">Mode guide &amp; achievements →</button><p id="rgoal" class="card"></p><div id="rsand" hidden><label>Cash<input type="number" id="rcash" min="0" max="1000000000" required value="50000"></label>'+STATS.map(([k,n])=>'<label>'+n+'<input type="range" id="r'+k+'" min="1" max="100" value="75"></label>').join("")+'</div><p class="note">Prices use constant dollars. Regional differences and historical effects are simplified for play. Years from 2030 are speculative.</p><button class="btn pri wide" id="rgo">Start on Earth Prime</button>',primeStart);
   $("rc").parentNode.parentNode.insertAdjacentHTML("beforeend",'<label>Hometown<select id="llCity"></select></label><label>Background<select id="llOrigin"><option>Random</option><option>Modest</option><option>Comfortable</option><option>Wealthy</option></select></label>');
-  const cities=()=>{$("llCity").innerHTML='<option value="">Random</option>'+primeWorld.countries[+$("rc").value][1].map(c=>'<option>'+esc(c)+'</option>').join("")};
+  const cities=()=>{$("llCity").innerHTML='<option value="">Random</option>'+(primeWorld.countries[+$("rc").value]?.[1]||[]).map(c=>'<option>'+esc(c)+'</option>').join("")};
   $("rc").onchange=cities;cities();
   $("modeGuide").onclick=()=>{
   const selected=$("rm").value;
@@ -15628,7 +15877,7 @@ function realSetup(){
  $("rm").onchange=()=>{
   const m=+$("rm").value;
   $("rgoal").textContent=realModes[m][1];$("rsand").hidden=m!==9;
-  $("rc").options[0].disabled=m===3;
+  $("rc").querySelector('[value="0"]').disabled=m===3;
   if(m===3&&+$("rc").value===0){$("rc").value="1";cities()}
   if(m===8&&$("rm").dataset.last!=="8"){$("ry").dataset.previous=$("ry").value;$("ry").value=1900}
   if(m!==8&&$("rm").dataset.last==="8")$("ry").value=$("ry").dataset.previous;
@@ -15641,14 +15890,32 @@ function realSetup(){
   const mode=+$("rm").value;
   if(mode===8&&realHistory.filter(([year])=>year>+$("ry").value).length<5)return toast("Choose a year before 2030 to see five milestones.");
   if(!$("ry").reportValidity()||(mode===9&&!$("rcash").reportValidity())||!olSafe())return;
-  const L=newLife({world:"prime",name:$("primeName").value.replace(/[<>&]/g,"").trim(),sex:$("primeSex").value,country:primeWorld.countries[+$("rc").value][0],year:+$("ry").value,city:$("llCity").value});
+  const L=newLife({world:"prime",name:$("primeName").value.replace(/[<>&]/g,"").trim(),sex:$("primeSex").value,country:primeWorld.countries[+$("rc").value]?.[0]||(mode===3?weighted(primeWorld.countries.slice(1),primeWorld.countries.slice(1).map(c=>c[6]))[0]:null),year:+$("ry").value,city:$("llCity").value});
   const origin=$("llOrigin").value;
   if(origin!=="Random"){L.cash={Modest:0,Comfortable:1500,Wealthy:25000}[origin];legacy(L).inherited=origin==="Wealthy";lg(L,origin+" family · "+L.city+".")}
   const d=realState(L);d.mode=mode;d.step=+$("rs").value;
   if(mode===9){L.cash=+$("rcash").value;for(const [k] of STATS)L.s[k]=+$("r"+k).value}
-  S.cur=L;Q=[];lg(L,realModes[mode][0]+" · "+realNow(L)[1]);closeSheet();save();render();jing("born");
+  primeBorn(L);
  };
 }
+// The first screen after the globe: a life nobody chose, or one you design.
+function primeStart(){
+ sheet("Earth Prime",'<div class="center" style="padding:10px 4px"><h3 style="font-size:26px;margin:6px 0">Nobody picks where they\'re born.</h3><p class="lead">You could be anyone, in any of '+primeWorld.countries.length+' countries, born between 1980 and 2020.</p></div><button class="btn pri wide" id="pRand">Start a random life</button><button class="btn wide center" id="pDes">Design your own life</button>'+(S.cur?.alive?'<p class="note center">Starting a new life ends '+esc(S.cur.name)+'\'s without a record.</p>':""),openNew);
+ $("pRand").onclick=()=>{if(olSafe())primeBorn(newLife({world:"prime"}));};
+ $("pDes").onclick=realSetup;
+}
+function primeBorn(L){
+ const d=realState(L);S.cur=L;Q=[];lg(L,realModes[d.mode][0]+" · "+realNow(L)[1]);
+ enterGame();jing("born");
+ const line=(k,v)=>'<div class="bornRow"><dt>'+k+'</dt><dd>'+v+'</dd></div>',sibs=L.rel.filter(r=>/Brother|Sister/.test(r.role)&&r.alive);
+ sheet("You were born",'<div class="center"><div class="bornFace">'+face(L)+'</div><h3 style="font-size:28px;margin:4px 0">'+esc(L.name)+'</h3></div><dl class="card born">'+
+  line("Sex",L.sex==="m"?"Boy":"Girl")+line("Born",esc(String(L.year)))+line("Place",esc(L.city+", "+landOf(L)))+(landOf(L)!==L.country&&eraOf(L.country,L.city,L.year)[3]!==2?line("Today",esc(L.country)):"")+
+  L.rel.filter(isPar).map(p=>line(p.role,esc(p.name)+"<small>"+p.age+" · "+esc(parentJob(p))+"</small>")).join("")+
+  line("Siblings",sibs.length?sibs.map(r=>esc(first(r.name))+"<small>"+esc(r.role)+", "+(r.age?r.age:"newborn")+"</small>").join(""):"None")+
+  '</dl><button class="btn pri wide" id="pGo">Begin life</button>');
+ $("pGo").onclick=closeSheet;
+}
+let allTalk=false;// Travel shows every language once you ask
 function region(L){return realCountries[L.country]||realCountries["United States"]}
 function realJobPool(L){
  return L.world==="prime"?W(L).jobs.filter(j=>jobOk(L,j)):W(L).jobs;
@@ -15657,8 +15924,8 @@ function realEconomy(L){
  const d=realState(L),r=region(L),y=L.year;
  const slump=(y>=1929&&y<=1934)||[1973,2000,2008,2009,2020].includes(y);
  const inflation=slump?7:2+(y%3);
- const city=primeWorld.countries.find(c=>c[0]===L.country)?.[1].indexOf(L.city)||0;
- return {slump,inflation,pay:r[1]/100*(slump?.8:1)*(d.policy==="Tax relief"?1.08:1),cost:(r[2]+city*4+inflation-7)/100*(d.mode===7?1.35:1)};
+ const home=primeWorld.countries.find(c=>c[0]===L.country),fame=home?.[7][home[1].indexOf(L.city)]||0;// famous cities cost more
+ return {slump,inflation,pay:r[1]/100*(slump?.8:1)*(d.policy==="Tax relief"?1.08:1),cost:(r[2]+Math.min(16,fame*1.5)+inflation-7)/100*(d.mode===7?1.35:1)};
 }
 function realScore(L){
  const d=realState(L);
@@ -15712,7 +15979,7 @@ function modePanel(L){
 }
 function realYear(L){
  const d=realState(L),y=L.year,a=L.age,e=realEconomy(L);
- d.used={};d.month=0;
+ d.used={};d.month=0;newLand(L);
  if(a===10)lg(L,"The repair club needs a pair of hands. Open Earth Prime to join before you turn 18.");
  const club=d.repairClub;
  if(club&&a===18){
@@ -15783,7 +16050,7 @@ function realYear(L){
   if(r.age>=18&&ch(.1)){
    const item=pick(["changed careers","moved","married","had a child"]);
    if(item==="changed careers")s.job=pick(primeWorld.jobs.filter(j=>jobOk(L,j)))[0];
-   if(item==="moved")s.city=pick(pick(primeWorld.countries)[1]);
+   if(item==="moved")s.city=drawCity(drawCountry(primeWorld));
    if(item==="married"||item==="had a child"){
     if(r===partner(L)||/Mother|Father/.test(r.role))continue;
     if(item==="married"){if(s.wed)continue;s.wed=true}
@@ -15809,7 +16076,7 @@ function realHUD(L){
  if(L.world!=="prime"||!L.alive)return;
  const d=realState(L);
  if(L.mv?.cit&&!d.citizens.includes(L.country))d.citizens.push(L.country);
- if(!d.places.some(x=>x[0]===L.city))d.places.push([L.city,L.country,L.age]);
+ if(!d.places.some(x=>x[0]===L.city&&x[1]===L.country))d.places.push([L.city,L.country,L.age]);
  const bar=document.createElement("button");
  bar.id="realBar";
  bar.innerHTML="<b>Earth Prime ›</b><span>"+esc((d.month?"Month "+(d.month+1)+" · ":"")+(d.won?"✓ ":"")+realModes[d.mode][0])+"</span>";
@@ -15983,9 +16250,12 @@ function realDesk(page="Earth Prime"){
  }else if(page==="Travel"){
   card("Citizenship · "+d.citizens.join(", "),r[0]+" · Health cost index "+r[3]+" · Education "+r[4]);
   if(a>=18){go("Move home","Immigration and relocation",openMove);go("Holidays","Book a trip and collect souvenirs",openTrip)}
-  const offered=new Set();
+  const offered=new Set(),speakers={},rare=new Set();
+  for(const [country,[language]] of Object.entries(realCountries))(speakers[language]??=[]).push(country);
+  for(const [language,where] of Object.entries(speakers))if(where.length<2&&!where.includes(L.country)&&regionOf(where[0])!==regionOf(L.country))rare.add(language);
+  if(!allTalk)go("More languages",rare.size+" more, spoken further away",()=>{allTalk=true;again()});
   for(const [country,[language,pay,cost]] of Object.entries(realCountries)){
-   if(!d.languages.includes(language)&&offered.has(language))continue;
+   if(!d.languages.includes(language)&&(offered.has(language)||!allTalk&&rare.has(language)))continue;
    offered.add(language);
    if(!d.languages.includes(language))act("language","Study "+language,Object.keys(realCountries).filter(k=>realCountries[k][0]===language).join(", "),()=>{d.languages.push(language);if(r[0]===language)mvOf(L).lang=90;add(L,"sma",3)});
    else if(!d.citizens.includes(country)&&a>=18){
@@ -16052,7 +16322,7 @@ const medals=[
  ["The Immortal Dynasty","Reach generation ten",2,L=>L.gen>=10],
  ["Triple Threat","Reach 60 fame in three fields",2,L=>L.real?.fame.filter(n=>n>=60).length>=3],
  ["The Greatest","Win ten pro championships",2,(L,x)=>x.league?.titles>=10],
- ["Mr. Worldwide","Visit all 52 Earth Prime countries",2,(L,x)=>primeWorld.countries.every(([c])=>x.visited.includes(c))],
+ ["Mr. Worldwide","Visit every Earth Prime country",2,(L,x)=>primeWorld.countries.every(([c])=>x.visited.includes(c))],
  ["Déjà Vu","Find your counterpart",3,(L,x)=>x.twin],
  ["Wrong Timeline","Bring a device into the past",3,(L,x)=>x.device],
  ["The Butterfly","Rewrite a turning point",3,(L,x)=>x.changed],
@@ -16390,16 +16660,17 @@ function legacyDesk(page="Living Legacies",selected=0){
    }
   }
  }else if(page==="Passport"){
-  card("Earth Prime · "+x.visited.length+"/52","Travel to fill your passport. Each tour visits up to three countries.");
+  card("Earth Prime · "+primeWorld.countries.filter(c=>x.visited.includes(c[0])).length+"/"+primeWorld.countries.length,"Travel to fill your passport. Each tour visits up to eight countries in one part of the world.");
   if(L.world==="prime"&&age>=18){
-   const remaining=primeWorld.countries.map(c=>c[0]).filter(n=>!x.visited.includes(n));
-   for(let i=0;i<remaining.length;i+=3){
-    const route=remaining.slice(i,i+3);act("tour","Book a tour",route.join(" · "),()=>{x.visited.push(...route);add(L,"hap",5);return "You visited "+route.join(", ")+"."},route.length*800);
+   const parts={"North America":["us","canada"],Europe:["uk","europe"],"Latin America and the Caribbean":["latam"],Africa:["africa"],"the Middle East":["mideast"],Asia:["asia"],Oceania:["oceania"]};
+   for(const [part,regions] of Object.entries(parts)){
+    const route=primeWorld.countries.filter(c=>regions.includes(c[5])&&!x.visited.includes(c[0])).slice(0,8).map(c=>c[0]);
+    if(route.length)act("tour","Tour "+part,route.join(" · "),()=>{x.visited.push(...route);add(L,"hap",5);return "You visited "+route.join(", ")+"."},route.length*800);
    }
   }
   card("Stamps",x.visited.join(" · ")||"Travel to Earth Prime to begin.");
  }else if(page==="Archives"){
-  card("Birth certificate",L.name+" · "+(L.start?.t||L.city)+", "+(L.start?.c||L.country)+" · "+(L.start?.y||L.year-L.age));
+  card("Birth certificate",L.name+" · "+(L.start?.t||L.city)+", "+(L.start?.w==="prime"?landAt(L.start.c,L.start.t,L.start.y):L.start?.c||L.country)+" · "+(L.start?.y||L.year-L.age));
   for(const [year,t] of x.history.slice().reverse())card(year,t);
   go("Download biography","A text copy of your life",()=>bioLL(L));
  }
