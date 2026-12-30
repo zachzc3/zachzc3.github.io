@@ -85,6 +85,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr)
 .note{font-size:13px;color:var(--mut)}
 .item .prog{display:block;margin-top:6px}
 .owned summary{cursor:pointer;font:600 15px/1.3 Fredoka,sans-serif;color:var(--mut);margin:12px 2px 6px;min-height:36px;display:flex;align-items:center}
+.msb{display:inline-block;background:var(--honey);color:#2a1a10;font:800 11px/1 Nunito,sans-serif;padding:3px 6px;border-radius:6px;vertical-align:2px}
 .owned .item{min-height:52px;opacity:.85}
 .rv{background:#26170c;border-radius:12px;padding:8px 10px;margin-bottom:6px}
 .rvh small{display:block;color:var(--mut);font-size:12.5px}
@@ -163,9 +164,9 @@ const R=[
  {id:'trex',name:'Cloned T-rex',pl:'Cloned T-rexes',e:'🦖',cost:9e14,cps:1.3e11,might:60000,st:6,sz:66,d:'Ant scientists made one. Then 40 more. Oops.'}
 ];
 const RI={};R.forEach(r=>RI[r.id]=r);
-const TIER=[10,25,50,100,200];
-const TCOST=[12,90,900,12000,250000];
-const TSUF=['bootcamp','with tiny hats','on energy drinks','II: The Sequel','deluxe edition'];
+const TIER=[10,25,50,100,200,300,400,500];
+const TCOST=[12,90,900,12000,250000,6e6,1.5e8,4e9];
+const TSUF=['bootcamp','with tiny hats','on energy drinks','II: The Sequel','deluxe edition','with jetpacks','in tiny tuxedos','ascended'];
 
 const STAGES=[
  {name:'The ant hill',where:'Behind the garden shed',cost:0,might:0,line:'You are one ant queen in a tiny hole. Tap to gather crumbs.'},
@@ -204,9 +205,9 @@ const SPECIAL=[
  {id:'c2',name:'Ant marching band',d:'All crumbs +50%.',cost:4e9,req:s=>s.stage>=3,hint:'Take over Picnic County',pr:s=>s.stage/3},
  {id:'c3',name:'Crumb futures market',d:'All crumbs doubled.',cost:6e13,req:s=>s.stage>=5,hint:'Take over The United Hills',pr:s=>s.stage/5}
 ];
-for(const r of R)TIER.forEach((t,i)=>SPECIAL.push({id:r.id+i,name:r.pl+' '+TSUF[i],d:r.pl+' are twice as good.',cost:r.cost*TCOST[i],req:s=>s.own[r.id]>=t,rec:r.id,hint:'Own '+t+' '+r.pl.toLowerCase(),pr:s=>s.own[r.id]/t,show:s=>r.st<=s.stage&&(i===0||s.ups[r.id+(i-1)])}));
+for(const r of R)TIER.forEach((t,i)=>SPECIAL.push({id:r.id+i,name:r.pl+' '+TSUF[i],d:r.pl+' are twice as good.',cost:r.cost*TCOST[i],req:s=>s.own[r.id]>=t,rec:r.id,hint:'Own '+t+' '+r.pl.toLowerCase(),pr:s=>s.own[r.id]/t,show:s=>isOpen(s,r)&&(i===0||s.ups[r.id+(i-1)])}));
 const UP={};SPECIAL.forEach(u=>UP[u.id]=u);
-const comingUp=()=>SPECIAL.filter(u=>!S.ups[u.id]&&!u.req(S)&&(u.show?u.show(S):true)).sort((a,b)=>clamp(b.pr(S),0,.999)-clamp(a.pr(S),0,.999)||a.cost-b.cost).slice(0,6);
+const comingUp=()=>SPECIAL.concat(MS).filter(u=>!S.ups[u.id]&&!u.req(S)&&(u.show?u.show(S):true)).sort((a,b)=>clamp(b.pr(S),0,.999)-clamp(a.pr(S),0,.999)||a.cost-b.cost).slice(0,6);
 
 const PERKS=[
  {id:'clone',name:'Clone vats',d:'Start every universe with 25 worker ants.',cost:2},
@@ -294,7 +295,15 @@ const RV=id=>RIVALS.find(r=>r.id===id);
 const fresh=()=>({v:1,crumbs:0,total:0,life:0,taps:0,own:Object.fromEntries(R.map(r=>[r.id,0])),ups:{},stage:0,best:0,qc:0,qcSpent:0,perks:{},feats:{},universe:1,last:now(),seeds:0,wins:0,losses:0,obsSeen:{},fx:{kind:'',until:0},nextSeed:now()+rnd(40,80)*1000,nextOb:now()+150000,mode:1,tab:'recruit',rv:Object.fromEntries(RIVALS.map(r=>[r.id,{p:0,tt:0,spy:0,beat:0}])),held:{},court:{}});
 let S=fresh();
 const pop=s=>R.reduce((a,r)=>a+s.own[r.id],0);
-const tierMult=(s,id)=>{let m=1;for(let i=0;i<5;i++)if(s.ups[id+i])m*=2;return m;};
+const tierMult=(s,id)=>{let m=1;for(let i=0;i<TIER.length;i++)if(s.ups[id+i])m*=2;return m;};
+/* milestones: 25 of a recruit brings the next recruit in early at 25% off; 100 of a recruit gives every other recruit +5% */
+const nextOf=r=>R[R.indexOf(r)+1],prevOf=r=>R[R.indexOf(r)-1];
+const isOpen=(s,r)=>r.st<=s.stage||(prevOf(r)&&s.own[prevOf(r).id]>=25);
+const hundreds=s=>R.filter(r=>s.own[r.id]>=100).length;
+const MS=[];for(const r of R){const nx=nextOf(r);
+ MS.push({id:'ms25_'+r.id,rec:r.id,at:25,ms:1,name:nx?r.pl+' recruit a '+nx.name.toLowerCase():r.pl+' start a fan club',d:nx?(nx.st>0?'A '+nx.name.toLowerCase()+' joins early, before you take over '+STAGES[nx.st].name+', and ':'')+nx.pl.toLowerCase()+' cost 25% less.':'All crumbs +25%.'});
+ MS.push({id:'ms100_'+r.id,rec:r.id,at:100,ms:1,name:'The great '+r.name.toLowerCase()+' parade',d:'Every other recruit makes 5% more crumbs and might.'});}
+MS.forEach(m=>{m.req=s=>s.own[m.rec]>=m.at;m.pr=s=>s.own[m.rec]/m.at;m.hint='Own '+m.at+' '+RI[m.rec].pl.toLowerCase();m.show=s=>isOpen(s,RI[m.rec]);UP[m.id]=m;});
 const um=()=>uni(S.universe).m;
 let OB=null; /* active obstacle */
 
@@ -304,7 +313,8 @@ function rates(s,offline){
  const f=1+.01*Object.keys(s.feats).length;
  let g=q*f*Math.pow(1.25,s.stage)*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
  let base=0,might=0;
- for(const r of R){const n=s.own[r.id];if(!n)continue;const tm=tierMult(s,r.id);base+=n*r.cps*tm;might+=n*r.might*tm;}
+ const hd=hundreds(s);for(const r of R){const n=s.own[r.id];if(!n)continue;const tm=tierMult(s,r.id)*(1+.05*(hd-(n>=100?1:0)));base+=n*r.cps*tm;might+=n*r.might*tm;}
+ g*=s.own.trex>=25?1.25:1;
  might*=(s.ups.o2?2:1)*(s.ups.o4?2:1);
  let cps=base*g;
  if(!offline){
@@ -316,9 +326,10 @@ function rates(s,offline){
  return {cps,tap,might,g};
 }
 const cheap=()=>(S.perks.coats?.9:1)*(um().cheap||1);
-function costOf(r,n){const o=S.own[r.id];return r.cost*cheap()*Math.pow(1.15,o)*(Math.pow(1.15,n)-1)/.15;}
-function maxN(r){let n=0,c=0;const o=S.own[r.id];while(n<1000){const x=r.cost*cheap()*Math.pow(1.15,o+n);if(c+x>S.crumbs)break;c+=x;n++;}return n;}
-const unlocked=r=>r.st<=S.stage;
+const disc=r=>prevOf(r)&&S.own[prevOf(r).id]>=25?.75:1;
+function costOf(r,n){const o=S.own[r.id];return r.cost*disc(r)*cheap()*Math.pow(1.15,o)*(Math.pow(1.15,n)-1)/.15;}
+function maxN(r){let n=0,c=0;const o=S.own[r.id];while(n<1000){const x=r.cost*disc(r)*cheap()*Math.pow(1.15,o+n);if(c+x>S.crumbs)break;c+=x;n++;}return n;}
+const unlocked=r=>isOpen(S,r);
 
 /* ---------- formatting ---------- */
 const SUF=['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'];
@@ -472,7 +483,8 @@ function tick(){
  if(t-lastFeat>1000){lastFeat=t;checkFeats(r);}
  S.last=t;
 }
-function checkFeats(r){for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
+function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
+ for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
 function offline(dt){
  const cap=(8+(S.perks.naps?16:0))*3600;const use=Math.min(dt,cap);
  const r=rates(S,true);const g=r.cps*use+(S.perks.robo?r.tap*5*use:0);
@@ -500,8 +512,8 @@ const antSvg=(c,h)=>'<svg viewBox="0 0 44 44" aria-hidden="true"><g stroke="'+c+
 const icon=r=>r.id==='worker'?antSvg('#c0602c',0):r.id==='soldier'?antSvg('#8e2e1c',2):r.e;
 function tabSig(){
  const t=S.tab;
- if(t==='recruit')return t+S.stage+S.mode;
- if(t==='upgrades')return t+SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).map(u=>u.id).join()+Object.keys(S.ups).length+'|'+comingUp().map(u=>u.id).join();
+ if(t==='recruit')return t+S.stage+S.mode+R.filter(unlocked).length;
+ if(t==='upgrades')return t+SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).map(u=>u.id).join()+Object.keys(S.ups).length+'|'+comingUp().map(u=>u.id).join()+'|'+Object.keys(S.ms||{}).length;
  if(t==='conquer')return t+S.stage+JSON.stringify(S.held)+Object.keys(S.court).length+(pop(S)>=5);
  if(t==='science')return t+S.qc+S.qcSpent+S.stage+Object.keys(S.perks).length;
  return t+Object.keys(S.feats).length;
@@ -519,7 +531,7 @@ function build(){
   let shown=0;
   for(const r of R){
    if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+'</b><small>'+esc(r.d)+'</small><small data-rate></small><span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
-   else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Someone new</b><small>Take over '+esc(STAGES[r.st].name)+' to recruit them.</small></span><span></span></div>';}
+   else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Someone new</b><small>Take over '+esc(STAGES[r.st].name)+', or own 25 '+esc(prevOf(r).pl.toLowerCase())+', to recruit them.</small></span><span></span></div>';}
   }
  }else if(t==='upgrades'){
   const av=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).sort((a,b)=>a.cost-b.cost);
@@ -528,9 +540,10 @@ function build(){
   if(!av.length)h+='<p class="note">Nothing to buy right now. The next ones are just below.</p>';
   for(const u of av)h+='<button class="item" data-up="'+u.id+'"><span class="ic">'+ic(u)+'</span><span><b>'+esc(u.name)+'</b><small>'+esc(u.d)+'</small><span class="cost" data-cost></span></span><span></span></button>';
   const cu=comingUp();
-  if(cu.length){h+='<div class="sec">Coming up next</div>';for(const u of cu)h+='<div class="item locked"><span class="ic">'+ic(u)+'</span><span><b>'+esc(u.name)+'</b><small>'+esc(u.d)+'</small><small class="cost">Unlocks when you: '+esc(u.hint)+'</small><span class="prog"><i data-cp="'+u.id+'"></i></span></span><span class="own" style="font-size:15px" data-cpt="'+u.id+'"></span></div>';}
+  if(cu.length){h+='<div class="sec">Coming up next</div>';for(const u of cu)h+='<div class="item locked"><span class="ic">'+ic(u)+'</span><span><b>'+(u.ms?'<span class="msb">Milestone</span> ':'')+esc(u.name)+'</b><small>'+esc(u.d)+'</small><small class="cost">Unlocks when you: '+esc(u.hint)+'</small><span class="prog"><i data-cp="'+u.id+'"></i></span></span><span class="own" style="font-size:15px" data-cpt="'+u.id+'"></span></div>';}
   const own=SPECIAL.filter(u=>S.ups[u.id]);
   h+='<details class="owned"'+(own.length&&own.length<=12?' open':'')+'><summary>Owned upgrades ('+own.length+')</summary>'+(own.length?own.map(u=>'<div class="item"><span class="ic">'+ic(u)+'</span><span><b>'+esc(u.name)+'</b><small>'+esc(u.d)+'</small></span><span class="own">✓</span></div>').join(''):'<p class="note">None yet.</p>')+'</details>';
+  const msd=MS.filter(m=>S.ms&&S.ms[m.id]);if(msd.length)h+='<details class="owned"><summary>Milestones reached ('+msd.length+')</summary>'+msd.map(u=>'<div class="item"><span class="ic">'+ic(u)+'</span><span><b>'+esc(u.name)+'</b><small>'+esc(u.d)+'</small></span><span class="own">✓</span></div>').join('')+'</details>';
  }else if(t==='conquer'){
   STAGES.forEach((st,i)=>{
    const cls=i<S.stage?'done':i===S.stage?'now':'';
