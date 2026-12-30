@@ -62,7 +62,7 @@ window.REC = {
   note:"Figures follow Wikipedia's list of largest domes. Sources disagree for 1985 to 2001, after the Istra dome collapsed.",
   holders:[
    {id:"atreus",n:"Treasury of Atreus",c:"Mycenae",k:"Greece",lat:37.7277,lon:22.7535,v:14.5,f:-1250,t:-100,b:"c. 1250 BC",civ:"Mycenaean Greece",note:"A tomb roofed by rings of stone, each stepped slightly inward. It stayed the widest dome for over a thousand years.",wp:"Treasury_of_Atreus"},
-   {id:"baiae",n:"Temple of Mercury",c:"Baiae",k:"Italy",lat:40.8167,lon:14.07,v:21.55,f:-100,t:-19,b:"1st century BC",civ:"Roman Republic",note:"Probably part of a bath complex. It is the oldest surviving large concrete dome.",wp:"Temple_of_Mercury_(Baiae)"},
+   {id:"baiae",n:"Temple of Mercury",c:"Baiae",k:"Italy",lat:40.8167,lon:14.07,v:21.55,f:-100,t:-19,b:"1st century BC",civ:"Roman Republic",note:"Probably part of a bath complex. It is the oldest surviving large concrete dome.",wp:"Temple_of_Mercury"},
    {id:"agrippa",n:"Baths of Agrippa",c:"Rome",k:"Italy",lat:41.8977,lon:12.4763,v:25,ab:1,f:-19,t:109,b:"c. 19 BC",civ:"Roman Empire",note:"The first great public baths of Rome. Only fragments survive.",wp:"Baths_of_Agrippa"},
    {id:"trajan",n:"Baths of Trajan",c:"Rome",k:"Italy",lat:41.8925,lon:12.4955,v:30,ab:1,f:109,t:128,b:"104 to 109",civ:"Roman Empire",note:"A half dome over part of a vast bath complex built on the ruins of Nero's palace.",wp:"Baths_of_Trajan"},
    {id:"pantheon",n:"Pantheon",c:"Rome",k:"Italy",lat:41.8986,lon:12.4769,v:43.4,f:128,t:1436,b:"113 to 125",civ:"Roman Empire (Emperor Hadrian)",note:"Its concrete gets lighter toward the top, and a 9 m hole at the crown lets in the sky. It is still the largest unreinforced concrete dome.",wp:"Pantheon,_Rome"},
