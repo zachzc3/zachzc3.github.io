@@ -54,6 +54,7 @@ svg#map *:not(.hex){pointer-events:none}
 .who{display:flex;gap:10px;align-items:center}
 .moves{display:grid;gap:10px;margin:10px 0}.moves .who{align-items:flex-start}.moves ul{margin:0;padding-left:18px;font-size:13px}
 .ty .pt{margin:-4px 0}
+.ty .row{flex-wrap:nowrap}
 .mat{display:flex;gap:12px;align-items:center}
 .st{font:800 15px "Libre Franklin",sans-serif;fill:#10292e;opacity:.28;letter-spacing:2px}
 .q{font:700 13px Georgia,serif;fill:#9fc2b3;opacity:.7}
@@ -513,7 +514,7 @@ function faceParts(id){
  s+=`<ellipse cx="50" cy="56" rx="${w}" ry="23" fill="${L.skin}" stroke="#0003"/>`;
  // hair
  if(L.bald)s+=`<path d="M${l} 60 C${l-2} 48 ${l+2} 42 ${l+6} 41 C${l+3} 47 ${l+3} 54 ${l+4} 60Z" fill="${L.hair}"/><path d="M${r} 60 C${r+2} 48 ${r-2} 42 ${r-6} 41 C${r-3} 47 ${r-3} 54 ${r-4} 60Z" fill="${L.hair}"/><ellipse cx="44" cy="40" rx="6" ry="3" fill="#fff" opacity=".25"/>`;
- else{const top=L.recede?36:33;s+=`<path d="M${l-1} 58 C${l-3} ${top-6} ${r+3} ${top-6} ${r+1} 58 C${r-1} 46 ${r-6} ${L.recede?42:40} 50 ${L.recede?40:39} C${l+6} ${L.recede?42:40} ${l+1} 46 ${l-1} 58Z" fill="${L.hair}"/>`;if(L.part)s+=`<path d="M42 ${top-2} Q44 37 41 41" stroke="#0004" stroke-width="1.2" fill="none"/>`}
+ else{const top=L.recede?36:33;s+=`<path d="M${l-1} 58 C${l-3} ${top-6} ${r+3} ${top-6} ${r+1} 58 C${r-1} 46 ${r-6} ${L.recede?42:40} 50 ${L.recede?40:39} C${l+6} ${L.recede?42:40} ${l+1} 46 ${l-1} 58Z" fill="${L.hair}"/>`;}
  if(L.chops)s+=`<path d="M${l-1} 52 Q${l-3} 72 ${l+9} 76 Q${l+8} 66 ${l+3} 52Z" fill="${L.chops}" stroke="#0002"/><path d="M${r+1} 52 Q${r+3} 72 ${r-9} 76 Q${r-8} 66 ${r-3} 52Z" fill="${L.chops}" stroke="#0002"/>`;
  // brows, eyes, nose, mouth
  const bw=L.heavy?3:1.8;s+=`<path d="M38 49 Q42 46.5 46 48.5 M54 48.5 Q58 46.5 62 49" stroke="${L.brow}" stroke-width="${bw}" stroke-linecap="round" fill="none"/>`;
@@ -613,7 +614,7 @@ function mapSVG(){
  // year track printed on the frame
  const yrs=[];for(let y=START;y<=END;y+=STEP)yrs.push(y);const x0=M+20,dx=(w-40)/(yrs.length-1),yy=h+M+22;
  s+=`<path d="M${x0} ${yy} H${x0+dx*(yrs.length-1)}" stroke="#a77e22" stroke-width="1.5"/>`;
- yrs.forEach((y,k)=>{const now=y===S.year,ev=!!FIXED[y];s+=`<circle cx="${x0+dx*k}" cy="${yy}" r="${now?8:5}" fill="${now?"#e0b13a":ev?"#7a2a1f":"#2d5c4e"}" stroke="#e8c766" stroke-width="1"/><text x="${x0+dx*k}" y="${yy-10}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${now?"#f3d77a":"#c9b98d"}">${y}</text>`});
+ yrs.forEach((y,k)=>{const now=y===S.year,ev=!!FIXED[y];s+=`<circle cx="${x0+dx*k}" cy="${yy}" r="${now?8:5}" fill="${now?"#e0b13a":ev?"#7a2a1f":"#2d5c4e"}" stroke="#e8c766" stroke-width="1"/><text x="${x0+dx*k}" y="${yy+17}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${now?"#f3d77a":"#c9b98d"}">${y}</text>`});
  s+=`<g transform="translate(${M} ${M})">`;
  const can=S.mode==="track"?new Set(S.cells.filter(c=>c.kind==="land"&&c.track==null&&c.city<0&&trackOk(me,c.i)).map(c=>c.i)):null;
  for(const c of S.cells){if(c.kind==="off")continue;const fill=c.kind==="water"?"url(#t-water)":vis(c)?`url(#t-${c.ter})`:"url(#t-fog)";
@@ -640,10 +641,11 @@ function mapSVG(){
  // towns with their buildings
  for(const ct of S.cities){const[x,y]=center(ct.i);const r=5+ct.size*1.6;s+=town(ct,x,y);
   const n=Math.max(ct.size,ct.works.length,1);ct.works.forEach((wk,k)=>{const a=(-90+k*(360/n))*Math.PI/180;s+=building(wk.t,colorOf(wk.o),x+(r+7)*Math.cos(a),y+(r+7)*Math.sin(a))});
-  s+=`<text class="lbl" x="${x}" y="${y+r+17}" text-anchor="middle">${esc(ct.name)} · ${ct.size}</text>`}
+  }
  // tycoon pieces at headquarters
  const at={};for(const p of alive()){const ws=ownerWorks(p.id);if(!ws.length)continue;const cnt={};ws.forEach(x=>{const k=S.cities.indexOf(x.ct);cnt[k]=(cnt[k]||0)+1});const hq=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||S.cities[b].size-S.cities[a].size)[0];(at[hq]=at[hq]||[]).push(p)}
  for(const k in at){const ct=S.cities[k];const[x,y]=center(ct.i);at[k].forEach((p,j)=>{s+=standee(p.ty,p.color,x+18+j*15,y-4,.85)})}
+ for(const ct of S.cities){const[x,y]=center(ct.i);const r=5+ct.size*1.6;s+=`<text class="lbl" x="${x}" y="${y+r+17}" text-anchor="middle">${esc(ct.name)} · ${ct.size}</text>`}
  s+=`</g><rect x="0" y="0" width="${TW}" height="${TH}" rx="12" fill="url(#b-vig)"/>`;
  return s+"</svg>"}
 function btn(act,label,cost,dis,extra="",cls="btn"){return`<button class="${cls}" data-act="${act}" ${extra} ${dis?"disabled":""}>${label}${cost!=null?`<small>${cost}</small>`:""}</button>`}
