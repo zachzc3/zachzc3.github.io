@@ -100,6 +100,16 @@ p{margin:0 0 10px}
 .note{background:var(--card);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--soft);margin-bottom:10px}
 input[type=range]{padding:0;border:0;accent-color:var(--acc)}
 input[type=file]{padding:8px}
+details.how{background:var(--card);border-radius:12px;padding:6px 12px;margin-bottom:10px;font-size:14px}
+details.how summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+details.how ol{margin:4px 0 8px;padding-left:20px}
+details.how li{margin-bottom:6px}
+.own{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.own label.item{position:relative;cursor:pointer;margin:0}
+.own input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+.thumb{display:block;max-width:100%;max-height:150px;border-radius:10px;margin-bottom:8px}
+.thumb[hidden]{display:none}
+#scanObjs .note b{color:var(--ink)}
 @media(max-width:760px){
 #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,44dvh)}
 aside{border-left:0;border-top:1px solid var(--line)}
@@ -165,6 +175,17 @@ h1{font-size:17px}
   <section class="pane" id="pRoom" role="tabpanel">
     <h2>Your scan</h2>
     <p class="muted">Load the GLB, OBJ, USDZ or zip file your scan app exported. It stays on this device.</p>
+    <details class="how">
+      <summary>How to scan a room with your iPhone</summary>
+      <ol>
+        <li>You need an iPhone with LiDAR. That's the Pro models, iPhone 12 Pro and newer.</li>
+        <li>Get the free <b>3d Scanner App</b> from the App Store and pick <b>Room</b> mode.</li>
+        <li>Walk slowly around the room. Point at every wall, door, window and piece of furniture until the outline closes, then tap done.</li>
+        <li>Tap <b>Share</b> or <b>Export</b>, pick <b>USDZ</b>, and save it to Files.</li>
+        <li>Back here, choose that file above. Then tap <b>Make the furniture movable</b>.</li>
+      </ol>
+      <p class="muted">No LiDAR? Type your room's size under "Or type your room", then add your own pieces from photos in the Furniture tab.</p>
+    </details>
     <input type="file" id="scanFile" accept=".glb,.gltf,.obj,.usdz,.usdc,.usda,.zip">
     <div id="scanInfo" class="note" hidden></div>
     <div id="scanTools" hidden>
@@ -177,6 +198,7 @@ h1{font-size:17px}
           <select id="scanUnits"><option value="auto">Auto</option><option value="1">Meters</option><option value="0.01">Centimeters</option><option value="0.001">Millimeters</option><option value="0.0254">Inches</option></select></div>
       </div>
     </div>
+    <div id="scanObjs" hidden></div>
     <h2>See inside</h2>
     <p class="muted">In Plan and 3D, walls and the ceiling are cut off at this height so you can see in. Walk always shows full walls.</p>
     <div class="row"><div><label for="cut">Cut at <b id="cutVal"></b></label><input type="range" id="cut" min="24" max="132" step="1"></div></div>
@@ -207,6 +229,33 @@ h1{font-size:17px}
   </section>
 
   <section class="pane" id="pAdd" role="tabpanel" hidden>
+    <h2>Your own pieces</h2>
+    <div class="own">
+      <label class="item"><b>From a photo</b><span>Snap it, then type its size</span><input type="file" id="ownPhoto" accept="image/*" aria-label="Add a piece from a photo"></label>
+      <label class="item"><b>From a 3D scan</b><span>One piece as GLB, OBJ, USDZ or zip</span><input type="file" id="ownModel" accept=".glb,.gltf,.obj,.usdz,.usdc,.usda,.zip" aria-label="Add a piece from a 3D scan file"></label>
+    </div>
+    <div id="ownForm" class="note" hidden>
+      <img id="ownThumb" class="thumb" alt="Your photo" hidden>
+      <p id="ownMsg"></p>
+      <div class="row" id="ownKindRow"><div><label for="ownKind">What is it?</label><select id="ownKind"></select></div></div>
+      <div class="row"><div><label for="ownName">Name</label><input id="ownName" maxlength="40"></div></div>
+      <div class="row">
+        <div><label for="ownW">Width in</label><input id="ownW" type="number" inputmode="decimal" min="1" max="400"></div>
+        <div><label for="ownD">Depth in</label><input id="ownD" type="number" inputmode="decimal" min="0.5" max="400"></div>
+        <div><label for="ownH">Height in</label><input id="ownH" type="number" inputmode="decimal" min="0.2" max="200"></div>
+      </div>
+      <div class="btns"><button id="ownAdd" class="pri">Add to room</button><button id="ownCancel">Cancel</button></div>
+    </div>
+    <details class="how">
+      <summary>How to capture one piece in 3D</summary>
+      <ol>
+        <li>Get a photo scanning app. <b>KIRI Engine</b> is free and works on any iPhone. On a Pro iPhone, <b>3d Scanner App</b> also has a Photo mode.</li>
+        <li>Walk all the way around the piece taking photos as the app guides you, and let it build the model.</li>
+        <li>Export it as GLB, OBJ or USDZ and save it to Files.</li>
+        <li>Tap <b>From a 3D scan</b> above, pick the file, and type the piece's real width from a tape measure.</li>
+      </ol>
+    </details>
+    <h2>Catalog</h2>
     <div class="cats" id="cats"></div>
     <div class="grid" id="catalog"></div>
     <p class="muted" style="margin-top:12px">Sizes are common real-world sizes. Change any piece to your own measurements in Edit.</p>
@@ -215,6 +264,7 @@ h1{font-size:17px}
   <section class="pane" id="pEdit" role="tabpanel" hidden>
     <div id="editEmpty"><p class="muted">Tap a piece of furniture to edit it.</p></div>
     <div id="editForm" hidden>
+      <img id="ePhoto" class="thumb" alt="Your photo of this piece" hidden>
       <div class="row"><div><label for="eName">Name</label><input id="eName" maxlength="40"></div></div>
       <div class="row">
         <div><label for="eW">Width in</label><input id="eW" type="number" inputmode="decimal" min="1" max="400"></div>
@@ -227,10 +277,10 @@ h1{font-size:17px}
         <div><label for="eEl">Off floor in</label><input id="eEl" type="number" inputmode="decimal" min="0" max="120"></div>
       </div>
       <div class="btns">
-        <button id="eRotL">⟲ 15°</button><button id="eRotR">⟳ 15°</button><button id="eRot90">Turn 90°</button>
+        <button id="eRotL">⟲ 15°</button><button id="eRotR">⟳ 15°</button><button id="eRot90">Turn 90°</button><button id="eUpright" hidden>Stand it upright</button>
       </div>
-      <label>Color</label>
-      <div class="swatches" id="swatches"></div>
+      <div id="eColorBox"><label>Color</label>
+      <div class="swatches" id="swatches"></div></div>
       <div class="btns">
         <button id="eDup">Duplicate</button>
         <button id="eDel" class="bad">Delete</button>
@@ -383,6 +433,7 @@ function redo() { if (!future.length) return; past.push(JSON.stringify(S.items))
 const idb = {
   open() { return new Promise((res, rej) => { const r = indexedDB.open('roomplanner', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
   async put(k, v) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); },
+  async del(k) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); },
   async get(k) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('files'); const q = tx.objectStore('files').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
 };
 
@@ -580,7 +631,7 @@ function gridFromScan() {
   const b = roomBounds;
   const G = makeGrid(b.min.x / IN, b.max.x / IN, b.min.z / IN, b.max.z / IN);
   const clear = new Uint8Array(G.nx * G.nz);
-  const lo = b.min.y / IN + 6, hi = b.min.y / IN + 40;
+  const base = Math.max(b.min.y, 0) / IN, lo = base + 6, hi = base + 40;
   const mark = (arr, x, z) => { const i = Math.floor((x - G.x0) / G.cell), j = Math.floor((z - G.z0) / G.cell); if (i >= 0 && j >= 0 && i < G.nx && j < G.nz) arr[j * G.nx + i] = 1; };
   const edge = (arrs, ax, az, bx, bz) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (G.cell * 0.5))); for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; for (const a of arrs) mark(a, x, z); } };
   const clipY = (poly, y, keepAbove) => { const out = []; for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; const pin = keepAbove ? p[1] >= y : p[1] <= y, qin = keepAbove ? q[1] >= y : q[1] <= y; if (pin) out.push(p); if (pin !== qin) { const f = (y - p[1]) / (q[1] - p[1]); out.push([p[0] + (q[0] - p[0]) * f, y, p[2] + (q[2] - p[2]) * f]); } } return out; };
@@ -600,6 +651,7 @@ function gridFromScan() {
   const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   scanRoot.traverse(o => {
     if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    if (o.userData.rpObj && S.scan?.converted) return;
     const words = []; for (let p = o; p && p !== scanGroup; p = p.parent) for (const w of String(p.name || '').toLowerCase().split(/[^a-z]+|\d+/)) if (w) words.push(w);
     if (words.some(w => SKIP_NAMES.has(w))) return;
     const pass = words.some(w => PASS_NAMES.has(w));
@@ -774,12 +826,16 @@ function placeScan() {
   scanRoot.updateMatrixWorld(true);
   box = new THREE.Box3().setFromObject(scanRoot);
   const c = box.getCenter(new THREE.Vector3());
-  scanRoot.position.set(-c.x, -box.min.y, -c.z);
+  // Stand furniture on the scanned floor's top surface, not under a thick floor slab.
+  let floorTop = box.min.y;
+  scanRoot.traverse(o => { if (!o.isMesh) return; let f = false; for (let p = o; p && p !== scanGroup; p = p.parent) if (/(^|[^a-z])floors?([^a-z]|$)/i.test(p.name || '')) f = true; if (!f) return; const fb = new THREE.Box3().setFromObject(o); if (fb.max.y - box.min.y < 0.3) floorTop = Math.max(floorTop, fb.max.y); });
+  scanRoot.position.set(-c.x, -floorTop, -c.z);
   scanRoot.updateMatrixWorld(true);
   box = new THREE.Box3().setFromObject(scanRoot);
   size = box.getSize(new THREE.Vector3());
   roomBounds = box;
-  wallsInvalidate(); refreshTags();
+  tagScanObjects(); applyObjVis();
+  wallsInvalidate(); refreshTags(); renderScanObjs();
   $('scanInfo').hidden = false;
   $('scanInfo').textContent = `${S.scan.name}: about ${fmt(size.x / IN)} by ${fmt(size.z / IN)}, ${fmt(size.y / IN)} tall. If that looks wrong, change Scan units or stand it upright.`;
   $('scanTools').hidden = false;
@@ -817,7 +873,7 @@ $('scanFlip').onclick = () => { if (!S.scan) return; S.scan.flipX = !S.scan.flip
 $('scanUnits').onchange = e => { if (!S.scan) return; S.scan.units = e.target.value; placeScan(); fitView(); persist(); };
 
 function useWalls(room) {
-  clearGroup(scanGroup); scanRoot = null; scanBuf = null; S.scan = null; wallsInvalidate();
+  clearGroup(scanGroup); scanRoot = null; scanBuf = null; S.scan = null; scanObjs = []; renderScanObjs(); wallsInvalidate();
   $('scanInfo').hidden = true; $('scanTools').hidden = true;
   S.room = room; buildWalls(room); fitView(); persist();
 }
@@ -952,16 +1008,25 @@ const BUILD = {
     for (const [x, y, z, r] of blobs) { const s = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), y > 0.7 ? leaf2 : leaf); s.scale.set(W * r, (H - pH) * r * 0.9, D * r); s.position.set(x * W, pH + (H - pH) * (y - 0.15), z * D); s.castShadow = true; g.add(s); }
   },
   block(g, W, D, H, c) { const m = mat(c); box(g, W, H, D, 0, 0, 0, m); },
+  // A piece from the person's own 3D scan file, stretched to the sizes in Edit.
+  model(g, W, D, H, c, def, it) {
+    const key = it && modelKey(it); const m = key && MODELS.get(key);
+    if (m) { const k = m.holder.clone(true); k.scale.set(W / m.size.x, H / m.size.y, D / m.size.z); g.add(k); return; }
+    box(g, W, H, D, 0, 0, 0, mat(c, { transparent: true, opacity: 0.35 }));
+    if (!it || !key || modelFailed.has(key)) return;
+    loadModel(it.model, it.flip).then(() => { const cur = S.items.find(i => i.id === it.id); if (cur && meshes.has(cur.id)) buildMesh(cur); })
+      .catch(() => { if (!modelFailed.has(key)) { modelFailed.add(key); toast(`The 3D file for “${it.name}” isn't on this device any more. Add it again from its file.`, 4200); } });
+  },
 };
 const meshes = new Map(); // id -> {g, tag, sel}
 function buildMesh(it) {
   const def = byType[it.type] || byType.box;
   const g = new THREE.Group(); g.userData.id = it.id;
   const body = new THREE.Group(); g.add(body);
-  (BUILD[def.build] || BUILD.block)(body, it.w * IN, it.d * IN, it.h * IN, it.color || def.color, def);
+  (BUILD[def.build] || BUILD.block)(body, it.w * IN, it.d * IN, it.h * IN, it.color || def.color, def, it);
   const el = document.createElement('div'); el.className = 'tag'; el.textContent = it.name;
   const tag = new CSS2DObject(el); g.add(tag);
-  const old = meshes.get(it.id); if (old) { itemsGroup.remove(old.g); old.g.traverse(o => o.geometry?.dispose?.()); old.tag.element.remove(); }
+  const old = meshes.get(it.id); if (old) { itemsGroup.remove(old.g); old.g.traverse(o => { if (!o.userData.shared) o.geometry?.dispose?.(); }); old.tag.element.remove(); }
   meshes.set(it.id, { g, tag, body });
   itemsGroup.add(g); placeMesh(it); markSel();
 }
@@ -994,10 +1059,11 @@ function newItem(type, x, z) {
   const d = byType[type];
   return { id: uid(), type, name: d.name, w: d.w, d: d.d, h: d.h, x: x ?? 0, z: z ?? 0, rot: 0, elev: d.elev || 0, color: d.color };
 }
-function addItem(type) {
+function addItem(type) { placeNew(newItem(type)); }
+function placeNew(it) {
   snap();
-  const t = cam === ortho ? controls.target : controls.target;
-  const it = newItem(type, Math.round(t.x / IN), Math.round(t.z / IN));
+  const t = controls.target;
+  it.x = Math.round(t.x / IN); it.z = Math.round(t.z / IN);
   let tries = 0; while (tries < 6 && S.items.some(o => Math.abs(o.x - it.x) < 6 && Math.abs(o.z - it.z) < 6)) { it.x += 12; it.z += 12; tries++; }
   const f = nearestFit(it, it.x, it.z, 0, it.w, it.d, 240); if (f) [it.x, it.z] = f;
   S.items.push(it); buildMesh(it); select(it.id); persist();
@@ -1120,6 +1186,8 @@ function syncEdit() {
   set('eName', it.name); set('eW', +it.w.toFixed(1)); set('eD', +it.d.toFixed(1)); set('eH', +it.h.toFixed(1));
   set('eRot', Math.round(it.rot || 0)); set('eEl', +(it.elev || 0).toFixed(1));
   $('eSize').textContent = `${fmt(it.w)} wide, ${fmt(it.d)} deep, ${fmt(it.h)} tall`;
+  const ph = $('ePhoto'); if (it.photo) { if (ph.getAttribute('src') !== it.photo) ph.src = it.photo; ph.hidden = false; } else { ph.hidden = true; ph.removeAttribute('src'); }
+  $('eUpright').hidden = it.type !== 'custom'; $('eColorBox').hidden = it.type === 'custom';
   for (const b of $('swatches').children) b.setAttribute('aria-pressed', String(b.dataset.c === it.color));
 }
 let editSnapT = 0;
@@ -1136,6 +1204,7 @@ editField('eEl', (it, v) => { const n = num(v, 0, 120); if (n !== null) { it.ele
 $('swatches').onclick = e => { const b = e.target.closest('button'); const it = selItem(); if (!b || !it) return; snap(); it.color = b.dataset.c; buildMesh(it); syncEdit(); persist(); };
 $('eRotL').onclick = () => rotateSel(-15); $('eRotR').onclick = () => rotateSel(15); $('eRot90').onclick = () => rotateSel(90);
 $('eDup').onclick = dupSel; $('eDel').onclick = deleteSel;
+$('eUpright').onclick = () => { const it = selItem(); if (!it || it.type !== 'custom') return; snap(); it.flip = !it.flip; [it.d, it.h] = [it.h, it.d]; buildMesh(it); syncEdit(); persist(); };
 $('sbRotL').onclick = () => rotateSel(-45); $('sbRotR').onclick = () => rotateSel(45);
 $('sbDel').onclick = deleteSel; $('sbEdit').onclick = () => showTab('tEdit');
 $('undo').onclick = undo; $('redo').onclick = redo;
@@ -1190,6 +1259,249 @@ $('savedList').onclick = async e => {
   afterItemsChange(); toast(`Opened “${s.name}”`);
 };
 $('clearItems').onclick = () => { if (!S.items.length) return; snap(); S.items = []; afterItemsChange(); toast('Furniture cleared. Undo brings it back.'); };
+
+/* ---------- Scanned furniture: turn the pieces in an iPhone room scan into movable furniture ---------- */
+// Room scans made with Apple's RoomPlan (3d Scanner App's Room mode and others) name each piece: Bed0, Chair3, Storage1, Table_grp...
+const OBJ_WORDS = new Set(['bed', 'sofa', 'chair', 'table', 'storage', 'television', 'tv', 'refrigerator', 'fridge', 'stove', 'oven', 'dishwasher', 'sink', 'washer', 'dryer', 'washerdryer', 'toilet', 'bathtub']);
+const OBJ_LABEL = { bed: ['bed', 'beds'], sofa: ['sofa', 'sofas'], chair: ['chair', 'chairs'], table: ['table', 'tables'], storage: ['dresser or shelf', 'dressers and shelves'], television: ['TV', 'TVs'], tv: ['TV', 'TVs'], refrigerator: ['fridge', 'fridges'], fridge: ['fridge', 'fridges'], stove: ['stove', 'stoves'], oven: ['oven', 'ovens'], dishwasher: ['dishwasher', 'dishwashers'], sink: ['sink', 'sinks'], washer: ['washer', 'washers'], dryer: ['dryer', 'dryers'], washerdryer: ['washer or dryer', 'washers and dryers'], toilet: ['toilet', 'toilets'], bathtub: ['bathtub', 'bathtubs'], object: ['piece', 'pieces'] };
+let scanObjs = [];
+const r05 = v => Math.round(v * 2) / 2;
+function nameWords(o) { return String(o.name || '').toLowerCase().split(/[^a-z]+|\d+/).filter(Boolean); }
+// Footprint, height and turn of a group of meshes, in inches. rot follows the pieces' own convention: local x points along (cos rot, sin rot).
+function orientedBox(list) {
+  const v = new THREE.Vector3(); const pts = []; let y0 = Infinity, y1 = -Infinity, ax = null;
+  for (const o of list) {
+    const pos = o.geometry.attributes.position, mw = o.matrixWorld, step = Math.max(1, Math.floor(pos.count / 3000));
+    for (let k = 0; k < pos.count; k += step) { v.fromBufferAttribute(pos, k).applyMatrix4(mw); pts.push(v.x / IN, v.z / IN); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    if (ax === null) { const e = mw.elements; if (Math.hypot(e[0], e[2]) > 1e-6) ax = Math.atan2(e[2], e[0]); }
+  }
+  if (!pts.length) return null;
+  ax = ax || 0;
+  let best = null;
+  for (let s = 0; s <= 90; s++) {
+    const k = (s % 2 ? 1 : -1) * Math.ceil(s / 2); const th = ax + k * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th);
+    let u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) { const u = pts[i] * c + pts[i + 1] * sn, w = -pts[i] * sn + pts[i + 1] * c; if (u < u0) u0 = u; if (u > u1) u1 = u; if (w < w0) w0 = w; if (w > w1) w1 = w; }
+    const area = (u1 - u0) * (w1 - w0);
+    if (!best || area < best.area * 0.995) best = { area, th, u0, u1, w0, w1 };
+  }
+  const { th, u0, u1, w0, w1 } = best, uc = (u0 + u1) / 2, wc = (w0 + w1) / 2;
+  const floorY = Math.max(roomBounds.min.y, 0);
+  return { x: uc * Math.cos(th) - wc * Math.sin(th), z: uc * Math.sin(th) + wc * Math.cos(th), w: u1 - u0, d: w1 - w0, h: (y1 - y0) / IN, elev: (y0 - floorY) / IN, rot: ((th * 180 / Math.PI) % 360 + 360) % 360 };
+}
+function tagScanObjects() {
+  scanObjs = []; if (!scanRoot) return;
+  scanRoot.updateMatrixWorld(true);
+  const groups = new Map(); let named = false;
+  const roomH = (roomBounds.max.y - roomBounds.min.y) / IN;
+  scanRoot.traverse(o => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    delete o.userData.rpObj;
+    const chain = []; for (let p = o; p && p !== scanGroup; p = p.parent) chain.push(p);
+    const words = chain.map(nameWords);
+    if (words.flat().some(w => w === 'floor' || w === 'floors' || w === 'ceiling' || w === 'wall' || w === 'walls' || w === 'door' || w === 'window' || w === 'opening')) return;
+    let cat = null, at = -1;
+    for (let i = 0; i < words.length && !cat; i++) for (const w of words[i]) if (OBJ_WORDS.has(w)) { cat = w; at = i; break; }
+    if (!cat) return;
+    named = true;
+    const flat = words.flat();
+    const variant = flat.includes('parametric') ? 'p' : flat.includes('mesh') ? 'm' : flat.includes('model') ? 'o' : '-';
+    const owner = chain[at], key = variant + '|' + (/\d/.test(owner.name || '') ? owner.uuid : o.uuid);
+    if (!groups.has(key)) groups.set(key, { cat, variant, meshes: [] });
+    groups.get(key).meshes.push(o); o.userData.rpObj = true;
+  });
+  if (!named) {
+    // Unnamed scans: small, simple boxes standing on the floor are probably furniture. One big fused mesh is not split.
+    scanRoot.traverse(o => {
+      if (!o.isMesh || !o.geometry?.attributes?.position || o.geometry.attributes.position.count > 400) return;
+      const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+      const h = sz.y / IN, fx = sz.x / IN, fz = sz.z / IN, bottom = (b.min.y - roomBounds.min.y) / IN;
+      if (h < 4 || h > roomH * 0.8 || bottom > 30 || Math.max(fx, fz) < 8 || Math.min(fx, fz) < 3 || Math.max(fx, fz) > 160) return;
+      groups.set('-|' + o.uuid, { cat: 'object', variant: '-', meshes: [o] }); o.userData.rpObj = true;
+    });
+  }
+  // A scan can hold the same room more than once (outline boxes, raw mesh, models). Use one copy, outline boxes first.
+  const all = [...groups.values()]; const pick = ['p', '-', 'm', 'o'].find(k => all.some(g => g.variant === k));
+  scanObjs = all.filter(g => g.variant === pick).map(g => ({ ...g, box: orientedBox(g.meshes) })).filter(g => g.box && g.box.w >= 3 && g.box.d >= 1 && g.box.h >= 1);
+  scanObjs.allMeshes = all.flatMap(g => g.meshes);
+}
+function applyObjVis() {
+  const hide = !!(S.scan?.converted && !S.scan?.showShapes);
+  for (const o of scanObjs.allMeshes || []) o.visible = !hide;
+}
+// Which catalog piece a scanned box looks like. W is the long side, D the short side.
+function pieceFor(cat, b) {
+  const W = Math.max(b.w, b.d), D = Math.min(b.w, b.d), H = b.h;
+  const T = (type, name, color) => ({ type, name: name || byType[type].name, color });
+  switch (cat) {
+    case 'bed': return T(D < 48 ? 'twin' : D < 60 ? 'full' : D < 72 ? 'queen' : 'king', 'Bed');
+    case 'sofa': return W < 45 ? T('armchair') : (D > 50 && W > 75) ? T('sectional') : W < 70 ? T('loveseat') : T('sofa');
+    case 'chair': return W >= 28 ? T('armchair') : (H >= 37 && D >= 22) ? T('ochair', 'Chair') : T('dchair', 'Chair');
+    case 'table': return H < 22 ? (W < 28 ? T('side') : T('coffee')) : T('dining', 'Table');
+    case 'storage': return H >= 58 ? (D >= 19 ? T('wardrobe') : T('shelf', 'Shelf')) : (W <= 30 && H <= 32) ? T('night', 'Cabinet') : T('dresser');
+    case 'television': case 'tv': return T('tv', 'TV');
+    case 'refrigerator': case 'fridge': return T('box', 'Fridge', '#d9d4cb');
+    case 'stove': return T('box', 'Stove', '#d9d4cb');
+    case 'oven': return T('box', 'Oven', '#d9d4cb');
+    case 'dishwasher': return T('box', 'Dishwasher', '#d9d4cb');
+    case 'sink': return T('box', 'Sink', '#d9d4cb');
+    case 'washer': case 'dryer': case 'washerdryer': return T('box', 'Washer or dryer', '#d9d4cb');
+    case 'toilet': return T('box', 'Toilet', '#f2f0eb');
+    case 'bathtub': return T('box', 'Bathtub', '#f2f0eb');
+    default: return T('box', 'Scanned piece');
+  }
+}
+// Pieces whose back belongs against a wall: the back is the piece's -z side.
+const BACK_TO_WALL = new Set(['twin', 'full', 'queen', 'king', 'sofa', 'loveseat', 'sectional', 'tv', 'dresser', 'night', 'wardrobe', 'shelf']);
+function wallDist(x, z, dx, dz) {
+  const G = wallGrid(); if (!G) return Infinity;
+  for (let t = 0; t <= 200; t += G.cell) { const i = Math.floor((x + dx * t - G.x0) / G.cell), j = Math.floor((z + dz * t - G.z0) / G.cell); if (i < 0 || j < 0 || i >= G.nx || j >= G.nz || G.blk[j * G.nx + i]) return t; }
+  return Infinity;
+}
+function makeScanMovable() {
+  if (!scanObjs.length || !S.scan) return;
+  snap();
+  S.scan.converted = true; S.scan.showShapes = false; applyObjVis(); wallsInvalidate();
+  const add = [];
+  for (const g of scanObjs) {
+    const b = g.box, p = pieceFor(g.cat, b);
+    const it = newItem(p.type, Math.round(b.x), Math.round(b.z));
+    let w = b.w, d = b.d, rot = b.rot;
+    const bed = /^(twin|full|queen|king)$/.test(p.type);
+    if (BACK_TO_WALL.has(p.type) && (bed ? w > d : d > w)) { [w, d] = [d, w]; rot += 90; }
+    if (BACK_TO_WALL.has(p.type)) {
+      const r = rot * Math.PI / 180, bx = Math.sin(r), bz = -Math.cos(r); // the back's direction
+      if (wallDist(b.x, b.z, -bx, -bz) + 2 < wallDist(b.x, b.z, bx, bz)) rot += 180;
+    }
+    Object.assign(it, { name: p.name, w: r05(w), d: r05(Math.max(d, 1)), h: r05(b.h), rot: Math.round(((rot % 360) + 360) % 360), elev: b.elev > 3 ? r05(b.elev) : 0, fromScan: true });
+    if (p.color) it.color = p.color;
+    add.push(it);
+  }
+  for (const it of add) { if (!itemFits(it)) { const f = nearestFit(it, it.x, it.z, it.rot, it.w, it.d, 10); if (f) [it.x, it.z] = f; } }
+  S.items.push(...add); afterItemsChange(); renderScanObjs();
+  toast(`${add.length} ${add.length === 1 ? 'piece' : 'pieces'} from your scan can now be moved`, 3200);
+}
+function scanObjSummary() {
+  const n = {}; for (const g of scanObjs) { const k = g.cat === 'tv' ? 'television' : g.cat === 'fridge' ? 'refrigerator' : g.cat; n[k] = (n[k] || 0) + 1; }
+  const parts = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, c]) => { const l = OBJ_LABEL[k] || OBJ_LABEL.object; return c === 1 ? `${/^[aeiou]/.test(l[0]) ? 'an' : 'a'} ${l[0]}` : `${c} ${l[1]}`; });
+  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0];
+}
+function renderScanObjs() {
+  const box = $('scanObjs'); if (!box) return;
+  if (!scanRoot || !S.scan || (!scanObjs.length && !S.scan.converted)) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  if (!S.scan.converted) {
+    const named = scanObjs.some(g => g.cat !== 'object');
+    box.innerHTML = `<div class="note"><b>Found ${named ? '' : 'what looks like '}${esc(scanObjSummary())} in your scan.</b> Each one can become a piece you drag, turn and resize, sized like the real thing.</div>
+      <div class="btns"><button id="scanMove" class="pri">Make the furniture movable</button></div>`;
+    $('scanMove').onclick = makeScanMovable;
+  } else {
+    box.innerHTML = `<div class="note">Your scanned furniture is now pieces you can move. Their scanned shapes are ${S.scan.showShapes ? 'showing too' : 'hidden'}.</div>
+      <div class="btns"><button id="scanShapes">${S.scan.showShapes ? 'Hide the scanned shapes' : 'Show the scanned shapes'}</button></div>`;
+    $('scanShapes').onclick = () => { S.scan.showShapes = !S.scan.showShapes; applyObjVis(); renderScanObjs(); persist(); };
+  }
+}
+
+/* ---------- Your own pieces: from a photo or a 3D scan of one piece ---------- */
+byType.custom = { type: 'custom', name: 'My piece', cat: 'Other', w: 24, d: 24, h: 24, color: '#9aa3ad', build: 'model' };
+const MODELS = new Map(), modelLoads = new Map(), modelFailed = new Set();
+const modelKey = it => it.model ? it.model + '|' + (it.flip ? 1 : 0) : null;
+function loadModel(mid, flip) {
+  const key = mid + '|' + (flip ? 1 : 0);
+  if (!modelLoads.has(key)) modelLoads.set(key, (async () => {
+    const rec = await idb.get('model:' + mid); if (!rec) throw new Error('missing');
+    const root = await parseFile(rec.name, rec.buf);
+    const holder = new THREE.Group(); holder.add(root);
+    if (flip) root.rotation.x = -Math.PI / 2;
+    holder.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(holder), c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
+    if (!(size.x > 0 && size.y > 0 && size.z > 0)) throw new Error('empty');
+    root.position.set(-c.x, -b.min.y, -c.z);
+    holder.traverse(o => { o.userData.shared = true; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const m = { holder, size }; MODELS.set(key, m); return m;
+  })());
+  return modelLoads.get(key);
+}
+// A small copy of the photo for the Edit tab, and the main color from its middle.
+function readPhoto(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      try {
+        const sc = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * sc)); cv.height = Math.max(1, Math.round(img.naturalHeight * sc));
+        const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, cv.width, cv.height);
+        const thumb = cv.toDataURL('image/jpeg', 0.72);
+        const x0 = Math.floor(cv.width * 0.3), y0 = Math.floor(cv.height * 0.3), w = Math.max(1, Math.floor(cv.width * 0.4)), h = Math.max(1, Math.floor(cv.height * 0.4));
+        const px = cx.getImageData(x0, y0, w, h).data; const ch = [[], [], []];
+        for (let k = 0; k < px.length; k += 4) for (let q = 0; q < 3; q++) ch[q].push(px[k + q]);
+        const med = a => { a.sort((p, q) => p - q); return a[a.length >> 1] || 0; };
+        const color = '#' + ch.map(a => med(a).toString(16).padStart(2, '0')).join('');
+        res({ thumb, color });
+      } catch (e) { rej(e); } finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('photo')); };
+    img.src = url;
+  });
+}
+let own = null; // the piece being set up: {kind:'photo', photo, color} or {kind:'model', mid, ratio:{d,h}}
+function ownFill(w, d, h) { $('ownW').value = r05(w); $('ownD').value = r05(d); $('ownH').value = r05(h); }
+function openOwn(msg) {
+  $('ownForm').hidden = false; $('ownMsg').textContent = msg;
+  $('ownKindRow').hidden = own.kind !== 'photo';
+  const th = $('ownThumb'); if (own.photo) { th.src = own.photo; th.hidden = false; } else { th.hidden = true; th.removeAttribute('src'); }
+  $('ownForm').scrollIntoView?.({ block: 'nearest' });
+}
+function closeOwn(drop) {
+  if (drop && own?.kind === 'model') { idb.del('model:' + own.mid).catch(() => {}); }
+  own = null; $('ownForm').hidden = true;
+}
+$('ownKind').innerHTML = CATALOG.map(c => `<option value="${c.type}">${esc(c.name)}</option>`).join('');
+$('ownKind').onchange = () => { const d = byType[$('ownKind').value]; $('ownName').value = d.name; ownFill(d.w, d.d, d.h); };
+$('ownPhoto').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (own) closeOwn(true);
+  try {
+    const p = await readPhoto(f); own = { kind: 'photo', ...p };
+    $('ownKind').value = 'sofa'; $('ownKind').onchange();
+    openOwn('Pick what it is and type its real size from a tape measure. Its color comes from the middle of your photo, and you can change it later in Edit.');
+  } catch { toast('That photo did not open. Try a JPEG or PNG.', 3600); }
+});
+$('ownModel').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 150 * 1024 * 1024) { toast('That file is over 150 MB. Export a lighter version from the app.', 4200); return; }
+  if (own) closeOwn(true);
+  toast('Opening your 3D piece…');
+  const mid = uid();
+  try {
+    await idb.put('model:' + mid, { name: f.name, buf: await f.arrayBuffer() });
+    const m = await loadModel(mid, false);
+    const mx = Math.max(m.size.x, m.size.y, m.size.z), unit = mx > 2500 ? 0.001 : mx > 60 ? 0.01 : 1;
+    let w = m.size.x * unit / IN; const real = w >= 6 && w <= 200;
+    if (!real) w = 36;
+    own = { kind: 'model', mid, ratio: { d: m.size.z / m.size.x, h: m.size.y / m.size.x } };
+    $('ownName').value = f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').slice(0, 40) || 'My piece';
+    ownFill(w, w * own.ratio.d, w * own.ratio.h);
+    openOwn(real ? 'The file says it is about this big. Check the width against the real piece with a tape measure; depth and height follow its shape.'
+                 : "The file doesn't say how big the piece really is. Type its real width from a tape measure; depth and height follow its shape.");
+  } catch (err) {
+    console.error(err); idb.del('model:' + mid).catch(() => {}); modelLoads.delete(mid + '|0');
+    toast(err.message && err.message.length < 120 && err.message !== 'empty' ? err.message : 'That file did not open as a 3D piece. Try exporting it as GLB.', 4200);
+  }
+});
+$('ownW').addEventListener('input', () => { if (own?.kind !== 'model') return; const w = parseFloat($('ownW').value); if (w > 0) { $('ownD').value = r05(w * own.ratio.d); $('ownH').value = r05(w * own.ratio.h); } });
+$('ownCancel').onclick = () => closeOwn(true);
+$('ownAdd').onclick = () => {
+  if (!own) return;
+  const w = num($('ownW').value, 1, 400), d = num($('ownD').value, 0.5, 400), h = num($('ownH').value, 0.2, 200);
+  if (!w || !d || !h) { toast('Type the width, depth and height in inches.'); return; }
+  let it;
+  if (own.kind === 'photo') { it = newItem($('ownKind').value); Object.assign(it, { color: own.color, photo: own.photo }); }
+  else { it = newItem('custom'); Object.assign(it, { model: own.mid, flip: false }); }
+  Object.assign(it, { name: $('ownName').value.trim() || it.name, w, d, h });
+  own = null; $('ownForm').hidden = true;
+  placeNew(it);
+};
 
 /* ---------- Theme ---------- */
 function applyTheme() { scene.background = new THREE.Color(getComputedStyle($('sceneColor')).backgroundColor); }
