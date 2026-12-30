@@ -26,10 +26,6 @@ function vpShare(i) {
   return all[i + 1] / Math.max(1, sum(all, (x) => x));
 }
 const vpDelegates = (i) => fmt(totals()[i + 1]) + (totals()[i + 1] === 1 ? " delegate" : " delegates");
-// A rival who quit and endorsed another rival has already sent their delegates there.
-const vpEndorsedRival = (i) => !g.people[i].active && g.people[i].endorse > 0;
-// Whether picking this rival brings their delegates on a contested ballot.
-const vpBrings = (i) => !leadsYou(i) && !vpEndorsedRival(i);
 
 // Everything known and unknown about one person, or null if they can't join the ticket.
 function vpPerson(key) {
@@ -112,14 +108,13 @@ function vpCard(key) {
     points = (n) => (n ? plusMinus(n, 0) : "0");
   const good = [`${(x.home * 100).toFixed(1)} points in ${states[codes.indexOf(x.code)].name}`];
   if (x.unity) good.push(`${x.unity} momentum for uniting the party`);
-  if (contested && x.rival && vpBrings(x.i)) good.push("Brings " + vpDelegates(x.i));
+  if (contested && x.rival && !leadsYou(x.i)) good.push("Brings " + vpDelegates(x.i));
   if (seen.vetted && !found) good.push("Vetted. Nothing to worry about");
   const bad = [];
   if (found) bad.push(`Vetting found ${x.problem}. You can prepare for it: −${vpRules.ready} momentum`);
   else if (x.rival && !seen.vetted) bad.push(`${Math.round(x.risk * 100)}% chance of a hidden problem. If it comes out: −${vpRules.hit} momentum, and home-state help falls to ${(vpRules.exposed * 100).toFixed(1)} points`);
   if (!x.rival) bad.push("No party unity bonus" + (contested ? " and no delegates" : ""));
   else if (contested && leadsYou(x.i)) bad.push("Won more delegates than you, so won’t bring them");
-  else if (contested && vpEndorsedRival(x.i)) bad.push(`Endorsed ${g.people[g.people[x.i].endorse - 1].name}, so their delegates stay with ${g.people[g.people[x.i].endorse - 1].name}`);
   const debate = `VP debate: ${seen.met ? points(x.ready) + " momentum" : "−3 to +3 momentum. Interview to find out"}`;
   return `<div class="hire vpCard">${portrait(x.name, x.age)}<div><b>${x.name}</b><small>${x.job} · ${x.code}</small>${good.map((t) => `<p class=good>${t}</p>`).join("")}${bad.map((t) => `<p class=bad>${t}</p>`).join("")}<p>${debate}</p>${x.busy ? "<p>Still running against you. Available after they quit or at the convention.</p>" : ""}</div><div class=vpActions>${
     x.rival ? button(seen.vetted ? "✓ Vetted" : `Vet · ${money(vpFee())}`, `vpVet('${key}')`, !vpCanCheck(key, true)) : ""

@@ -2734,6 +2734,31 @@ test("Family relatability, spouse connections/media avenues, and family trail ev
  assert.ok(!c.eval("buildFamilyPool().some(e=>e.id==='kidDui')"),"Shielded kids no longer trigger DUI press events");
 });
 
+test("Skipping the rest of the run-up year keeps the campaign raising money", () => {
+  const c = loadGame();
+  c.eval(`var year = () => { start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, launchPlan: { resume: 0, place: 15, county: 0, timing: 1, money: [1, 1, 0, 1, 0], savings: 170 } }); g.midterm = { done: true }; g.opening = true; beginRunup(); };`);
+  c.eval("year(); g.runup.event = null; endRunupMonth(); g.runup.event = null; launchRunup(); announceNow(); var c0 = g.runup.calls; skipRunup()");
+  assert.ok(c.eval("!runupOpen() && g.runup.done"), "The year ends");
+  assert.ok(c.eval("g.runup.calls > c0"), "Staff kept calling donors while you skipped");
+  assert.ok(c.eval("g.fatigue < 6"), "Skipping doesn't wear you out");
+});
+
+test("Quick Election starts at the 2028 primaries", () => {
+  const c = loadGame();
+  c.eval("quickPrimaries(1, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, launchPlan: { resume: 0, place: 15, county: 0, timing: 1, money: [1, 1, 0, 1, 0], savings: 170 } }); if (timer) clearInterval(timer)");
+  assert.ok(c.eval("g.midterm.done && g.insider.done && g.runup.done && g.launchDay.done"), "Opening chapters are settled");
+  assert.ok(c.eval("g.t === 0 && !midtermOpen() && !insiderOpen() && !runupOpen() && !launchOpen()"), "Lands on primary HQ");
+});
+
+test("A rival who quit and endorsed someone else can't bring delegates as running mate", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.people[0].active = false; g.people[0].endorse = 2; g.people[1].active = false; g.people[1].endorse = null; g.people[2].active = false; g.people[2].endorse = 0");
+  assert.equal(c.eval("vpEndorsedRival(0)"), true, "Endorsed another rival");
+  assert.equal(c.eval("vpEndorsedRival(1) || vpEndorsedRival(2)"), false, "Undeclared or endorsed you");
+  c.eval("g.people[0].active = true");
+  assert.equal(c.eval("vpEndorsedRival(0)"), false, "Still running");
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {

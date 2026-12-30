@@ -13,6 +13,9 @@ Live game: https://zachzc3.github.io/drive-to-1600/
 - The scripts share one global scope, so any file can call functions from another. Code that runs while a file loads can only use what earlier files defined.
 - After changing a script or the stylesheet, raise every `?v=campaignNN` in `index.html` to the same new number. Otherwise returning players may keep the old file.
 
+- Previous version: `backup-campaign65.html` plays the game as it was before campaign66, using the four files in `backup-campaign65/` (`app.js`, `ticket.js`, `runup.js`, `expansion.js`) with the current versions of the rest. It keeps its own saves under a `drive1600-backup:` prefix. Git history has the full old version.
+- campaign66: a rival who quit and endorsed another rival no longer brings delegates as your running mate (`vpEndorsedRival`, `vpBrings` in `ticket.js`, used by `nominate()`); Quick Election runs the opening chapters for you and starts at the primaries (`quickPrimaries()` in `expansion.js`); skipping the rest of the run-up year lets staff call donors and take the safe answer at debates you qualify for, then shows a summary (`skipRunup()` in `runup.js`).
+
 To run it, start a server in the repository root, then open http://localhost:8000/drive-to-1600/
 
 ```bash

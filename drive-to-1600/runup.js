@@ -498,25 +498,51 @@ function endRunup(news = [], label = "") {
     if (g.opening) openingBrief();
   };
 }
-// Skipping from April leaves everything as it was. Later on, the remaining months pass without you.
+// Skipping from April leaves everything as it was. Later on, your staff runs the remaining months:
+// one round of donor calls a month, the safe answer at any debate you qualify for, and rest when you're tired.
 function skipRunup() {
   if (!runupOpen()) return;
   dialog.onclose = null;
   g.runup.stage = false;
   if (!g.runup.month && !runupIn() && g.ap === runupRules.moves) return endRunup();
+  const before = { cash: g.cash, m: g.m, donors: g.runup.donors },
+    log = [];
   let guard = 0;
   while (runupOpen() && guard++ < 10) {
-    g.runup.event = null;
-    g.runup.news = [];
-    if (runupRules.debates[g.runup.month] && runupIn() && !makesStage(g.runup.month)) applyRunup({ m: runupRules.missed.m, known: runupRules.missed.known });
+    const r = g.runup,
+      month = r.month;
+    r.event = null;
+    r.news = [];
+    if (fatigueLevel() >= 4 && runupMoves.rest) runupMoves.rest.run();
+    else runupMoves.calls.run();
+    if (runupRules.debates[month] && runupIn()) {
+      if (makesStage(month)) {
+        const x = runupStages[0],
+          won = Math.random() < stageOdds(0),
+          result = stageResult(won ? x.win : x.lose);
+        applyRunup(result);
+        r.ready = false;
+        r.missed = 0;
+        runupLog(`${runupRules.months[month]} debate: ${won ? "a strong night" : "a rough night"}. ${runupPlain(result)}.`);
+        log.push([won ? "good" : "bad", `${runupRules.months[month]} debate: you play it safe. ${runupPlain(result)}.`]);
+      } else {
+        applyRunup({ m: runupRules.missed.m, known: runupRules.missed.known });
+        r.missed++;
+        runupLog(`${g.name} misses the ${runupRules.months[month]} debate`);
+        log.push(["bad", `You don’t qualify for the ${runupRules.months[month]} debate. −${-runupRules.missed.m} momentum.`]);
+      }
+    }
     finishRunupMonth(false);
   }
+  if (!dialog.open || runupOpen()) return;
+  const change = (a, b, f) => `${f(a)} → ${f(b)}`;
+  modal(
+    "While you were away",
+    `<p>Your staff kept calling donors each month${log.length ? " and handled the debates" : ""}.</p><div class="recapNote">Cash ${change(before.cash, g.cash, money)} · Donors ${before.donors}K → ${g.runup.donors}K · Momentum ${before.m} → ${g.m}</div>${runupNews(log)}<p>Momentum fades a little every month, whether you play the months or skip them.</p><div class=launch><button class=gold onclick="dialog.close()">On to the primaries →</button></div>`,
+  );
 }
 function askSkipRunup() {
-  confirmAction("Skip ahead?", `<p>${g.runup.month || runupIn() ? "The months left will pass without you. Bills are still due, and you won’t earn anything from debates." : `Go straight to launch day. You start the primaries as you are now, without the gains or risks of ${g.year - 1}.`}</p>`, "Skip ahead", skipRunup, "Keep playing");
-}
-function askQuitRunup() {
-  confirmAction("End your campaign?", "<p>You drop out before anyone votes. You can plan a comeback for the next election.</p>", "Drop out", quitRunup, "Keep running");
+  confirmAction("Skip ahead?", `<p>${g.runup.month || runupIn() ? "Your staff runs the months left: one round of donor calls a month, and the safe answer at any debate you qualify for. You still pay the bills, and you miss any debate you don’t qualify for." : `Go straight to launch day. You start the primaries as you are now, without the gains or risks of ${g.year - 1}.`}</p>`, "Skip ahead", skipRunup, "Keep playing");
 }
 function quitRunup() {
   if (!runupOpen() || !runupIn()) return;

@@ -2129,7 +2129,7 @@ function quickStart() {
     );
   modal(
     "Quick start",
-    `<p>Pick a candidate and start in the 2028 primaries.${g.people ? " This replaces your saved campaign." : ""}</p><button class=gold onclick="timeMachine()">Historical challenges · 1960–2024 →</button><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
+    `<p>Pick a candidate and start in the 2028 primaries. The 2026 midterms and the party’s rules are settled for you.${g.people ? " This replaces your saved campaign." : ""}</p><button class=gold onclick="timeMachine()">Historical challenges · 1960–2024 →</button><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
   );
 }
 function quickLaunch(i, confirmed = false) {
@@ -2158,7 +2158,29 @@ function quickLaunch(i, confirmed = false) {
   towns();
   $("#town").value = String(town);
   previewCandidate();
-  launch(true);
+  const choices = draftChoices(true);
+  openingQuote(() => quickPrimaries(...choices));
+}
+// Quick start skips the opening chapters: the 2026 midterms use the real results, the party
+// committee votes without your influence, the run-up year passes untouched and you announce at home.
+function quickPrimaries(...args) {
+  start(...args);
+  dialog.onclose = null;
+  if (beginMidterm()) {
+    playMidterm(true);
+    finishMidterm();
+  }
+  if (insiderOpen()) holdVotes();
+  dialog.onclose = null;
+  if (dialog.open) dialog.close();
+  if (!g.runup && g.opening) beginRunup();
+  if (runupOpen()) skipRunup();
+  dialog.onclose = null;
+  if (launchOpen()) announceNow();
+  else {
+    render();
+    window.scrollTo(0, 0);
+  }
 }
 // Before the first state polls every state is gray, so open on party lean.
 function homeLayer() {
