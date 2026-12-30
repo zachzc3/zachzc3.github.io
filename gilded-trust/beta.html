@@ -174,6 +174,12 @@ aside{display:flex;flex-direction:column;gap:12px}
  .mute2{right:auto;left:10px}
  .musbtn{padding:6px 8px}
 }
+.wages{display:inline-flex;gap:2px;margin-left:auto}.wbtn{font:inherit;font-size:11px;padding:3px 7px;border-radius:6px;border:1px solid #6b5a2e;background:transparent;color:var(--mute);cursor:pointer;min-height:28px}.wbtn.on{background:var(--brass);color:#1b1404;font-weight:700}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:8px 0 14px}.tro{display:flex;gap:8px;align-items:flex-start;border:1px solid #1d1a1233;border-radius:6px;padding:6px 8px;opacity:.55}.tro.got{opacity:1;background:#e9d9a8;border-color:#a77e22}.tro span{font-size:20px}.tro small{display:block;color:#6b5a3a}
+.hall{width:100%;border-collapse:collapse;font-size:13.5px}.hall th,.hall td{text-align:left;border-bottom:1px solid #1d1a1233;padding:4px 6px}
+.taunt.trophy{left:auto;right:16px;border-color:#a77e22}.tcup{font-size:30px}
+@media(max-width:700px){.taunt.trophy{right:auto;left:16px;bottom:96px}}
+.dynbox{border:2px solid #a77e22;border-radius:8px;padding:10px 12px;margin:10px 0;background:#e9d9a8}.dynbox .btn{margin-top:8px}
 .mute{position:absolute;top:8px;right:44px;z-index:5;background:#2a1a10cc;color:#f3e6c4;border:1px solid #a77e22;border-radius:14px;font-size:12px;font-weight:700;padding:3px 10px;cursor:pointer}.mute:hover{background:#3a2414}
 .fig svg g,.fig svg .fx{transform-box:fill-box}
 .fhead{transform-origin:50% 92%}.fhat{transform-origin:15% 100%}.fprop,.fhand{transform-origin:50% 100%}.fbody{transform-origin:50% 100%}
@@ -253,7 +259,7 @@ const PROD=["oil","steel","meat"];
 const IND={
  oil:{name:"Oil",works:"Refinery",needs:["oil"],base:30,dem:1.2},
  steel:{name:"Steel",works:"Steel mill",needs:["iron","coal"],base:42,dem:.8},
- meat:{name:"Meatpacking",works:"Packing house",needs:["cattle"],base:26,dem:1.0},
+ meat:{name:"Meatpacking",works:"Packing house",needs:["cattle"],base:29,dem:1.0},
  rail:{name:"Railroads",works:"Grand depot",needs:[]},
  bank:{name:"Banking",works:"Bank",needs:[]}};
 const RES={oil:{name:"Oil",c:"#1b1b1b",cost:70},coal:{name:"Coal",c:"#3d3a36",cost:55},iron:{name:"Iron ore",c:"#9c4a2b",cost:60},cattle:{name:"Cattle",c:"#c58c4a",cost:50}};
@@ -352,13 +358,13 @@ const P=()=>S.players[S.cur];
 const ty=p=>TYCOONS.find(t=>t.id===p.ty);
 const alive=()=>S.players.filter(p=>p.alive);
 const isPanic=()=>S.turn<=S.panicUntil;
-function trackCost(p,i){let c=TER[S.cells[i].ter].cost+(S.cells[i].river?BRIDGE:0);if(p.ty==="vand")c*=.5;else if(p.ind==="rail")c*=.75;return Math.round(c)}
+function trackCost(p,i){let c=TER[S.cells[i].ter].cost+(S.cells[i].river?BRIDGE:0);if(hasPat(p,"airbrake"))c*=.75;if(p.ty==="vand")c*=.5;else if(p.ind==="rail")c*=.75;return Math.round(c)}
 function claimCost(i){const c=S.cells[i];return RES[c.res].cost+c.amt*15}
 function buyMult(p){let m=1;if(p.ty==="gould")m*=.7;if(isPanic())m*=.5;if(S.flags.tight===S.turn)m*=1.25;return m}
-function worksCap(p,w){let c=3;if(p.ty==="flag"&&w.t==="oil")c++;if(p.ty==="carn"&&w.t==="steel")c++;if(w.t==="steel"&&S.year>=1874)c++;return c}
-function claimUnits(p,c){let u=c.amt;if(p.ty==="frick"&&c.res==="coal")u++;if(p.ty==="armour"&&c.res==="cattle")u++;if(c.res==="cattle"&&S.flags.drought===S.turn)u=Math.floor(u/2);if(c.res==="cattle"&&S.flags.bumper===S.turn)u++;return u}
+function worksCap(p,w){let c=3;if(p.ty==="flag"&&w.t==="oil")c++;if(p.ty==="carn"&&w.t==="steel")c++;if(w.t==="steel"&&S.year>=1874)c++;if(w.t==="steel"&&hasPat(p,"bessemer"))c++;return c}
+function claimUnits(p,c){let u=c.amt;if(c.res==="cattle"&&hasPat(p,"reefer"))u++;if(c.res==="oil"&&hasPat(p,"pipeline"))u++;if(p.ty==="frick"&&c.res==="coal")u++;if(p.ty==="armour"&&c.res==="cattle")u++;if(c.res==="cattle"&&S.flags.drought===S.turn)u=Math.floor(u/2);if(c.res==="cattle"&&S.flags.bumper===S.turn)u++;return u}
 function reefer(p){return S.year>=1878||p.ty==="swift"}
-function demand(ind){let d=0;for(const c of S.cities)d+=c.size;d*=IND[ind].dem;if(ind==="oil"&&S.year>=1880)d*=.8;if(ind==="steel")d*=1+(S.year-START)/40;return d}
+function demand(ind){let d=0;for(const c of S.cities)d+=c.size;d*=IND[ind].dem;if(ind==="oil"&&S.year>=1880)d*=.8;if(ind==="oil"&&S.year>=1902)d*=1.6;if((ind==="oil"||ind==="steel")&&S.year>=1908)d*=1.25;if(ind==="steel")d*=1+(S.year-START)/40;return d}
 function ownerWorks(o){const out=[];for(const ct of S.cities)for(const w of ct.works)if(w.o===o)out.push({w,ct});return out}
 const trackCount=o=>S.cells.filter(c=>c.track===o).length;
 const claimCount=o=>S.cells.filter(c=>c.claim===o).length;
@@ -411,14 +417,14 @@ function produce(){
   r.rev+=rev;r.outBy[X]=(r.outBy[X]||0)+out}
  for(const p of alive()){const r=res[p.id];
   if(p.rails){let inc=0;for(const g of railNet(p.id)){const set=[...new Set(g)];if(set.length<2)continue;let sz=0;for(const ci of set){const ct=S.cities[ci];sz+=ct.size*(ct.works.some(w=>w.o===p.id&&w.t==="rail"&&!w.strike)?2:1)}inc+=Math.round(3.5*sz*Math.sqrt(set.length-1))}if(S.flags.railStrike===S.turn&&p.inf<1)inc=0;r.rev+=inc}
-  for(const{w,ct}of ownerWorks(p.id))if(w.t==="bank"&&!w.strike)r.bank+=ct.size*12*(p.ty==="morgan"?1.25:1)}
+  for(const{w,ct}of ownerWorks(p.id))if(w.t==="bank"&&!w.strike)r.bank+=ct.size*12*(p.ty==="morgan"?1.25:1)*(S.flags.fed?.8:1)}
  for(const p of alive()){if(p.debt<=0)continue;const i=Math.round(p.debt*rate(p.lender));p.cash-=i;res[p.id].int-=i;if(p.lender!=null&&S.players[p.lender].alive){S.players[p.lender].cash+=i;res[p.lender].int+=i}}
  for(const p of alive()){const r=res[p.id];
   p.share=p.ind==="rail"?railShare(p.id):p.ind==="bank"?bankShare(p.id):(Q[p.ind]?(r.outBy[p.ind]||0)/Q[p.ind]:0);
   p.out=p.ind==="rail"?trackCount(p.id):p.ind==="bank"?bankPower(p.id):(r.outBy[p.ind]||0);
-  let gross=r.rev+r.toll+r.raw+r.bank;
+  let gross=(r.rev+r.toll+r.raw+r.bank)*patMult(p);
   if(S.flags.panic===S.turn)gross*=p.ty==="gould"?1.2:(p.ty==="cooke"&&S.year===1872)?.4:.7;
-  const upkeep=ownerWorks(p.id).length*10+trackCount(p.id);
+  const upkeep=ownerWorks(p.id).reduce((a,x)=>a+wageOf(x.w).up,0)+trackCount(p.id);{const wr=ownerWorks(p.id).reduce((a,x)=>a+wageOf(x.w).rep,0);if(wr)p.rep=clamp(Math.round(p.rep+clamp(wr,-6,4)),0,100)}
   p.cash+=Math.round(gross-upkeep);
   const st=S.stock[p.id];let paid=0;for(const h in st.h){const hid=+h;if(hid===p.id||!S.players[hid].alive)continue;const d=Math.round(gross*.2*st.h[h]/SHARES);if(d>0){S.players[hid].cash+=d;res[hid].div+=d;paid+=d}}p.cash-=paid;
   p.last={gross:Math.round(gross),upkeep,int:r.int,divPaid:paid,divIn:0}}
@@ -511,10 +517,11 @@ function startTurn(){
  S.ap=AP_MAX;const items=[];
  for(const e of FIXED[S.year]||[]){e.f();items.push({h:e.h,t:e.t});log(e.t,e.h)}
  for(const it of openFrontier()){items.push(it);log(it.t,it.h)}
+ for(const it of immigration()){items.push(it);log(it.t,it.h)}
  const dc=drawCard();if(dc){items.push({h:dc.r.h,t:dc.t,card:1,ic:dc.r.ic});log(dc.t,dc.r.h)}
  const of=aiOffer();if(of)items.push(of);
  for(const p of alive()){let ch=p.heat/120;if(S.flags.muck&&p.share>.5)ch*=1.5;if(rand()<ch){const hl=pick(SCANDALS)(p);p.rep-=8;p.heat=Math.round(p.heat/2);const m=`${hl}. ${p.name}'s reputation drops 8.`;items.push({h:"Scandal",t:m});log(m,"Scandal")}}
- if(S.flags.sherman)for(const p of alive()){if(p.share>=.6&&rand()<.25+p.heat/200){if(p.inf>=2){p.inf-=2;const m=`${p.name} faces a federal antitrust suit. Friends in the Senate make it vanish (influence -2).`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}else{const fine=Math.round(Math.max(0,p.cash)*.15);p.cash-=fine;p.rep-=5;const m=`${p.name} is fined ${money(fine)} under the Sherman Act.`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}}}
+ if(S.flags.sherman)for(const p of alive()){if(p.share>=.6&&rand()<(.25+p.heat/200)*(S.flags.bust?2:1)){if(p.inf>=2){p.inf-=2;const m=`${p.name} faces a federal antitrust suit. Friends in the Senate make it vanish (influence -2).`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}else{const fine=Math.round(Math.max(0,p.cash)*.15);p.cash-=fine;p.rep-=5;const m=`${p.name} is fined ${money(fine)} under the Sherman Act.`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}}}
  for(const p of alive())p.heat=Math.max(0,p.heat-5);
  S.curIdx=0;S.cur=firstHuman(0);S.pass=S.humans.filter(h=>S.players[h].alive).length>1;
  return items}
@@ -525,7 +532,7 @@ function endTurn(){
  if(S.over)return"over";
  const strikeP=p=>.04+Math.max(0,50-p.rep)/400+(S.flags.strikeUp===S.turn?.15:0);
  const hs=[];
- for(const ct of S.cities)for(const w of ct.works){if(w.o==="ind"||w.strike)continue;const p=S.players[w.o];let pr=strikeP(p);if(S.flags.steelStrike===S.turn&&w.t==="steel")pr+=.4;if(rand()<pr){if(p.ai){if(p.cash>120)p.cash-=40;else w.strike=true}else hs.push({ci:S.cities.indexOf(ct),wi:ct.works.indexOf(w),o:w.o})}}
+ for(const ct of S.cities)for(const w of ct.works){if(w.o==="ind"||w.strike)continue;const p=S.players[w.o];let pr=Math.max(0,strikeP(p)+wageOf(w).st);if(S.flags.steelStrike===S.turn&&w.t==="steel")pr+=.4;if(rand()<pr){if(p.ai){if(p.cash>120)p.cash-=40;else w.strike=true}else hs.push({ci:S.cities.indexOf(ct),wi:ct.works.indexOf(w),o:w.o})}}
  if(hs.length){S.pendingStrike=hs;return"strike"}
  return finishTurn()}
 function settleStrike(choice){
@@ -550,8 +557,8 @@ function finishTurn(){
 // ================= AI =================
 function aiTurn(p){p.railed=-1;p.bought=-1;
  aiFinance(p);
- for(let a=0;a<AP_MAX;a++){if(!p.alive||S.over)return;if(rand()<.25)continue;if(!aiAct(p))break}}
-function aiFinance(p){
+ const D=DIFF[S.diff||"normal"];for(let a=0;a<AP_MAX+D.extra;a++){if(!p.alive||S.over)return;if(rand()<D.skip)continue;if(!aiAct(p))break}}
+function aiFinance(p){aiWages(p);
  if(p.cash<90&&p.debt<400&&p.ind!=="bank")A.borrow(p);
  if(p.cash>700&&p.debt>0)A.repay(p);
  const st=S.stock[p.id];const threat=S.players.some(x=>x.id!==p.id&&x.alive&&holds(x.id,p.id)>=3);
@@ -565,6 +572,7 @@ function aiStock(p){
 function aiAct(p){
  if(aiStock(p))return true;
  if(aiWest(p))return true;
+ if(aiInvent(p))return true;
  const ws=ownerWorks(p.id);
  if(p.ind==="bank"){
   const mine=new Set(ws.filter(x=>x.w.t==="bank").map(x=>S.cities.indexOf(x.ct)));
@@ -760,7 +768,49 @@ const SCENARIOS=[
   setup(){P().cash+=150},
   check(){const p=P();const n=S.cities.filter(ct=>{const z=S.cells[ct.i].zone;return z&&z!=="east"&&ct.works.some(w=>w.o===p.id&&w.t==="meat")}).length;return{ok:p.alive&&n>=2&&p.share>=.35,prog:`Western packing houses ${n} of 2 · meat share ${Math.round(p.share*100)}% of 35%`}}}];
 const scenario=()=>S&&S.scn?SCENARIOS.find(s=>s.id===S.scn):null;
-globalThis.GT={newGame,startTurn,endTurn,humanDone,settleStrike,produce,netWorth,finalScore,get S(){return S},set S(v){S=v},A,aiTurn,setRand(f){rand=f},lineup};
+// ================= version 7: inventions, wages, immigration, difficulty, dynasty =================
+const INVENTIONS=[
+ {id:"ticker",name:"The stock ticker",year:1870,cost:120,ind:"bank",fx:"Banking companies earn 15% more."},
+ {id:"airbrake",name:"The air brake",year:1872,cost:130,ind:"rail",fx:"Track costs a quarter less."},
+ {id:"bessemer",name:"The Bessemer process",year:1872,cost:150,ind:"steel",fx:"Every steel mill you own makes one more unit."},
+ {id:"reefer",name:"The refrigerated car",year:1874,cost:140,ind:"meat",fx:"Every cattle claim you own ships one more head, and meatpackers earn 10% more."},
+ {id:"telephone",name:"The telephone",year:1876,cost:170,ind:null,fx:"Any company earns 10% more."},
+ {id:"pipeline",name:"The oil pipeline",year:1878,cost:150,ind:"oil",fx:"Every oil claim you own ships one more barrel."},
+ {id:"light",name:"Electric light",year:1880,cost:190,ind:null,fx:"Any company earns 10% more."},
+ {id:"motorcar",name:"The motor car",year:1902,cost:240,ind:null,fx:"Oil and steel companies earn 20% more, and any other company 10% more."}];
+const hasPat=(p,id)=>!!(S.patents&&S.patents[id]===p.id);
+function patMult(p){let m=1;if(hasPat(p,"telephone"))m*=1.1;if(hasPat(p,"light"))m*=1.1;if(hasPat(p,"ticker")&&p.ind==="bank")m*=1.15;if(hasPat(p,"reefer")&&p.ind==="meat")m*=1.1;if(hasPat(p,"motorcar"))m*=(p.ind==="oil"||p.ind==="steel")?1.2:1.1;return m}
+function invOpen(v){return S.year>=v.year&&!(S.patents&&S.patents[v.id]!=null)}
+A.invent=function(p,id){const v=INVENTIONS.find(x=>x.id===id);if(!v||!invOpen(v))return false;if(!canAct(p,v.cost))return false;spend(p,v.cost);(S.patents=S.patents||{})[id]=p.id;p.legacy+=3;
+ log(`${p.name} backs ${v.name.replace(/^The /,"the ")} and holds the patent. ${v.fx}`,"Invention");return true};
+function aiInvent(p){const open=INVENTIONS.filter(invOpen);if(!open.length)return false;const mine=open.filter(v=>v.ind===p.ind),any=open.filter(v=>v.ind==null);
+ const D=DIFF[S.diff||"normal"];let v=mine[0];if(v&&p.cash>v.cost+150&&rand()<.4*D.inv)return A.invent(p,v.id);v=any[0];if(v&&p.cash>v.cost+350&&rand()<.22*D.inv)return A.invent(p,v.id);return false}
+const WAGE={low:{name:"Low",up:5,st:.12,rep:-1},fair:{name:"Fair",up:10,st:0,rep:0},high:{name:"High",up:17,st:-.06,rep:.5}};
+const wageOf=w=>WAGE[w.wage]||WAGE.fair;
+function aiWages(p){const D=DIFF[S.diff||"normal"];for(const{w}of ownerWorks(p.id)){w.wage=p.rep<30?"high":D.wage}}
+const WAVES=[{year:1872,who:"Irish and German families",cities:["New York","Boston","Philadelphia"]},{year:1880,who:"German and Scandinavian farmers and workers",cities:["Chicago","Milwaukee","Minneapolis","Detroit"]},{year:1888,who:"Italian, Polish and Slovak workers",cities:["Pittsburgh","Cleveland","Buffalo","New York"]},{year:1896,who:"Eastern European and Italian families",cities:["New York","Chicago","Philadelphia","Baltimore"]},{year:1906,who:"the largest wave yet, from southern and eastern Europe",cities:["New York","Chicago","Detroit","Cleveland","Pittsburgh"]}];
+function immigration(){const out=[];for(const wv of WAVES){const cs=wv.cities.map(n=>S.cities.find(c=>c.name===n)).filter(Boolean);
+ if(S.year+STEP===wv.year&&wv.year<=EY())out.push({h:"Ships on the horizon",t:`Next turn a wave of ${wv.who} is expected in ${wv.cities.join(", ")}. Those cities will grow.`});
+ if(S.year===wv.year&&!(S.waves||[]).includes(wv.year)){(S.waves=S.waves||[]).push(wv.year);const grown=[];for(const ct of cs){if(ct.size<6){ct.size++;grown.push(ct.name)}}if(grown.length)out.push({h:"Immigration wave",t:`A wave of ${wv.who} arrives. ${grown.join(", ")} each grow by one size, with room for another works.`})}}
+ return out}
+const DIFF={easy:{name:"Easy",skip:.45,extra:0,cash:-60,inv:.6,wage:"fair"},normal:{name:"Normal",skip:.25,extra:0,cash:0,inv:1,wage:"fair"},ruthless:{name:"Ruthless",skip:.08,extra:1,cash:120,inv:1.5,wage:"low"}};
+function applyDiff(d){S.diff=DIFF[d]?d:"normal";const D=DIFF[S.diff];S.players.forEach(p=>{if(p.ai)p.cash+=D.cash})}
+const HEIRS={rock:"Ellery Rockefeller",flag:"Harlan Flagler",carn:"Margaret Carnegie",frick:"Helena Frick",vand:"Reginald Vanderbilt",gould:"Edwin Gould",armour:"Ogden Armour",swift:"Louis Swift",morgan:"Jack Morgan",cooke:"Pitt Cooke"};
+const DYN_FIXED={1902:[{h:"Oil boom in the Southwest",t:"A gusher in the Southwest floods the market, and oil demand soars as engines spread. Oil demand jumps for the rest of the game.",f(){}}],
+ 1904:[{h:"The trustbusters ride",t:"The government sues the biggest railroad combination and wins. Antitrust suits are twice as likely from now on.",f(){S.flags.bust=1}}],
+ 1906:[{h:"Food safety law",t:"A best-selling exposé of the stockyards leads to new inspection rules. Every meatpacker loses 6 reputation and pays $40k.",f(){alive().filter(p=>p.ind==="meat").forEach(p=>{p.rep-=6;p.cash-=40})}}],
+ 1908:[{h:"The motor car for everyone",t:"Cheap motor cars roll off assembly lines. Oil and steel demand climb, and the motor car can now be patented.",f(){}}],
+ 1912:[{h:"The great breakup",t:"The courts order the biggest trust broken up. Whoever holds the largest share of any industry loses one works to independents.",f(){const p=alive().slice().sort((a,b)=>b.share-a.share)[0];if(p&&p.share>.4){for(const ct of S.cities){const w=ct.works.find(x=>x.o===p.id);if(w){w.o="ind";log(`The court hands ${p.name}'s ${IND[w.t].works.toLowerCase()} in ${ct.name} to independent owners.`,"Breakup");break}}}}}],
+ 1914:[{h:"A new central bank",t:"A federal reserve system takes over much of the work of private bankers. Banks earn a fifth less from now on.",f(){S.flags.fed=1}}],
+ 1918:[{h:"War orders",t:"War in Europe brings enormous orders. Every steel and oil company books an extra $150k.",f(){alive().filter(p=>p.ind==="steel"||p.ind==="oil").forEach(p=>p.cash+=150)}}],
+ 1924:[{h:"The roaring market",t:"Stocks soar. Every share is worth more, and every tycoon books $80k in gains.",f(){alive().forEach(p=>p.cash+=80)}}],
+ 1928:[{h:"The crash",t:"The stock market collapses. Earnings fall 30% and shares and buyouts cost half for the final turn.",f(){S.flags.panic=S.turn;S.panicUntil=S.turn+1}}]};
+for(const y in DYN_FIXED)FIXED[y]=DYN_FIXED[y];
+function startDynasty(){if(!S||!S.over)return false;S.over=null;S.dyn=true;S.end=1930;S.flags.sherman=1;
+ for(const p of S.players){if(!p.alive)continue;p.name=HEIRS[p.ty]||p.name;p.heir=true;p.rep=Math.round((p.rep+50)/2);p.heat=0;p.inf=Math.floor(p.inf/2);p.streak=0}
+ log(`The founders retire. Their heirs take the reins for a new century: ${alive().map(p=>p.name).join(", ")}.`,"A new century");
+ S.year+=STEP;S.turn++;return true}
+globalThis.GT={startDynasty,applyDiff,newGame,startTurn,endTurn,humanDone,settleStrike,produce,netWorth,finalScore,get S(){return S},set S(v){S=v},A,aiTurn,setRand(f){rand=f},lineup};
 
 if(typeof document!=="undefined"){
 // ================= UI =================
@@ -981,7 +1031,7 @@ function trainsSVG(){if(!S.players)return"";let s="";
  return s}
 // ---- front page ----
 const GZ_NAMES=["The Gilded Gazette"];
-function leadItem(items){const pri=it=>it.zone?5:/Panic|Sherman|Strike|Homestead|Antitrust|Fire|trust agreement/i.test(it.h)?4:it.h==="Scandal"?3:it.card?2:1;return[...items].sort((a,b)=>pri(b)-pri(a))[0]}
+function leadItem(items){const pri=it=>it.zone?5:(FIXED[S.year]||[]).some(e=>e.h===it.h)?4.5:/Panic|Sherman|Strike|Homestead|Antitrust|Fire|trust agreement/i.test(it.h)?4:it.h==="Scandal"?3:it.card?2:1;return[...items].sort((a,b)=>pri(b)-pri(a))[0]}
 function kicker(t){return/opens|builds/.test(t)?"New works":/stakes/.test(t)?"Claim staked":/buys out|absorbs|takes over/.test(t)?"Buyout":/slashes/.test(t)?"Price war":/shares/.test(t)?"On the exchange":/library|university|mansion|wing|cottage/.test(t)?"Society":/lobb|senator|newspaper|Washington/i.test(t)?"Politics":/truce|stay out|sells/.test(t)?"Deal":"Business"}
 function myYear(){if(multi())return[];const me=P();const y=S.year-STEP;return S.news.filter(n=>n.y===y&&n.t.startsWith(me.name)).slice(0,4).reverse()}
 function exchangeBox(){const l=alive().slice().sort((a,b)=>netWorth(b)-netWorth(a));return`<div class="gz-box"><h4>The Exchange</h4>${l.map(p=>`<div class="gz-row"><span>${esc(short(p))}</span><span>${money(netWorth(p))}</span><span>${Math.round(p.share*100)}%</span></div>`).join("")}</div>`}
@@ -1032,6 +1082,50 @@ function musToggle(){MUS.on=!MUS.on;try{localStorage.setItem("gilded-trust-music
 function musBtn(cls){return`<button class="${cls||"musbtn"}" data-act="music" aria-pressed="${MUS.on}" title="Background music on or off">${MUS.on?"♪ Music on":"♪ Music off"}</button>`}
 if(typeof document!=="undefined"){document.addEventListener("pointerdown",()=>{if(MUS.on)musStart()});document.addEventListener("visibilitychange",()=>{if(document.hidden)musStop();else if(MUS.on&&MUS.ctx)musStart()})}
 
+// ===== version 7 screens: inventions, wages, difficulty, trophies, dynasty =====
+function inventModal(){const me=P(),noAp=S.ap<=0;return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Inventions" style="max-width:600px"><h2>Inventions</h2><div class="date">Back an invention to hold its patent for the rest of the game. Each has one owner, and +3 legacy comes with it.</div>${INVENTIONS.filter(v=>v.year<=EY()).map(v=>{const own=S.patents&&S.patents[v.id];const ready=S.year>=v.year;const who=own!=null?S.players[own]:null;return`<div class="mrow"><div><b>${esc(v.name)}</b><small>${v.ind?IND[v.ind].name+" edge":"Any industry"} · ${esc(v.fx)}</small></div>${who?`<span class="muted">${who.id===me.id?"Your patent":"Patented by "+esc(short(who))}</span>`:!ready?`<span class="muted">From ${v.year}</span>`:btn("invent","Back it",money(v.cost),noAp||me.cash<v.cost,`data-k="${v.id}"`,"btn sm")}</div>`}).join("")}<button class="btn" data-act="closeModal">Close</button></div></div>`}
+function wageCtl(ci,wi,w){const cur=w.wage||"fair";return`<span class="wages" role="group" aria-label="Wages">${Object.keys(WAGE).map(k=>`<button class="wbtn ${cur===k?"on":""}" data-act="wage" data-ci="${ci}" data-wi="${wi}" data-v="${k}" aria-pressed="${cur===k}">${WAGE[k].name}</button>`).join("")}</span>`}
+function wageNote(){return`<p class="muted" style="font-size:12.5px;margin:4px 0 0">Wages: Low saves $5k a turn per works but raises strike odds and costs reputation. High costs $7k more but keeps workers out of the union hall and lifts reputation.</p>`}
+function diffSeg(){const d=ui.diff||"normal";return`<div class="row"><h3 style="color:var(--brass);font-size:20px">Rivals</h3><div class="seg2">${Object.keys(DIFF).map(k=>`<button class="btn ${d===k?"on":""}" data-act="diff" data-v="${k}" aria-pressed="${d===k}">${DIFF[k].name}</button>`).join("")}</div><span class="muted">${d==="easy"?"Rivals hesitate and start with less cash.":d==="ruthless"?"Rivals act more, start richer, pay low wages and chase every patent.":"Rivals play a fair, steady game."}</span></div>`}
+// ---- trophies ----
+const TROPHIES=[
+ {id:"win",name:"Captain of Industry",d:"Win a game."},
+ {id:"trust",name:"The Trust",d:"Form a trust."},
+ {id:"takeover",name:"Hostile Takeover",d:"Take over a rival's company."},
+ {id:"wars",name:"Price Warrior",d:"Start price wars as an oil, a steel and a meat tycoon (across games)."},
+ {id:"mansions3",name:"Society Pages",d:"Own a mansion in all three cities in one game."},
+ {id:"palace",name:"Gilded Palace",d:"Expand a mansion to its third level."},
+ {id:"patents",name:"Patent Pool",d:"Hold three patents in one game."},
+ {id:"west",name:"Go West",d:"Own works in a town of the West."},
+ {id:"goal",name:"Secret Ambition",d:"Finish a game with your secret goal met."},
+ {id:"scen",name:"History Repeats",d:"Win a scenario."},
+ {id:"scenall",name:"Historian",d:"Win all four scenarios (across games)."},
+ {id:"ruthless",name:"No Mercy",d:"Win against Ruthless rivals."},
+ {id:"million",name:"Clean Millions",d:"Finish a game debt-free and worth over $2M."},
+ {id:"phil",name:"Great Philanthropist",d:"Finish with 60 or more legacy."},
+ {id:"dynasty",name:"Dynasty",d:"Play your heir through to 1930."}];
+const TKEY="gilded-trust-trophies";
+function tload(){try{return JSON.parse(localStorage.getItem(TKEY))||{got:{},prog:{},hall:[]}}catch(e){return{got:{},prog:{},hall:[]}}}
+function tsave(t){try{localStorage.setItem(TKEY,JSON.stringify(t))}catch(e){}}
+function soloMe(){return S&&S.humans&&S.humans.length===1?S.players[S.humans[0]]:null}
+function trophyCheck(final){const me=soloMe();if(!me||(typeof ui!=="undefined"&&ui.tut!=null))return[];const t=tload();const fresh=[];const give=id=>{if(!t.got[id]){t.got[id]=new Date().toISOString().slice(0,10);fresh.push(id)}};
+ const won=final&&S.over&&S.over.who===me.id;
+ if(won)give("win");if(final&&S.over.kind==="trust"&&won)give("trust");
+ if(S.players.some(p=>!p.alive&&p.parent===me.id))give("takeover");
+ t.prog.wars=t.prog.wars||[];if(S.news.some(n=>n.h==="Price war"&&n.t.startsWith(me.name))&&!t.prog.wars.includes(me.ind)&&PROD.includes(me.ind))t.prog.wars.push(me.ind);if(PROD.every(i=>t.prog.wars.includes(i)))give("wars");
+ if(Object.keys(MANSIONS).every(k=>mansionLvl(me,k)>0))give("mansions3");if(Object.keys(MANSIONS).some(k=>mansionLvl(me,k)>=3))give("palace");
+ if(Object.values(S.patents||{}).filter(v=>v===me.id).length>=3)give("patents");
+ if(S.cities.some(ct=>S.cells[ct.i].zone==="west"&&ct.works.some(w=>w.o===me.id)))give("west");
+ if(final){if(goalMet(me))give("goal");const sc=scenario();if(sc&&sc.check().ok){give("scen");t.prog.scen=t.prog.scen||[];if(!t.prog.scen.includes(sc.id))t.prog.scen.push(sc.id);if(t.prog.scen.length>=SCENARIOS.length)give("scenall")}
+  if(won&&S.diff==="ruthless")give("ruthless");if(me.debt<=0&&netWorth(me)>=2000)give("million");if(me.legacy>=60)give("phil");if(S.dyn&&S.year>=1930&&S.over.kind==="time")give("dynasty");
+  if(!S.halled){S.halled=1;t.hall.push({n:me.name,ty:me.ty,s:Math.round(finalScore(me)),y:S.year,d:S.diff||"normal",m:S.scn?"Scenario":S.dyn?"Dynasty":(S.end||END)<END?"Short":"Full",w:won?1:0,at:new Date().toISOString().slice(0,10)});t.hall.sort((a,b)=>b.s-a.s);t.hall=t.hall.slice(0,10)}}
+ tsave(t);return fresh}
+function trophyToast(ids){if(!ids||!ids.length)return"";const T=ids.map(id=>TROPHIES.find(x=>x.id===id)).filter(Boolean);return`<div class="taunt trophy" role="status"><div class="tcup" aria-hidden="true">🏆</div><div><b>Trophy earned</b><p>${T.map(x=>esc(x.name)).join(", ")}</p></div></div>`}
+function trophyModal(){const t=tload();const n=TROPHIES.filter(x=>t.got[x.id]).length;return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Trophy room" style="max-width:680px"><h2>Trophy room</h2><div class="date">${n} of ${TROPHIES.length} earned · solo games in this browser</div><div class="tgrid">${TROPHIES.map(x=>`<div class="tro ${t.got[x.id]?"got":""}"><span aria-hidden="true">${t.got[x.id]?"🏆":"🔒"}</span><div><b>${esc(x.name)}</b><small>${esc(x.d)}${t.got[x.id]?" · "+t.got[x.id]:""}</small></div></div>`).join("")}</div><h3>Hall of best scores</h3>${t.hall.length?`<table class="hall"><tr><th>#</th><th>Tycoon</th><th>Score</th><th>Game</th></tr>${t.hall.map((h,k)=>`<tr><td>${k+1}</td><td>${esc(h.n)}${h.w?" ★":""}</td><td>${money(h.s)}</td><td>${h.m} · ${DIFF[h.d]?DIFF[h.d].name:"Normal"} · ${h.y}</td></tr>`).join("")}</table>`:`<p class="muted">Finish a solo game to put a score here.</p>`}<button class="btn" data-act="closeModal">Close</button></div></div>`}
+// ---- dynasty ----
+function dynastyOffer(){if(!S.over||S.dyn||S.scn||S.over.kind!=="time"||(S.end||END)!==END)return"";if(!S.humans.some(h=>S.players[h].alive))return"";return`<div class="dynbox"><b>Your heirs are waiting.</b> Play on from 1902 to 1930 with the same companies: oil booms, motor cars, a central bank and trustbusters at full strength.<button class="btn primary" data-act="dynasty">Continue the dynasty to 1930</button></div>`}
+function trophyToastOnce(){const r=trophyToast(ui.trophyNew);ui.trophyNew=null;return r}
+
 const T_MOUNTAIN=`<pattern id="t-mountain" width="20" height="16" patternUnits="userSpaceOnUse"><rect width="20" height="16" fill="#9a8463"/><path d="M0 15 L6 5 L12 15Z M9 13 L14.5 3 L20 13Z" fill="#76623f" stroke="#54432a" stroke-width=".8"/><path d="M6 5 L4.4 7.7 L7.6 7.7Z M14.5 3 L12.9 5.9 L16.1 5.9Z" fill="#f1e8d2"/></pattern>`;
 function riverPath(pts){const P=pts.map(q=>lonlatXY(...q));let d=`M${P[0][0].toFixed(1)} ${P[0][1].toFixed(1)}`;for(let k=1;k<P.length-1;k++){const mx=(P[k][0]+P[k+1][0])/2,my=(P[k][1]+P[k+1][1])/2;d+=` Q${P[k][0].toFixed(1)} ${P[k][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`}const L=P[P.length-1];return d+` L${L[0].toFixed(1)} ${L[1].toFixed(1)}`}
 function riversSVG(C0,w,h){if(!S.cols)return"";let s=`<defs><clipPath id="bclip"><rect x="${C0*W}" y="0" width="${w}" height="${h}"/></clipPath></defs><g clip-path="url(#bclip)" pointer-events="none">`;
@@ -1073,7 +1167,7 @@ function render(){
  if(ui.screen==="setup")return renderSetup();
  if(S.cur<0||!P()){S.cur=S.humans.find(h=>S.players[h].alive)??S.humans[0]}
  const me=P();
- const yrs=[];for(let y=START;y<=EY();y+=STEP)yrs.push(`<span class="${y===S.year?"now":""} ${FIXED[y]?"ev":""}" title="${FIXED[y]?esc(FIXED[y].map(e=>e.h).join("; ")):""}">${y}</span>`);
+ const yrs=[];for(let y=(S.dyn?1900:START);y<=EY();y+=STEP)yrs.push(`<span class="${y===S.year?"now":""} ${FIXED[y]?"ev":""}" title="${FIXED[y]?esc(FIXED[y].map(e=>e.h).join("; ")):""}">${y}</span>`);
  app.innerHTML=`
  <header><div class="mat"><button class="menubtn" data-act="menu" aria-haspopup="dialog">☰ Menu</button>${musBtn()}${portrait(me.ty,48,me.color)}<div><h1>Gilded Trust</h1><div class="tag">Build a monopoly of your own · ${esc(me.name)}, ${IND[me.ind].name}</div></div></div>
  <div class="stats">
@@ -1095,7 +1189,7 @@ function render(){
    <div class="card" style="margin-top:12px"><h3>The Ledger</h3><div class="news">${S.news.slice(0,40).map(n=>`<p><b>${n.y}${n.h?" · "+esc(n.h):""}</b> ${esc(n.t)}</p>`).join("")}</div></div>
   </section>
   <aside>${tutCard()}${scenCard()}${selPanel()}${goalCard()}${globalPanel()}${moneyPanel()}${stockPanel()}${rivalsPanel()}</aside>
- </main>${tauntToast()}${modalHTML()}`;
+ </main>${tauntToast()}${modalHTML()}${trophyToastOnce()}`;
  bind();save()}
 
 function mapSVG(){
@@ -1104,7 +1198,7 @@ function mapSVG(){
  s+=`<rect x="2" y="2" width="${TW-4}" height="${TH-4}" rx="12" fill="#1d3a30" stroke="url(#b-frame)" stroke-width="4"/><rect x="${M-12}" y="${M-12}" width="${w+24}" height="${h+24}" fill="#d9c89c" stroke="#a77e22" stroke-width="1.5"/><rect x="${M-8}" y="${M-8}" width="${w+16}" height="${h+16}" fill="none" stroke="#a77e22" stroke-width=".6"/>`;
  for(const[cx,cy]of[[12,12],[TW-12,12],[12,TH-12],[TW-12,TH-12]])s+=`<circle cx="${cx}" cy="${cy}" r="6" fill="url(#b-frame)" stroke="#5a4210"/>`;
  // year track printed on the frame
- const yrs=[];for(let y=START;y<=EY();y+=STEP)yrs.push(y);const x0=M+20,dx=(w-40)/(yrs.length-1),yy=h+M+22;
+ const yrs=[];for(let y=(S.dyn?1900:START);y<=EY();y+=STEP)yrs.push(y);const x0=M+20,dx=(w-40)/(yrs.length-1),yy=h+M+22;
  s+=`<path d="M${x0} ${yy} H${x0+dx*(yrs.length-1)}" stroke="#a77e22" stroke-width="1.5"/>`;
  yrs.forEach((y,k)=>{const now=y===S.year,ev=!!FIXED[y];s+=`<circle cx="${x0+dx*k}" cy="${yy}" r="${now?8:5}" fill="${now?"#e0b13a":ev?"#7a2a1f":"#2d5c4e"}" stroke="#e8c766" stroke-width="1"/><text x="${x0+dx*k}" y="${yy+17}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${now?"#f3d77a":"#c9b98d"}">${y}</text>`});
  s+=frontierTeaser(TW,TH,M);
@@ -1153,8 +1247,8 @@ function selPanel(){
  let h=`<div class="card"><h3>${c.city>=0?esc(S.cities[c.city].name):"Near "+esc(nearCity(c.i))}</h3><dl class="kv"><dt>State</dt><dd>${c.st}</dd><dt>Land</dt><dd>${landText(c,me)}</dd>`;
  if(c.city>=0){const ct=S.cities[c.city];h+=`<dt>Size</dt><dd>${ct.size} (works slots ${ct.works.length}/${ct.size})</dd>${isPort(ct)?"<dt>Shipping</dt><dd>Lake port. Any of your claims that reach a port ship free by boat to your works in every other port.</dd>":""}</dl>`;
   h+=`<div class="acts">`+ct.works.map((w,wi)=>{const mine=w.o===me.id;const label=`${IND[w.t].works} · ${mine?"yours":esc(ownerName(w.o))}${w.weak>=S.turn?" (weakened)":""}${w.strike?" (on strike)":""}`;
-   if(mine||w.t!==me.ind)return`<div class="muted" style="display:flex;gap:6px;align-items:center"><i class="dot" style="background:${colorOf(w.o)}"></i>${label}</div>`;
-   const k=buyCost(me,{kind:"works",ci:c.city,wi});return btn("buyWorks",`Buy out: ${label}`,money(k),noAp||me.cash<k,`data-ci="${c.city}" data-wi="${wi}"`)}).join("");
+   if(mine||w.t!==me.ind)return`<div class="muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><i class="dot" style="background:${colorOf(w.o)}"></i>${label}${mine?wageCtl(c.city,wi,w):""}</div>`;
+   const k=buyCost(me,{kind:"works",ci:c.city,wi});return btn("buyWorks",`Buy out: ${label}`,money(k),noAp||me.cash<k,`data-ci="${c.city}" data-wi="${wi}"`)}).join("")+(ct.works.some(w=>w.o===me.id)?wageNote():"");
   if(me.ind==="rail"){const ok=railNet(me.id).some(g=>g.includes(c.city));h+=btn("build",`Build a grand depot${ok?"":" (connect your track here first)"}`,money(COSTS.depot),noAp||!ok||ct.works.length>=ct.size||ct.works.some(w=>w.o===me.id)||me.cash<COSTS.depot,`data-ci="${c.city}"`)}
   else{const dup=me.ind==="bank"&&ct.works.some(w=>w.o===me.id&&w.t==="bank");h+=btn("build",`Open a ${IND[me.ind].works.toLowerCase()}${ct.works.length>=ct.size?" (city full)":dup?" (one per city)":""}`,money(COSTS.works),noAp||ct.works.length>=ct.size||dup||me.cash<COSTS.works,`data-ci="${c.city}"`)}
   const war=PROD.includes(me.ind)&&ct.works.some(w=>w.o===me.id&&w.t===me.ind)&&ct.works.some(w=>w.o!==me.id&&w.t===me.ind&&w.war==null);
@@ -1180,7 +1274,7 @@ function globalPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>
  ${me.papers.length<2?btn("paper","Buy a newspaper (halves heat gains)",money(COSTS.paper),noAp||me.cash<COSTS.paper):""}
  ${me.papers.length?`<div class="muted">Plant a story in ${esc(me.papers[0])} (${money(COSTS.story)}): +25 heat to</div><div class="targets">${rivals.map(q=>btn("story",esc(short(q)),null,noAp||me.cash<COSTS.story,`data-t="${q.id}"`,"btn sm")).join("")}</div>`:""}
  ${btn("phil","Fund a library (+8 rep, legacy)",money(COSTS.phil),noAp||me.cash<COSTS.phil)}
- ${btn("uni","Found a university (+15 rep, big legacy)",money(COSTS.uni),noAp||me.cash<COSTS.uni)}${btn("mansions","Build or expand a mansion (legacy and a perk)","from "+money(90),noAp)}
+ ${btn("uni","Found a university (+15 rep, big legacy)",money(COSTS.uni),noAp||me.cash<COSTS.uni)}${btn("mansions","Build or expand a mansion (legacy and a perk)","from "+money(90),noAp)}${btn("invents","Back an invention (a lasting edge)",INVENTIONS.some(invOpen)?"patents open":"none open yet",noAp||!INVENTIONS.some(invOpen))}
  <button class="btn primary" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>
  </div><div class="row" style="margin-top:8px"><button class="btn" data-act="notes" style="width:auto">Design notes</button><button class="btn" data-act="menu" style="width:auto">Menu</button></div></div>`}
 function moneyPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>q.id!==me.id);
@@ -1208,27 +1302,29 @@ function finalTable(){const ranked=[...S.players].sort((a,b)=>(b.alive-a.alive)|
  return`<table><thead><tr><th>Tycoon</th><th>Net worth</th><th>Legacy</th><th>Rep</th><th>Goal</th><th>Score</th></tr></thead><tbody>${ranked.map(p=>p.alive?`<tr><td><div class="who">${portrait(p.ty,34,p.color)}<span>${esc(p.name)}<br><small>${epithet(p)}</small></span></div></td><td>${money(netWorth(p))}</td><td>+${money(p.legacy*10)}</td><td>+${money(p.rep*3)}</td><td>${goalMet(p)?"✓ +"+money(GOAL_BONUS):"✗"}<br><small>${esc(goalText(p))}</small></td><td><b>${money(finalScore(p))}</b></td></tr>`:`<tr><td>${esc(p.name)}<br><small>Taken over by ${esc(S.players[p.parent].name)}</small></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</tbody></table>`}
 function movesHTML(){const m=S.moves||{};const ids=Object.keys(m).filter(k=>m[k].length);if(!ids.length||S.turn===0)return"";return`<h3>What your rivals did</h3><div class="moves">${ids.map(k=>{const p=S.players[+k];const l=m[k];return`<div class="who">${portrait(p.ty,44,p.color)}<div><b>${esc(p.name)}</b><ul>${l.slice(0,4).map(t=>`<li>${esc(t)}</li>`).join("")}${l.length>4?`<li>…and ${l.length-4} more in the Ledger</li>`:""}</ul></div></div>`}).join("")}</div>`}
 function modalHTML(){
- if(S.over){const w=S.players[S.over.who];const human=!w.ai;
-  const head=S.over.kind==="called"?`${esc(w.name)} leads when the books close`:S.over.kind==="trust"?`${esc(w.name)} forms the ${IND[w.ind].name} Trust`:S.over.kind==="takeover"?`${esc(w.name)} swallows the last rival`:`${esc(w.name)} ends the century on top`;
+ if(S.over){if(!S.trophyDone){S.trophyDone=1;ui.trophyNew=trophyCheck(true)}const w=S.players[S.over.who];const human=!w.ai;
+  const head=S.over.kind==="called"?`${esc(w.name)} leads when the books close`:S.over.kind==="trust"?`${esc(w.name)} forms the ${IND[w.ind].name} Trust`:S.over.kind==="takeover"?`${esc(w.name)} swallows the last rival`:`${esc(w.name)} ${S.dyn?"leads the new century in 1930":"ends the century on top"}`;
   const body=S.over.kind==="called"?`The game was ended early in ${S.year}, so the standings as they are right now decide it.`:S.over.kind==="trust"?`With ${Math.round(w.share*100)}% of the ${IND[w.ind].name.toLowerCase()} business under one board, the competition is over.`:S.over.kind==="takeover"?"A hostile takeover ends the game for the last player at the table.":"No one managed a full trust, so history's verdict decides it.";
-  return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">Final edition · ${S.year}</div><div style="display:grid;place-items:center">${figure(w.ty,190)}</div><h3>${head}</h3><p>${human?(multi()?"A player wins. ":"Your empire stands. "):"A rival's empire stands. "}${body}</p>${scenFinal()}${finalTable()}<button class="btn" data-act="newgame">Play again on a new map</button></div></div>`}
+  return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">Final edition · ${S.year}</div><div style="display:grid;place-items:center">${figure(w.ty,190)}</div><h3>${head}</h3><p>${human?(multi()?"A player wins. ":"Your empire stands. "):"A rival's empire stands. "}${body}</p>${scenFinal()}${finalTable()}${dynastyOffer()}<button class="btn" data-act="newgame">Play again on a new map</button></div></div>`}
  if(S.pendingStrike){const o=S.pendingStrike[0].o,p=S.players[o];const mine=S.pendingStrike.filter(s=>s.o===o);const names=[...new Set(mine.map(s=>S.cities[s.ci].name))].join(", ");const n=mine.length;
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>Strike!</h2><div class="date">${S.year}${multi()?" · "+esc(p.name)+" decides":""}</div><div style="display:grid;place-items:center">${portrait(p.ty,70,p.color)}</div><p>Workers at ${multi()?esc(short(p))+"'s":"your"} ${n>1?n+" works":"works"} in ${esc(names)} have walked out over wages and hours.</p><button class="btn" data-act="strike" data-c="pay">Meet their terms<small>${money(40*n)}</small></button><button class="btn" data-act="strike" data-c="break">Hire guards to break it<small>${p.ty==="frick"?"+heat":"-"+8*n+" rep, +heat"}</small></button><button class="btn" data-act="strike" data-c="wait">Wait it out<small>no output there this year</small></button></div></div>`}
  if(ui.modal&&ui.modal.kind==="news")return frontPage(ui.modal);
  if(ui.modal&&ui.modal.kind==="mansion")return mansionModal();
  if(ui.modal&&ui.modal.kind==="scen")return scenModal();
+ if(ui.modal&&ui.modal.kind==="invent")return inventModal();
+ if(ui.modal&&ui.modal.kind==="trophy")return trophyModal();
  if(S.pass){const p=P();return`<div class="modal solid"><div class="paper" role="dialog" aria-modal="true" style="text-align:center"><h2>Pass the device</h2><div class="date">${S.year}–${S.year+1}</div><div style="display:grid;place-items:center;margin:8px 0">${figure(p.ty,210)}</div><p style="font-size:18px">Hand it to <b>${esc(p.name)}</b>.</p><p>${IND[p.ind].name} · ${money(p.cash)} cash · ${Math.round(p.share*100)}% share</p><button class="btn" data-act="unpass">I'm ${esc(short(p))}. Start my turn</button></div></div>`}
  if(ui.modal&&ui.modal.kind==="deal"&&ui.deal)return dealModal();
  if(ui.modal&&ui.modal.kind==="hdeal"&&ui.hdeal)return dealHumanModal();
  if(ui.modal&&ui.modal.kind==="ty"){const t=TYCOONS.find(x=>x.id===ui.modal.id);const pl=S.players.find(p=>p.ty===t.id);const mine=pl&&!pl.ai&&S.humans.length===1;
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="${esc(t.name)}" style="max-width:520px"><h2>${esc(t.name)}</h2><div class="date">${IND[t.ind].name}${pl?(mine?" · You":pl.ai?" · Rival":" · Player"):""}</div><div class="tyinfo"><div>${figure(t.id,210)}</div><div><p>${esc(BIOS[t.id])}</p><p><b>Special ability:</b> ${esc(t.perk)}</p>${pl?`<p class="muted">${pl.alive?`${money(netWorth(pl))} net worth · ${Math.round(pl.share*100)}% of ${IND[pl.ind].name.toLowerCase()} · rep ${pl.rep} · heat ${pl.heat}`:"Taken over"}</p>`:""}</div></div><button class="btn primary" data-act="closeModal">Back to the game</button></div></div>`}
- if(ui.modal&&ui.modal.kind==="menu")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Menu" style="max-width:440px"><h2>Menu</h2><div class="date">${S.year}–${S.year+1} · Turn ${S.turn+1} of ${TURNS()}</div><button class="btn primary" data-act="closeModal">Back to the game</button><button class="btn" data-act="askIntro">Back to the intro<small>Your game is saved</small></button><button class="btn" data-act="askEnd">End the game now<small>Final scoreboard</small></button><button class="btn" data-act="askNew">Start a new game<small>Clears the save</small></button>${musBtn("btn")}<button class="btn" data-act="notes">Design notes</button></div></div>`;
+ if(ui.modal&&ui.modal.kind==="menu")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Menu" style="max-width:440px"><h2>Menu</h2><div class="date">${S.year}–${S.year+1} · Turn ${S.turn+1} of ${TURNS()}</div><button class="btn primary" data-act="closeModal">Back to the game</button><button class="btn" data-act="askIntro">Back to the intro<small>Your game is saved</small></button><button class="btn" data-act="askEnd">End the game now<small>Final scoreboard</small></button><button class="btn" data-act="askNew">Start a new game<small>Clears the save</small></button>${musBtn("btn")}<button class="btn" data-act="trophies">Trophy room</button><button class="btn" data-act="notes">Design notes</button></div></div>`;
  if(ui.modal&&ui.modal.kind==="confirm"){const w=ui.modal.what;const C={intro:["You'll go back to the intro stage. This game stays saved in this browser, and Resume on the intro picks it up where you left off. Starting a new game from the intro replaces that save.","Yes, go to the intro","toIntro"],end:[`This ends the game in ${S.year} and shows the final scoreboard with the standings as they are now. You can't resume this game afterward.`,"Yes, end the game","endNow"],new:["This deletes the saved game and takes you to the intro to pick tycoons for a new map.","Yes, start over","newgame"]}[w];
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Are you sure?" style="max-width:440px"><h2>Are you sure?</h2><p>${C[0]}</p><button class="btn primary" data-act="${C[2]}">${C[1]}</button><button class="btn" data-act="closeModal">Stay in the game</button></div></div>`}
- if(ui.modal&&ui.modal.kind==="notes")return`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 6</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`;
+ if(ui.modal&&ui.modal.kind==="notes")return`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 7</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`;
  return""}
 
-const NOTES=`<h3>Version 6: a livelier board</h3><p>Little trains now run along every network, carrying ore, oil, coal or cattle from your claims to your works. Each year opens with a front page of the Gilded Gazette: the lead story, the event card, your own moves, the standings on the Exchange and what your rivals were overheard saying about you. Cross a rival and they answer you with a line of their own. Build a Fifth Avenue mansion, a Newport cottage or a Prairie Avenue house and expand each up to three levels: every level adds legacy and a perk, and the house grows on the board. Four short scenarios (the Panic of 1873, Break the Commodore, the Kerosene King and Beef for the Nation) start you in a historical spot with a goal judged at the end. An original ragtime-style tune now plays in the background, with its own Music button, and the layout fits a phone screen.</p><h3>Version 5: terrain and the westward push</h3><p>Mountains along the Appalachians, the Adirondacks and the New England ranges cost $45k a hex for track, three times open plains, but they hold more coal and iron. The Hudson, Ohio, Mississippi and Missouri rivers add a $35k bridge to any hex they cross. Cities on the Great Lakes and the Erie Canal are lake ports: a claim that reaches any port ships free by boat to your works in another port, so Michigan or Minnesota iron can feed a Cleveland mill. St. Louis now sits on the Mississippi. The Plains (Minnesota, Iowa and Missouri) open in 1880, or 1878 in the short game, and the West (Kansas, Nebraska and Dakota Territory) opens in 1890. Each adds new towns, cheap prairie for track, and rich cattle and iron, and the board grows to show them. Computer rivals now route track around mountains, ship by lake, and race into the new land.</p><h3>The pitch</h3><p>You are a Gilded Age tycoon on a fresh, randomly seeded map of the Northeast and Midwest. Nobody knows where the oil, coal, iron and cattle are until they pay to survey. Each two-year turn you get three moves. Hold 70% of your industry for two turns in a row after 1882 and you form a trust and win. Otherwise the best final score in 1900 wins.</p>
+const NOTES=`<h3>Version 7: deeper strategy</h3><p>Back inventions, from the stock ticker and the air brake to the Bessemer process, the refrigerated car, the telephone, electric light and, in the new century, the motor car. Each patent has one owner and a lasting edge, so rivals race you for them. Set wages at each of your works: low pay saves money but invites strikes and costs reputation, high pay does the opposite. Immigration waves in 1872, 1880, 1888 and 1896 grow the cities they reach, with a warning a turn ahead. Pick Easy, Normal or Ruthless rivals on the intro. A trophy room tracks fifteen achievements and a hall of your best solo scores in this browser. And when a full game ends in 1900, your heirs can play on to 1930 through an oil boom, the motor car, a court-ordered breakup, a central bank, war orders, a roaring market and the crash.</p><h3>Version 6: a livelier board</h3><p>Little trains now run along every network, carrying ore, oil, coal or cattle from your claims to your works. Each year opens with a front page of the Gilded Gazette: the lead story, the event card, your own moves, the standings on the Exchange and what your rivals were overheard saying about you. Cross a rival and they answer you with a line of their own. Build a Fifth Avenue mansion, a Newport cottage or a Prairie Avenue house and expand each up to three levels: every level adds legacy and a perk, and the house grows on the board. Four short scenarios (the Panic of 1873, Break the Commodore, the Kerosene King and Beef for the Nation) start you in a historical spot with a goal judged at the end. An original ragtime-style tune now plays in the background, with its own Music button, and the layout fits a phone screen.</p><h3>Version 5: terrain and the westward push</h3><p>Mountains along the Appalachians, the Adirondacks and the New England ranges cost $45k a hex for track, three times open plains, but they hold more coal and iron. The Hudson, Ohio, Mississippi and Missouri rivers add a $35k bridge to any hex they cross. Cities on the Great Lakes and the Erie Canal are lake ports: a claim that reaches any port ships free by boat to your works in another port, so Michigan or Minnesota iron can feed a Cleveland mill. St. Louis now sits on the Mississippi. The Plains (Minnesota, Iowa and Missouri) open in 1880, or 1878 in the short game, and the West (Kansas, Nebraska and Dakota Territory) opens in 1890. Each adds new towns, cheap prairie for track, and rich cattle and iron, and the board grows to show them. Computer rivals now route track around mountains, ship by lake, and race into the new land.</p><h3>The pitch</h3><p>You are a Gilded Age tycoon on a fresh, randomly seeded map of the Northeast and Midwest. Nobody knows where the oil, coal, iron and cattle are until they pay to survey. Each two-year turn you get three moves. Hold 70% of your industry for two turns in a row after 1882 and you form a trust and win. Otherwise the best final score in 1900 wins.</p>
 <h3>New in version 4</h3><ul><li><b>Event cards:</b> each year draws a card from a shuffled deck of 23, from gushers and boom towns to wildcat strikes, bankruptcies, fires, exposés and train wrecks. No card repeats until the deck runs out.</li><li><b>Deals:</b> propose a deal to any rival. Buy a 3-turn truce (no price wars, buyouts, share raids or planted stories either way), pay them to stay out of a city for good, or buy 2 of their own shares. Pay in cash or your own shares. Computer rivals name their price, and players at the table accept or refuse on the spot. Rivals behind you may offer you a truce too.</li><li><b>Secret goals:</b> every tycoon draws a hidden goal, like owning 2 works in Pittsburgh or linking two cities by rail. Meeting it at the end adds $200k to your score.</li><li><b>Tutorial game:</b> a short game as Rockefeller with a coach that walks you through surveying, claiming, building, laying track and ending the year.</li><li><b>Short game:</b> 1870 to 1885 in 8 turns, about 15 minutes.</li><li><b>Tycoon cards and Menu:</b> tap any portrait to see that tycoon's story and ability. The Menu in the top bar goes back to the intro, ends the game early or starts over.</li></ul>
 <h3>New in version 3</h3><ul><li><b>A real board:</b> the map sits in a framed board on a wooden table, with face-down tiles to survey, printed terrain, rail lines with ties, little buildings for every works, resource tokens, claim flags and a year track around the edge.</li><li><b>Choose on a stage:</b> the ten tycoons stand on a theater stage as full figures, each with a prop from their trade, and a spotlight falls on the one you pick.</li><li><b>Tycoon portraits and pieces:</b> all ten tycoons have their own drawn portrait and a standing game piece that sits on their headquarters city.</li><li><b>Rival moves:</b> each new year shows what every rival did, with their portrait.</li></ul><h3>Added in version 2</h3><ul><li><b>Stock exchange:</b> every company has 10 shares. Founders start with 4 and the market holds 6, so anyone can raid you. Own 6 and you can take over the whole company, with all its works, claims, track and cash. Buy back your own shares to defend, or sell them to raise money. Shares pay 20% of earnings as dividends.</li><li><b>Bankers:</b> J. Pierpont Morgan and Jay Cooke run banks in cities, lend to rivals at interest, and in the Panics of 1873 and 1893 can rescue a struggling tycoon in exchange for founder shares. In a panic, half of every loan is called in, and anyone short pays in shares.</li><li><b>Press and politics:</b> price wars, hostile buyouts, strikebreaking and bribes raise your press heat. High heat brings muckraker scandals and makes antitrust suits after 1890 more likely. Buy a newspaper to halve heat gains and plant stories about rivals. Bribe senators for fast influence at the cost of heat.</li><li><b>Game night:</b> up to four players can share one device. A pass screen hides each player's map between turns, and each player only sees what they've surveyed.</li><li><b>Legacy:</b> libraries and universities add legacy. The 1900 score is net worth, plus $10k per legacy point and $3k per reputation point, and the final Ledger says how history remembers each tycoon.</li></ul>
 <h3>What each classic game lends</h3><ul><li><b>Territory game feel:</b> one owner per track hex, so rail lines block and wall off rivals. Crossing someone's line costs a toll.</li><li><b>Life-path feel:</b> reputation, strikes, scandals, philanthropy and a legacy score, with history hitting on a fixed timeline.</li><li><b>Property-trading feel:</b> scarce works slots in each city, buyouts, and squeezing rivals until they're cheap to take.</li></ul>
@@ -1241,12 +1337,13 @@ function renderSetup(){
  </div>
  <div class="row" style="margin-top:18px"><h3 style="color:var(--brass);font-size:24px">Players at the table</h3><div class="seg">${[1,2,3,4].map(n=>`<button class="btn ${ui.n===n?"on":""}" data-n="${n}" aria-pressed="${ui.n===n}">${n}</button>`).join("")}</div><span class="muted">${ui.n===1?"Solo against three computer tycoons.":`Game night: ${ui.n} people share this device${ui.n<4?`, plus ${4-ui.n} computer tycoon${4-ui.n>1?"s":""}`:""}.`}</span></div>
  <div class="row"><h3 style="color:var(--brass);font-size:20px">Game length</h3><div class="seg2"><button class="btn ${ui.len!=="short"?"on":""}" data-act="len" data-v="full" aria-pressed="${ui.len!=="short"}">Full: 1870 to 1900</button><button class="btn ${ui.len==="short"?"on":""}" data-act="len" data-v="short" aria-pressed="${ui.len==="short"}">Short: 1870 to 1885</button></div><span class="muted">${ui.len==="short"?"8 turns, about 15 minutes. Trusts can still form in 1882 and 1884.":"16 turns, the whole Gilded Age."}</span></div>
+ ${diffSeg()}
  <p class="muted">${ui.n===1?"Step into the spotlight: tap a tycoon to choose.":`Tap tycoons in order: the first tap is player 1, and so on. ${ui.picks.length} of ${ui.n} chosen.`}</p>
  <div class="theatre"><button class="mute" data-mute aria-pressed="${!SND.on}" title="Sound on or off">${SND.on?"🔊 Sound on":"🔇 Sound off"}</button>${musBtn("mute2")}<div class="stage" id="stage">${TYCOONS.map(t=>{const k=seats(t.id),on=k>=0;return`<button class="fig a-${t.id} ${on?"on":""} ${on&&ui.pop===t.id?"pop":""}" data-ty="${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}, ${IND[t.ind].name}">${on&&ui.n>1?`<span class="seat">Player ${k+1}</span>`:""}${figure(t.id,250)}<span class="plate">${esc(t.name.split(" ").pop())}<small>${IND[t.ind].name}</small></span></button>`}).join("")}</div></div>
  ${(()=>{const t=TYCOONS.find(x=>x.id===(ui.focus||ui.picks[ui.picks.length-1]))||TYCOONS[0];return`<div class="spot">${portrait(t.id,92)}<div><h3>${esc(t.name)}</h3><div class="ind">${IND[t.ind].name}</div><p>${esc(BIOS[t.id])}</p><p class="perk"><b>Edge:</b> ${esc(t.perk)}</p></div></div>`})()}
- <div class="row"><button class="btn primary" data-act="start" style="width:auto;padding-inline:28px" ${ui.picks.length===ui.n?"":"disabled"}>Start in 1870</button><button class="btn" data-act="tutorial" style="width:auto">Tutorial game</button><button class="btn" data-act="scens" style="width:auto">Scenarios</button><span class="muted">Map seed ${ui.seed}</span><button class="btn" data-act="reseed" style="width:auto">Shuffle map</button>${saved&&!saved.over?`<button class="btn" data-act="resume" style="width:auto">Resume saved game</button>`:""}<button class="btn" data-act="notes" style="width:auto">Design notes</button></div>
+ <div class="row"><button class="btn primary" data-act="start" style="width:auto;padding-inline:28px" ${ui.picks.length===ui.n?"":"disabled"}>Start in 1870</button><button class="btn" data-act="tutorial" style="width:auto">Tutorial game</button><button class="btn" data-act="scens" style="width:auto">Scenarios</button><button class="btn" data-act="trophies" style="width:auto">Trophy room</button><span class="muted">Map seed ${ui.seed}</span><button class="btn" data-act="reseed" style="width:auto">Shuffle map</button>${saved&&!saved.over?`<button class="btn" data-act="resume" style="width:auto">Resume saved game</button>`:""}<button class="btn" data-act="notes" style="width:auto">Design notes</button></div>
  <p class="muted" style="margin-top:14px">The map is a rough sketch of the region, and each game hides the resources in new places. Games save in this browser.</p>
- ${ui.modal&&ui.modal.kind==="scen"?scenModal():""}${ui.modal&&ui.modal.kind==="notes"?`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 6</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`:""}</div>`;
+ ${ui.modal&&ui.modal.kind==="scen"?scenModal():""}${ui.modal&&ui.modal.kind==="trophy"?trophyModal():""}${ui.modal&&ui.modal.kind==="notes"?`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 7</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`:""}</div>`;
  const st=document.getElementById("stage");if(st)st.scrollLeft=sl;if(ui.pop&&ui.picks.includes(ui.pop))sfx(ui.pop);ui.pop=null;const mb=app.querySelector("[data-mute]");if(mb)mb.onclick=()=>{SND.on=!SND.on;try{localStorage.setItem("gilded-trust-sound",SND.on?"on":"off")}catch(e){};mb.textContent=SND.on?"🔊 Sound on":"🔇 Sound off";mb.setAttribute("aria-pressed",String(!SND.on));if(SND.on){sctx();tn&&SND.ctx&&tn(880,0,.12,{v:.25})}};
  bind()}
 
@@ -1259,7 +1356,7 @@ function bind(){
  const svg=app.querySelector("#map");if(svg)svg.onclick=e=>{const t=e.target.closest("[data-i]");if(t)click(+t.dataset.i)}}
 function act(a,d){const me=S?P():null;
  switch(a){
-  case"start":S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
+  case"start":S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
   case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
   case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
   case"notes":ui.modal={kind:"notes"};return render();
@@ -1290,6 +1387,12 @@ function act(a,d){const me=S?P():null;
   case"mansion":if(A.mansion(me,d.k)){ui.modal=null}break;
   case"scens":ui.modal={kind:"scen"};return render();
   case"scen":return startScenario(d.k);
+  case"diff":ui.diff=DIFF[d.v]?d.v:"normal";return render();
+  case"invents":ui.modal={kind:"invent"};return render();
+  case"invent":if(A.invent(me,d.k)){ui.modal=null}break;
+  case"wage":{const w=S.cities[+d.ci]&&S.cities[+d.ci].works[+d.wi];if(w&&w.o===me.id)w.wage=WAGE[d.v]?d.v:"fair";break}
+  case"trophies":ui.modal={kind:"trophy"};return render();
+  case"dynasty":if(startDynasty()){S.trophyDone=0;S.halled=0;ui.modal=null;beginYear(true)}return;
   case"closeModal":if(S&&S.offer){S.offer=null}ui.modal=null;return render();
   case"unpass":S.pass=false;return render();
   case"newgame":S=null;ui={...ui,screen:"setup",modal:null,tut:null,seed:Math.floor(Math.random()*1e6)};try{localStorage.removeItem(KEY)}catch(e){}return render();
@@ -1320,10 +1423,10 @@ function act(a,d){const me=S?P():null;
  render()}
 function afterEnd(r){if(r==="next")return beginYear(true);render()}
 function startScenario(k){const sc=SCENARIOS.find(x=>x.id===k);if(!sc)return;ui={...ui,n:1,picks:[sc.ty],focus:sc.ty,len:"full",seed:Math.floor(Math.random()*1e6),tut:null,modal:null};
- S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=sc.end;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));S.scn=sc.id;
+ S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=sc.end;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));S.scn=sc.id;applyDiff(ui.diff);
  if(sc.start>START){const me=S.players[0];me.ai=true;let g=0;while(S.year<sc.start&&g<20&&!S.over){startTurn();let r=endTurn();while(r==="strike")r=settleStrike("pay");g++}me.ai=false;S.moves={};S.jabs=[]}
  sc.setup();ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}}
-function beginYear(showSummary){const items=startTurn();let sum="";if(showSummary&&!multi()){const me=P();if(me&&me.last)sum=`Last turn you grossed ${money(me.last.gross)} and paid ${money(me.last.upkeep)} in upkeep${me.last.int?` and ${money(-me.last.int)} in interest`:""}${me.last.divIn?`, and collected ${money(me.last.divIn)} in dividends`:""}. Your share of ${IND[me.ind].name.toLowerCase()} stands at ${Math.round(me.share*100)}%.`}ui.modal={kind:"news",items,summary:sum,jabs:(S.jabs||[]).slice()};S.jabs=[];S.sel=-1;render()}
+function beginYear(showSummary){const items=startTurn();let sum="";if(showSummary&&!multi()){const me=P();if(me&&me.last)sum=`Last turn you grossed ${money(me.last.gross)} and paid ${money(me.last.upkeep)} in upkeep${me.last.int?` and ${money(-me.last.int)} in interest`:""}${me.last.divIn?`, and collected ${money(me.last.divIn)} in dividends`:""}. Your share of ${IND[me.ind].name.toLowerCase()} stands at ${Math.round(me.share*100)}%.`}ui.trophyNew=trophyCheck(false);ui.modal={kind:"news",items,summary:sum,jabs:(S.jabs||[]).slice()};S.jabs=[];S.sel=-1;render()}
 function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){tutMark("track");if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0)S.mode=null}render();return}S.sel=i;render()}
 
 const hot=window.claude?.hot;
