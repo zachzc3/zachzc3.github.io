@@ -205,7 +205,8 @@ h1{font-size:17px}
 
     <h2>Walls</h2>
     <label class="chk"><input type="checkbox" id="wallsBlock" checked> Walls stop furniture</label>
-    <p class="muted">Pieces stop at the wall instead of passing through, and stay inside the room. Doorways let a piece through if it fits. A piece already stuck in a wall shows a red label: drag it back in.</p>
+    <label class="chk"><input type="checkbox" id="noOverlap" checked> Furniture can't overlap</label>
+    <p class="muted">Pieces stop at walls and at each other, and stay inside the room. Doorways let a piece through if it fits. Rugs go under anything, chairs and stools tuck under tables and desks, and a raised piece (a TV on its stand, a lamp on a nightstand) can sit on top: set its height off the floor in Edit. A piece that is stuck shows a red label: drag it free.</p>
 
     <h2>Or type your room</h2>
     <div class="row four">
@@ -410,6 +411,7 @@ const S = {
   ops: [{ t: 'door', wall: 'front', at: 24, w: 36 }],
   saved: [],
   wallsBlock: true,
+  noOverlap: true,
 };
 let past = [], future = [];
 
@@ -417,11 +419,11 @@ function load() {
   try { const raw = localStorage.getItem(KEY); if (!raw) return false; const d = JSON.parse(raw);
     if (d.room) S.room = d.room; if (Array.isArray(d.items)) S.items = d.items; if (d.view) S.view = d.view;
     if (typeof d.cut === 'number') S.cut = d.cut; if (d.scan) S.scan = d.scan; if (Array.isArray(d.saved)) S.saved = d.saved;
-    if (Array.isArray(d.ops)) S.ops = d.ops; if (typeof d.wallsBlock === 'boolean') S.wallsBlock = d.wallsBlock; return true;
+    if (Array.isArray(d.ops)) S.ops = d.ops; if (typeof d.wallsBlock === 'boolean') S.wallsBlock = d.wallsBlock; if (typeof d.noOverlap === 'boolean') S.noOverlap = d.noOverlap; return true;
   } catch { return false; }
 }
 let saveT;
-function writeNow() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify({ room: S.room, items: S.items, view: S.view, cut: S.cut, scan: S.scan, saved: S.saved, ops: S.ops, wallsBlock: S.wallsBlock })); } catch {} }
+function writeNow() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify({ room: S.room, items: S.items, view: S.view, cut: S.cut, scan: S.scan, saved: S.saved, ops: S.ops, wallsBlock: S.wallsBlock, noOverlap: S.noOverlap })); } catch {} }
 function persist(now) { clearTimeout(saveT); if (now) writeNow(); else saveT = setTimeout(writeNow, 250); }
 addEventListener('pagehide', writeNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) writeNow(); });
@@ -720,7 +722,41 @@ function wallGrid() {
   return COL.grid;
 }
 // Does the piece's footprint (rotated box) stay clear of walls and inside the room at this spot?
+// Does the piece fit here: clear of walls, inside the room, and not inside another piece?
 function itemFits(it, x = it.x, z = it.z, rot = it.rot || 0, w = it.w, d = it.d) {
+  return wallFits(it, x, z, rot, w, d) && !hitsFurniture(it, x, z, rot, w, d);
+}
+// Pieces that may share floor space: rugs go under anything, seats tuck under tables and desks,
+// and pieces at different heights (a lamp raised onto a nightstand, a TV on its stand) can stack.
+const SEAT_BUILDS = new Set(['chair', 'stool', 'ochair']), UNDER_BUILDS = new Set(['table', 'round']);
+function canShare(a, b) {
+  const ba = byType[a.type]?.build, bb = byType[b.type]?.build;
+  if (ba === 'rug' || bb === 'rug' || a.h < 1 || b.h < 1) return true;
+  if ((SEAT_BUILDS.has(ba) && UNDER_BUILDS.has(bb)) || (SEAT_BUILDS.has(bb) && UNDER_BUILDS.has(ba))) return true;
+  const a0 = a.elev || 0, b0 = b.elev || 0;
+  return a0 >= b0 + b.h - 0.5 || b0 >= a0 + a.h - 0.5;
+}
+function hitsFurniture(it, x, z, rot, w, d) {
+  if (!S.noOverlap) return false;
+  const r1 = rot * Math.PI / 180, c1 = Math.cos(r1), s1 = Math.sin(r1);
+  const hw1 = w / 2 - FIT_EPS, hd1 = d / 2 - FIT_EPS; if (hw1 <= 0 || hd1 <= 0) return false;
+  for (const o of S.items) {
+    if (o.id === it.id || canShare(it, o)) continue;
+    const r2 = (o.rot || 0) * Math.PI / 180, c2 = Math.cos(r2), s2 = Math.sin(r2);
+    const hw2 = o.w / 2 - FIT_EPS, hd2 = o.d / 2 - FIT_EPS; if (hw2 <= 0 || hd2 <= 0) continue;
+    const dx = o.x - x, dz = o.z - z;
+    if (Math.hypot(dx, dz) >= Math.hypot(hw1, hd1) + Math.hypot(hw2, hd2)) continue;
+    let apart = false;
+    for (const [nx, nz] of [[c1, s1], [-s1, c1], [c2, s2], [-s2, c2]]) {
+      const ra = hw1 * Math.abs(c1 * nx + s1 * nz) + hd1 * Math.abs(-s1 * nx + c1 * nz);
+      const rb = hw2 * Math.abs(c2 * nx + s2 * nz) + hd2 * Math.abs(-s2 * nx + c2 * nz);
+      if (Math.abs(dx * nx + dz * nz) >= ra + rb) { apart = true; break; }
+    }
+    if (!apart) return true;
+  }
+  return false;
+}
+function wallFits(it, x = it.x, z = it.z, rot = it.rot || 0, w = it.w, d = it.d) {
   if (!S.wallsBlock) return true;
   const G = wallGrid(); if (!G) return true;
   const r = rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
@@ -754,7 +790,7 @@ function sweepTo(it, x0, z0, x1, z1) {
 // Where a move toward (tx,tz) ends up: stops at walls and slides along them. A piece already stuck in a wall moves freely until it is clear.
 function moveWithin(it, tx, tz) {
   tx = Math.round(tx); tz = Math.round(tz);
-  if (!S.wallsBlock || !wallGrid() || !itemFits(it)) return [tx, tz];
+  if (!itemFits(it)) return [tx, tz];
   let [x, z] = sweepTo(it, it.x, it.z, tx, tz);
   if (x !== tx || z !== tz) { [x, z] = sweepTo(it, x, z, tx, z); [x, z] = sweepTo(it, x, z, x, tz); }
   return [x, z];
@@ -770,7 +806,18 @@ function nearestFit(it, x, z, rot = it.rot || 0, w = it.w, d = it.d, R = 48) {
   return null;
 }
 function refreshTags() { for (const it of S.items) markFit(it); }
-function markFit(it) { const m = meshes.get(it.id); if (!m) return; const bad = !itemFits(it); m.tag.element.classList.toggle('bad', bad); m.tag.element.title = bad ? 'Stuck in a wall or outside the room' : ''; }
+function markFit(it) { const m = meshes.get(it.id); if (!m) return; const inWall = !wallFits(it), inPiece = !inWall && hitsFurniture(it, it.x, it.z, it.rot || 0, it.w, it.d); m.tag.element.classList.toggle('bad', inWall || inPiece); m.tag.element.title = inWall ? 'Stuck in a wall or outside the room' : inPiece ? 'Inside another piece' : ''; }
+// Move any piece that is in a wall or outside the room back to the closest spot inside that fits.
+function pullInside(quiet) {
+  if (!S.wallsBlock || !wallGrid()) return 0;
+  const stuck = S.items.filter(it => !wallFits(it)); if (!stuck.length) return 0;
+  let moved = 0, before = JSON.stringify(S.items);
+  for (const it of stuck) { const f = nearestFit(it, it.x, it.z, it.rot || 0, it.w, it.d, 144) || nearestWallFit(it); if (f) { [it.x, it.z] = f; placeMesh(it); moved++; } }
+  if (moved) { past.push(before); if (past.length > 80) past.shift(); future = []; refreshTags(); persist(); if (!quiet) toast(moved === 1 ? 'Moved 1 piece back inside the walls. Undo puts it back.' : `Moved ${moved} pieces back inside the walls. Undo puts them back.`, 4200); }
+  return moved;
+}
+// Closest spot clear of walls only, for when every nearby spot is taken by other furniture.
+function nearestWallFit(it) { const keep = S.noOverlap; S.noOverlap = false; try { return nearestFit(it, it.x, it.z, it.rot || 0, it.w, it.d, 144); } finally { S.noOverlap = keep; } }
 
 /* ---------- Scan loading ---------- */
 let scanRoot = null, scanBuf = null;
@@ -875,7 +922,7 @@ $('scanUnits').onchange = e => { if (!S.scan) return; S.scan.units = e.target.va
 function useWalls(room) {
   clearGroup(scanGroup); scanRoot = null; scanBuf = null; S.scan = null; scanObjs = []; renderScanObjs(); wallsInvalidate();
   $('scanInfo').hidden = true; $('scanTools').hidden = true;
-  S.room = room; buildWalls(room); fitView(); persist();
+  S.room = room; buildWalls(room); pullInside(); fitView(); persist();
 }
 
 /* ---------- Furniture models ---------- */
@@ -1035,7 +1082,7 @@ function placeMesh(it) {
   m.g.position.set(it.x * IN, (it.elev || 0) * IN, it.z * IN);
   m.g.rotation.y = -(it.rot || 0) * Math.PI / 180;
   m.tag.position.set(0, it.h * IN + 0.05, 0);
-  markFit(it);
+  refreshTags();
 }
 let selBox = null;
 function markSel() {
@@ -1076,12 +1123,12 @@ function selItem() { return S.items.find(i => i.id === S.sel); }
 function turnTo(it, rot) {
   if (!itemFits(it)) { it.rot = rot; return true; }
   const f = nearestFit(it, it.x, it.z, rot, it.w, it.d, 36);
-  if (!f) { toast(`There isn't room to turn the ${it.name.toLowerCase()} here. Move it away from the wall first.`, 3600); return false; }
+  if (!f) { toast(`There isn't room to turn the ${it.name.toLowerCase()} here. Move it somewhere with more space first.`, 3600); return false; }
   [it.x, it.z] = f; it.rot = rot; return true;
 }
 function resizeTo(it, key, val) {
   const w = key === 'w' ? val : it.w, d = key === 'd' ? val : it.d;
-  if (itemFits(it)) { const f = nearestFit(it, it.x, it.z, it.rot || 0, w, d, 48); if (f) [it.x, it.z] = f; else toast(`At that size the ${it.name.toLowerCase()} won't fit between the walls here.`, 3600); }
+  if (itemFits(it)) { const f = nearestFit(it, it.x, it.z, it.rot || 0, w, d, 48); if (f) [it.x, it.z] = f; else toast(`At that size the ${it.name.toLowerCase()} won't fit here.`, 3600); }
   it[key] = val;
 }
 function rotateSel(deg) { const it = selItem(); if (!it) return; snap(); if (!turnTo(it, (((it.rot || 0) + deg) % 360 + 360) % 360)) { past.pop(); return; } placeMesh(it); syncEdit(); persist(); }
@@ -1235,7 +1282,8 @@ $('sampleRoom').onclick = () => {
 };
 function syncCut() { $('cut').value = S.cut; $('cutVal').textContent = S.cut >= 132 ? 'full height' : fmt(S.cut); cutPlane.constant = (S.cut >= 132 || S.view === 'walk') ? 1000 : S.cut * IN; }
 $('cut').addEventListener('input', e => { S.cut = +e.target.value; syncCut(); persist(); });
-$('wallsBlock').addEventListener('change', e => { S.wallsBlock = e.target.checked; refreshTags(); persist(); toast(S.wallsBlock ? 'Walls stop furniture' : 'Furniture can pass through walls'); });
+$('wallsBlock').addEventListener('change', e => { S.wallsBlock = e.target.checked; refreshTags(); persist(); if (!(S.wallsBlock && pullInside())) toast(S.wallsBlock ? 'Walls stop furniture' : 'Furniture can pass through walls'); });
+$('noOverlap').addEventListener('change', e => { S.noOverlap = e.target.checked; refreshTags(); persist(); toast(S.noOverlap ? "Furniture can't overlap" : 'Furniture can overlap'); });
 
 /* Saved layouts */
 function renderSaved() {
@@ -1531,7 +1579,7 @@ function frame() {
 /* ---------- Start ---------- */
 async function start() {
   const had = load();
-  renderCats(); renderOps(); renderSaved(); applyTheme(); syncCut(); $('wallsBlock').checked = S.wallsBlock;
+  renderCats(); renderOps(); renderSaved(); applyTheme(); syncCut(); $('wallsBlock').checked = S.wallsBlock; $('noOverlap').checked = S.noOverlap;
   if (S.room.kind === 'scan') {
     const rec = await idb.get('scan').catch(() => null);
     if (rec && rec.buf) await useScan(rec.name, rec.buf, false);
@@ -1539,6 +1587,7 @@ async function start() {
   } else buildWalls(S.room);
   if (!had) S.items = SAMPLE_ITEMS.map(s => ({ ...newItem(s.type, s.x, s.z), rot: s.rot }));
   rebuildAll();
+  pullInside();
   new ResizeObserver(() => resize()).observe(stage);
   setView(S.view || 'top');
   syncEdit();
