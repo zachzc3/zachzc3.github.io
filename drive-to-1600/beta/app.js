@@ -4902,8 +4902,11 @@ function openingQuote(next) {
   const i = Number(localStorage.trailQuote || 0) % lines.length;
   localStorage.trailQuote = (i + 1) % lines.length;
   const [quote, by] = lines[i];
+  // Show the speaker's own photo from the archive when there is one, never a made-up face.
+  const speaker = by.split(" · ")[0],
+    photo = archives.find((x) => x[2] === speaker || x[2].startsWith(speaker + " "));
   $("main").innerHTML =
-    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div><div class=quoteArt>${portrait(by)}</div></div><div class=startFoot>Preparing your campaign…</div></section>`;
+    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div><div class=quoteArt>${photo ? `<img src="${photo[0]}" alt="${speaker}">` : ""}</div></div><div class=startFoot>Preparing your campaign…</div></section>`;
   window.scrollTo(0, 0);
   let done = false;
   function finish() {
