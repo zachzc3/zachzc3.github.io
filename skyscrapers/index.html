@@ -170,6 +170,7 @@ footer{color:var(--mute);font-size:14px}
       <button class="ib" id="play">Play</button>
       <button class="ib" id="next" aria-label="Next record holder">▶</button>
       <button class="ib" id="ghost" aria-pressed="false">Show Jeddah Tower</button>
+      <button class="ib" id="to3d" style="background:#fff;color:var(--bp)">See these in 3D</button>
     </div>
     <svg class="stage" id="stage" role="img" aria-label="Silhouettes of record holders drawn to scale"></svg>
     <div class="slide">
@@ -211,7 +212,7 @@ footer{color:var(--mute);font-size:14px}
   </div></div>
 
   <div class="band"><div class="wrap">
-    <h2>Put any of them side by side</h2>
+    <h2 id="cmpsec">Put any of them side by side, flat or in 3D</h2>
     <p class="sub">Pick up to 10. They are drawn to the same scale, tallest on the right. Shapes are simplified, and 3D models are built from the same outlines.</p>
     <div class="ctl"><div class="seg lightseg" role="group" aria-label="View"><button id="v2d" aria-pressed="true">Drawing</button><button id="v3d" aria-pressed="false">3D</button></div></div>
     <div class="cmpgroups" id="cmpg"></div>
@@ -297,9 +298,10 @@ footer{color:var(--mute);font-size:14px}
 <script src="land.js"></script>
 <script src="data.js"></script>
 <script src="rec.js"></script>
+<script src="shapes.js"></script>
 <script>
 {
-const T=window.TOWERS,LN=window.LINES,M=window.MARVELS,U=window.UNBUILT,LAND=window.LAND||"";
+const T=window.TOWERS;for(const k in T)T[k].id=k;const LN=window.LINES,M=window.MARVELS,U=window.UNBUILT,LAND=window.LAND||"";
 const NOW=new Date().getFullYear();
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
@@ -338,8 +340,12 @@ const PR={
  const tp=[[.075,0],[.06,.18]];for(let i=0;i<8;i++){const y=.18+i*.075;tp.push([.05,y],[.068,y+.075])}tp.push([.035,.78],[.02,.84],[.004,.84],[0,1]);PR.taipei=tp;
 })();
 const W={petronas:.26,sears:.078,mast:.35};
-function sil(s,H,maxW){
+function sil(t,H,maxW){
  // returns svg path d (bottom-centre at 0,0) and extra guy lines
+ const s=t.s,o=window.outlineOf?outlineOf(t):null;
+ if(o&&!o.def.mast){const k=Math.min(1,maxW/(o.half*H*2));
+  const P=(pts,rev)=>{const q=rev?pts.slice().reverse():pts;return "M"+q.map(([x,y])=>`${(x*H*k).toFixed(1)} ${(-y*H).toFixed(1)}`).join("L")+"Z"};
+  return {d:o.polys.map(p=>P(p)).join("")+o.holes.map(p=>P(p,true)).join(""),guy:"",w:o.half*H*2*k}}
  let polys=[],guy="";
  if(s==="sears")polys=[[[-.078,0],[-.078,.6],[-.026,.6],[-.026,1],[.026,1],[.026,.82],[.078,.82],[.078,0]]];
  else if(s==="petronas"){const t=c=>mir([[.045,0],[.045,.6],[.036,.6],[.036,.72],[.026,.72],[.026,.82],[.015,.82],[.006,.88],[0,1]]).map(([x,y])=>[x+c,y]);polys=[t(-.085),t(.085),[[-.045,.4],[-.045,.42],[.045,.42],[.045,.4]]]}
@@ -372,7 +378,7 @@ async function photo(wp){
   return PC[wp]=u?{u,pg}:null}
  catch(e){NOFETCH=true;return null}
 }
-function silSVG(t,bg){const S=sil(t.s,170,280);return `<svg viewBox="-160 -185 320 200" aria-hidden="true">${S.guy?`<path d="${S.guy}" stroke="#fff" opacity=".5" fill="none"/>`:""}<path d="${S.d}" fill="#fff" fill-rule="evenodd" opacity=".9"/><line x1="-160" x2="160" y1="0" y2="0" stroke="#fff" opacity=".5"/></svg>`}
+function silSVG(t,bg){const S=sil(t,170,280);return `<svg viewBox="-160 -185 320 200" aria-hidden="true">${S.guy?`<path d="${S.guy}" stroke="#fff" opacity=".5" fill="none"/>`:""}<path d="${S.d}" fill="#fff" fill-rule="evenodd" opacity=".9"/><line x1="-160" x2="160" y1="0" y2="0" stroke="#fff" opacity=".5"/></svg>`}
 function fillPhoto(el,wp,fallback,alt){
  const tok={};el._t=tok;el.innerHTML=fallback;
  photo(wp).then(p=>{if(el._t!==tok)return;
@@ -436,7 +442,7 @@ function drawStage(){
  let o=axis(svg,w,base,top,max,"rgba(255,255,255,.16)","rgba(255,255,255,.7)");
  o+=`<line x1="44" x2="${w}" y1="${base}" y2="${base}" stroke="rgba(255,255,255,.7)"/>`;
  list.forEach((x,i)=>{
-  const H=(x.t.h/max)*(base-top),cx=left+slot*(i+.5),S=sil(x.t.s,H,slot*.92);
+  const H=(x.t.h/max)*(base-top),cx=left+slot*(i+.5),S=sil(x.t,H,slot*.92);
   const fill=x.cur?"var(--acc)":x.g?"none":"rgba(255,255,255,.42)",stroke=x.g?"#fff":"none";
   o+=`<g transform="translate(${cx.toFixed(1)} ${base})" data-i="${x.id}" style="cursor:pointer"><title>${esc(x.t.n)}, ${num(x.t.h)} m</title>`;
   if(S.guy)o+=`<path d="${S.guy}" stroke="${x.cur?"var(--acc)":"rgba(255,255,255,.35)"}" stroke-width="1" fill="none"/>`;
@@ -509,7 +515,7 @@ function drawCmp(){
  const max=Math.max(...list.map(x=>x.t.h))*1.14,base=h-46,top=10,left=52,slot=(w-left-8)/list.length;
  let o=axis(svg,w,base,top,max,"var(--line)","var(--mute)");
  o+=`<line x1="44" x2="${w}" y1="${base}" y2="${base}" stroke="var(--mute)"/>`;
- list.forEach((x,i)=>{const H=(x.t.h/max)*(base-top),cx=left+slot*(i+.5),S=sil(x.t.s,H,slot*.86),last=i===list.length-1;
+ list.forEach((x,i)=>{const H=(x.t.h/max)*(base-top),cx=left+slot*(i+.5),S=sil(x.t,H,slot*.86),last=i===list.length-1;
   const col=last?"var(--acc)":"var(--pin)";
   o+=`<g transform="translate(${cx.toFixed(1)} ${base})"><title>${esc(x.t.n)}</title>${S.guy?`<path d="${S.guy}" stroke="${col}" stroke-width="1" opacity=".6" fill="none"/>`:""}<path d="${S.d}" fill="${x.t.ghost?"none":col}" stroke="${x.t.ghost?col:"none"}" stroke-dasharray="${x.t.ghost?"5 4":""}" stroke-width="1.5" fill-rule="evenodd"/></g>`;
   o+=`<text x="${cx}" y="${base-H-8}" text-anchor="middle" font-size="14" font-weight="600" fill="var(--ink)">${num(x.t.h)} m</text>`;
@@ -536,7 +542,7 @@ function t5draw(){
  $("t5yr").max=ys.length-1;$("t5yr").value=t5i;$("t5lab").textContent=y===NOW?`${fmtY(y)} (today)`:fmtY(y);
  const ids=top5(y),mx=ids.length?T[ids[0]].h:1;
  $("t5sub").textContent=t5m==="b"?"Buildings only, from churches to skyscrapers. Slide or press Play to watch the list change.":"Every building, tower, pyramid and monument that stands on its own. Guyed radio masts are left out. Slide or press Play to watch the list change.";
- $("t5list").innerHTML=ids.map((k,i)=>{const t=T[k],S=sil(t.s,52*t.h/mx,40);return `<div class="t5r"><span class="rk">${i+1}</span><svg viewBox="-22 -56 44 58" width="44" height="58" aria-hidden="true">${S.guy?`<path d="${S.guy}" stroke="#fff" opacity=".5" fill="none"/>`:""}<path d="${S.d}" fill="${i===0?"var(--acc)":"#fff"}" fill-rule="evenodd"/></svg><span><span class="nm">${esc(t.n)}</span>${t.y0===y&&y!==NOW?'<span class="new">New</span>':""}<br><span class="pl">${esc(t.c)}, ${esc(t.k)} · ${t.ab?"about ":""}${num(t.h)} m</span><span class="bb" style="display:block;width:${(t.h/mx*100).toFixed(1)}%"></span></span></div>`}).join("");
+ $("t5list").innerHTML=ids.map((k,i)=>{const t=T[k],S=sil(t,52*t.h/mx,40);return `<div class="t5r"><span class="rk">${i+1}</span><svg viewBox="-22 -56 44 58" width="44" height="58" aria-hidden="true">${S.guy?`<path d="${S.guy}" stroke="#fff" opacity=".5" fill="none"/>`:""}<path d="${S.d}" fill="${i===0?"var(--acc)":"#fff"}" fill-rule="evenodd"/></svg><span><span class="nm">${esc(t.n)}</span>${t.y0===y&&y!==NOW?'<span class="new">New</span>':""}<br><span class="pl">${esc(t.c)}, ${esc(t.k)} · ${t.ab?"about ":""}${num(t.h)} m</span><span class="bb" style="display:block;width:${(t.h/mx*100).toFixed(1)}%"></span></span></div>`}).join("");
  t5map.set(ids.map((k,i)=>({id:k,lat:T[k].lat,lon:T[k].lon,label:`${i+1}. ${T[k].n}`,rank:i+1})),ids[0],{ranks:true});
 }
 function t5set(m){const y=t5i==null?null:t5years()[t5i];t5m=m;store.set("t5m",m);$("t5-f").setAttribute("aria-pressed",m==="f");$("t5-b").setAttribute("aria-pressed",m==="b");
@@ -556,6 +562,7 @@ function seg3(on){g3.on=on;$("v2d").setAttribute("aria-pressed",!on);$("v3d").se
  if(g3.loading)return;g3.loading=true;$("c3").insertAdjacentHTML("beforeend",'<div class="msg" id="c3msg">Loading the 3D view…</div>');
  load3().then(()=>{try{init3();$("c3msg")?.remove();g3.ready=true;build3();loop3()}catch(e){$("c3msg").textContent="3D needs WebGL, which is switched off or not available in this browser."}}).catch(()=>{$("c3msg").textContent="The 3D view couldn't load. Try reloading the page."});
 }
+$("to3d").onclick=()=>{const L=line().slice(0,idx+1),ids=[];for(let i=L.length-1;i>=0&&ids.length<(ghost?7:8);i--){const k=L[i][0];if(!ids.includes(k)&&!T[k].thin)ids.push(k)}if(ghost)ids.push("jeddah");pick=new Set(ids);store.set("cmp",[...pick]);cmpChips();drawCmp();seg3(true);store.set("v3",true);$("cmpsec").scrollIntoView({behavior:reduce?"auto":"smooth"})};
 $("v2d").onclick=()=>{seg3(false);store.set("v3",false)};$("v3d").onclick=()=>{seg3(true);store.set("v3",true)};
 function col(v){const d=document.createElement("i");d.style.color=v;document.body.appendChild(d);const c=getComputedStyle(d).color;d.remove();return /^rgb/.test(c)?c:({"var(--land)":"#c9d3e6","var(--pin)":"#1f4aa8","var(--acc)":"#ff5a3c"}[v]||"#888")}
 function init3(){
@@ -580,6 +587,14 @@ function lathe(TH,prof,H,n){
 }
 function mesh3(t,m){
  const TH=g3.TH,H=t.h,G=new TH.Group(),add=(g,x=0,z=0)=>{const o=new TH.Mesh(g,m);o.position.set(x,0,z);G.add(o)};
+ const ol=window.outlineOf?outlineOf(t):null;
+ if(ol&&!ol.def.mast){const d=ol.def;
+  if(d.d3==="church"){const c=d.o,dep=.2*c.L;add(new TH.BoxGeometry(c.L*H,c.nh*H,dep*H).translate(0,c.nh*H/2,0));for(const tw of c.towers)add(lathe(TH,[[tw.w,0],[tw.w,tw.h],[tw.sw||tw.w*.85,tw.h],[0,tw.s]],H,4),(-c.L/2+tw.x*c.L)*H)}
+  else if(d.d3==="twin"){add(new TH.BoxGeometry(.38*H,.3*H,.9*H).translate(0,.15*H,.42*H));add(new TH.BoxGeometry(.24*H,.45*H,.05*H).translate(0,.225*H,0));for(const x of[-.12,.12])add(lathe(TH,[[.07,0],[.07,.6],[.055,.66],[0,1]],H,4),x*H)}
+  else if(d.d3==="petronas"){for(const x of[-.085,.085])add(lathe(TH,d.prof,H,8),x*H);add(new TH.BoxGeometry(.08*H,.02*H,.02*H).translate(0,.385*H,0))}
+  else if(ol.sym)add(lathe(TH,ol.sym,H,d.seg||4));
+  else{const sh=new TH.Shape(ol.polys[0].map(([x,y])=>new TH.Vector2(x*H,y*H)));for(const h of ol.holes)sh.holes.push(new TH.Path(h.map(([x,y])=>new TH.Vector2(x*H,y*H))));const dep=(d.dep||ol.half*2)*H;add(new TH.ExtrudeGeometry(sh,{depth:dep,bevelEnabled:false}).translate(0,0,-dep/2))}
+  return G}
  if(t.s==="twin"){add(new TH.BoxGeometry(.6*H,.22*H,.3*H).translate(0,.11*H,0));for(const x of[-.15,.15])add(lathe(TH,[[.05,0],[.05,.6],[0,1]],H,4),x*H)}
  else if(t.s==="petronas"){const p=[[.045,0],[.045,.6],[.036,.6],[.036,.72],[.026,.72],[.026,.82],[.015,.82],[.006,.88],[0,1]];for(const x of[-.085,.085])add(lathe(TH,p,H,8),x*H);add(new TH.BoxGeometry(.08*H,.02*H,.02*H).translate(0,.41*H,0))}
  else if(t.s==="sears"){const w=.052*H;[[0,0,.6],[1,0,.6],[2,0,.6],[0,1,.6],[1,1,.82],[2,1,.82],[0,2,1],[1,2,1],[2,2,.6]].forEach(([i,j,f])=>add(new TH.BoxGeometry(w,f*H,w).translate((i-1)*w,f*H/2,(j-1)*w)))}
@@ -593,7 +608,7 @@ function build3(){
  g3.labels.forEach(l=>l.el.remove());g3.labels=[];
  const list=[...pick].map(k=>({k,t:T[k]})).sort((a,b)=>a.t.h-b.t.h);if(!list.length){g3.r.clear();return}
  const mx=Math.max(...list.map(x=>x.t.h)),pin=col("var(--pin)"),acc=col("var(--acc)");
- let x=0;const half=t=>{const p=t.s==="petronas"?.13:t.s==="twin"?.3:t.s==="sears"?.08:t.s==="mast"?.33*.9:Math.max(...(PR[t.s]||PR.box).map(q=>q[0]));return p*t.h*(t.s==="mast"?1:1.1)+mx*.02};
+ let x=0;const half=t=>{const ol=window.outlineOf?outlineOf(t):null;if(ol&&!ol.def.mast)return ol.half*t.h*1.05+mx*.02;const p=t.s==="petronas"?.13:t.s==="twin"?.3:t.s==="sears"?.08:t.s==="mast"?.33*.9:Math.max(...(PR[t.s]||PR.box).map(q=>q[0]));return p*t.h*(t.s==="mast"?1:1.1)+mx*.02};
  const gap=mx*.06;list.forEach((it,i)=>{const hw=half(it.t);if(i)x+=gap;x+=hw;it.x=x;x+=hw});
  const off=x/2;g3.span=x;g3.mx=mx;
  list.forEach((it,i)=>{const last=i===list.length-1,gh=it.t.ghost;
