@@ -119,6 +119,20 @@ aside{display:flex;flex-direction:column;gap:12px}
 .menubtn{margin-right:4px;align-self:center;background:transparent;border:1px solid var(--brass);color:var(--brass);border-radius:8px;padding:6px 12px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap}.menubtn:hover{background:#c9a13a22}
 .ptbtn{cursor:pointer;transition:transform .15s}.ptbtn:hover,.ptbtn:focus-visible{transform:scale(1.07)}.ptbtn:focus-visible{outline:2px solid var(--brass);outline-offset:2px;border-radius:50%}
 .tyinfo{display:flex;gap:14px;align-items:center}.tyinfo>div:first-child{flex:0 0 auto}@media (max-width:520px){.tyinfo{flex-direction:column}}
+.seg2{display:flex;gap:6px;flex-wrap:wrap}.seg2 .btn{width:auto;padding-inline:14px}
+.ecard{position:relative;background:linear-gradient(#fbf3dc,#efe1b8);border:2px solid #1d1a12;outline:3px double #8a6a1f;outline-offset:-8px;border-radius:10px;padding:16px 18px 14px;margin:12px 0;box-shadow:0 4px 0 #0003;animation:dealcard .5s ease-out}
+.ecard-top{display:flex;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7a5a1a}
+.ecard-ic{font-size:34px;text-align:center;line-height:1.1;margin:4px 0;color:#7a1f1f}.ecard h3{text-align:center;margin:2px 0 4px}.ecard p{margin:0}
+@keyframes dealcard{from{transform:translateY(-14px) rotate(-3deg);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.ecard{animation:none}}
+.offer{border:2px dashed #8a6a1f;border-radius:10px;padding:10px 12px;margin:10px 0;background:#fff6dd}.offer .row{gap:8px}
+.paper .muted{color:#6b5a3a}.paper.deal h3{margin:12px 0 6px;font-size:17px}.paper.deal .targets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.paper.deal .btn.sm{width:auto}.paper.deal .btn.on{outline:3px solid #c9a13a;outline-offset:1px}
+.dealres{font-weight:800;padding:8px 10px;border-radius:8px}.dealres.ok{background:#dfeccf;color:#21451a}.dealres.no{background:#f3d6cf;color:#5a1a10}
+.tutcard{border:2px solid var(--brass);box-shadow:0 0 0 4px #c9a13a33}.tut-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;color:var(--brass);text-transform:uppercase;letter-spacing:.08em}
+.linkbtn{background:none;border:0;color:var(--mute);text-decoration:underline;cursor:pointer;font:inherit;font-size:13px;text-transform:none;letter-spacing:0}
+.tutglow{animation:tutglow 1.4s ease-in-out infinite;position:relative;z-index:1}@keyframes tutglow{0%,100%{box-shadow:0 0 0 0 #e0b13a00}50%{box-shadow:0 0 0 5px #e0b13acc}}
+@media (prefers-reduced-motion:reduce){.tutglow{animation:none;box-shadow:0 0 0 4px #e0b13a}}
+.goalcard{border-left:4px solid #8a6a1f}.goalcard p{margin:4px 0}
 .mute{position:absolute;top:8px;right:44px;z-index:5;background:#2a1a10cc;color:#f3e6c4;border:1px solid #a77e22;border-radius:14px;font-size:12px;font-weight:700;padding:3px 10px;cursor:pointer}.mute:hover{background:#3a2414}
 .fig svg g,.fig svg .fx{transform-box:fill-box}
 .fhead{transform-origin:50% 92%}.fhat{transform-origin:15% 100%}.fprop,.fhand{transform-origin:50% 100%}.fbody{transform-origin:50% 100%}
@@ -320,7 +334,7 @@ function book(p){return p.cash+ownerWorks(p.id).length*COSTS.works+claimCount(p.
 function price(id){const p=S.players[id];return Math.max(15,Math.round(book(p)/SHARES*(isPanic()?.5:1)))}
 function holds(holder,co){return S.stock[co].h[holder]||0}
 function netWorth(p){let v=book(p);S.stock.forEach((st,co)=>{if(co!==p.id&&!st.dead)v+=holds(p.id,co)*price(co)});return Math.round(v)}
-function finalScore(p){return netWorth(p)+p.legacy*10+p.rep*3}
+function finalScore(p){return netWorth(p)+p.legacy*10+p.rep*3+(goalMet(p)?GOAL_BONUS:0)}
 function epithet(p){if(p.legacy>=60)return"Remembered as a great philanthropist";if(p.rep<25)return"Remembered as a robber baron";if(p.legacy>=25)return"Remembered as a builder of the nation";return"Remembered as a captain of industry"}
 const rate=o=>o!=null&&S.players[o].ty==="cooke"?.16:.12;
 function heat(p,n){p.heat=clamp(p.heat+Math.round(n*(p.papers.length?.5:1)),0,100)}
@@ -371,28 +385,28 @@ function spend(p,cost){p.cash-=cost;if(!p.ai)S.ap--}
 const A={
  survey(p,i){const c=S.cells[i];if(c.kind!=="land"||vis(c,p.id))return false;if(!canAct(p,COSTS.survey))return false;spend(p,COSTS.survey);reveal(i,p.id);const found=[i,...nbrs(i)].map(n=>S.cells[n]).filter(x=>x.res&&x.city<0);if(!p.ai)log(found.length?`Surveyors report ${found.map(x=>RES[x.res].name.toLowerCase()).join(", ")} near ${nearCity(i)}.`:`Surveyors found nothing near ${nearCity(i)}.`);return true},
  claim(p,i){const c=S.cells[i];if(!c.res||c.claim!=null||c.city>=0)return false;if(!p.ai&&!vis(c,p.id))return false;const k=claimCost(i);if(!canAct(p,k))return false;spend(p,k);c.claim=p.id;log(`${p.name} stakes ${/^[aeiou]/i.test(RES[c.res].name)?"an":"a"} ${RES[c.res].name.toLowerCase()} claim near ${nearCity(i)}.`);return true},
- build(p,ci){const ct=S.cities[ci];if(ct.works.length>=ct.size)return false;
+ build(p,ci){const ct=S.cities[ci];if(ct.works.length>=ct.size||barred(p,ci))return false;
   if(p.ind==="rail"){if(ct.works.some(w=>w.o===p.id))return false;if(!railNet(p.id).some(g=>g.includes(ci)))return false;if(!canAct(p,COSTS.depot))return false;spend(p,COSTS.depot)}
   else{if(p.ind==="bank"&&ct.works.some(w=>w.o===p.id&&w.t==="bank"))return false;if(!canAct(p,COSTS.works))return false;spend(p,COSTS.works)}
   ct.works.push(mkWorks(p.id,p.ind));log(`${p.name} opens a ${IND[p.ind].works.toLowerCase()} in ${ct.name}.`);return true},
  track(p,i){const c=S.cells[i];if(c.kind!=="land"||c.track!=null||c.city>=0)return false;if(!trackOk(p,i))return false;const k=p.free>0?0:trackCost(p,i);if(p.cash<k)return false;p.cash-=k;if(p.free>0)p.free--;c.track=p.id;return true},
- buyClaim(p,i){const c=S.cells[i];if(c.claim==null||c.claim===p.id)return false;const k=buyCost(p,{kind:"claim",i});if(!canAct(p,k))return false;const from=c.claim;spend(p,k);payTo(from,k);c.claim=p.id;if(from!=="ind"){p.rep-=4;heat(p,8)}log(`${p.name} buys out ${ownerName(from)}'s ${RES[c.res].name.toLowerCase()} claim near ${nearCity(i)}.`);return true},
- buyWorks(p,ci,wi){const ct=S.cities[ci],w=ct.works[wi];if(!w||w.o===p.id||w.t!==p.ind)return false;const k=buyCost(p,{kind:"works",ci,wi});if(!canAct(p,k))return false;const from=w.o;spend(p,k);payTo(from,k);w.o=p.id;w.weak=-1;if(from!=="ind"){p.rep-=6;heat(p,10)}log(`${p.name} absorbs ${ownerName(from)}'s ${IND[w.t].works.toLowerCase()} in ${ct.name}.`);return true},
- buyLine(p,i){const c=S.cells[i];if(c.track==null||c.track===p.id)return false;const from=c.track;const line=lineOf(i);const k=buyCost(p,{kind:"line",i});if(!canAct(p,k))return false;spend(p,k);payTo(from,k);line.forEach(n=>S.cells[n].track=p.id);if(from!=="ind"){p.rep-=5;heat(p,8)}log(`${p.name} takes over ${line.length} hexes of ${ownerName(from)} track near ${nearCity(i)}.`);return true},
- war(p,ci){const ct=S.cities[ci];if(!ct.works.some(w=>w.o===p.id&&w.t===p.ind))return false;const tg=ct.works.filter(w=>w.o!==p.id&&w.t===p.ind&&w.war==null);if(!tg.length)return false;const k=p.ty==="rock"?COSTS.war/2:COSTS.war;if(!canAct(p,k))return false;spend(p,k);tg.forEach(w=>w.war=p.id);p.rep-=3;heat(p,8);log(`${p.name} slashes prices in ${ct.name}. Competitors there sell at a loss this year.`,"Price war");return true},
+ buyClaim(p,i){const c=S.cells[i];if(c.claim==null||c.claim===p.id||truce(p.id,c.claim))return false;const k=buyCost(p,{kind:"claim",i});if(!canAct(p,k))return false;const from=c.claim;spend(p,k);payTo(from,k);c.claim=p.id;if(from!=="ind"){p.rep-=4;heat(p,8)}log(`${p.name} buys out ${ownerName(from)}'s ${RES[c.res].name.toLowerCase()} claim near ${nearCity(i)}.`);return true},
+ buyWorks(p,ci,wi){const ct=S.cities[ci],w=ct.works[wi];if(!w||w.o===p.id||w.t!==p.ind||truce(p.id,w.o)||barred(p,ci))return false;const k=buyCost(p,{kind:"works",ci,wi});if(!canAct(p,k))return false;const from=w.o;spend(p,k);payTo(from,k);w.o=p.id;w.weak=-1;if(from!=="ind"){p.rep-=6;heat(p,10)}log(`${p.name} absorbs ${ownerName(from)}'s ${IND[w.t].works.toLowerCase()} in ${ct.name}.`);return true},
+ buyLine(p,i){const c=S.cells[i];if(c.track==null||c.track===p.id||truce(p.id,c.track))return false;const from=c.track;const line=lineOf(i);const k=buyCost(p,{kind:"line",i});if(!canAct(p,k))return false;spend(p,k);payTo(from,k);line.forEach(n=>S.cells[n].track=p.id);if(from!=="ind"){p.rep-=5;heat(p,8)}log(`${p.name} takes over ${line.length} hexes of ${ownerName(from)} track near ${nearCity(i)}.`);return true},
+ war(p,ci){const ct=S.cities[ci];if(barred(p,ci)||!ct.works.some(w=>w.o===p.id&&w.t===p.ind))return false;const tg=ct.works.filter(w=>w.o!==p.id&&w.t===p.ind&&w.war==null&&!truce(p.id,w.o));if(!tg.length)return false;const k=p.ty==="rock"?COSTS.war/2:COSTS.war;if(!canAct(p,k))return false;spend(p,k);tg.forEach(w=>w.war=p.id);p.rep-=3;heat(p,8);log(`${p.name} slashes prices in ${ct.name}. Competitors there sell at a loss this year.`,"Price war");return true},
  lobby(p){if(!canAct(p,COSTS.lobby))return false;spend(p,COSTS.lobby);p.inf++;if(!p.ai)log(`${p.name} dines with senators in Washington. Influence is now ${p.inf}.`);return true},
  bribe(p){if(!canAct(p,COSTS.bribe))return false;spend(p,COSTS.bribe);p.inf+=2;heat(p,15);if(!p.ai)log(`An envelope changes hands in a Senate cloakroom. ${p.name}'s influence is now ${p.inf}.`);return true},
  paper(p){if(p.papers.length>=2)return false;if(!canAct(p,COSTS.paper))return false;spend(p,COSTS.paper);const n=PAPERS.find(x=>!S.players.some(q=>q.papers.includes(x)))||"The Gazette";p.papers.push(n);p.heat=Math.max(0,p.heat-15);log(`${p.name} buys ${n}. Its reporters will now look elsewhere.`,"Press");return true},
- story(p,t){const q=S.players[t];if(!p.papers.length||!q||!q.alive||q.id===p.id)return false;if(!canAct(p,COSTS.story))return false;spend(p,COSTS.story);q.heat=clamp(q.heat+25,0,100);q.rep-=5;log(`${p.papers[0]} runs a damning story about ${q.name}.`,"Press");return true},
+ story(p,t){const q=S.players[t];if(!p.papers.length||!q||!q.alive||q.id===p.id||truce(p.id,t))return false;if(!canAct(p,COSTS.story))return false;spend(p,COSTS.story);q.heat=clamp(q.heat+25,0,100);q.rep-=5;log(`${p.papers[0]} runs a damning story about ${q.name}.`,"Press");return true},
  phil(p){if(!canAct(p,COSTS.phil))return false;spend(p,COSTS.phil);p.rep=Math.min(100,p.rep+8);p.legacy+=p.ty==="carn"?15:10;log(`${p.name} endows a public library.`,"Legacy");return true},
  uni(p){if(!canAct(p,COSTS.uni))return false;spend(p,COSTS.uni);p.rep=Math.min(100,p.rep+15);p.legacy+=p.ty==="carn"?52:35;log(`${p.name} founds a university bearing the family name.`,"Legacy");return true},
  borrow(p){if(p.debt>=600)return false;if(S.ap<=0&&!p.ai)return false;const lender=lenderFor(p);if(lender!=null&&S.players[lender].cash<COSTS.loan)return false;if(!p.ai)S.ap--;if(lender!=null)S.players[lender].cash-=COSTS.loan;p.cash+=COSTS.loan;p.debt+=COSTS.loan;p.lender=lender;log(`${p.name} borrows ${money(COSTS.loan)} from ${lender!=null?S.players[lender].name:"Wall Street"}.`,"Credit");return true},
  repay(p){if(p.debt<=0)return false;const k=Math.min(p.debt,200);if(!canAct(p,k))return false;spend(p,k);p.debt-=k;if(p.lender!=null&&S.players[p.lender].alive)S.players[p.lender].cash+=k;if(p.debt<=0){p.debt=0;p.lender=null}log(`${p.name} pays down ${money(k)} of debt.`,"Credit");return true},
  lend(p,t){const q=S.players[t];if(p.ind!=="bank"||!q.alive||q.id===p.id||q.debt>=600||(q.debt>0&&q.lender!==p.id))return false;if(!canAct(p,COSTS.loan))return false;if(q.ai&&q.cash>350&&rand()<.7){if(!p.ai){S.ap--;log(`${q.name} turns down your loan. They don't need the money.`,"Credit")}return true}spend(p,COSTS.loan);q.cash+=COSTS.loan;q.debt+=COSTS.loan;q.lender=p.id;log(`${p.name} lends ${money(COSTS.loan)} to ${q.name} at ${Math.round(rate(p.id)*100)}%.`,"Credit");return true},
  rescue(p,t){const q=S.players[t];if(p.ind!=="bank"||!isPanic()||!q.alive||q.id===p.id)return false;const n=p.ty==="morgan"?4:3;if(holds(q.id,q.id)<n)return false;if(!canAct(p,150))return false;spend(p,150);q.cash+=150;S.stock[q.id].h[q.id]-=n;S.stock[q.id].h[p.id]=holds(p.id,q.id)+n;log(`${p.name} rescues ${q.name} with ${money(150)} in the panic and takes ${n} of their shares.`,"Rescue");shareAlarm(q);return true},
- buyShares(p,co){const st=S.stock[co];if(st.dead||!S.players[co].alive||st.pool<=0)return false;const n=Math.min(2,st.pool);const k=Math.round(price(co)*n*(p.ty==="gould"?.7:1));if(!canAct(p,k))return false;spend(p,k);st.pool-=n;st.h[p.id]=holds(p.id,co)+n;if(co!==p.id){log(`${p.name} buys ${n} shares of ${S.players[co].name}'s company.`,"Exchange");shareAlarm(S.players[co])}else log(`${p.name} buys back ${n} of their own shares.`,"Exchange");return true},
+ buyShares(p,co){const st=S.stock[co];if((co!==p.id&&truce(p.id,co))||st.dead||!S.players[co].alive||st.pool<=0)return false;const n=Math.min(2,st.pool);const k=Math.round(price(co)*n*(p.ty==="gould"?.7:1));if(!canAct(p,k))return false;spend(p,k);st.pool-=n;st.h[p.id]=holds(p.id,co)+n;if(co!==p.id){log(`${p.name} buys ${n} shares of ${S.players[co].name}'s company.`,"Exchange");shareAlarm(S.players[co])}else log(`${p.name} buys back ${n} of their own shares.`,"Exchange");return true},
  sellShares(p,co){const st=S.stock[co];if(st.dead)return false;const n=Math.min(2,holds(p.id,co));if(n<=0)return false;if(S.ap<=0&&!p.ai)return false;if(!p.ai)S.ap--;const k=Math.round(price(co)*n*.9);p.cash+=k;st.h[p.id]-=n;st.pool+=n;log(co===p.id?`${p.name} sells ${n} of their own shares to raise ${money(k)}.`:`${p.name} sells ${n} shares of ${S.players[co].name}'s company.`,"Exchange");return true},
- takeover(p,co){const q=S.players[co];if(!q.alive||co===p.id||holds(p.id,co)<6)return false;if(S.ap<=0&&!p.ai)return false;if(!p.ai)S.ap--;absorb(p,q);return true}};
+ takeover(p,co){const q=S.players[co];if(!q.alive||co===p.id||truce(p.id,co)||holds(p.id,co)<6)return false;if(S.ap<=0&&!p.ai)return false;if(!p.ai)S.ap--;absorb(p,q);return true}};
 function lenderFor(p){if(p.debt>0)return p.lender;const banks=alive().filter(b=>b.ind==="bank"&&b.id!==p.id&&b.cash>=COSTS.loan).sort((a,b)=>b.cash-a.cash);return banks.length?banks[0].id:null}
 function shareAlarm(q){const top=S.players.filter(x=>x.id!==q.id&&x.alive).map(x=>({x,n:holds(x.id,q.id)})).sort((a,b)=>b.n-a.n)[0];if(top&&top.n>=4)log(`${top.x.name} now owns ${top.n} of ${q.name}'s ${SHARES} shares. Six means a takeover.`,"Takeover watch")}
 function absorb(p,q){
@@ -449,7 +463,8 @@ const SCANDALS=[p=>`How ${short(p)} crushed the small men: an inside account`,p=
 function startTurn(){
  S.ap=AP_MAX;const items=[];
  for(const e of FIXED[S.year]||[]){e.f();items.push({h:e.h,t:e.t});log(e.t,e.h)}
- const r=pick(RANDOM);const t=r.f();if(t){items.push({h:r.h,t});log(t,r.h)}
+ const dc=drawCard();if(dc){items.push({h:dc.r.h,t:dc.t,card:1,ic:dc.r.ic});log(dc.t,dc.r.h)}
+ const of=aiOffer();if(of)items.push(of);
  for(const p of alive()){let ch=p.heat/120;if(S.flags.muck&&p.share>.5)ch*=1.5;if(rand()<ch){const hl=pick(SCANDALS)(p);p.rep-=8;p.heat=Math.round(p.heat/2);const m=`${hl}. ${p.name}'s reputation drops 8.`;items.push({h:"Scandal",t:m});log(m,"Scandal")}}
  if(S.flags.sherman)for(const p of alive()){if(p.share>=.6&&rand()<.25+p.heat/200){if(p.inf>=2){p.inf-=2;const m=`${p.name} faces a federal antitrust suit. Friends in the Senate make it vanish (influence -2).`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}else{const fine=Math.round(Math.max(0,p.cash)*.15);p.cash-=fine;p.rep-=5;const m=`${p.name} is fined ${money(fine)} under the Sherman Act.`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}}}
  for(const p of alive())p.heat=Math.max(0,p.heat-5);
@@ -481,7 +496,7 @@ function finishTurn(){
  S.history.push(S.players.map(p=>netWorth(p)));
  for(const p of alive())if(p.cash<-150){p.cash+=200;p.debt+=260;p.rep-=5;log(`${p.name} is forced into an emergency loan at ruinous rates.`,"Credit")}
  if(S.flags.trusts){for(const p of alive()){const was=p.streak||0;p.streak=(p.share>=.7&&p.out>0)?was+1:0;if(p.streak===1)log(`${p.name} controls ${Math.round(p.share*100)}% of ${IND[p.ind].name.toLowerCase()}. Hold it one more turn to form a trust.`,"Trust watch")}const w=alive().filter(p=>p.streak>=2).sort((a,b)=>b.share-a.share)[0];if(w){S.over={kind:"trust",who:w.id};return"over"}}
- if(S.year>=END){const ranked=alive().sort((a,b)=>finalScore(b)-finalScore(a));S.over={kind:"time",who:ranked[0].id};return"over"}
+ if(S.year>=EY()){const ranked=alive().sort((a,b)=>finalScore(b)-finalScore(a));S.over={kind:"time",who:ranked[0].id};return"over"}
  S.year+=STEP;S.turn++;return"next"}
 
 // ================= AI =================
@@ -546,6 +561,67 @@ const KEY="gilded-trust-beta";
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function load(){try{const s=localStorage.getItem(KEY);return s?JSON.parse(s):null}catch(e){return null}}
 
+// ================= version 4: event deck, deals, secret goals, tutorial, short game =================
+const EY=()=>(S&&S.end)||END;
+const TURNS=()=>(EY()-START)/STEP+1;
+const NEWCARDS=[
+ {h:"Wildcat strike",ic:"✊",f(){const ws=[];S.cities.forEach(ct=>ct.works.forEach(w=>{if(w.o!=="ind"&&!w.strike&&S.players[w.o].alive)ws.push([ct,w])}));if(!ws.length)return"";const[ct,w]=pick(ws);w.strike=true;return`Workers at ${S.players[w.o].name}'s ${IND[w.t].works.toLowerCase()} in ${ct.name} walk out without warning. It sits idle this year.`}},
+ {h:"Bankruptcy",ic:"⚖",f(){const ws=[];S.cities.forEach(ct=>ct.works.forEach((w,k)=>{if(w.o==="ind")ws.push([ct,k])}));if(!ws.length)return"";const[ct,k]=pick(ws);const w=ct.works[k];ct.works.splice(k,1);return`An independent ${IND[w.t].works.toLowerCase()} in ${ct.name} goes bankrupt and closes. Its spot in the city is open.`}},
+ {h:"A rival stumbles",ic:"↘",f(){const l=alive().filter(p=>p.cash<150&&holds(p.id,p.id)>=2);if(!l.length)return"";const p=pick(l);p.rep-=4;S.stock[p.id].h[p.id]-=2;S.stock[p.id].pool+=2;return`Creditors circle ${p.name}, who has to sell 2 founder shares on the open market. Anyone can buy them.`}},
+ {h:"Exposé",ic:"✎",f(){const p=[...alive()].sort((a,b)=>netWorth(b)-netWorth(a))[0];heat(p,20);p.rep-=4;return`A magazine calls ${p.name} the richest and most ruthless man in America. Press heat jumps.`}},
+ {h:"New process patented",ic:"⚙",f(){const ind=pick(PROD);let n=0;S.cities.forEach(ct=>ct.works.forEach(w=>{if(w.t===ind&&w.o!=="ind"&&S.players[w.o].alive){S.players[w.o].cash+=30;n++}}));return`A new ${IND[ind].name.toLowerCase()} process cuts costs. Every tycoon-owned ${IND[ind].works.toLowerCase()} books an extra $30k${n?"":", though none are running yet"}.`}},
+ {h:"Train wreck",ic:"✕",f(){const l=alive().filter(p=>p.rails);if(!l.length)return"";const p=pick(l);p.rep-=6;heat(p,10);return`A passenger train derails on ${p.name}'s line. Reputation falls and the papers want answers.`}},
+ {h:"Foreign capital",ic:"£",f(){alive().forEach(p=>p.cash+=40);return"London investors pour money into American industry. Every tycoon gains $40k."}},
+ {h:"Fire at the works",ic:"♨",f(){const ws=[];S.cities.forEach(ct=>ct.works.forEach(w=>{if(w.o!=="ind"&&!w.strike&&S.players[w.o].alive)ws.push([ct,w])}));if(!ws.length)return"";const[ct,w]=pick(ws);w.strike=true;return`Fire guts ${S.players[w.o].name}'s ${IND[w.t].works.toLowerCase()} in ${ct.name}. It produces nothing this year while it's rebuilt.`}},
+ {h:"Public gratitude",ic:"♥",f(){const p=[...alive()].sort((a,b)=>b.legacy-a.legacy)[0];if(!p||!p.legacy)return"";p.rep=Math.min(100,p.rep+6);return`Crowds cheer ${p.name}'s libraries and schools. Reputation rises 6.`}},
+ {h:"Price fixing exposed",ic:"⚠",f(){const l=alive().filter(p=>p.share>.45);if(!l.length)return"";l.forEach(p=>heat(p,15));return`Reporters find secret price agreements. ${l.map(p=>short(p)).join(" and ")} take the heat.`}},
+ {h:"Senate shake-up",ic:"⚑",f(){const l=alive().filter(p=>p.inf>0);if(!l.length)return"";l.forEach(p=>p.inf--);return"Friendly senators lose their seats. Every tycoon with influence loses a point."}},
+ {h:"Telegraph boom",ic:"⌁",f(){const l=alive().filter(p=>p.ind==="bank"||p.rails);l.forEach(p=>p.cash+=40);return`Wires reach every town. Railroads and banks book an extra $40k.`}},
+ {h:"Coal seam found",ic:"◆",f(){const c=S.cells.filter(c=>c.kind==="land"&&!c.res&&c.city<0&&c.claim==null&&["PA","WV","OH","IL","KY"].includes(c.st));if(!c.length)return"";const x=pick(c);x.res="coal";x.amt=3;reveal(x.i,-1);return`Prospectors open a rich coal seam near ${nearCity(x.i)}. It's free to whoever claims it first.`}}];
+RANDOM.push(...NEWCARDS);
+function drawCard(){for(let t=0;t<4;t++){if(!S.deck||!S.deck.length){const ix=RANDOM.map((_,i)=>i);for(let i=ix.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[ix[i],ix[j]]=[ix[j],ix[i]]}S.deck=ix}const r=RANDOM[S.deck.pop()];const t2=r.f();if(t2)return{r,t:t2}}return null}
+// ---- deals ----
+function truce(a,b){return a!=null&&b!=null&&a!=="ind"&&b!=="ind"&&a!==b&&(S.truces||[]).some(t=>t.until>=S.turn&&((t.a===a&&t.b===b)||(t.a===b&&t.b===a)))}
+function barred(p,ci){return(S.pacts||[]).some(t=>t.ci===ci&&t.from===p.id)}
+const DEAL_KINDS={truce:"A truce for 3 turns",city:"Stay out of a city",shares:"Sell me 2 of your shares"};
+function dealDesc(d){return d.kind==="truce"?`sign a truce through ${S.year+5}: no price wars, buyouts or share raids between you`:d.kind==="city"?(d.ci==null?"stay out of a city you pick":`stay out of ${S.cities[d.ci].name} for the rest of the game`):"sell 2 of their own shares"}
+function dealAsk(p,q,d){const same=p.ind===q.ind;
+ if(d.kind==="truce")return Math.round((same?60:35)+260*Math.max(0,p.share-q.share+.1)+(holds(p.id,q.id)>=3?120:0));
+ if(d.kind==="city"){const ct=S.cities[d.ci];const theirs=ct.works.filter(w=>w.o===q.id).length;return Math.round(40+35*ct.size+90*theirs+(same?60:0))}
+ if(d.kind==="shares"){const mine=holds(p.id,q.id);if(holds(q.id,q.id)<2||mine+2>=6)return Infinity;return Math.round(price(q.id)*2*(mine+2>=4?3:1.8))}
+ return Infinity}
+function payValue(p,pay){return(pay.cash||0)+(pay.sh||0)*price(p.id)*.9}
+function payText(p,pay){const a=[];if(pay.cash)a.push(money(pay.cash));if(pay.sh)a.push(`${pay.sh} of ${short(p)}'s shares`);return a.join(" and ")||"nothing"}
+function doDeal(p,q,d,pay){p.cash-=pay.cash||0;q.cash+=pay.cash||0;
+ if(pay.sh){S.stock[p.id].h[p.id]-=pay.sh;S.stock[p.id].h[q.id]=holds(q.id,p.id)+pay.sh}
+ if(d.kind==="truce"){(S.truces=S.truces||[]).push({a:p.id,b:q.id,until:S.turn+2});log(`${p.name} and ${q.name} sign a truce through ${S.year+5}. No price wars, buyouts or share raids between them.`,"Deal")}
+ if(d.kind==="city"){(S.pacts=S.pacts||[]).push({owner:p.id,from:q.id,ci:d.ci});log(`${q.name} agrees to stay out of ${S.cities[d.ci].name} for the rest of the game.`,"Deal")}
+ if(d.kind==="shares"){S.stock[q.id].h[q.id]-=2;S.stock[q.id].h[p.id]=holds(p.id,q.id)+2;log(`${q.name} sells ${p.name} 2 of their own shares.`,"Deal");shareAlarm(q)}
+ if(pay.sh)shareAlarm(p);log(`${p.name} pays ${q.name} ${payText(p,pay)}.`,"Deal")}
+function dealOk(p,d){if(d.t==null||!S.players[d.t]||!S.players[d.t].alive||d.t===p.id)return"Pick a rival.";if(d.kind==="city"&&d.ci==null)return"Pick a city.";if(d.kind==="city"&&barred(S.players[d.t],d.ci))return"They already stay out of that city.";if(d.kind==="truce"&&truce(p.id,d.t))return"You already have a truce.";if((d.cash||0)>p.cash)return"You don't have that much cash.";if((d.sh||0)>holds(p.id,p.id))return"You don't hold that many of your own shares.";if(!(d.cash||d.sh))return"Offer some cash or shares.";if(S.ap<=0)return"You're out of actions this year.";return""}
+function aiOffer(){if(rand()>.2)return null;for(const h of S.humans){const hp=S.players[h];if(!hp.alive)continue;const qs=alive().filter(q=>q.ai&&q.ind===hp.ind&&q.share<hp.share&&!truce(q.id,h)&&q.cash>150);if(!qs.length)continue;const q=pick(qs);const cash=Math.min(q.cash-50,Math.round((40+180*(hp.share-q.share)+rand()*40)/10)*10);if(cash<30)continue;S.offer={from:q.id,to:h,cash};return{h:"An offer",t:`${q.name} proposes a truce with ${S.humans.length>1?hp.name:"you"} through ${S.year+5}, with no price wars, buyouts or share raids either way, and offers ${money(cash)} to sign.`,offer:1}}return null}
+// ---- secret goals ----
+const GOAL_BONUS=200;
+const GOALS={
+ city2:{t:g=>`Own 2 works in ${S.cities[g.ci].name}`,ok:(p,g)=>S.cities[g.ci].works.filter(w=>w.o===p.id).length>=2},
+ depots:{t:()=>"Run depots in 5 cities",ok:p=>S.cities.filter(c=>c.works.some(w=>w.o===p.id)).length>=5},
+ link:{t:g=>`Own track linking ${S.cities[g.a].name} and ${S.cities[g.b].name}`,ok:(p,g)=>railNet(p.id).some(gr=>gr.includes(g.a)&&gr.includes(g.b))},
+ claims:{t:g=>`Hold 3 ${RES[g.r].name.toLowerCase()} claims`,ok:(p,g)=>S.cells.filter(c=>c.claim===p.id&&c.res===g.r).length>=3},
+ legacy:{t:()=>"Reach 40 legacy",ok:p=>p.legacy>=40},
+ stakes:{t:()=>"Own 2 or more shares in two rivals' companies",ok:p=>S.stock.filter((st,co)=>co!==p.id&&!st.dead&&holds(p.id,co)>=2).length>=2},
+ spread:{t:()=>"Have works in 4 different cities",ok:p=>S.cities.filter(c=>c.works.some(w=>w.o===p.id)).length>=4},
+ rep:{t:()=>"Finish with reputation 70 or more",ok:p=>p.rep>=70},
+ press:{t:()=>"Own a newspaper and hold 4 influence",ok:p=>p.papers.length>0&&p.inf>=4},
+ clean:{t:()=>"Finish debt-free with $400k in cash",ok:p=>p.debt<=0&&p.cash>=400}};
+function dealGoal(p){const kinds=["legacy","stakes","rep","press","clean"];
+ if(p.ind==="rail")kinds.push("depots","link","link");else if(p.ind==="bank")kinds.push("spread","spread");else kinds.push("city2","city2","spread","claims","claims");
+ const g={k:pick(kinds)};const big=S.cities.filter(c=>c.size>=3);
+ if(g.k==="city2")g.ci=S.cities.indexOf(pick(big.length?big:S.cities));
+ if(g.k==="link"){for(let t=0;t<120;t++){const a=pick(S.cities),b=pick(S.cities);const d=dist(a.i,b.i);if(a!==b&&d>=4&&d<=7){g.a=S.cities.indexOf(a);g.b=S.cities.indexOf(b);break}}if(g.a==null)g.k="depots"}
+ if(g.k==="claims")g.r=p.ind==="oil"?"oil":p.ind==="meat"?"cattle":pick(["iron","coal"]);
+ return g}
+function goalText(p){return p.goal&&GOALS[p.goal.k]?GOALS[p.goal.k].t(p.goal):""}
+function goalMet(p){try{return!!(p.goal&&p.alive&&GOALS[p.goal.k].ok(p,p.goal))}catch(e){return false}}
 globalThis.GT={newGame,startTurn,endTurn,humanDone,settleStrike,produce,netWorth,finalScore,get S(){return S},set S(v){S=v},A,aiTurn,setRand(f){rand=f},lineup};
 
 if(typeof document!=="undefined"){
@@ -715,6 +791,38 @@ const SFX={
  morgan:()=>{for(let i=0;i<10;i++)nz(.1+i*.13+Math.random()*.05,.09,{f:1900+Math.random()*1600,q:2,v:.4,a:.01})},
  cooke:()=>{[[392,0],[523,.18],[659,.36],[784,.54]].forEach(([f,t],i)=>tn(f,t+.3,i<3?.2:.65,{type:"triangle",v:.4,a:.02,vib:i<3?0:5}))}};
 function sfx(id){if(!SND.on)return;try{if(!sctx())return;(SFX[id]||(()=>{}))()}catch(e){}}
+// ================= version 4 screens =================
+function dealModal(){const me=P(),d=ui.deal;const rivals=alive().filter(q=>q.id!==me.id);const err=dealOk(me,d);
+ const q=d.t!=null?S.players[d.t]:null;
+ return`<div class="modal"><div class="paper deal" role="dialog" aria-modal="true" aria-label="Propose a deal" style="max-width:600px"><h2>Propose a deal</h2><div class="date">${S.year}–${S.year+1} · an accepted deal uses 1 action</div>
+ <h3>With</h3><div class="targets">${rivals.map(r=>`<button class="btn sm ${d.t===r.id?"on":""}" data-act="dealT" data-t="${r.id}">${esc(short(r))}${r.ai?"":" (player)"}</button>`).join("")}</div>
+ <h3>You ask them to</h3><div class="targets">${Object.keys(DEAL_KINDS).map(k=>`<button class="btn sm ${d.kind===k?"on":""}" data-act="dealK" data-k="${k}">${DEAL_KINDS[k]}</button>`).join("")}</div>
+ ${d.kind==="city"?`<div class="targets cities">${S.cities.map((c,i)=>`<button class="btn sm ${d.ci===i?"on":""}" data-act="dealC" data-v="${i}">${esc(c.name)}</button>`).join("")}</div>`:""}
+ <h3>You offer</h3><div class="targets">${[0,50,100,200,300,500].map(v=>`<button class="btn sm ${(d.cash||0)===v?"on":""}" data-act="dealCash" data-v="${v}" ${v>me.cash?"disabled":""}>${v?money(v):"No cash"}</button>`).join("")}</div>
+ <div class="targets">${[0,1,2].map(v=>`<button class="btn sm ${(d.sh||0)===v?"on":""}" data-act="dealSh" data-v="${v}" ${v>holds(me.id,me.id)?"disabled":""}>${v?`${v} of your shares`:"No shares"}</button>`).join("")}</div>
+ ${d.result?`<p class="dealres ${d.result.ok?"ok":"no"}">${esc(d.result.msg)}</p>`:""}
+ <p class="muted">${q?`${esc(short(q))} would ${esc(dealDesc(d))}, for ${esc(payText(me,{cash:d.cash,sh:d.sh}))}.`:"Pick a rival, what you want and what you'll pay."}${err&&q?` ${esc(err)}`:""}</p>
+ <button class="btn primary" data-act="offer" ${err?"disabled":""}>Make the offer</button><button class="btn" data-act="closeModal">Back to the game</button></div></div>`}
+function dealHumanModal(){const o=ui.hdeal,p=S.players[o.from],q=S.players[o.to];
+ return`<div class="modal solid"><div class="paper" role="dialog" aria-modal="true" style="text-align:center;max-width:520px"><h2>A deal on the table</h2><div class="date">Hand the device to ${esc(q.name)}</div><div style="display:grid;place-items:center;margin:8px 0">${portrait(p.ty,70,p.color)}</div><p style="font-size:17px">${esc(p.name)} asks you to ${esc(dealDesc(o.d))}, and offers ${esc(payText(p,o.pay))}.</p><button class="btn primary" data-act="hdealYes">Accept the deal</button><button class="btn" data-act="hdealNo">Turn it down</button></div></div>`}
+function newsItem(it){if(it.card)return`<div class="ecard"><div class="ecard-top"><span>Event card</span><span>${S.year}</span></div><div class="ecard-ic" aria-hidden="true">${it.ic||"✦"}</div><h3>${esc(it.h)}</h3><p>${esc(it.t)}</p></div>`;
+ if(it.offer&&S.offer)return`<div class="offer"><h3>${esc(it.h)}</h3><p>${esc(it.t)}</p><div class="row"><button class="btn primary" data-act="offerYes" style="width:auto">Sign for ${money(S.offer.cash)}</button><button class="btn" data-act="offerNo" style="width:auto">Turn it down</button></div></div>`;
+ if(it.offer)return"";return`<h3>${esc(it.h)}</h3><p>${esc(it.t)}</p>`}
+function goalCard(){const me=P();if(!me.goal)return"";const ok=goalMet(me);return`<div class="card goalcard"><h3>Secret goal</h3><p><b>${esc(goalText(me))}</b></p><p class="muted">${ok?"✓ Done for now. Keep it that way until the end.":"Not yet."} Worth +${money(GOAL_BONUS)} on your final score.${multi()?" Only you can see this.":""}</p></div>`}
+// ---- tutorial ----
+const TUT=[
+ {k:"survey",h:"Survey for resources",d:"Click a hex with a ? next to a city, then press Survey. Your surveyors uncover that hex and its neighbors. Oil shows as a black derrick."},
+ {k:"claim",h:"Stake a claim",d:"Click a hex where your surveyors found oil and press Stake a claim. Found nothing? Survey another ? hex."},
+ {k:"build",h:"Open a refinery",d:"Click a city near your claim and press Open a refinery. Refineries turn oil from connected claims into money each year."},
+ {k:"track",h:"Connect it with track",d:"Press Lay up to 3 hexes of track, then click hexes from your claim toward the refinery's city. Oil only pays once it can reach a refinery."},
+ {k:"end",h:"End the year",d:"Press the gold End button. Your rivals move, the Ledger reports the year, and you get 3 fresh actions."},
+ {k:"done",h:"That's a full turn",d:"Each year: survey, claim, build and connect. Watch the stock exchange, because owning 6 of a rival's 10 shares lets you take them over. Try Propose a deal to buy a truce, and keep an eye on your secret goal for bonus points. Form a trust after 1882 or have the best score when the game ends."}];
+function tutStep(){if(ui.tut==null)return null;const d=ui.tutDone||{};return TUT.findIndex(s=>!d[s.k])}
+function tutMark(k){if(ui.tut!=null){ui.tutDone=ui.tutDone||{};ui.tutDone[k]=true}}
+function tutCard(){const i=tutStep();if(i==null||i<0)return"";const s=TUT[i];const out=S.ap<=0&&i<4;
+ return`<div class="card tutcard"><div class="tut-top"><span>Tutorial · step ${i+1} of ${TUT.length}</span><button class="linkbtn" data-act="tutSkip">Skip</button></div><h3>${esc(s.h)}</h3><p>${esc(s.d)}</p>${out?`<p><b>You're out of actions this year.</b> Press End to get three more, then pick up here.</p>`:""}${s.k==="done"?`<button class="btn primary" data-act="tutSkip">Finish the tutorial</button>`:""}</div>`}
+function tutGlow(){const i=tutStep();if(i==null||i<0)return;const k=S.ap<=0&&i<4?"end":TUT[i].k;const sel=k==="track"?'[data-act="track"],[data-act="trackDone"]':`[data-act="${k}"]`;app.querySelectorAll(sel).forEach(e=>e.classList.add("tutglow"))}
+
 
 const BOARD_DEFS=`<defs>
 <pattern id="t-plains" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#cdbd8a"/><path d="M2 4 l2 -2 M8 10 l2 -2 M10 3 l1.5 -1.5" stroke="#a99659" stroke-width="1"/></pattern>
@@ -744,11 +852,11 @@ function render(){
  if(ui.screen==="setup")return renderSetup();
  if(S.cur<0||!P()){S.cur=S.humans.find(h=>S.players[h].alive)??S.humans[0]}
  const me=P();
- const yrs=[];for(let y=START;y<=END;y+=STEP)yrs.push(`<span class="${y===S.year?"now":""} ${FIXED[y]?"ev":""}" title="${FIXED[y]?esc(FIXED[y].map(e=>e.h).join("; ")):""}">${y}</span>`);
+ const yrs=[];for(let y=START;y<=EY();y+=STEP)yrs.push(`<span class="${y===S.year?"now":""} ${FIXED[y]?"ev":""}" title="${FIXED[y]?esc(FIXED[y].map(e=>e.h).join("; ")):""}">${y}</span>`);
  app.innerHTML=`
  <header><div class="mat"><button class="menubtn" data-act="menu" aria-haspopup="dialog">☰ Menu</button>${portrait(me.ty,48,me.color)}<div><h1>Gilded Trust</h1><div class="tag">Build a monopoly of your own · ${esc(me.name)}, ${IND[me.ind].name}</div></div></div>
  <div class="stats">
-  <div class="stat"><b>${S.year}–${String(S.year+1).slice(2)}</b><span>Turn ${S.turn+1} of 16</span></div>
+  <div class="stat"><b>${S.year}–${String(S.year+1).slice(2)}</b><span>Turn ${S.turn+1} of ${TURNS()}</span></div>
   <div class="stat"><div class="ap">${[0,1,2].map(k=>`<i class="${k<S.ap?"f":""}"></i>`).join("")}</div><span>Actions left</span></div>
   <div class="stat"><b>${money(me.cash)}</b><span>Cash${me.debt?` · owes ${money(me.debt)}`:""}</span></div>
   <div class="stat"><b>${Math.round(me.share*100)}%</b><span>${IND[me.ind].name} share</span></div>
@@ -765,7 +873,7 @@ function render(){
    </div>
    <div class="card" style="margin-top:12px"><h3>The Ledger</h3><div class="news">${S.news.slice(0,40).map(n=>`<p><b>${n.y}${n.h?" · "+esc(n.h):""}</b> ${esc(n.t)}</p>`).join("")}</div></div>
   </section>
-  <aside>${selPanel()}${globalPanel()}${moneyPanel()}${stockPanel()}${rivalsPanel()}</aside>
+  <aside>${tutCard()}${selPanel()}${goalCard()}${globalPanel()}${moneyPanel()}${stockPanel()}${rivalsPanel()}</aside>
  </main>${modalHTML()}`;
  bind();save()}
 
@@ -775,7 +883,7 @@ function mapSVG(){
  s+=`<rect x="2" y="2" width="${TW-4}" height="${TH-4}" rx="12" fill="#1d3a30" stroke="url(#b-frame)" stroke-width="4"/><rect x="${M-12}" y="${M-12}" width="${w+24}" height="${h+24}" fill="#d9c89c" stroke="#a77e22" stroke-width="1.5"/><rect x="${M-8}" y="${M-8}" width="${w+16}" height="${h+16}" fill="none" stroke="#a77e22" stroke-width=".6"/>`;
  for(const[cx,cy]of[[12,12],[TW-12,12],[12,TH-12],[TW-12,TH-12]])s+=`<circle cx="${cx}" cy="${cy}" r="6" fill="url(#b-frame)" stroke="#5a4210"/>`;
  // year track printed on the frame
- const yrs=[];for(let y=START;y<=END;y+=STEP)yrs.push(y);const x0=M+20,dx=(w-40)/(yrs.length-1),yy=h+M+22;
+ const yrs=[];for(let y=START;y<=EY();y+=STEP)yrs.push(y);const x0=M+20,dx=(w-40)/(yrs.length-1),yy=h+M+22;
  s+=`<path d="M${x0} ${yy} H${x0+dx*(yrs.length-1)}" stroke="#a77e22" stroke-width="1.5"/>`;
  yrs.forEach((y,k)=>{const now=y===S.year,ev=!!FIXED[y];s+=`<circle cx="${x0+dx*k}" cy="${yy}" r="${now?8:5}" fill="${now?"#e0b13a":ev?"#7a2a1f":"#2d5c4e"}" stroke="#e8c766" stroke-width="1"/><text x="${x0+dx*k}" y="${yy+17}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${now?"#f3d77a":"#c9b98d"}">${y}</text>`});
  s+=`<g transform="translate(${M} ${M})">`;
@@ -787,7 +895,7 @@ function mapSVG(){
  // printed labels and ornaments
  s+=`<g fill="#2f5566" font-style="italic" font-size="9" font-family="Georgia,serif"><text x="148" y="120" transform="rotate(-90 148 120)" text-anchor="middle">Lake Michigan</text><text x="300" y="100" text-anchor="middle">Lake Huron</text><text x="330" y="210" text-anchor="middle">Lake Erie</text><text x="465" y="137" text-anchor="middle">L. Ontario</text><text x="672" y="262" text-anchor="middle" font-size="12">Atlantic Ocean</text></g>`;
  s+=`<text x="410" y="98" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="10" fill="#7a6a44">Dominion of Canada</text>`;
- s+=`<g transform="translate(410 38)"><rect x="-104" y="-26" width="208" height="46" rx="6" fill="#efe4c4" stroke="#a77e22" stroke-width="2"/><rect x="-99" y="-21" width="198" height="36" rx="4" fill="none" stroke="#a77e22" stroke-width=".7"/><text y="-2" text-anchor="middle" font-family="'Abril Fatface',Georgia,serif" font-size="20" fill="#1d3a30">Gilded Trust</text><text y="11" text-anchor="middle" font-size="7.5" letter-spacing="1" fill="#6b5a2e">THE UNION · 1870 TO 1900</text></g>`;
+ s+=`<g transform="translate(410 38)"><rect x="-104" y="-26" width="208" height="46" rx="6" fill="#efe4c4" stroke="#a77e22" stroke-width="2"/><rect x="-99" y="-21" width="198" height="36" rx="4" fill="none" stroke="#a77e22" stroke-width=".7"/><text y="-2" text-anchor="middle" font-family="'Abril Fatface',Georgia,serif" font-size="20" fill="#1d3a30">Gilded Trust</text><text y="11" text-anchor="middle" font-size="7.5" letter-spacing="1" fill="#6b5a2e">THE UNION · 1870 TO ${EY()}</text></g>`;
  s+=compass(690,322);
  // claims: rim in owner colour plus a flag peg
  for(const c of S.cells){if(c.claim==null)continue;if(c.claim!==me.id&&!vis(c))continue;const[x,y]=center(c.i);s+=`<polygon points="${hexPts(c.i)}" fill="none" stroke="${colorOf(c.claim)}" stroke-width="3" stroke-linejoin="round" style="transform-box:fill-box;transform-origin:center;transform:scale(.86)"/>`+flag(colorOf(c.claim),x-12,y+6)}
@@ -840,6 +948,7 @@ function guide(){const me=P();const tips={oil:"Refineries in cities turn connect
 function globalPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>q.id!==me.id);
  return`<div class="card"><h3>Anywhere</h3><div class="acts">
  ${S.mode==="track"?btn("trackDone","Finish laying track",null,false,"","btn on"):btn("track",`Lay up to 3 hexes of track${me.free?` (${me.free} free)`:""}`,`from ${money(trackCost(me,S.cells.find(c=>c.kind==="land"&&c.ter==="plains").i))}/hex`,noAp)}
+ ${rivals.length?btn("deal","Propose a deal",`truce, city or shares`,noAp):""}
  ${btn("lobby","Lobby Washington (+1 influence)",money(COSTS.lobby),noAp||me.cash<COSTS.lobby)}
  ${btn("bribe","Bribe a senator (+2 influence, +15 heat)",money(COSTS.bribe),noAp||me.cash<COSTS.bribe)}
  ${me.papers.length<2?btn("paper","Buy a newspaper (halves heat gains)",money(COSTS.paper),noAp||me.cash<COSTS.paper):""}
@@ -867,10 +976,10 @@ function stockPanel(){const me=P(),noAp=S.ap<=0;
  return`<div class="card"><h3>Stock exchange</h3><p class="muted">Every company has ${SHARES} shares. Own 6 of a rival's and you can take over their whole company. Shares pay 20% of earnings as dividends.</p>${rows}</div>`}
 function rivalsPanel(){
  const rows=S.players.map(p=>`<div class="rival" style="grid-template-columns:44px 1fr auto">${portrait(p.ty,40,p.alive?p.color:"#555")}<span>${esc(p.name)}${youTag(p)} · ${IND[p.ind].name}<br><span class="muted">${p.alive?`${money(netWorth(p))} net worth · rep ${p.rep} · heat ${p.heat} · legacy ${p.legacy}`:"Taken over"}</span></span><b>${p.alive?Math.round(p.share*100)+"%":"–"}</b><div class="bar" style="grid-column:2/4"><i style="width:${p.alive?Math.round(p.share*100):0}%;background:${p.color}"></i></div></div>`).join("");
- return`<div class="card"><h3>Standings</h3>${rows}<p class="muted">Share of each tycoon's own industry. Hold 70% for two turns in a row, from 1882 on, to form a trust and win. Otherwise the best final score in 1900 wins: net worth, plus legacy and reputation.</p></div>`}
+ return`<div class="card"><h3>Standings</h3>${rows}<p class="muted">Share of each tycoon's own industry. Hold 70% for two turns in a row, from 1882 on, to form a trust and win. Otherwise the best final score in ${EY()} wins: net worth, plus legacy, reputation and your secret goal.</p></div>`}
 
 function finalTable(){const ranked=[...S.players].sort((a,b)=>(b.alive-a.alive)||(finalScore(b)-finalScore(a)));
- return`<table><thead><tr><th>Tycoon</th><th>Net worth</th><th>Legacy</th><th>Rep</th><th>Score</th></tr></thead><tbody>${ranked.map(p=>p.alive?`<tr><td><div class="who">${portrait(p.ty,34,p.color)}<span>${esc(p.name)}<br><small>${epithet(p)}</small></span></div></td><td>${money(netWorth(p))}</td><td>+${money(p.legacy*10)}</td><td>+${money(p.rep*3)}</td><td><b>${money(finalScore(p))}</b></td></tr>`:`<tr><td>${esc(p.name)}<br><small>Taken over by ${esc(S.players[p.parent].name)}</small></td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</tbody></table>`}
+ return`<table><thead><tr><th>Tycoon</th><th>Net worth</th><th>Legacy</th><th>Rep</th><th>Goal</th><th>Score</th></tr></thead><tbody>${ranked.map(p=>p.alive?`<tr><td><div class="who">${portrait(p.ty,34,p.color)}<span>${esc(p.name)}<br><small>${epithet(p)}</small></span></div></td><td>${money(netWorth(p))}</td><td>+${money(p.legacy*10)}</td><td>+${money(p.rep*3)}</td><td>${goalMet(p)?"✓ +"+money(GOAL_BONUS):"✗"}<br><small>${esc(goalText(p))}</small></td><td><b>${money(finalScore(p))}</b></td></tr>`:`<tr><td>${esc(p.name)}<br><small>Taken over by ${esc(S.players[p.parent].name)}</small></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</tbody></table>`}
 function movesHTML(){const m=S.moves||{};const ids=Object.keys(m).filter(k=>m[k].length);if(!ids.length||S.turn===0)return"";return`<h3>What your rivals did</h3><div class="moves">${ids.map(k=>{const p=S.players[+k];const l=m[k];return`<div class="who">${portrait(p.ty,44,p.color)}<div><b>${esc(p.name)}</b><ul>${l.slice(0,4).map(t=>`<li>${esc(t)}</li>`).join("")}${l.length>4?`<li>…and ${l.length-4} more in the Ledger</li>`:""}</ul></div></div>`}).join("")}</div>`}
 function modalHTML(){
  if(S.over){const w=S.players[S.over.who];const human=!w.ai;
@@ -879,17 +988,20 @@ function modalHTML(){
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">Final edition · ${S.year}</div><div style="display:grid;place-items:center">${figure(w.ty,190)}</div><h3>${head}</h3><p>${human?(multi()?"A player wins. ":"Your empire stands. "):"A rival's empire stands. "}${body}</p>${finalTable()}<button class="btn" data-act="newgame">Play again on a new map</button></div></div>`}
  if(S.pendingStrike){const o=S.pendingStrike[0].o,p=S.players[o];const mine=S.pendingStrike.filter(s=>s.o===o);const names=[...new Set(mine.map(s=>S.cities[s.ci].name))].join(", ");const n=mine.length;
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>Strike!</h2><div class="date">${S.year}${multi()?" · "+esc(p.name)+" decides":""}</div><div style="display:grid;place-items:center">${portrait(p.ty,70,p.color)}</div><p>Workers at ${multi()?esc(short(p))+"'s":"your"} ${n>1?n+" works":"works"} in ${esc(names)} have walked out over wages and hours.</p><button class="btn" data-act="strike" data-c="pay">Meet their terms<small>${money(40*n)}</small></button><button class="btn" data-act="strike" data-c="break">Hire guards to break it<small>${p.ty==="frick"?"+heat":"-"+8*n+" rep, +heat"}</small></button><button class="btn" data-act="strike" data-c="wait">Wait it out<small>no output there this year</small></button></div></div>`}
- if(ui.modal&&ui.modal.kind==="news")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">${S.year}–${S.year+1}</div>${ui.modal.items.map(it=>`<h3>${esc(it.h)}</h3><p>${esc(it.t)}</p>`).join("")}${ui.modal.summary?`<p style="border-top:1px solid #1d1a12;padding-top:8px">${esc(ui.modal.summary)}</p>`:""}${movesHTML()}<button class="btn" data-act="closeModal">To business</button></div></div>`;
+ if(ui.modal&&ui.modal.kind==="news")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">${S.year}–${S.year+1}</div>${ui.modal.items.map(newsItem).join("")}${ui.modal.summary?`<p style="border-top:1px solid #1d1a12;padding-top:8px">${esc(ui.modal.summary)}</p>`:""}${movesHTML()}<button class="btn" data-act="closeModal">To business</button></div></div>`;
  if(S.pass){const p=P();return`<div class="modal solid"><div class="paper" role="dialog" aria-modal="true" style="text-align:center"><h2>Pass the device</h2><div class="date">${S.year}–${S.year+1}</div><div style="display:grid;place-items:center;margin:8px 0">${figure(p.ty,210)}</div><p style="font-size:18px">Hand it to <b>${esc(p.name)}</b>.</p><p>${IND[p.ind].name} · ${money(p.cash)} cash · ${Math.round(p.share*100)}% share</p><button class="btn" data-act="unpass">I'm ${esc(short(p))}. Start my turn</button></div></div>`}
+ if(ui.modal&&ui.modal.kind==="deal"&&ui.deal)return dealModal();
+ if(ui.modal&&ui.modal.kind==="hdeal"&&ui.hdeal)return dealHumanModal();
  if(ui.modal&&ui.modal.kind==="ty"){const t=TYCOONS.find(x=>x.id===ui.modal.id);const pl=S.players.find(p=>p.ty===t.id);const mine=pl&&!pl.ai&&S.humans.length===1;
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="${esc(t.name)}" style="max-width:520px"><h2>${esc(t.name)}</h2><div class="date">${IND[t.ind].name}${pl?(mine?" · You":pl.ai?" · Rival":" · Player"):""}</div><div class="tyinfo"><div>${figure(t.id,210)}</div><div><p>${esc(BIOS[t.id])}</p><p><b>Special ability:</b> ${esc(t.perk)}</p>${pl?`<p class="muted">${pl.alive?`${money(netWorth(pl))} net worth · ${Math.round(pl.share*100)}% of ${IND[pl.ind].name.toLowerCase()} · rep ${pl.rep} · heat ${pl.heat}`:"Taken over"}</p>`:""}</div></div><button class="btn primary" data-act="closeModal">Back to the game</button></div></div>`}
- if(ui.modal&&ui.modal.kind==="menu")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Menu" style="max-width:440px"><h2>Menu</h2><div class="date">${S.year}–${S.year+1} · Turn ${S.turn+1} of 16</div><button class="btn primary" data-act="closeModal">Back to the game</button><button class="btn" data-act="askIntro">Back to the intro<small>Your game is saved</small></button><button class="btn" data-act="askEnd">End the game now<small>Final scoreboard</small></button><button class="btn" data-act="askNew">Start a new game<small>Clears the save</small></button><button class="btn" data-act="notes">Design notes</button></div></div>`;
+ if(ui.modal&&ui.modal.kind==="menu")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Menu" style="max-width:440px"><h2>Menu</h2><div class="date">${S.year}–${S.year+1} · Turn ${S.turn+1} of ${TURNS()}</div><button class="btn primary" data-act="closeModal">Back to the game</button><button class="btn" data-act="askIntro">Back to the intro<small>Your game is saved</small></button><button class="btn" data-act="askEnd">End the game now<small>Final scoreboard</small></button><button class="btn" data-act="askNew">Start a new game<small>Clears the save</small></button><button class="btn" data-act="notes">Design notes</button></div></div>`;
  if(ui.modal&&ui.modal.kind==="confirm"){const w=ui.modal.what;const C={intro:["You'll go back to the intro stage. This game stays saved in this browser, and Resume on the intro picks it up where you left off. Starting a new game from the intro replaces that save.","Yes, go to the intro","toIntro"],end:[`This ends the game in ${S.year} and shows the final scoreboard with the standings as they are now. You can't resume this game afterward.`,"Yes, end the game","endNow"],new:["This deletes the saved game and takes you to the intro to pick tycoons for a new map.","Yes, start over","newgame"]}[w];
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Are you sure?" style="max-width:440px"><h2>Are you sure?</h2><p>${C[0]}</p><button class="btn primary" data-act="${C[2]}">${C[1]}</button><button class="btn" data-act="closeModal">Stay in the game</button></div></div>`}
- if(ui.modal&&ui.modal.kind==="notes")return`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 3</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`;
+ if(ui.modal&&ui.modal.kind==="notes")return`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 4</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`;
  return""}
 
 const NOTES=`<h3>The pitch</h3><p>You are a Gilded Age tycoon on a fresh, randomly seeded map of the Northeast and Midwest. Nobody knows where the oil, coal, iron and cattle are until they pay to survey. Each two-year turn you get three moves. Hold 70% of your industry for two turns in a row after 1882 and you form a trust and win. Otherwise the best final score in 1900 wins.</p>
+<h3>New in version 4</h3><ul><li><b>Event cards:</b> each year draws a card from a shuffled deck of 23, from gushers and boom towns to wildcat strikes, bankruptcies, fires, exposés and train wrecks. No card repeats until the deck runs out.</li><li><b>Deals:</b> propose a deal to any rival. Buy a 3-turn truce (no price wars, buyouts, share raids or planted stories either way), pay them to stay out of a city for good, or buy 2 of their own shares. Pay in cash or your own shares. Computer rivals name their price, and players at the table accept or refuse on the spot. Rivals behind you may offer you a truce too.</li><li><b>Secret goals:</b> every tycoon draws a hidden goal, like owning 2 works in Pittsburgh or linking two cities by rail. Meeting it at the end adds $200k to your score.</li><li><b>Tutorial game:</b> a short game as Rockefeller with a coach that walks you through surveying, claiming, building, laying track and ending the year.</li><li><b>Short game:</b> 1870 to 1885 in 8 turns, about 15 minutes.</li><li><b>Tycoon cards and Menu:</b> tap any portrait to see that tycoon's story and ability. The Menu in the top bar goes back to the intro, ends the game early or starts over.</li></ul>
 <h3>New in version 3</h3><ul><li><b>A real board:</b> the map sits in a framed board on a wooden table, with face-down tiles to survey, printed terrain, rail lines with ties, little buildings for every works, resource tokens, claim flags and a year track around the edge.</li><li><b>Choose on a stage:</b> the ten tycoons stand on a theater stage as full figures, each with a prop from their trade, and a spotlight falls on the one you pick.</li><li><b>Tycoon portraits and pieces:</b> all ten tycoons have their own drawn portrait and a standing game piece that sits on their headquarters city.</li><li><b>Rival moves:</b> each new year shows what every rival did, with their portrait.</li></ul><h3>Added in version 2</h3><ul><li><b>Stock exchange:</b> every company has 10 shares. Founders start with 4 and the market holds 6, so anyone can raid you. Own 6 and you can take over the whole company, with all its works, claims, track and cash. Buy back your own shares to defend, or sell them to raise money. Shares pay 20% of earnings as dividends.</li><li><b>Bankers:</b> J. Pierpont Morgan and Jay Cooke run banks in cities, lend to rivals at interest, and in the Panics of 1873 and 1893 can rescue a struggling tycoon in exchange for founder shares. In a panic, half of every loan is called in, and anyone short pays in shares.</li><li><b>Press and politics:</b> price wars, hostile buyouts, strikebreaking and bribes raise your press heat. High heat brings muckraker scandals and makes antitrust suits after 1890 more likely. Buy a newspaper to halve heat gains and plant stories about rivals. Bribe senators for fast influence at the cost of heat.</li><li><b>Game night:</b> up to four players can share one device. A pass screen hides each player's map between turns, and each player only sees what they've surveyed.</li><li><b>Legacy:</b> libraries and universities add legacy. The 1900 score is net worth, plus $10k per legacy point and $3k per reputation point, and the final Ledger says how history remembers each tycoon.</li></ul>
 <h3>What each classic game lends</h3><ul><li><b>Territory game feel:</b> one owner per track hex, so rail lines block and wall off rivals. Crossing someone's line costs a toll.</li><li><b>Life-path feel:</b> reputation, strikes, scandals, philanthropy and a legacy score, with history hitting on a fixed timeline.</li><li><b>Property-trading feel:</b> scarce works slots in each city, buyouts, and squeezing rivals until they're cheap to take.</li></ul>
 <h3>Ideas for later</h3><ul><li>Shipping on the Great Lakes and the Erie Canal, with Cleveland and Buffalo as ports.</li><li>Coal, timber, copper and textiles as smaller industries.</li><li>Family and heirs between eras.</li><li>Playing over the internet instead of on one device.</li><li>A fully fictional map option.</li></ul>
@@ -900,16 +1012,18 @@ function renderSetup(){
  app.innerHTML=`<div class="setup"><div class="hero"><div><h1>Gilded Trust</h1><p>Build a monopoly of your own. It's 1870 and the Union is industrializing. Pick a tycoon, scout a map that's different every game, trade shares, buy senators, and squeeze out every rival before the trustbusters arrive.</p></div>
  </div>
  <div class="row" style="margin-top:18px"><h3 style="color:var(--brass);font-size:24px">Players at the table</h3><div class="seg">${[1,2,3,4].map(n=>`<button class="btn ${ui.n===n?"on":""}" data-n="${n}" aria-pressed="${ui.n===n}">${n}</button>`).join("")}</div><span class="muted">${ui.n===1?"Solo against three computer tycoons.":`Game night: ${ui.n} people share this device${ui.n<4?`, plus ${4-ui.n} computer tycoon${4-ui.n>1?"s":""}`:""}.`}</span></div>
+ <div class="row"><h3 style="color:var(--brass);font-size:20px">Game length</h3><div class="seg2"><button class="btn ${ui.len!=="short"?"on":""}" data-act="len" data-v="full" aria-pressed="${ui.len!=="short"}">Full: 1870 to 1900</button><button class="btn ${ui.len==="short"?"on":""}" data-act="len" data-v="short" aria-pressed="${ui.len==="short"}">Short: 1870 to 1885</button></div><span class="muted">${ui.len==="short"?"8 turns, about 15 minutes. Trusts can still form in 1882 and 1884.":"16 turns, the whole Gilded Age."}</span></div>
  <p class="muted">${ui.n===1?"Step into the spotlight: tap a tycoon to choose.":`Tap tycoons in order: the first tap is player 1, and so on. ${ui.picks.length} of ${ui.n} chosen.`}</p>
  <div class="theatre"><button class="mute" data-mute aria-pressed="${!SND.on}" title="Sound on or off">${SND.on?"🔊 Sound on":"🔇 Sound off"}</button><div class="stage" id="stage">${TYCOONS.map(t=>{const k=seats(t.id),on=k>=0;return`<button class="fig a-${t.id} ${on?"on":""} ${on&&ui.pop===t.id?"pop":""}" data-ty="${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}, ${IND[t.ind].name}">${on&&ui.n>1?`<span class="seat">Player ${k+1}</span>`:""}${figure(t.id,250)}<span class="plate">${esc(t.name.split(" ").pop())}<small>${IND[t.ind].name}</small></span></button>`}).join("")}</div></div>
  ${(()=>{const t=TYCOONS.find(x=>x.id===(ui.focus||ui.picks[ui.picks.length-1]))||TYCOONS[0];return`<div class="spot">${portrait(t.id,92)}<div><h3>${esc(t.name)}</h3><div class="ind">${IND[t.ind].name}</div><p>${esc(BIOS[t.id])}</p><p class="perk"><b>Edge:</b> ${esc(t.perk)}</p></div></div>`})()}
- <div class="row"><button class="btn primary" data-act="start" style="width:auto;padding-inline:28px" ${ui.picks.length===ui.n?"":"disabled"}>Start in 1870</button><span class="muted">Map seed ${ui.seed}</span><button class="btn" data-act="reseed" style="width:auto">Shuffle map</button>${saved&&!saved.over?`<button class="btn" data-act="resume" style="width:auto">Resume saved game</button>`:""}<button class="btn" data-act="notes" style="width:auto">Design notes</button></div>
+ <div class="row"><button class="btn primary" data-act="start" style="width:auto;padding-inline:28px" ${ui.picks.length===ui.n?"":"disabled"}>Start in 1870</button><button class="btn" data-act="tutorial" style="width:auto">Tutorial game</button><span class="muted">Map seed ${ui.seed}</span><button class="btn" data-act="reseed" style="width:auto">Shuffle map</button>${saved&&!saved.over?`<button class="btn" data-act="resume" style="width:auto">Resume saved game</button>`:""}<button class="btn" data-act="notes" style="width:auto">Design notes</button></div>
  <p class="muted" style="margin-top:14px">The map is a rough sketch of the region, and each game hides the resources in new places. Games save in this browser.</p>
- ${ui.modal&&ui.modal.kind==="notes"?`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 3</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`:""}</div>`;
+ ${ui.modal&&ui.modal.kind==="notes"?`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 4</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`:""}</div>`;
  const st=document.getElementById("stage");if(st)st.scrollLeft=sl;if(ui.pop&&ui.picks.includes(ui.pop))sfx(ui.pop);ui.pop=null;const mb=app.querySelector("[data-mute]");if(mb)mb.onclick=()=>{SND.on=!SND.on;try{localStorage.setItem("gilded-trust-sound",SND.on?"on":"off")}catch(e){};mb.textContent=SND.on?"🔊 Sound on":"🔇 Sound off";mb.setAttribute("aria-pressed",String(!SND.on));if(SND.on){sctx();tn&&SND.ctx&&tn(880,0,.12,{v:.25})}};
  bind()}
 
 function bind(){
+ if(ui.screen==="game"&&S&&ui.tut!=null)tutGlow();
  if(ui.screen==="game")app.querySelectorAll("svg.pt[data-tyinfo]").forEach(e=>{if(e.closest(".modal"))return;const t=TYCOONS.find(x=>x.id===e.dataset.tyinfo);if(!t)return;e.classList.add("ptbtn");e.removeAttribute("aria-hidden");e.setAttribute("role","button");e.setAttribute("tabindex","0");e.setAttribute("aria-label","About "+t.name);const go=ev=>{ev.stopPropagation();ui.modal={kind:"ty",id:t.id};render()};e.onclick=go;e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();go(ev)}}});
  app.querySelectorAll("[data-ty]").forEach(b=>b.onclick=()=>{const id=b.dataset.ty;ui.focus=id;ui.pop=id;if(ui.n===1)ui.picks=[id];else{const k=ui.picks.indexOf(id);if(k>=0)ui.picks.splice(k,1);else if(ui.picks.length<ui.n)ui.picks.push(id)}render()});
  app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{ui.n=+b.dataset.n;ui.picks=ui.picks.slice(0,ui.n);render()});
@@ -917,7 +1031,7 @@ function bind(){
  const svg=app.querySelector("#map");if(svg)svg.onclick=e=>{const t=e.target.closest("[data-i]");if(t)click(+t.dataset.i)}}
 function act(a,d){const me=S?P():null;
  switch(a){
-  case"start":S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
+  case"start":S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
   case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
   case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
   case"notes":ui.modal={kind:"notes"};return render();
@@ -925,14 +1039,30 @@ function act(a,d){const me=S?P():null;
   case"askIntro":ui.modal={kind:"confirm",what:"intro"};return render();
   case"askEnd":ui.modal={kind:"confirm",what:"end"};return render();
   case"askNew":ui.modal={kind:"confirm",what:"new"};return render();
-  case"toIntro":save();S=null;ui={...ui,screen:"setup",modal:null,picks:[],focus:null};try{scrollTo(0,0)}catch(e){}return render();
+  case"toIntro":save();S=null;ui={...ui,screen:"setup",modal:null,picks:[],focus:null,tut:null};try{scrollTo(0,0)}catch(e){}return render();
   case"endNow":{const ranked=alive().sort((a,b)=>finalScore(b)-finalScore(a));S.over={kind:"called",who:ranked[0].id};S.mode=null;ui.modal=null;break}
-  case"closeModal":ui.modal=null;return render();
+  case"len":ui.len=d.v==="short"?"short":"full";return render();
+  case"tutorial":ui={...ui,n:1,picks:["rock"],focus:"rock",len:"short",seed:1870,tut:0,tutDone:{}};return act("start",{});
+  case"tutSkip":ui.tut=null;return render();
+  case"deal":{const r=alive().filter(q=>q.id!==me.id);ui.deal={t:r.length?r[0].id:null,kind:"truce",ci:null,cash:100,sh:0};ui.modal={kind:"deal"};return render()}
+  case"dealT":ui.deal={...ui.deal,t:+d.t,result:null};return render();
+  case"dealK":ui.deal={...ui.deal,kind:d.k,result:null};return render();
+  case"dealC":ui.deal={...ui.deal,ci:+d.v,result:null};return render();
+  case"dealCash":ui.deal={...ui.deal,cash:+d.v,result:null};return render();
+  case"dealSh":ui.deal={...ui.deal,sh:+d.v,result:null};return render();
+  case"offer":{const dl=ui.deal,q=S.players[dl.t],pay={cash:dl.cash||0,sh:dl.sh||0};if(dealOk(me,dl))return render();
+   if(q.ai){const ask=dealAsk(me,q,dl),val=payValue(me,pay);if(val>=ask){doDeal(me,q,dl,pay);S.ap--;ui.deal={...dl,result:{ok:true,msg:`${short(q)} shakes on it. The deal is done.`}}}else{const want=Math.ceil(ask/50)*50;ui.deal={...dl,result:{ok:false,msg:ask===Infinity?`${short(q)} won't do that at any price.`:`${short(q)} turns it down. They'd want about ${money(want)} in cash or shares.`}}}return render()}
+   ui.hdeal={from:me.id,to:q.id,d:{...dl,result:null},pay};ui.modal={kind:"hdeal"};return render()}
+  case"hdealYes":{const o=ui.hdeal;doDeal(S.players[o.from],S.players[o.to],o.d,o.pay);S.ap--;ui.modal={kind:"deal"};ui.deal={...o.d,result:{ok:true,msg:`${short(S.players[o.to])} accepts. Hand the device back to ${short(S.players[o.from])}.`}};return render()}
+  case"hdealNo":{const o=ui.hdeal;ui.modal={kind:"deal"};ui.deal={...o.d,result:{ok:false,msg:`${short(S.players[o.to])} turns it down. Hand the device back to ${short(S.players[o.from])}.`}};return render()}
+  case"offerYes":{const o=S.offer;if(o){const q=S.players[o.from],h=S.players[o.to];q.cash-=o.cash;h.cash+=o.cash;(S.truces=S.truces||[]).push({a:q.id,b:h.id,until:S.turn+2});log(`${h.name} signs ${q.name}'s truce and collects ${money(o.cash)}.`,"Deal");S.offer=null}return render()}
+  case"offerNo":{if(S.offer){log(`${S.players[S.offer.to].name} turns down ${S.players[S.offer.from].name}'s truce offer.`,"Deal");S.offer=null}return render()}
+  case"closeModal":if(S&&S.offer){S.offer=null}ui.modal=null;return render();
   case"unpass":S.pass=false;return render();
-  case"newgame":S=null;ui={...ui,screen:"setup",modal:null,seed:Math.floor(Math.random()*1e6)};try{localStorage.removeItem(KEY)}catch(e){}return render();
-  case"survey":A.survey(me,S.sel);break;
-  case"claim":A.claim(me,S.sel);break;
-  case"build":A.build(me,+d.ci);break;
+  case"newgame":S=null;ui={...ui,screen:"setup",modal:null,tut:null,seed:Math.floor(Math.random()*1e6)};try{localStorage.removeItem(KEY)}catch(e){}return render();
+  case"survey":if(A.survey(me,S.sel))tutMark("survey");break;
+  case"claim":if(A.claim(me,S.sel))tutMark("claim");break;
+  case"build":if(A.build(me,+d.ci))tutMark("build");break;
   case"buyWorks":A.buyWorks(me,+d.ci,+d.wi);break;
   case"buyClaim":A.buyClaim(me,S.sel);break;
   case"buyLine":A.buyLine(me,S.sel);break;
@@ -953,11 +1083,11 @@ function act(a,d){const me=S?P():null;
   case"track":S.mode="track";S.modeLeft=3;S.modeUsed=false;break;
   case"trackDone":S.mode=null;break;
   case"strike":return afterEnd(settleStrike(d.c));
-  case"end":return afterEnd(humanDone())}
+  case"end":tutMark("end");return afterEnd(humanDone())}
  render()}
 function afterEnd(r){if(r==="next")return beginYear(true);render()}
 function beginYear(showSummary){const items=startTurn();let sum="";if(showSummary&&!multi()){const me=P();if(me&&me.last)sum=`Last turn you grossed ${money(me.last.gross)} and paid ${money(me.last.upkeep)} in upkeep${me.last.int?` and ${money(-me.last.int)} in interest`:""}${me.last.divIn?`, and collected ${money(me.last.divIn)} in dividends`:""}. Your share of ${IND[me.ind].name.toLowerCase()} stands at ${Math.round(me.share*100)}%.`}ui.modal={kind:"news",items,summary:sum};S.sel=-1;render()}
-function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0)S.mode=null}render();return}S.sel=i;render()}
+function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){tutMark("track");if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0)S.mode=null}render();return}S.sel=i;render()}
 
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S,ui}));
