@@ -2768,7 +2768,7 @@ const GEN=[
     {l:"Say yes",f:L=>{const p=partner(L);wedNow(L,p);add(L,"hap",5);return "You said yes to "+first(p.name)+", who then couldn't get up again. It was the knee.";}},
     {l:"Say no",f:L=>{const p=partner(L);p.close=clamp(p.close-30);add(L,"hap",-5);return "It was a long, quiet ride home.";}}]},
   {id:"g_crisis",a:[40,55],p:0.04,once:1,t:"You wake up one morning and wonder what you've done with your life.",c:[
-    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];if(!r)return "You thought about buying something fast and shiny, and went for a long walk instead.";L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1],was:r[1],at:L.age});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
+    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];if(!r||!r[0])return "You thought about buying something fast and shiny, and went for a long walk instead.";L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1],was:r[1],at:L.age});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
     {l:"Take up painting",f:L=>{add(L,"hap",6);add(L,"sma",3);return "Your watercolours are bad, but they're yours.";}},
     {l:"Talk to someone about it",f:L=>{add(L,"hap",10);return "Saying it out loud helped more than you expected.";}}]},
   {id:"g_hip",a:[68,100],p:0.07,f:L=>{add(L,"hea",-15);return line(L,"hip");}},
@@ -5848,7 +5848,7 @@ function worthYear(L){// what everything's worth, a year on
 }
 function invEv(L,id){
   const v=inv(L),ev=(tx,o)=>({id,self:1,t:tx,c:o}),up=(...x)=>{for(let i=0;i<x.length;i+=2)add(L,x[i],x[i+1]);},cost=x=>{const g=Math.max(1,Math.round(W(L).cost*x));L.cash-=g;return fmt(L,g);},gain=x=>{const g=Math.max(1,Math.round(W(L).cost*x));L.cash+=g;return fmt(L,g);},
-    a=lets(L).find(x=>x.ten)||{t:"house",cost:W(L).cost*5,ten:["Somebody","f",L.age]},T=first(a.ten[0]),t=a.ten[1]==="f"?["she","her","her"]:["he","him","his"],b=boat(L)||{t:"boat",nm:"",cost:1},B=b.nm||"your boat",h=homeA(L)||{t:"house",cost:W(L).cost*5},kid=kids(L).filter(k=>k.alive&&!k.gone&&k.age>=16&&k.age<=22)[0]||{name:"Somebody",sex:"f",close:50},K=first(kid.name),kt=they(kid),ride=L.assets.find(x=>x.k==="ride")||{t:"Car"},rn=ride.t.toLowerCase().replace(/ \(.*\)/,"");
+    a=lets(L).find(x=>x.ten)||{t:"house",cost:W(L).cost*5,ten:["Somebody","f",L.age]},T=first(a.ten[0]),t=a.ten[1]==="f"?["she","her","her"]:["he","him","his"],b=boat(L)||{t:"boat",nm:"",cost:1},B=b.nm||"your boat",h=homeA(L)||{t:"house",cost:W(L).cost*5},kid=kids(L).filter(k=>k.alive&&!k.gone&&k.age>=16&&k.age<=22)[0]||{name:"Somebody",sex:"f",close:50},K=first(kid.name),kt=they(kid),ride=L.assets.find(x=>x.k==="ride")||{t:"Car"},rn=(ride.t||"car").toLowerCase().replace(/ \(.*\)/,"");
   if(id==="i_crash")return ev("It's all gone down. There are people outside the bank, in good coats, not speaking. You've still got "+fmt(L,v.fund+v.risk)+" in it, this morning.",[
     {l:"Take everything out",f:L=>{const g=v.fund+v.risk;L.cash+=g;v.put=Math.max(0,v.put-g);v.fund=v.risk=0;v.sold=1;up("hap",-4);return "You took everything out in the middle of the crash: "+fmt(L,g)+", in a bag. You slept very well. You didn't sleep so well when it all went back up.";}},
     {l:"Leave it, and don't look",f:L=>{v.held=1;up("hap",-3,"sma",2);prize(L,"s_hold");return "You left your money where it was in the crash, and put the letters in a drawer. You opened the drawer five years later. You had to sit down, but in the good way.";}},
@@ -8184,8 +8184,8 @@ function sellFor(L,a,share){const v=Math.round(a.cost*share);const owed=a.k==="h
 function debtTrouble(L,q){
   const c=W(L).cost;if(L.cash>=0)return;
   const ride=L.assets.find(a=>a.k==="ride"),home=L.assets.find(a=>a.k==="home");
-  if(L.cash<-c&&ride){sellFor(L,ride,0.6);add(L,"hap",-6);lg(L,"Your "+ride.t.toLowerCase()+" was repossessed to cover your debts.");}
-  if(L.cash<-c*2&&home){sellFor(L,home,0.7);add(L,"hap",-15);lg(L,"You fell too far behind and lost your home. Your "+home.t.toLowerCase()+" was sold off.");}
+  if(L.cash<-c&&ride){sellFor(L,ride,0.6);add(L,"hap",-6);lg(L,"Your "+(ride.t||"car").toLowerCase()+" was repossessed to cover your debts.");}
+  if(L.cash<-c*2&&home){sellFor(L,home,0.7);add(L,"hap",-15);lg(L,"You fell too far behind and lost your home. Your "+(home.t||"house").toLowerCase()+" was sold off.");}
   if(L.cash<-c*2){add(L,"hap",-6);if(ch(0.3))lg(L,"Debt collectors keep calling. Money is tight.");}
   if(L.cash<-c*3&&!bankruptLeft(L)&&(L.askedY==null||L.year-L.askedY>=3||L.cash<-c*8))q.push(bankruptEvent(L));
 }
@@ -10771,7 +10771,7 @@ function save(){if(S.cur?.alive)novel(S.cur);if(S.cur?.novel){const l=S.cur,d=l.
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id.startsWith("rx:"))return rxEv(L,id);if(id.startsWith("arc:"))return arcEv(L,id);if(id.startsWith("iv:"))return ivEv(L,id);if(id.startsWith("roots:")&&L.album)return rootsEvent(L,id);if(id==="estateDispute")return disputeEvent(L);if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id.startsWith("mx:"))return mxEv(L,id);if(id.startsWith("rx:"))return rxEv(L,id);if(id.startsWith("arc:"))return arcEv(L,id);if(id.startsWith("iv:"))return ivEv(L,id);if(id.startsWith("roots:")&&L.album)return rootsEvent(L,id);if(id==="estateDispute")return disputeEvent(L);if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -12213,7 +12213,7 @@ function deathScreen(){
   let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(landOf(L))+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p>'+esc(epitaph(L))+'.</p></div>'+
     '<div class="grid3"><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div><div class="card"><small>Education</small><b>'+esc(eduName(L))+'</b></div><div class="card"><small>Worlds walked</small><b>'+L.visited.length+'</b></div></div>';
   if(L.broadcast)h+='<div class="card"><small>Ordinary Street · Closing credits</small><b>'+esc(L.name)+' · '+(L.broadcast.role==="lead"?"Original lead":"Supporting cast")+'</b><p>'+esc(L.broadcast.ending||"On air until the final episode")+'</p></div>';
-  if(L.service?.branch)h+=novelCard(L.service.out==="Dishonorable"?"Service record":"Military funeral · Guard of honor",L.service.branch+" · "+serviceRanks[L.service.rank]+" · "+L.service.years+" years · "+L.service.medals.join(", "));h+=familyPaper(L)+finaleCard(L);h+='<h4>Stamped in your passport</h4><div class="stps">'+[...new Set(L.visited)].filter(i=>WM[i]).map(i=>stamp(WM[i],{on:1,fresh:(L.fresh||[]).includes(i),note:(L.fresh||[]).includes(i)?"New stamp":"Been before"})).join("")+'</div>';
+  if(L.service?.branch)h+=novelCard(L.service.out==="Dishonorable"?"Service record":"Military funeral · Guard of honor",L.service.branch+" · "+serviceRanks[L.service.rank]+" · "+L.service.years+" years · "+L.service.medals.join(", "));h+=familyPaper(L)+finaleCard(L)+lifeAwardsHtml(L);h+='<h4>Stamped in your passport</h4><div class="stps">'+[...new Set(L.visited)].filter(i=>WM[i]).map(i=>stamp(WM[i],{on:1,fresh:(L.fresh||[]).includes(i),note:(L.fresh||[]).includes(i)?"New stamp":"Been before"})).join("")+'</div>';
   if(L.got&&L.got.length)h+='<h4>Achievements this life</h4>'+ACHS.filter(a=>L.got.includes(a[0])).map(a=>'<div class="ach on">'+ico("medal")+'<span><b>'+esc(a[1])+'</b><small>'+esc(a[2])+'</small></span></div>').join("");
   const m={unpark};
   const finG=Object.assign(grave(L),cardInfo(L));
@@ -13805,7 +13805,7 @@ function ageUp(L) {
     );
   }
   if(L.alive){arcYear(L,events);peopleYear(L);}
-  if(L.alive&&L.world==="prime"){careerYear(L,events);hustleYear(L,events);rxYear(L,events);}
+  if(L.alive&&L.world==="prime"){careerYear(L,events);hustleYear(L,events);rxYear(L,events);mxYear(L,events);}
   return events;
 }
 
@@ -17679,7 +17679,7 @@ const MOMENTS2=[
 lifeMoments.push(...MOMENTS2);
 
 // Nothing that isn't part of a bigger story should come round more than twice in one life.
-const CAP_ALWAYS=/^(rx:|arc:|iv:|cp_promo|hu_|living:milestone|s_|il_|duty:|serviceBudget|r_fun|r_wake|m_wed|rift|home:|firstMemory|echoChoice|hideout|apprentice|orders|draft|nov:(zone|origin|farewell|split|step|estate))/;
+const CAP_ALWAYS=/^(mx:|rx:|arc:|iv:|cp_promo|hu_|living:milestone|s_|il_|duty:|serviceBudget|r_fun|r_wake|m_wed|rift|home:|firstMemory|echoChoice|hideout|apprentice|orders|draft|nov:(zone|origin|farewell|split|step|estate))/;
 const CAP_ONE=/^(nov:(intro|reunion|ex|help)|q_lull|purpleUmbrella|bankrupt|g_lostdream)/;
 function capKey(id){return String(id||"").replace(/:r\d+$/,"").replace(/:\d+$/,"");}
 function capRepeats(L,q){
@@ -18274,6 +18274,115 @@ const _rxDoRel=doRel;doRel=function(L,r,a){const t=_rxDoRel(L,r,a);if(t!==null)r
 // love: remember who you're looking for, and how you met
 const _rxFind=findLove;findLove=function(L,sex){rxS(L).pref=sex;const t=_rxFind(L,sex);const p=partner(L);if(p&&p.role==="Partner"&&!p.dt)p.dt={met:L.age,how:"out",chem:rr(45,85),kids:ch(0.72)};return t;};
 const _rxGen=genActs;genActs=function(L){const a=_rxGen(L);if(L.world==="prime"&&L.year>=2012&&L.age>=18){const lv=a.find(z=>z.k==="love");if(lv&&lv.sub){const s0=lv.sub;lv.sub=L=>s0(L).concat([{l:"Try a dating app",f:L=>rxAppStart(L)}]);}}return a;};
+
+
+// ===== Money and life events on Earth Prime: a budget, bills and windfalls, crashes, a first home, and life awards at the end =====
+// Events have ids "mx:kind" so a reload can rebuild them (findEv -> mxEv). Everything here is Earth Prime only.
+const mxS=L=>(L.mx??={n:{}}),mxN=(L,k)=>mxS(L).n[k]||0;
+const mxAmt=(L,lo,hi)=>Math.max(50,Math.round(W(L).cost*rr(lo,hi)/100*clamp(wageIx(L),0.25,1.8)/10)*10);
+const mxHome=L=>hasA(L,"home")||(L.wealth&&portfolio(L).assets.some(x=>x.k===0));
+const mxRenting=L=>!mxHome(L)&&!(L.hm&&L.hm.in);
+const CRASH={1929:[0.55,"The stock market has crashed. People are calling it Black Tuesday."],1987:[0.72,"The stock market fell by a fifth in a single day. The papers are calling it Black Monday."],2001:[0.7,"The tech bubble has burst. Companies that were worth billions last year are worth nothing."],2008:[0.6,"Banks are failing and the stock market is in free fall. It's the worst crash in decades."],2020:[0.68,"A pandemic has sent the stock market off a cliff. It's dropped by a third in a month."],2022:[0.8,"Prices are rising, interest rates are rising, and the stock market is falling."]};
+function mxSave(L){const v=inv(L),x=mxS(L);if(!x.plan||L.cash<=0)return;
+  if(x.plan==="save"){const g=Math.round(L.cash*0.25);v.safe+=g;v.put+=g;L.cash-=g;x.saved=(x.saved||0)+g;}
+  if(x.plan==="invest"){const g=Math.round(L.cash*0.25);v.fund+=g;v.put+=g;L.cash-=g;x.saved=(x.saved||0)+g;}
+  if(x.plan==="debt"&&L.loan>0){const g=Math.min(L.loan,Math.round(L.cash*0.35));L.loan-=g;L.cash-=g;if(L.loan<=0){L.loan=0;L.loanPay=0;lg(L,pick(["You made the last payment on your loans. You're debt free. You checked the balance three times to be sure.","Your loans are paid off. You celebrated with a takeaway, paid for in full."]));x.free=L.age;}}
+}
+function mxEv(L,id){
+  const k=id.split(":")[1],x=mxS(L),up=(a,v)=>add(L,a,v),ev=(t,c)=>({id,t,c});
+  const credit=amt=>{L.loan+=Math.round(amt*1.18);L.loanPay=Math.max(L.loanPay,Math.round(L.loan/24));};
+  if(k==="first"){const j=L.job;return ev("Your first proper paycheck from your job as "+an(j?j.t:"worker")+" has landed. It's more money than you've ever had at once. What's the plan?",[
+    {l:"Save a quarter of everything",f:L=>{x.plan="save";up("sma",1);return "You set up an automatic transfer to a savings account. You'll barely notice it going, and you'll be very glad of it later.";}},
+    {l:"Invest a quarter in an index fund",f:L=>{x.plan="invest";up("sma",2);return "You put a quarter of every paycheck into an index fund. Boring, slow, and the thing every finance book tells you to do.";}},
+    L.loan>0?{l:"Pay off your loans first",f:L=>{x.plan="debt";return "You decided to throw everything spare at your loans. The faster they're gone, the less interest you pay.";}}:null,
+    {l:"Enjoy it. You've earned it",f:L=>{x.plan="none";up("hap",6);L.cash-=Math.round(Math.max(0,L.cash)*0.2);return pick(["You bought a proper mattress, a good coat, and dinner for your parents. Worth every penny.","You treated yourself to a weekend away. You'll start saving next month. Probably."]);}}].filter(Boolean));}
+  if(k==="retire")return ev("HR has sent round the paperwork for the retirement plan at "+(L.job&&L.job.co||"work")+". If you put in 5% of your pay, they'll match it, which is free money.",[
+    {l:"Sign up and take the match",f:L=>{x.ret=1;return "You signed up. Ten percent of your pay now goes into a retirement account every year. Future you says thank you.";}},
+    {l:"Not now. You need the money",f:L=>{x.ret=0;up("hap",1);return "You skipped the retirement plan for now. You can always sign up later. People always say that.";}}]);
+  if(k==="bill"){const what=x.bw||(x.bw=pick([L.assets.some(a=>a.k==="ride")||ch(0.4)?"car":"phone","teeth","roof","vet","boiler","laptop"]));const amt=x.ba||(x.ba=mxAmt(L,8,30));
+    const T={car:"The car has made a noise like a drawer of cutlery and stopped. The garage says it'll be "+fmt(L,amt)+".",teeth:"A tooth that's been grumbling for months has started shouting. The dentist says you need a root canal, at "+fmt(L,amt)+".",roof:"Water's coming through the ceiling. Somebody needs to fix the roof, and it's going to cost "+fmt(L,amt)+".",vet:L.pet?"Your pet ate something it shouldn't have. The vet bill is "+fmt(L,amt)+".":"Your neighbour's dog bit your ankle and your shoe. You need stitches, a tetanus shot and new shoes: "+fmt(L,amt)+".",boiler:"The boiler has died in the middle of winter. A new one costs "+fmt(L,amt)+".",phone:"You dropped your phone face down on the pavement. The screen looks like a spider's web. A new one is "+fmt(L,amt)+".",laptop:"You spilled coffee on your laptop. It made a fizzing noise, then nothing. A new one is "+fmt(L,amt)+"."}[what];
+    return ev(T,[
+      {l:"Pay it from savings",f:L=>{x.bw=x.ba=null;if(L.cash<amt){const g=takeInv(L,amt-Math.max(0,L.cash));L.cash-=amt;return g>0?"You didn't have enough cash, so you took "+fmt(L,g)+" out of your investments. It hurt, but it's sorted.":"You paid the "+fmt(L,amt)+". Your bank balance has gone red, but it's fixed.";}L.cash-=amt;return pick(["You paid the "+fmt(L,amt)+" from your savings. That's exactly what savings are for.","You paid the "+fmt(L,amt)+". It's sorted, and you're very glad you had it."]);}},
+      {l:"Put it on credit",f:L=>{x.bw=x.ba=null;credit(amt);return "You put the "+fmt(L,amt)+" on a credit card. It's fixed now, and it'll cost you a bit more by the time it's paid off.";}},
+      {l:"Leave it and hope",f:L=>{x.bw=x.ba=null;if(what==="teeth"){up("hea",-8);up("hap",-4);return "You ignored the tooth. It didn't ignore you. You spent a very long weekend eating soup through a straw.";}if(what==="car"){if(L.job)L.job.perf=clamp(L.job.perf-6);return "You got the bus for a month. You were late to work four times, and your boss noticed every one.";}up("hap",-5);return "You left it. It got worse, the way these things do, and you ended up paying anyway, later and more.";}}]);}
+  if(k==="bonus"){const amt=x.bo||(x.bo=Math.round(shownPay(L,(L.job||{pay:30000}).pay)*rr(6,14)/100));return ev("It's been a good year at "+(L.job&&L.job.co||"work")+". There's a bonus of "+fmt(L,amt)+" in your account, and a note from your boss that says 'well done'.",[
+    {l:"Invest it",f:L=>{x.bo=null;const v=inv(L);v.fund+=amt;v.put+=amt;return "You put the whole "+fmt(L,amt)+" into an index fund. In twenty years it'll be worth a lot more. You'll have forgotten it was ever a bonus.";}},
+    {l:"Pay down debt",f:L=>{x.bo=null;const g=Math.min(L.loan,amt);L.loan-=g;L.cash+=amt-g;return g>0?"You used "+fmt(L,g)+" of the bonus to pay off loans. Less owed, less interest, less worry.":"You've got no debt to pay down. The "+fmt(L,amt)+" went into the bank instead.";}},
+    {l:"Take the family on holiday",f:L=>{x.bo=null;up("hap",10);L.rel.filter(r=>r.alive&&!r.gone&&/Spouse|Partner|Son|Daughter/.test(r.role)).forEach(r=>r.close=clamp(r.close+6));return "You spent the bonus on a week away with the people you love. Nobody remembers bonuses. Everybody remembers that week.";}}]);}
+  if(k==="refund"){const amt=mxAmt(L,3,9);return ev("A letter from the tax office, and for once it's good news: you overpaid. They're sending back "+fmt(L,amt)+".",[
+    {l:"Save it",f:L=>{L.cash+=amt;up("hap",3);return "You put the "+fmt(L,amt)+" straight into savings. Very sensible. Your parents would be proud.";}},
+    {l:"Spend it on something fun",f:L=>{up("hap",7);return pick(["You spent the "+fmt(L,amt)+" on concert tickets and a very good dinner beforehand.","You bought a bike with the refund. You ride it on Sundays and feel like a different person."]);}}]);}
+  if(k==="inherit"){const amt=x.ia||(x.ia=mxAmt(L,60,180));const who=x.iw||(x.iw=pick(["A great-aunt you met twice","Your grandmother's oldest friend","An uncle who moved abroad when you were small","Your old piano teacher"]));return ev(who+" has died, and left you "+fmt(L,amt)+". There's a note with it: 'Do something sensible, and one thing silly.'",[
+    {l:"Invest most of it",f:L=>{x.ia=x.iw=null;const v=inv(L),g=Math.round(amt*0.85);v.fund+=g;v.put+=g;L.cash+=amt-g;up("hap",4);return "You invested most of it and spent the rest on a ridiculous hat. You wear it on their birthday.";}},
+    {l:"Put it towards a home",f:L=>{x.ia=x.iw=null;L.cash+=amt;x.homeFund=1;return "You put the money aside for a deposit on a home. It's the most grown-up thing you've ever done.";}},
+    {l:"Pay off everything you owe",f:L=>{x.ia=x.iw=null;const g=Math.min(L.loan,amt);L.loan-=g;if(L.loan<=0){L.loan=0;L.loanPay=0;}L.cash+=amt-g;up("hap",6);return g>0?"You paid off "+fmt(L,g)+" of debt in one go. You feel about two stone lighter.":"You owe nothing, so it all went in the bank.";}}]);}
+  if(k==="rent"){const amt=mxAmt(L,6,14);return ev("Your landlord has written to say the rent is going up next month, by "+fmt(L,amt)+" a year. There's a smiley face at the bottom, which doesn't help.",[
+    {l:"Pay it",f:L=>{L.cash-=amt;up("hap",-2);return "You paid the extra "+fmt(L,amt)+". You've started noticing how many lights you leave on.";}},
+    {l:"Move somewhere cheaper",f:L=>{up("hap",-5);L.cash-=Math.round(amt*0.3);return pick(["You moved to a smaller place further out. The commute is longer. The landlord is nicer.","You found somewhere cheaper with a housemate who plays the cello at night. It's mostly lovely."]);}},
+    {l:"Push back on it",f:L=>{if(ch(0.3+L.s.sma/250)){up("sma",1);return "You wrote a polite, firm letter about what similar places cost nearby. The landlord agreed to half the rise.";}L.cash-=amt;up("hap",-3);return "You pushed back. The landlord said there's a queue of people who'd pay it. You paid it.";}}]);}
+  if(k==="crash"){const c=CRASH[x.cy]||CRASH[2008];return ev(c[1]+" Your investments have dropped by "+Math.round((1-c[0])*100)+"% in weeks.",[
+    {l:"Hold on and wait",f:L=>{x.rec={at:L.age+rr(2,4),f:1/c[0]*1.05};up("hap",-3);return "You didn't sell. You stopped looking at the numbers, which was the hardest part.";}},
+    {l:"Sell everything before it gets worse",f:L=>{const g=takeInv(L,invSum(L));up("hap",-6);return "You sold everything for "+fmt(L,g)+". The markets kept falling for a while, so you felt clever. Then they recovered without you.";}},
+    {l:"Buy more while it's cheap",f:L=>{const g=Math.max(0,Math.round(L.cash*0.4));if(g>0){const v=inv(L);v.fund+=g;v.put+=g;L.cash-=g;}x.rec={at:L.age+rr(2,4),f:1/c[0]*1.15};up("hap",-2);return g>0?"You put another "+fmt(L,g)+" in while everybody else was panicking. It felt terrifying.":"You'd have bought more, but you had nothing spare. You held on instead.";}}]);}
+  if(k==="scam")return ev("Your phone rings. A very calm voice says it's your bank's fraud team, there's been suspicious activity, and they need you to confirm your card number and the code they've just texted you.",[
+    {l:"Hang up and call the bank yourself",f:L=>{up("sma",2);return "You hung up and rang the number on the back of your card. Your bank had never called you. It was a scam, and you didn't fall for it.";}},
+    {l:"Give them the details",f:L=>{const g=Math.max(0,Math.round(L.cash*rr(15,40)/100));L.cash-=g;up("hap",-10);return g>0?"You gave them the details. By the time you realised, "+fmt(L,g)+" had gone. The real bank got some of it back, eventually.":"You gave them the details. Luckily, there was almost nothing in the account to take.";}}]);
+  if(k==="card")return ev("A credit card company has sent you a shiny letter. You're 'pre-approved'. There's a picture of a beach on the envelope.",[
+    {l:"Sign up, and pay it off every month",f:L=>{x.card=1;up("sma",1);return "You got the card and set it to pay off in full every month. Your credit score is quietly going up.";}},
+    {l:"Sign up, and treat yourself",f:L=>{x.card=2;up("hap",5);credit(mxAmt(L,10,25));return "You got the card and bought a TV, some trainers and a very nice lamp. You'll pay it off. Gradually. With interest.";}},
+    {l:"Throw it away",f:L=>"You put the letter in the recycling. The beach looked nice, though."}]);
+  if(k==="home"){const h=x.hl||(x.hl={t:pick(["two-bedroom flat","little terraced house","starter home with a garden","top-floor flat with a view","three-bedroom semi"]),area:pick(["near the park","in Old Town","on a quiet street","close to the station","by the river"]),v:Math.round(W(L).cost*rr(14,26)*clamp(wageIx(L),0.25,1.8)/100)*100});const down=Math.round(h.v*0.1);
+    const buy=(price,extra)=>{const d=Math.round(price*0.1);L.cash-=d;L.loan+=price-d;L.loanPay=Math.max(L.loanPay,Math.round(L.loan/25));L.assets.push({k:"home",t:h.t,cost:price,was:price,at:L.age});x.homeAt=L.age;x.hl=null;up("hap",14);if(L.hm)L.hm.in=0;return extra;};
+    return ev("You've saved enough for a deposit. The agent has found a "+h.t+" "+h.area+" for "+fmt(L,h.v)+". You'd need "+fmt(L,down)+" down, and a mortgage for the rest.",[
+      {l:"Offer the asking price",f:L=>buy(h.v,pick(["The offer was accepted. You signed about forty pages, got a set of keys, and sat on the floor of your empty "+h.t+" eating chips. It's yours.","You got it. The first night you couldn't sleep, because every noise was your noise, in your home."]))},
+      {l:"Offer 10% under",f:L=>{if(ch(0.45))return buy(Math.round(h.v*0.9),"The seller accepted your lower offer. You saved "+fmt(L,Math.round(h.v*0.1))+" and got the keys to your own "+h.t+".");x.hl=null;up("hap",-6);return "Somebody else offered the full price, and got it. You've told yourself it had damp. It probably did.";}},
+      {l:"Keep saving for now",f:L=>{x.hl=null;return "You decided to wait and save a bigger deposit. Prices might go up. They might go down. They're houses, they do that.";}}]);}
+  return null;
+}
+function mxYear(L,q){
+  if(L.world!=="prime"||!L.alive||L.age<18)return;const x=mxS(L),a=L.age;
+  mxSave(L);
+  // retirement account: ten percent of pay with the match, growing in the background
+  if(x.ret&&L.job&&!L.retired){const d=realState(L),g=Math.round(shownPay(L,L.job.pay)*0.1);d.retirement=(d.retirement||0)+g;}
+  // a market recovery after a crash
+  if(x.rec&&a>=x.rec.at){invAll(L,x.rec.f);x.rec=null;if(invSum(L)>0)lg(L,pick(["The markets have recovered. Your investments are worth more than they were before the crash.","The crash is a memory now. Your investments climbed all the way back, and then some."]));}
+  if(L.jail||q.length>=3)return;
+  const o=[],push=(w,k)=>{if(w>0)o.push([w,k]);};
+  if(L.job&&!x.plan&&!mxN(L,"first"))push(20,"first");
+  if(CRASH[L.year]&&invSum(L)>W(L).cost*0.3&&!mxN(L,"crash"+L.year)){x.cy=L.year;push(30,"crash");}
+  if(L.job&&x.plan&&x.ret==null&&a>=22&&a<=45)push(2,"retire");
+  if(a>=20&&mxN(L,"bill")<5)push(0.8,"bill");
+  if(L.job&&L.job.perf>=72&&a>=22)push(1,"bonus");
+  if(a>=21&&mxN(L,"refund")<3)push(0.6,"refund");
+  if(a>=25&&!mxN(L,"inherit"))push(0.25,"inherit");
+  if(mxRenting(L)&&a>=21&&a<=60&&mxN(L,"rent")<3)push(0.8,"rent");
+  if(a>=20&&!mxN(L,"scam"))push(0.4,"scam");
+  if(a>=18&&a<=24&&!mxN(L,"card"))push(1,"card");
+  if(!mxHome(L)&&a>=25&&a<=50&&mxN(L,"home")<3){const need=W(L).cost*1.4*clamp(wageIx(L),0.25,1.8)*(x.homeFund?0.7:1);if(L.cash>=need)push(x.homeFund?4:2.5,"home");}
+  if(!o.length)return;
+  const forced=o.find(z=>z[1]==="first"||z[1]==="crash");if(!forced&&!ch(0.38))return;
+  let k=forced?forced[1]:null;if(!k){let t=o.reduce((s,z)=>s+z[0],0)*Math.random();for(const z of o){t-=z[0];if(t<=0){k=z[1];break;}}k=k||o[0][1];}
+  if(k==="home"){const h=mxEv(L,"mx:home");const down=Math.round(x.hl.v*0.1);if(L.cash<down){x.hl=null;return;}}
+  const ev=mxEv(L,"mx:"+k);if(!ev)return;x.n[k]=(x.n[k]||0)+1;if(k==="crash")x.n["crash"+L.year]=1;q.push(ev);
+}
+// ----- life awards, on the last page -----
+function lifeAwards(L){
+  if(L.world!=="prime")return [];const o=[],x=L.mx||{},nw=netWorth(L),c=W(L).cost*clamp(wageIx(L),0.25,1.8),sp=L.rel.find(r=>r.role==="Spouse"&&r.mg);
+  if(L.age>=100)o.push(["Centenarian","Lived to "+L.age+". The letter from the head of state is framed in the hall."]);else if(L.age>=90)o.push(["A long life","Reached "+L.age+", and was sharp to the end."]);
+  if(nw>=c*120)o.push(["Fortune builder","Left behind "+fmt(L,nw)+". The family is still arguing about the will."]);else if(nw>=c*30)o.push(["Comfortable","Left "+fmt(L,nw)+", and never had to check the price of anything twice."]);else if(nw<0)o.push(["Spent it all","Died owing "+fmt(L,-nw)+". Had a lovely time, though."]);
+  if(x.homeAt)o.push(["Homeowner","Bought a first home at "+x.homeAt+"."]);
+  if(x.free&&L.age>=40)o.push(["Debt free","Paid off every last loan by "+x.free+"."]);
+  if((x.saved||0)>c*8)o.push(["The saver","Put away "+fmt(L,x.saved)+" over a lifetime, a little at a time."]);
+  if(sp&&sp.mg.at!=null){const yrs=(sp.alive?L.age:(sp.mg.end||L.age))-sp.mg.at;if(yrs>=40)o.push(["Married "+yrs+" years","To "+first(sp.name)+". Still held hands in the car."]);}
+  const bf=L.rx&&L.rx.bf&&L.rel.find(r=>r.id===L.rx.bf);if(bf)o.push(["Best friend","Had "+first(bf.name)+" in their corner to the end."]);
+  const ks=kids(L).length,gks=L.rel.filter(r=>isGk(r)).length;if(ks>=3||gks>=3)o.push(["Big family",ks+" "+(ks===1?"child":"children")+(gks?" and "+gks+" grandchild"+(gks===1?"":"ren"):"")+". Christmas needed two tables."]);
+  const held=(L.jobsHeld||[]).concat(L.job?[L.job.t]:[]);if(held.length===1&&((L.job&&L.job.yrs)||0)>=20)o.push(["Loyal","Stayed "+L.job.yrs+" years in one job."]);
+  if(L.cx){const top=Object.entries(L.cx).find(([t,lv])=>typeof LADDERS!=="undefined"&&LADDERS[t]&&lv>=LADDERS[t].steps.length-1);if(top)o.push(["Top of the ladder","Reached the very top in "+LADDERS[top[0]].n.toLowerCase()+"."]);}
+  const hu=(L.hu||[]).reduce((s,h)=>s+(h.earned||0),0);if(hu>c*8)o.push(["Side hustler","Made "+fmt(L,hu)+" on the side."]);
+  const places=(L.ll&&L.ll.visited||[]).length;if(places>=6)o.push(["Globetrotter","Visited "+places+" countries."]);
+  return o.slice(0,6);
+}
+function lifeAwardsHtml(L){const a=lifeAwards(L);return a.length?'<div class="card"><small>Life awards</small>'+a.map(([t,d])=>'<p><b>\u2605 '+esc(t)+'</b> \u00b7 '+esc(d)+'</p>').join("")+'</div>':"";}
 
 H&&H.ready?H.ready(start):start(H&&H.data||null);
 
