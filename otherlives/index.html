@@ -2768,15 +2768,15 @@ const GEN=[
     {l:"Say yes",f:L=>{const p=partner(L);wedNow(L,p);add(L,"hap",5);return "You said yes to "+first(p.name)+", who then couldn't get up again. It was the knee.";}},
     {l:"Say no",f:L=>{const p=partner(L);p.close=clamp(p.close-30);add(L,"hap",-5);return "It was a long, quiet ride home.";}}]},
   {id:"g_crisis",a:[40,55],p:0.04,once:1,t:"You wake up one morning and wonder what you've done with your life.",c:[
-    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1],was:r[1],at:L.age});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
+    {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];if(!r)return "You thought about buying something fast and shiny, and went for a long walk instead.";L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1],was:r[1],at:L.age});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
     {l:"Take up painting",f:L=>{add(L,"hap",6);add(L,"sma",3);return "Your watercolours are bad, but they're yours.";}},
     {l:"Talk to someone about it",f:L=>{add(L,"hap",10);return "Saying it out loud helped more than you expected.";}}]},
   {id:"g_hip",a:[68,100],p:0.07,f:L=>{add(L,"hea",-15);return line(L,"hip");}},
   {id:"g_memoir",a:[65,95],p:0.04,once:1,t:"A publisher asks whether you'd like to write your memoirs.",c:[
     {l:"Write them",f:L=>{if(ch(0.3)){const g=Math.round(W(L).cost*rr(5,40)/10);L.cash+=g;add(L,"rep",10);return "Your memoir was a modest hit and earned "+fmt(L,g)+".";} add(L,"hap",5);return "It sold 312 copies. You love every one of them.";}},
     {l:"Some stories stay private",f:L=>"You smiled and said no."}]},
-  {id:"g_promo",a:[20,65],p:0.06,req:L=>L.job&&L.job.perf>65&&L.job.pay<payCap(L),t:L=>"Your boss offers you a promotion, but it means transferring to another city.",c:[
-    {l:"Take it and move",f:L=>{raisePay(L,1.3);L.job.perf=55;const o=countryOf(L)[1].filter(x=>x!==L.city);add(L,"hap",4);if(o.length)L.city=pick(o);return (o.length?"You moved to "+L.city+" for the promotion.":"You packed everything, for the promotion. It turned out to be the office across the road.")+" You now earn "+fmt(L,L.job.pay)+".";}},
+  {id:"g_promo",a:[20,65],p:0.06,req:L=>L.job&&!(L.world==="prime"&&ladderOf(L))&&L.job.perf>65&&L.job.pay<payCap(L),t:L=>"Your boss offers you a promotion, but it means transferring to another city.",c:[
+    {l:"Take it and move",f:L=>{raisePay(L,1.3);L.job.perf=55;const o=countryOf(L)[1].filter(x=>x!==L.city);add(L,"hap",4);if(o.length)L.city=pick(o);return (o.length?"You moved to "+L.city+" for the promotion.":"You packed everything, for the promotion. It turned out to be the office across the road.")+" You now earn "+fmt(L,shownPay(L,L.job.pay))+".";}},
     {l:"Stay put",f:L=>"You turned it down. Home is home."}]}
 ];
 
@@ -4112,7 +4112,7 @@ WM.cats.acts.push(
   {n:"Call in a favor",d:"Spends favor. You need at least 50%.",min:16,req:L=>favor(L)>=50,sub:L=>[
     {l:"Ask for money (25 favor)",f:L=>{addFavor(L,-25);const g=Math.round(W(L).cost*1.2);L.cash+=g;return "A councillor pushed "+fmt(L,g)+" off a high shelf in your direction.";}},
     {l:"Ask for a good word (15 favor)",f:L=>{addFavor(L,-15);add(L,"rep",14);return "A councillor rubbed her cheek on you in public. People have started to nod at you.";}}
-  ].concat(L.job?[{l:"Ask for a pay rise (20 favor)",f:L=>{addFavor(L,-20);const was=L.job.pay;raisePay(L,1.25);return L.job.pay>was?"A councillor sat on your boss until they agreed. You now earn "+fmt(L,L.job.pay)+".":"A councillor sat on your boss, but you're already at the top of the pay scale.";}}]:[])}
+  ].concat(L.job?[{l:"Ask for a pay rise (20 favor)",f:L=>{addFavor(L,-20);const was=L.job.pay;raisePay(L,1.25);return L.job.pay>was?"A councillor sat on your boss until they agreed. You now earn "+fmt(L,shownPay(L,L.job.pay))+".":"A councillor sat on your boss, but you're already at the top of the pay scale.";}}]:[])}
 );
 // ----- Admiral Fluff: one life-long story. What you did at 16 decides what you can prove at 22. -----
 function getFluff(L){return fluff(L)||mkRel(L,"Patron",{sex:"f",name:"Admiral Fluff",age:24+L.age,close:60,cat:1});}
@@ -4194,7 +4194,7 @@ WM.steamrome.acts.push(
     ["rail","A railway dividend for every citizen","You passed the railway dividend. Every year, a little of every ticket comes to you. And to everybody else, of course."]].filter(x=>L.law!==x[0]).map(x=>({l:x[1],f:L=>{addFavor(L,-50);L.law=x[0];add(L,"rep",8);return x[2];}}))},
   {n:"Spend some influence",d:"Quiet words in useful ears.",min:18,req:L=>favor(L)>=20,sub:L=>[
     {l:"Steer a contract your way (20 influence)",f:L=>{addFavor(L,-20);return "A viaduct was built where it wasn't strictly needed. You made "+cashUp(L,1.3)+".";}}
-  ].concat(L.job?[{l:"Have your employer reminded who you are (15 influence)",f:L=>{addFavor(L,-15);const was=L.job.pay;raisePay(L,1.25);return L.job.pay>was?"Your employer was reminded who you are. You now earn "+fmt(L,L.job.pay)+".":"Your employer knows exactly who you are, and already pays you as much as the job allows.";}}]:[])}
+  ].concat(L.job?[{l:"Have your employer reminded who you are (15 influence)",f:L=>{addFavor(L,-15);const was=L.job.pay;raisePay(L,1.25);return L.job.pay>was?"Your employer was reminded who you are. You now earn "+fmt(L,shownPay(L,L.job.pay))+".":"Your employer knows exactly who you are, and already pays you as much as the job allows.";}}]:[])}
 );
 const theTrain=L=>{// the Aquila leaves with nobody stopping it
   L.flags.wreck=1;const lost=L.flags.liviain&&loseFriend(L,"livia");add(L,"hap",lost?-25:-14);
@@ -4516,7 +4516,7 @@ function applyJob(L,j,force){
   if(L.ed.lvl===3&&L.ed.tier&&j[2]===3)p+=(4-L.ed.tier)*0.06;
   p+=subOdds(L,j);
   const ok=force!=null?force:ch(clamp(p*100,3,92)/100);
-  if(ok){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,j[0]);if(subOdds(L,j)>0&&j[2]===3){L.job.perf=70;if(!(L.won||[]).includes("s_put"))prize(L,"s_put");}return "You got the job! You're now "+an(j[0])+", earning "+fmt(L,j[1])+" a year.";}
+  if(ok){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,j[0]);if(subOdds(L,j)>0&&j[2]===3){L.job.perf=70;if(!(L.won||[]).includes("s_put"))prize(L,"s_put");}return "You got the job! You're now "+an(j[0])+(L.job.co&&L.world==="prime"?" at "+L.job.co:"")+", earning "+fmt(L,shownPay(L,j[1]))+" a year.";}
   return "You didn't get the "+j[0].toLowerCase()+" job. They went with another candidate.";
 }
 
@@ -4684,7 +4684,7 @@ const bill=(L,x)=>{const g=Math.max(1,Math.round(W(L).cost*x));L.cash-=g;return 
 const oldie=L=>parents(L).some(r=>r.inn===1&&r.alive)?null:parents(L).find(r=>r.alive&&!r.gone&&r.age>=68&&!r.inn);// inn: 1 lives with you, 2 somewhere nice
 const HARD=[
   {id:"h_cuts",a:[22,64],p:0.05,req:L=>!!L.job,t:"There isn't enough money at work, and there's a list of who's going. You're on it.",c:[
-    {l:"Offer to take less pay",f:L=>{L.job.pay=Math.round(L.job.pay*0.8);add(L,"hap",-6);return "You kept your job by taking a fifth less for it. You now earn "+fmt(L,L.job.pay)+" a year. They've thanked you with a card.";}},
+    {l:"Offer to take less pay",f:L=>{L.job.pay=Math.round(L.job.pay*0.8);add(L,"hap",-6);return "You kept your job by taking a fifth less for it. You now earn "+fmt(L,shownPay(L,L.job.pay))+" a year. They've thanked you with a card.";}},
     {l:"Argue your case",f:L=>{if(ch(0.45)){L.job.perf=clamp(L.job.perf+10);add(L,"hap",-3);return "You argued your way off the list of people losing their jobs. Somebody else is on it now, and they used to sit next to you.";}const t=L.job.t;loseJob(L);add(L,"hap",-14);return "You argued your case, and lost your job as "+an(t)+" anyway. You had to carry your things out past everybody.";}}]},
   {id:"h_roof",a:[22,90],p:0.05,req:L=>hasA(L,"home"),t:"The roof has come in over the bed. It could've been worse. It could've been an hour later.",c:[
     {l:"Get it done properly",f:L=>"You had the roof done properly. It cost "+bill(L,0.5)+", and it's the best thing you own that nobody ever looks at."},
@@ -6263,8 +6263,8 @@ function spEv(L,id){
     {l:"Turn up, and bring a friend, so it doesn't matter",f:L=>{const ok=ch(0.35+(c.sk-SPNEED[1])/60);if(ok){c.lv=1;c.top=Math.max(c.top,1);prize(L,"s_sptown");}up("hap",ok?7:3);return ok?"You brought a friend along to the "+X+" trials, so that it wouldn't matter, and you got in, and so did your friend. Your friend's better.":"You brought a friend along to the "+X+" trials, so that it wouldn't matter. Your friend got in. You go and watch. You were right: it hardly matters at all.";}},
     {l:"Stay with the road",f:L=>{L.flags.spno1=1;up("hap",5);return "You didn't go to the "+X+" trials. You stayed with "+T+". On Saturday there were four of you, and a dog"+(c.k==="foot"?" in goal":"")+", and it was the best one that you've ever had.";}}]);
   if(id==="sp_scout")return ev("There's a man in a long coat at every match. He's got a notebook. He's been looking at you since the autumn. Today he's come over. 'How would you like to do it for money?' he says. He looks as if he's a bit cold.",[
-    {l:"Say yes",f:L=>{const j=L.job&&!L.job.sp?L.job.t.toLowerCase():null;spPro(L,2);up("hap",12);prize(L,"s_sppro");return "Somebody's paying you to do "+X+". "+(j?"You've given up being "+an(j)+". ":"")+"You get "+fmt(L,L.job.pay)+" a year, and your knees looked at. You used to be told off for doing this near windows.";}},
-    {l:"Ask him what he wrote down",f:L=>{spPro(L,2);up("hap",11,"sma",1);prize(L,"s_sppro");return "A man offered to pay you for "+X+", and you asked what he'd written in the notebook. He showed you. It just said 'Oh!', forty times, with the dates. So you said yes. It's "+fmt(L,L.job.pay)+" a year.";}},
+    {l:"Say yes",f:L=>{const j=L.job&&!L.job.sp?L.job.t.toLowerCase():null;spPro(L,2);up("hap",12);prize(L,"s_sppro");return "Somebody's paying you to do "+X+". "+(j?"You've given up being "+an(j)+". ":"")+"You get "+fmt(L,shownPay(L,L.job.pay))+" a year, and your knees looked at. You used to be told off for doing this near windows.";}},
+    {l:"Ask him what he wrote down",f:L=>{spPro(L,2);up("hap",11,"sma",1);prize(L,"s_sppro");return "A man offered to pay you for "+X+", and you asked what he'd written in the notebook. He showed you. It just said 'Oh!', forty times, with the dates. So you said yes. It's "+fmt(L,shownPay(L,L.job.pay))+" a year.";}},
     {l:"Say that you'd rather keep liking it",f:L=>{L.flags.spno=1;up("hap",7,"rep",2);return "A man offered to pay you for "+X+", and you told him that you'd rather keep liking it. He took his hat off. 'I used to,' he said. He still comes. He's stopped bringing the notebook.";}}]);
   if(id==="sp_call")return ev("The phone's ringing. It's somebody with a very important voice. They want you for "+X+", for the whole of "+L.country+". There's a shirt with your name on. They'd like to know how you spell it. You've forgotten.",[
     {l:"Spell it",f:L=>{spPro(L,3);up("hap",14,"rep",10);prize(L,"s_spcap");return "You did "+X+" for the whole of "+L.country+". You stood in a row, and they played the tune, and you only knew the first half of the words. You hummed the rest. So did everybody. You could feel it in your teeth.";}},
@@ -6462,7 +6462,7 @@ function bySide(L){// who comes: [what they are to you, them]
   const n=L.age>=6?nbs(L).sort((a,b)=>b.close-a.close)[0]:null;return n?["next",n]:["none",null];
 }
 function catchIt(L){
-  const d=(L.ilp||[]).length?DIS2[Math.floor(mix(L,"dis"+L.age)*DIS2.length)]:DIS[L.world]||DIS2[0];
+  const d=(L.ilp||[]).length?DIS2[Math.floor(mix(L,"dis"+L.age)*DIS2.length)]:L.world==="prime"?primeDis(L):DIS[L.world]||DIS2[0];
   L.il={n:d[0],sg:d[1],at:L.age,st:0,hp:clamp(Math.round((L.age<18?50:52)+(L.s.hea-60)/8)),tr:null};
 }
 const IL_ADULT={il_sit:L=>true,il_bed:L=>L.rel.length<45,il_pie:L=>true,il_road:L=>true,il_good:L=>L.il.hp>=30,il_wait:L=>true},IL_KID={il_kcards:L=>!!L.ed.in,il_kbed:L=>L.rel.length<45,il_kwall:L=>parents(L).length>0,il_knight:L=>true};
@@ -6562,7 +6562,7 @@ function ilStory(L,q){// early every year, because some of this can't wait
     if(I.hp<=0){q.push(ilEv(L,kid?"il_klast":"il_last"));return;}if(I.hp>=100){q.push(ilEv(L,kid?"il_kclear":"il_clear"));return;}
     if(q.length>1)return;const set=kid?IL_KID:IL_ADULT,o=Object.keys(set).filter(e=>!L.seen[e]&&set[e](L));if(o.length&&ch(0.8)){const e=o.includes("il_sit")&&ch(0.4)?"il_sit":pick(o);L.seen[e]=1;q.push(ilEv(L,e));}return;
   }
-  const a=L.age,had=(L.ilp||[]).length,p=a<6||a>78||a<18&&L.day||had>1||L.ill||a-(L.ilAt==null?-99:L.ilAt)<10?0:a<18?0.002:a<40?0.005:a<58?0.011:0.014;
+  const a=L.age,had=(L.ilp||[]).length,p=a<6||a>78||a<18&&L.day||had>1||L.ill||a-(L.ilAt==null?-99:L.ilAt)<10?0:a<18?0.002:a<40?(L.world==="prime"?0.0025:0.005):a<58?0.011:0.014;
   if(ch(p)){catchIt(L);q.push(ilEv(L,kid?"il_ksign":"il_sign"));return;}
   if(q.length)return;
   if(had&&!L.seen.il_after&&a>=16&&a-L.ilAt>=1&&ch(0.25)){L.seen.il_after=1;q.push(ilEv(L,"il_after"));}
@@ -9717,24 +9717,24 @@ roam:{
     ["Wave anyway",{hap:9},"You waved at the gate anyway, and put the envelope in your pocket. You've never opened it. You go that way every day, and there's a child further along who's started waving."]]]}
 };
 const jobN=t=>t.replace(/ \(.*\)$/,"").toLowerCase();
-const wkText=(L,t)=>t.replace(/\{pay\}/g,()=>L.job?fmt(L,L.job.pay):"the same");
+const wkText=(L,t)=>t.replace(/\{pay\}/g,()=>L.job?fmt(L,shownPay(L,L.job.pay)):"the same");
 const wkChoice=(kind,x)=>{const pull=o=>{if(!o||typeof o!=="object")return [o,null];const {f,...rest}=o;return [rest,f];},risky=typeof x[1]==="number",a=x.slice(),i=risky?2:1,[ok1,f1]=pull(a[i]);a[i]=ok1;let f=f1;if(risky)a[4]=pull(a[4])[0];
   const o=optn(a);return {l:a[0],f:L=>{const t=o.f(L);if(f){L.wk=L.wk||{};L.wk[kind]={f,a:L.age,w:L.world};}return wkText(L,t);}};};
 const WORK_EV=Object.entries(WORK).flatMap(([k,set])=>Object.entries(set).map(([n,[t,cs]])=>({id:"w_"+(n==="small"||n==="big"?n:"echo")+"_"+k+(n==="small"||n==="big"?"":"_"+n),kind:k,part:n,self:1,t,c:cs.map(x=>wkChoice(k,x))}))).concat([
   // ----- the trainee, in any job -----
   {id:"w_train",self:1,t:L=>{const r=kin(L,"jP");return "You've been given a trainee. "+first(r.name)+" is very nervous, has "+he(L,"jP")[2]+" boots on the wrong feet, and has just had a better idea than any you've had all year.";},c:[
     {l:L=>"Teach "+mn(L,"jP")+" everything you know",f:L=>{L.wk=L.wk||{};L.wk.train={f:"teach",a:L.age,w:L.world};near(L,"jP",30);add(L,"hap",6);return "You taught "+mn(L,"jP")+" everything you know. It took about a week, which was humbling. "+cap1(he(L,"jP")[0])+" still puts the wrong boot on first, for luck.";}},
-    {l:"Pass the idea off as yours",f:L=>{L.wk=L.wk||{};L.wk.train={f:"credit",a:L.age,w:L.world};const r=kin(L,"jP");r.close=Math.min(r.close,14);add(L,"hap",-8);if(L.job){raisePay(L,1.08);L.job.perf=clamp(L.job.perf+8);}return "You passed "+mn(L,"jP")+"'s idea off as yours. You earn "+(L.job?fmt(L,L.job.pay):"more")+" now. "+cap1(he(L,"jP")[0])+" clapped along with everybody else, a bit slower.";}},
+    {l:"Pass the idea off as yours",f:L=>{L.wk=L.wk||{};L.wk.train={f:"credit",a:L.age,w:L.world};const r=kin(L,"jP");r.close=Math.min(r.close,14);add(L,"hap",-8);if(L.job){raisePay(L,1.08);L.job.perf=clamp(L.job.perf+8);}return "You passed "+mn(L,"jP")+"'s idea off as yours. You earn "+(L.job?fmt(L,shownPay(L,L.job.pay)):"more")+" now. "+cap1(he(L,"jP")[0])+" clapped along with everybody else, a bit slower.";}},
     {l:"Show where the door is, and good luck",f:L=>{L.wk=L.wk||{};L.wk.train={f:"left",a:L.age,w:L.world};near(L,"jP",-5);return "You showed "+mn(L,"jP")+" where the door was. "+cap1(he(L,"jP")[0])+" worked out the rest alone, and has never let anybody else have to.";}}]},
   {id:"w_boss",self:1,t:L=>{const f=L.wk.train.f,n=mn(L,"jP");return n+", who used to be your trainee, runs the place now. "+(f==="teach"?cap1(he(L,"jP")[0])+" has sent for you, and there are two chairs out, and cake.":f==="credit"?cap1(he(L,"jP")[0])+" has sent for you. There's one chair out, and "+he(L,"jP")[0]+"'s in it. 'I had a good idea once,' "+he(L,"jP")[0]+" says.":cap1(he(L,"jP")[0])+" has sent for you, and doesn't seem to know quite why.");},c:[
     {l:L=>L.wk.train.f==="credit"?"Say that you're sorry":"Sit down",f:L=>{const f=L.wk.train.f,n=mn(L,"jP"),h=he(L,"jP");
-      if(f==="teach"){near(L,"jP",15);add(L,"hap",10);prize(L,"s_boots");const best=bestJob(L);if(best&&!L.retired){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,best[0]);return n+" gave you the best job "+h[0]+" had: "+jobN(best[0])+", at "+fmt(L,L.job.pay)+". 'You taught me everything I know,' "+h[0]+" said. 'It took a week. I've been looking busy ever since.'";}return n+" gave you "+cashUp(L,0.5)+", said that it was back pay for one week's teaching, and wouldn't hear another word.";}
+      if(f==="teach"){near(L,"jP",15);add(L,"hap",10);prize(L,"s_boots");const best=bestJob(L);if(best&&!L.retired){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,best[0]);return n+" gave you the best job "+h[0]+" had: "+jobN(best[0])+", at "+fmt(L,shownPay(L,L.job.pay))+". 'You taught me everything I know,' "+h[0]+" said. 'It took a week. I've been looking busy ever since.'";}return n+" gave you "+cashUp(L,0.5)+", said that it was back pay for one week's teaching, and wouldn't hear another word.";}
       if(f==="credit"){near(L,"jP",35);add(L,"hap",8);add(L,"rep",-4);return "You said sorry to "+n+", in front of everybody. "+cap1(h[0])+" got up and fetched a second chair. 'I've had a better one since,' "+h[0]+" said. 'Do you want to hear it?'";}
       near(L,"jP",12);add(L,"hap",3);return "You sat down with "+n+". It turned out that "+h[0]+" only wanted to know why the door was so important. You told "+h[1]+" the truth, which was that you'd been frightened too.";}},
     {l:"Say that you're busy",f:L=>{near(L,"jP",-12);add(L,"hap",-5);if(L.wk.train.f==="credit"&&L.job)L.job.perf=clamp(L.job.perf-15);return "You told "+mn(L,"jP")+" that you were busy. "+cap1(he(L,"jP")[0])+" said that "+he(L,"jP")[0]+" quite understood, and wrote something down.";}}]}
 ]);
 // The best-paid job here that you're trained for and that beats the one you've got; none of the long-shot star jobs.
-function bestJob(L){const now=L.job?L.job.pay:0;return W(L).jobs.filter(j=>canApply(L,j)&&j[1]>now&&!(j[1]>=150000&&j[3]<=20)).sort((a,b)=>b[1]-a[1])[0];}
+function bestJob(L){const now=L.job?L.job.pay:0;return W(L).jobs.filter(j=>canApply(L,j)&&j[1]>now&&(L.world!=="prime"||primeListed(L,j))&&!(j[1]>=150000&&j[3]<=20)).sort((a,b)=>b[1]-a[1])[0];}
 function workStory(L,q){
   if(L.jail||L.age<18)return;const go=id=>{L.seen[id]=1;q.push(WORK_EV.find(e=>e.id===id));},wk=L.wk||{};
   // first, anything from years ago that's ready to come back
@@ -10210,14 +10210,15 @@ function chumBye(L){// if you go first
 // ===== Age up =====
 function deathP(L){
   if(L.age<16)return 0.00015;// children almost never die, and when they do it's an illness
-  const a=W(L).zone===0?Math.min(18,L.age):L.age;let b=a<1?0.004:a<18?0.0005:a<40?0.0012:a<60?0.003:0.003*Math.exp((a-60)/7.5);
+  const a=W(L).zone===0?Math.min(18,L.age):L.age;let b=a<1?0.004:a<18?0.0005:a<40?(L.world==="prime"?0.0006:0.0012):a<60?(L.world==="prime"?0.002:0.003):0.003*Math.exp((a-60)/7.5);
   b*=W(L).danger*(L.job?L.job.dg:1);
-  if(L.s.hea<10)b+=0.25;else if(L.s.hea<25)b+=0.05;
+  if(L.world==="prime"&&L.age<65){if(L.s.hea<10)b+=0.035;else if(L.s.hea<25)b+=0.008;}else if(L.s.hea<10)b+=0.25;else if(L.s.hea<25)b+=0.05;
   if(L.jail)b*=1.3;
   return Math.min(b,0.9);
 }
 function causeOf(L){
   if(L.age<16)return pick(KID_ILL);
+  if(L.world==="prime")return primeCause(L);
   if(L.s.hea<20&&L.ill)return "complications from "+L.ill;
   if(L.age>=78&&ch(0.6))return pick(["old age, peacefully in your sleep","old age, surrounded by family","a heart that simply got tired"]);
   if(L.job&&L.job.dg>1.4&&ch(0.5))return "an accident at work as "+an(L.job.t);
@@ -10267,7 +10268,7 @@ function simulateYear(L){
   {const y=L.tl=L.tl||{wed:0,jail:0,job:0};if(spouse(L))y.wed++;if(L.jail)y.jail++;if(L.job&&!L.jail)y.job=Math.max(y.job,L.job.yrs+1);}// for the goals in Today's life
   if(L.jail){L.jail--;lg(L,L.jail?"Another year behind bars. "+L.jail+" to go.":"You were released from prison.");add(L,"hap",-4);}
   else if(L.job){income=Math.round(L.job.pay*0.8*(L.world==="prime"?realEconomy(L).pay:1)*(1+localYear(L).wages/100));L.job.yrs++;L.job.perf=clamp(L.job.perf+rr(-6,6));
-    if(!L.job.uniform&&L.job.perf>80&&L.job.pay<payCap(L)&&ch(0.35)){raisePay(L,1.1);L.job.perf=65;lg(L,"You were promoted. Your pay is now "+fmt(L,L.job.pay)+".");}
+    if(!L.job.uniform&&!(L.world==="prime"&&ladderOf(L))&&L.job.perf>80&&L.job.pay<payCap(L)&&ch(0.35)){raisePay(L,1.1);L.job.perf=65;lg(L,"You were promoted. Your pay is now "+fmt(L,shownPay(L,L.job.pay))+".");}
     else if(!L.job.uniform&&L.job.perf<20&&ch(0.5)){lg(L,"You were fired from your job as "+an(L.job.t)+".");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-10);}}
   else if(L.retired&&L.pension){income=L.pension;}
   if(L.shop)income+=shopYear(L);
@@ -10296,6 +10297,7 @@ function simulateYear(L){
   cellStory(L,q);laterStory(L,q);lull(L,q);// last, and only in an empty year: going through takes away things that other events count on
   // death
   if(L.age<16&&!L.il&&L.s.hea<=0)L.s.hea=6;
+  if(L.world==="prime"){primeMend(L);if(L.age<65&&!L.il&&L.s.hea<=0)L.s.hea=5;}
   if(L.il&&!L.jail)L.s.hea=Math.max(3,L.s.hea);else if(L.s.hea<=0||ch(deathP(L))){die(L,L.s.hea<=0&&L.ill?"complications from "+L.ill:causeOf(L));return [];}
   if(W(L).zone!==0&&L.age>=100&&ch(0.4)){die(L,"old age, a full century of life");return [];}
   return q;
@@ -10303,7 +10305,7 @@ function simulateYear(L){
 function retire(L){if(!L.job)return "You don't have a job to retire from.";L.pension=Math.round(L.job.pay*0.4);L.jobsHeld.push(L.job.t);L.job=null;L.retired=true;add(L,"hap",10);return "You retired with a pension of "+fmt(L,L.pension)+" a year.";}
 function quit(L){if(!L.job)return "";const t=L.job.t;L.jobsHeld.push(t);L.job=null;add(L,"hap",3);return "You quit your job as "+an(t)+".";}
 function workHard(L){if(!L.job)return "";if(L.done.includes("work"))return null;L.done.push("work");L.job.perf=clamp(L.job.perf+rr(6,14));add(L,"hap",-2);add(L,"hea",-1);return "You came in early and stayed late all year.";}
-function askRaise(L){if(!L.job)return "";if(L.done.includes("raise"))return null;L.done.push("raise");if(L.job.pay>=payCap(L))return "You're already at the top of the pay scale for this job.";if(ch(L.job.perf/160)){raisePay(L,1.05);return "Your boss agreed to a raise. You now earn "+fmt(L,L.job.pay)+".";} L.job.perf=clamp(L.job.perf-8);return "You asked for a raise. Your boss laughed. Not a good sign.";}
+function askRaise(L){if(!L.job)return "";if(L.done.includes("raise"))return null;L.done.push("raise");if(L.job.pay>=payCap(L))return "You're already at the top of the pay scale for this job.";if(ch(L.job.perf/160)){raisePay(L,1.05);return "Your boss agreed to a raise. You now earn "+fmt(L,shownPay(L,L.job.pay))+".";} L.job.perf=clamp(L.job.perf-8);return "You asked for a raise. Your boss laughed. Not a good sign.";}
 function study(L,hard){if(L.done.includes("study"))return null;L.done.push("study");if(inSchool(L)){addSc(L,"g",hard?6:-8);addSc(L,"st",hard?7:-10);}if(hard){add(L,"sma",rr(3,6));add(L,"hap",-2);return "You studied hard all year.";}add(L,"sma",-rr(1,3));add(L,"hap",rr(3,6));return "You skipped class and spent the days outdoors.";}
 function dropOut(L){const k=schoolStatus(L);L.ed.in=null;add(L,"hap",4);add(L,"rep",-3);return "You dropped out of "+k+".";}
 
@@ -10769,7 +10771,7 @@ function save(){if(S.cur?.alive)novel(S.cur);if(S.cur?.novel){const l=S.cur,d=l.
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id.startsWith("arc:"))return arcEv(L,id);if(id.startsWith("roots:")&&L.album)return rootsEvent(L,id);if(id==="estateDispute")return disputeEvent(L);if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id.startsWith("arc:"))return arcEv(L,id);if(id.startsWith("iv:"))return ivEv(L,id);if(id.startsWith("roots:")&&L.album)return rootsEvent(L,id);if(id==="estateDispute")return disputeEvent(L);if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -11976,16 +11978,17 @@ function openCareer(){
   if(!sc&&L.age>=16&&L.ed.lvl<1){const dn=L.done.includes("back");h+=row({a:"back",t:"Go back to "+schN(L,2),d:dn?"You already tried that this year.":L.age<17?"Finish at 18 and earn your diploma.":"One more year to earn your diploma.",off:dn});m.back=()=>{const t=backToSchool(L);if(t)lg(L,t);after(t,openCareer);};}
   if(!sc&&L.age>=18){if(L.ed.lvl===3&&(L.ed.subs||[]).length<3)h+='<h4>Study something else</h4>';if(L.ed.lvl>=1&&(L.ed.subs||[]).length<3)h+=w.colleges?row({a:"apply",t:"Apply to universities",d:L.flags.appliedYear===L.year?"You already applied this year.":"Pick them by prestige. Odds depend on your smarts and standing.",off:L.flags.appliedYear===L.year}):row({a:"uni",t:"Enrol at "+w.sch[2],d:L.ed.lvl===3?"Four more years, and another degree.":"Four years. Opens the best jobs."});m.apply=()=>openApply();if(L.ed.lvl>=1&&L.ed.lvl<2)h+=row({a:"trade",t:"Enrol at "+w.sch[3],d:"Two years. Skilled work."});
     m.uni=()=>{const t=enrol(L,"uni");lg(L,t);after(t,openSubject);};m.trade=()=>{const t=enrol(L,"trade");lg(L,t);after(t,openCareer);};}
-  if(L.job){const j=L.job;h+='<div class="card"><small>Your job</small><b>'+esc(j.t)+'</b><p>'+esc(fmt(L,j.pay))+' a year · '+j.yrs+' yr</p><div class="st"><span>Performance</span><i><em class="'+(j.perf<25?"lo":j.perf<50?"md":"hi")+'" style="width:'+j.perf+'%"></em></i><b>'+j.perf+'%</b></div></div>'+
+  if(L.job){const j=L.job;h+='<div class="card"><small>Your job</small><b>'+esc(j.t)+'</b><p>'+esc(fmt(L,shownPay(L,j.pay)))+' a year'+(j.co&&L.world==="prime"?' at '+esc(j.co):'')+' · '+j.yrs+' yr</p>'+careerCard(L)+'<div class="st"><span>Performance</span><i><em class="'+(j.perf<25?"lo":j.perf<50?"md":"hi")+'" style="width:'+j.perf+'%"></em></i><b>'+j.perf+'%</b></div></div>'+
     row({a:"work",t:"Work harder",d:"Performance up, energy down."})+row({a:"raise",t:"Ask for a raise",d:j.pay>=payCap(L)?"You're at the top of the pay scale for this job.":"Better when performance is high.",off:j.pay>=payCap(L)})+row({a:"quit",t:"Quit"})+(L.age>=60?row({a:"retire",t:"Retire",d:"Pension of 40% of your pay."}):"");
     m.work=()=>{const t=workHard(L);if(t)lg(L,t);after(t,openCareer);};m.raise=()=>{const t=askRaise(L);if(t)lg(L,t);after(t,openCareer);};
     m.quit=()=>{const t=quit(L);lg(L,t);after(t,openCareer);};m.retire=()=>{const t=retire(L);lg(L,t);after(t,openCareer);};}
-  h+=shopHtml(L,m)+starRow(L,m)+postRow(L,m);
+  h+=hustleHtml(L,m)+shopHtml(L,m)+starRow(L,m)+postRow(L,m);
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
     h+='<h4>Jobs in '+esc(landOf(L))+'</h4>';const open=[],shut=[];
-    w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
-      const long=j[1]>=150000&&j[3]<=20;(can?open:shut).push([long?-j[1]:j[1],row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":subOdds(L,j)>0?"Your degree helps":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:lacksSub(L,j)?"Needs a degree in "+DEGREES[needSub(j)][0]:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried})]);
+    w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;if(L.world==="prime"&&!primeListed(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
+      const long=j[1]>=150000&&j[3]<=20;(can?open:shut).push([long?-j[1]:j[1],row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":subOdds(L,j)>0?"Your degree helps":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:lacksSub(L,j)?"Needs a degree in "+DEGREES[needSub(j)][0]:need),r:tried?"Applied":fmt(L,shownPay(L,j[1])),off:!can||tried})]);
       m["j"+i]=()=>{
+        if(ivNeeded(L,j)){L.done.push("apply:"+j[0]);closeSheet();startInterview(L,i);return;}
         const finish=force=>{L.done.push("apply:"+j[0]);const t=applyJob(L,j,force);lg(L,t);after(t,openCareer);};
         const big=j[2]>=3||j[1]>=w.cost*4;
         if(!big||!prefs().stakes)return finish();
@@ -12132,7 +12135,7 @@ function nextEv(){
   const L=S.cur;
   while(Q.length&&(!L.alive||(Q[0].req&&!Q[0].req(L))))Q.shift();
   if(!Q.length){$("ev").hidden=true;save();render();if(!L.alive)deathScreen();else if(L._apply){delete L._apply;openApply();}else if(undecided(L))openSubject();else if(over(L)&&box_(L).nag!==L.age){L.box.nag=L.age;openAssets();}return;}
-  if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);else if(/^n_/.test(Q[0].id))Q[0]=starEv(L,Q[0].id);else if(/^j_/.test(Q[0].id))Q[0]=gangEv(L,Q[0].id);else if(/^o_/.test(Q[0].id))Q[0]=holEv(L,Q[0].id);else if(/^i_/.test(Q[0].id))Q[0]=invEv(L,Q[0].id);else if(/^e_/.test(Q[0].id))Q[0]=voteEv(L,Q[0].id);else if(/^z_/.test(Q[0].id))Q[0]=grandEv(L,Q[0].id);else if(/^r_/.test(Q[0].id))Q[0]=roomEv(L,Q[0].id);else if(/^rr_/.test(Q[0].id))Q[0]=leaseEv(L,Q[0].id);else if(/^fn_/.test(Q[0].id))Q[0]=funEv(L,Q[0].id);else if(/^ho_/.test(Q[0].id))Q[0]=hobEv(L,Q[0].id);else if(/^mv_/.test(Q[0].id))Q[0]=mvEv(L,Q[0].id);else if(/^nb_/.test(Q[0].id))Q[0]=nbEv(L,Q[0].id);else if(/^bd_/.test(Q[0].id))Q[0]=bdEv(L,Q[0].id);else if(/^il_/.test(Q[0].id))Q[0]=ilEv(L,Q[0].id);else if(/^sp_/.test(Q[0].id))Q[0]=spEv(L,Q[0].id);else if(SIXEV.test(Q[0].id))Q[0]=sixEv(L,Q[0].id)||Q[0];// built from how things stand now, just as it would be after a reload
+  if(/^iv:/.test(Q[0].id))Q[0]=ivEv(L,Q[0].id);else if(/^u_/.test(Q[0].id))Q[0]=homeEv(L,Q[0].id);else if(/^y_/.test(Q[0].id))Q[0]=teenEv(L,Q[0].id);else if(/^f_/.test(Q[0].id))Q[0]=chumEv(L,Q[0].id);else if(/^c_/.test(Q[0].id))Q[0]=kidEv(L,Q[0].id);else if(/^x_/.test(Q[0].id))Q[0]=crimeEv(L,Q[0].id);else if(/^p_/.test(Q[0].id))Q[0]=cellEv(L,Q[0].id);else if(/^v_/.test(Q[0].id))Q[0]=wedEv(L,Q[0].id);else if(/^a_/.test(Q[0].id))Q[0]=petEv(L,Q[0].id);else if(/^n_/.test(Q[0].id))Q[0]=starEv(L,Q[0].id);else if(/^j_/.test(Q[0].id))Q[0]=gangEv(L,Q[0].id);else if(/^o_/.test(Q[0].id))Q[0]=holEv(L,Q[0].id);else if(/^i_/.test(Q[0].id))Q[0]=invEv(L,Q[0].id);else if(/^e_/.test(Q[0].id))Q[0]=voteEv(L,Q[0].id);else if(/^z_/.test(Q[0].id))Q[0]=grandEv(L,Q[0].id);else if(/^r_/.test(Q[0].id))Q[0]=roomEv(L,Q[0].id);else if(/^rr_/.test(Q[0].id))Q[0]=leaseEv(L,Q[0].id);else if(/^fn_/.test(Q[0].id))Q[0]=funEv(L,Q[0].id);else if(/^ho_/.test(Q[0].id))Q[0]=hobEv(L,Q[0].id);else if(/^mv_/.test(Q[0].id))Q[0]=mvEv(L,Q[0].id);else if(/^nb_/.test(Q[0].id))Q[0]=nbEv(L,Q[0].id);else if(/^bd_/.test(Q[0].id))Q[0]=bdEv(L,Q[0].id);else if(/^il_/.test(Q[0].id))Q[0]=ilEv(L,Q[0].id);else if(/^sp_/.test(Q[0].id))Q[0]=spEv(L,Q[0].id);else if(SIXEV.test(Q[0].id))Q[0]=sixEv(L,Q[0].id)||Q[0];// built from how things stand now, just as it would be after a reload
   let e=Q[0];
   if(e.id==="m_wed")e={...e,c:ceremonyChoices(L,"wedding",wedder(L))};
   if((e.id==="r_fun"||e.id==="r_wake")&&L.age>=18&&L.pt.serviceAge!==L.age){
@@ -13802,6 +13805,7 @@ function ageUp(L) {
     );
   }
   if(L.alive){arcYear(L,events);peopleYear(L);}
+  if(L.alive&&L.world==="prime"){careerYear(L,events);hustleYear(L,events);}
   return events;
 }
 
@@ -17675,7 +17679,7 @@ const MOMENTS2=[
 lifeMoments.push(...MOMENTS2);
 
 // Nothing that isn't part of a bigger story should come round more than twice in one life.
-const CAP_ALWAYS=/^(arc:|living:milestone|s_|il_|duty:|serviceBudget|r_fun|r_wake|m_wed|rift|home:|firstMemory|echoChoice|hideout|apprentice|orders|draft|nov:(zone|origin|farewell|split|step|estate))/;
+const CAP_ALWAYS=/^(arc:|iv:|cp_promo|hu_|living:milestone|s_|il_|duty:|serviceBudget|r_fun|r_wake|m_wed|rift|home:|firstMemory|echoChoice|hideout|apprentice|orders|draft|nov:(zone|origin|farewell|split|step|estate))/;
 const CAP_ONE=/^(nov:(intro|reunion|ex|help)|q_lull|purpleUmbrella|bankrupt|g_lostdream)/;
 function capKey(id){return String(id||"").replace(/:r\d+$/,"").replace(/:\d+$/,"");}
 function capRepeats(L,q){
@@ -17749,6 +17753,220 @@ function peopleYear(L){
 const PEACEFUL=["sunday","cats","pocket","disco","lostfound","reunion","thirteen"];// no wars on these Earths
 const KID_ILL=["leukemia","a brain tumour","a rare heart condition they'd had since birth","meningitis","a rare childhood cancer"];
 WM.prime.acts.forEach(a=>{if(/phone/i.test(a.n)){a.min=11;a.req=L=>L.year>=2008;}if(/concert/i.test(a.n))a.min=12;});
+
+// ===== Careers on Earth Prime =====
+// Each field is a ladder: [title, base pay in US dollars before the country's wage index, education needed (0 none, 1 diploma, 2 certificate, 3 degree), smarts wanted, danger].
+// You can apply to the first rung of any ladder, or to the rung above the highest one you've held in that field. The rest you reach by promotion.
+const LADDERS={
+ food:{n:"Restaurants",co:["Grill","Kitchen","Bistro","Diner","Noodle Bar","Eatery"],steps:[["Dishwasher",22000,0,0],["Line cook",30000,0,12],["Sous chef",46000,0,28],["Head chef",68000,0,42],["Restaurant owner",98000,0,50]]},
+ retail:{n:"Retail",co:["Mart","Outfitters","Superstore","Market","Goods","Supply Co."],steps:[["Cashier",23000,0,0],["Shift lead",29000,0,14],["Assistant store manager",38000,1,25],["Store manager",56000,1,35],["District manager",88000,1,45],["Regional director",140000,3,55]]},
+ tech:{n:"Technology",since:1975,co:["Labs","Systems","Software","Digital","Cloud","Data"],steps:[["IT help desk technician",38000,2,35],["Junior developer",72000,3,55],["Software engineer",112000,3,65],["Senior software engineer",158000,3,72],["Staff engineer",215000,3,80],["Chief technology officer",320000,3,85]]},
+ finance:{n:"Finance",co:["Capital","Partners","Bank","Financial","Advisors","Holdings"],steps:[["Bank teller",31000,1,25],["Financial analyst",68000,3,55],["Senior financial analyst",88000,3,60],["Finance manager",118000,3,65],["Director of finance",165000,3,72],["Chief financial officer",290000,3,80]]},
+ nursing:{n:"Nursing",co:["Hospital","Medical Center","Clinic","Health","Care Home"],steps:[["Nursing assistant",32000,1,25],["Registered nurse",74000,3,50],["Charge nurse",86000,3,55],["Nurse practitioner",118000,3,65],["Director of nursing",150000,3,70]]},
+ medicine:{n:"Medicine",co:["Hospital","Medical Center","University Hospital","Clinic"],steps:[["Junior doctor",62000,3,76],["Doctor",180000,3,80],["Consultant specialist",260000,3,84],["Head of medicine",330000,3,88],["Chief medical officer",420000,3,90]]},
+ law:{n:"Law",co:["& Partners","LLP","Law","Legal","Chambers"],steps:[["Paralegal",45000,2,45],["Associate lawyer",110000,3,72],["Senior associate lawyer",165000,3,76],["Law firm partner",310000,3,80],["Judge",215000,3,85]]},
+ trades:{n:"Trades",co:["Electric","Builders","Plumbing","Contractors","Works","Wiring"],steps:[["Apprentice electrician",30000,1,20,1.1],["Electrician",58000,2,30,1.1],["Master electrician",78000,2,40,1.1],["Electrical contractor",110000,2,45,1.1]]},
+ teaching:{n:"Teaching",co:["School","Academy","High School","Elementary School"],steps:[["Teaching assistant",27000,1,30],["Teacher",57000,3,50],["Head of year",70000,3,58],["School principal",105000,3,65],["Superintendent",160000,3,72]]},
+ police:{n:"Policing",co:["Police Department","Police Service","Constabulary"],steps:[["Police officer",55000,1,30,1.3],["Police sergeant",72000,1,40,1.3],["Police lieutenant",88000,1,48,1.2],["Police captain",105000,1,55,1.1],["Chief of police",150000,3,62]]},
+ logistics:{n:"Logistics",co:["Logistics","Freight","Shipping","Transport","Distribution"],steps:[["Warehouse picker",31000,0,0],["Delivery driver",34000,0,5,1.3],["Truck driver",52000,1,10,1.3],["Dispatcher",48000,1,30],["Logistics manager",78000,1,45],["Operations director",135000,3,60]]},
+ design:{n:"Design and media",co:["Studio","Creative","Agency","Media","Design"],steps:[["Design intern",24000,1,30],["Junior designer",45000,3,40],["Designer",62000,3,48],["Art director",95000,3,58],["Creative director",150000,3,66]]},
+ science:{n:"Science",co:["Institute","Labs","Research","University"],steps:[["Lab technician",42000,2,45],["Research scientist",88000,3,72],["Senior scientist",118000,3,78],["Lab director",165000,3,84]]},
+ air:{n:"Aviation",since:1925,co:["Airways","Air","Airlines","Aviation"],steps:[["Flight attendant",42000,1,25],["First officer",95000,2,60,1.1],["Airline captain",185000,2,68,1.1],["Chief pilot",240000,2,75,1.1]]}
+};
+const TRACK_OF={};for(const [k,t] of Object.entries(LADDERS))t.steps.forEach((s,i)=>{TRACK_OF[s[0]]=[k,i];});
+for(const [k,t] of Object.entries(LADDERS))for(const [title,pay,ed,sm,dg] of t.steps)if(!primeWorld.jobs.some(j=>j[0]===title))primeWorld.jobs.push([title,pay,ed,sm,dg||1,[t.since||1900,9999]]);
+const CO_OF={Surgeon:['medicine'],Accountant:['finance'],Barista:['coffee'],Paramedic:['nursing'],Journalist:['news'],Electrician:['trades'],"Software engineer":['tech'],Doctor:['medicine'],Teacher:['teaching'],Nurse:['nursing'],Lawyer:['law'],Scientist:['science'],Pilot:['air']};
+const PRIME_HIDE=["Nurse","Lawyer","Scientist","Pilot"];// older jobs that a ladder now covers; lives that have them keep them
+const ladderOf=L=>L.job&&TRACK_OF[L.job.t];
+const wageIx=L=>L.world==="prime"?realEconomy(L).pay:1;
+const shownPay=(L,p)=>Math.round(p*wageIx(L)/100)*100;
+function coName(L,t){
+ const tr=TRACK_OF[t]||CO_OF[t],sur=["Harper","Okafor","Lindqvist","Moreno","Patel","Novak","Tanaka","Brooks","Silva","Ward","Keller","Adeyemi","Rossi","Chen","Dubois"],city=L.city;
+ if(!tr)return pick([city+" "+pick(["Group","Company","Works","Co."]),pick(sur)+" & Sons",pick(sur)+" "+pick(["Group","Company"])]);
+ const co=tr[0]==='coffee'?['Coffee','Café','Roasters','Espresso Bar']:tr[0]==='news'?['Times','Herald','News','Gazette']:LADDERS[tr[0]].co,c=pick(co);
+ if(tr[0]==="police")return city+" "+c;
+ if(tr[0]==="teaching")return pick([city+" "+c,pick(sur)+" "+c,"St. "+pick(["Mary's","John's","Anne's","Luke's"])+" "+c]);
+ return pick([pick(sur)+" "+c,city+" "+c,pick(["North","Bright","Blue","Summit","Harbor","Oak","Union","First","Silver","Pioneer"])+(c[0]==="&"?" ":"")+(c[0]==="&"?"":" ")+c]).replace(/\s+/g," ");
+}
+function primeListed(L,j){// which jobs show in the list on Earth Prime
+ if(PRIME_HIDE.includes(j[0]))return false;
+ const tr=TRACK_OF[j[0]];if(!tr)return true;
+ const done=(L.cx||{})[tr[0]];return tr[1]===0||(done!=null&&tr[1]<=done+1);
+}
+const setJob0=setJob;
+setJob=function(L,t){
+ setJob0(L,t);if(!L.job||L.world!=="prime")return;
+ const tr=TRACK_OF[t];L.job.co=coName(L,t);
+ if(tr){L.job.track=tr[0];L.job.lv=tr[1];L.cx??={};L.cx[tr[0]]=Math.max(L.cx[tr[0]]??-1,tr[1]);}
+};
+function nextStep(L){const tr=ladderOf(L);if(!tr)return null;return LADDERS[tr[0]].steps[tr[1]+1]||null;}
+
+// ----- Interviews -----
+// Two questions, then a phone call. Each answer leans on one of your stats.
+const IVQ={
+ any:[["'So,' says the interviewer, 'tell me about yourself.'",[["Tell them the honest version","sma"],["Tell them a story that makes them laugh","loo"],["Talk about what you've achieved","rep"]]],
+  ["'Where do you see yourself in five years?'",[["'Doing your job, probably'","loo"],["'Still learning, and better at this'","sma"],["'Leading a team here'","rep"]]],
+  ["'What's your biggest weakness?'",[["Admit a real one","sma"],["Say you work too hard","rep"],["Say you're too good at interviews","loo"]]],
+  ["'Why do you want to work here?'",[["Talk about the company's work, which you read up on","sma"],["Say you've heard the people are great","loo"],["Say it's the next step for you","rep"]]],
+  ["There's a long silence. The interviewer's waiting for you to ask a question.",[["Ask what a good first year looks like","sma"],["Ask what they like about working here","loo"],["Ask about the salary","rep"]]],
+  ["'Tell me about a time you made a mistake.'",[["Tell the true story, and what you'd do now","sma"],["Tell a funny one","loo"],["Tell one where it worked out in the end","rep"]]]],
+ food:[["The head chef hands you a knife and an onion. 'Show me.'",[["Go slowly and carefully","sma"],["Go fast and hope","hea"],["Ask how they like it cut","loo"]]]],
+ retail:[["'A customer is shouting at you about a refund. What do you do?'",[["Listen, then follow the policy","sma"],["Calm them down with a joke","loo"],["Fetch a manager","rep"]]]],
+ tech:[["They've written a puzzle on the whiteboard. It's very hard.",[["Think out loud and work through it","sma"],["Admit you'd look it up, and say where","rep"],["Draw a nice diagram and hope","loo"]]]],
+ finance:[["'Walk me through how a budget turns into a forecast.'",[["Explain it step by step","sma"],["Give a real example from before","rep"],["Keep it short and confident","loo"]]]],
+ nursing:[["'Two patients need you at the same time. Who do you go to?'",[["The one who's worse, and call for help with the other","sma"],["The one who's been waiting longer","loo"],["Whoever the charge nurse says","rep"]]]],
+ medicine:[["They describe a patient. The symptoms don't quite fit together.",[["Ask for one more test","sma"],["Say what it probably is, and why","rep"],["Say what you'd tell the family","loo"]]]],
+ law:[["'Argue the other side of your favourite case.'",[["Argue it properly","sma"],["Argue it charmingly","loo"],["Point out why it lost","rep"]]]],
+ trades:[["There's a broken fuse box on the table. 'What's wrong with it?'",[["Test it bit by bit","sma"],["Spot it straight away","hea"],["Ask who wired it","rep"]]]],
+ teaching:[["'Teach me something in two minutes.'",[["Teach them a little bit of maths","sma"],["Teach them a card trick","loo"],["Teach them something from your own life","rep"]]]],
+ police:[["'You see your partner take something from a crime scene. What do you do?'",[["Report it","rep"],["Talk to your partner first","loo"],["Write down exactly what you saw","sma"]]]],
+ logistics:[["'A delivery's going to be late, and it's for the biggest customer. What do you do?'",[["Ring them before they ring you","rep"],["Find another driver","sma"],["Drive it yourself","hea"]]]],
+ design:[["They want to see your portfolio. You've brought it, and some of it is very old.",[["Show only the best three things","sma"],["Show everything, and talk through it","loo"],["Show the old work too, and how you've grown","rep"]]]],
+ science:[["'Your experiment gives a result that nobody expected. What next?'",[["Run it again","sma"],["Tell everybody straight away","rep"],["Look for the mistake","sma"]]]],
+ air:[["They put you in a simulator. An engine fails.",[["Follow the checklist","sma"],["Stay calm and talk to the passengers","loo"],["Land it","hea"]]]]
+};
+const IVPASS=["The interviewer wrote something down and underlined it.","The interviewer smiled, and it looked real.","The interviewer nodded slowly.","Somebody at the back of the room said 'good'."];
+const IVFAIL=["The interviewer wrote something down and didn't underline it.","There was a pause that went on slightly too long.","The interviewer said 'interesting', which isn't good.","Somebody at the back of the room looked at their watch."];
+const IV_SKIP=["Politician","Entrepreneur","Pro athlete","Pop star","Actor","Musician","Content creator"];
+function ivNeeded(L,j){return L.world==="prime"&&!IV_SKIP.includes(j[0])&&(j[2]>=2||(TRACK_OF[j[0]]?.[1]||0)>=1||j[1]>=40000);}
+function startInterview(L,i){
+ const j=W(L).jobs[i],tr=TRACK_OF[j[0]],field=tr?tr[0]:"any";
+ const pool=IVQ.any.slice(),own=IVQ[field]||[];
+ const qs=[own.length?pick(own):pick(pool),pick(pool)];if(qs[0]===qs[1])qs[1]=pool.find(x=>x!==qs[0]);
+ L._iv={i,t:j[0],co:coName(L,j[0]),score:0,qs:qs.map(q=>IVQ.any.includes(q)?["any",IVQ.any.indexOf(q)]:[field,own.indexOf(q)])};
+ Q=[{id:"iv:0"},{id:"iv:1"},{id:"iv:2"}];nextEv();
+}
+function ivEv(L,id){
+ const n=+id.split(":")[1],v=L._iv;if(!v)return {id,t:"The interview's been cancelled.",req:()=>false,c:[{l:"Go on",f:()=>""}]};
+ if(n<2){
+  const [f,k]=v.qs[n],q=(IVQ[f]||IVQ.any)[k]||IVQ.any[0];
+  return {id,self:1,t:(n?"":"You're at "+v.co+", for the "+v.t.toLowerCase()+" interview. ")+q[0],c:q[1].map(([l,stat])=>({l,f:L=>{const p=clamp(30+L.s[stat]*0.6,15,90)/100;const ok=ch(p);L._iv.score+=ok?1:-1;return ok?pick(IVPASS):pick(IVFAIL);}}))};
+ }
+ const j=W(L).jobs[v.i];
+ let p=0.3+(L.s.sma-j[3])/120+L.s.loo/600+v.score*0.13+subOdds(L,j);if(L.s.sma<j[3])p-=0.2;
+ const tr=TRACK_OF[j[0]];if(tr&&(L.cx||{})[tr[0]]>=tr[1])p+=0.15;// you've done this before
+ const ok=ch(clamp(p*100,4,92)/100),pay=shownPay(L,j[1]);
+ if(!ok){delete L._iv;return {id,self:1,t:"The phone rings. It's "+v.co+".",c:[{l:"Answer it",f:L=>{const t="'We've decided to go with another candidate,' they said, very kindly. You didn't get the "+j[0].toLowerCase()+" job.";lg(L,t);return t;}}]};}
+ return {id,self:1,t:"The phone rings. It's "+v.co+". They'd like to offer you the job of "+j[0].toLowerCase()+", at "+fmt(L,pay)+" a year.",c:[
+  {l:"Accept the offer",f:L=>{hire(L,j,v.co,1);delete L._iv;const t="You accepted. You're now "+an(j[0])+" at "+v.co+", earning "+fmt(L,pay)+" a year.";lg(L,t);return t;}},
+  {l:"Ask for more money",f:L=>{const p2=clamp(25+L.s.rep*0.4+v.score*8,10,80)/100;delete L._iv;
+   if(ch(p2)){const m=1+rr(6,14)/100;hire(L,j,v.co,m);const t="You asked for more. There was a pause, and then they said yes. You're now "+an(j[0])+" at "+v.co+", earning "+fmt(L,shownPay(L,L.job.pay))+" a year.";lg(L,t);return t;}
+   if(ch(0.25)){const t="You asked for more. They said that they'd think about it, and then they gave the job to somebody else.";lg(L,t);return t;}
+   hire(L,j,v.co,1);L.job.perf=50;const t="You asked for more. They said no, and you took the job anyway. Your manager hasn't forgotten.";lg(L,t);return t;}},
+  {l:"Turn it down",f:L=>{delete L._iv;const t="You turned down "+v.co+". They said that the door was always open. It isn't.";lg(L,t);return t;}}]};
+}
+function hire(L,j,co,m){if(L.job)L.jobsHeld.push(L.job.t);setJob(L,j[0]);L.job.co=co;if(m>1)L.job.pay=Math.round(L.job.pay*m);if(subOdds(L,j)>0&&j[2]===3)L.job.perf=70;}
+
+// ----- Reviews, promotions, offers -----
+function careerYear(L,q){
+ if(L.world!=="prime"||!L.job||L.jail||L.retired||L.job.uniform)return;
+ const j=L.job,step=nextStep(L),tr=ladderOf(L),base=(W(L).jobs.find(x=>x[0]===j.t)||[0,j.pay])[1];
+ if(!j.co)j.co=coName(L,j.t);
+ if(j.yrs>=1){// the annual review
+  const r=j.perf>=85?rr(6,10):j.perf>=65?rr(3,6):j.perf>=40?rr(1,3):0,cap=base*1.45;
+  if(r&&j.pay<cap){j.pay=Math.min(Math.round(cap),Math.round(j.pay*(1+r/100)));
+   if(ch(0.5))lg(L,pick(["Annual review at "+j.co+": ","Your yearly review: ","Your manager's verdict this year: "])+(j.perf>=85?pick(["outstanding","the best in the team","'I don't know what we'd do without you'"]):j.perf>=65?pick(["strong","very solid","'keep doing what you're doing'"]):pick(["fine","meets expectations","'room to grow'"]))+". A "+r+"% raise.");}
+  else if(!r&&ch(0.6))lg(L,"Your review at "+j.co+" didn't go well. No raise this year.");
+ }
+ if(q.length>2)return;
+ const top=tr&&tr[1]+2>=LADDERS[tr[0]].steps.length,need=top?4:tr&&tr[1]>=1?3:2;
+ if(step&&j.yrs>=need&&j.perf>=68&&L.ed.lvl>=step[2]&&L.s.sma>=step[3]-(top?6:12)&&ch(0.25+(j.perf-68)/150))q.push(promoEv(L));
+ else if(j.perf<25&&j.yrs>=1&&ch(0.5))q.push(pipEv(L));
+ else if(j.yrs>=3&&j.perf>=60&&ch(0.07))q.push(poachEv(L));
+}
+function promoEv(L){
+ const j=L.job,s=nextStep(L),tr=ladderOf(L),pay=Math.max(s[1],Math.round(j.pay*1.12)),boss=pick(["Your manager","The head of the department","Somebody from upstairs","Your boss's boss"]);
+ return {id:"cp_promo",req:L=>!!L.job&&L.job.t===j.t,t:boss+" has asked to see you, and closed the door. There's an opening for "+an(s[0].toLowerCase())+" at "+j.co+", and they think it should be you.",c:[
+  {l:"Take it",f:L=>{const was=L.job;L.jobsHeld.push(was.t);const co=was.co;setJob(L,s[0]);L.job.co=co;L.job.pay=pay;L.job.perf=58;add(L,"hap",6);add(L,"rep",4);const t="You're "+an(s[0])+" now, at "+co+". It pays "+fmt(L,shownPay(L,pay))+" a year, and the chair's better.";return t;}},
+  {l:"Ask for more than they're offering",f:L=>{const was=L.job,co=was.co;L.jobsHeld.push(was.t);setJob(L,s[0]);L.job.co=co;const more=ch(clamp(30+L.s.rep*0.4,10,75)/100);L.job.pay=Math.round(pay*(more?1.1:1));L.job.perf=more?58:50;add(L,"rep",3);const t=more?"You asked for more, and got it. You're "+an(s[0])+" at "+co+" now, on "+fmt(L,shownPay(L,L.job.pay))+" a year.":"You asked for more. They said that the offer was the offer. You took it anyway. You're "+an(s[0])+" now.";return t;}},
+  {l:"Stay where you are",f:L=>{L.job.perf=clamp(L.job.perf-4);add(L,"hap",2);const t="You said you were happy where you were. "+boss+" looked surprised, and then a little relieved.";return t;}}]};
+}
+function pipEv(L){
+ const j=L.job;
+ return {id:"cp_pip",req:L=>!!L.job&&L.job.t===j.t,t:"There's a meeting in your calendar called 'Quick chat'. It isn't quick. "+j.co+" has put you on a plan to improve, and there's a date at the bottom.",c:[
+  {l:"Work late until it's fixed",f:L=>{L.job.perf=clamp(L.job.perf+rr(18,30));add(L,"hea",-4);add(L,"hap",-3);return "You worked late every night for three months. You passed the plan. You'd forgotten what your kitchen looked like.";}},
+  {l:"Start looking for another job",f:L=>{if(ch(0.5)){const t=L.job.t,co=coName(L,t);L.jobsHeld.push(t);setJob(L,t);L.job.co=co;L.job.perf=55;return "You found the same job at "+co+" before the date came. You left a very polite note.";}loseJob(L);add(L,"hap",-8);return "You looked, but the date came first. You were let go on a Thursday, with a box.";}},
+  {l:"Ignore it and hope",f:L=>{if(ch(0.35)){L.job.perf=40;return "You ignored the plan. Somehow, it went away. Nobody's mentioned it since.";}loseJob(L);add(L,"hap",-10);return "You ignored the plan. The date came. Security walked you to the door, very kindly.";}}]};
+}
+function poachEv(L){
+ const j=L.job,co=coName(L,j.t),m=1+rr(15,25)/100;
+ return {id:"cp_poach",req:L=>!!L.job&&L.job.t===j.t,t:"A recruiter from "+co+" has rung you at work, which is bold. They want you as "+an(j.t.toLowerCase())+", for "+Math.round((m-1)*100)+"% more money.",c:[
+  {l:"Take the new job",f:L=>{const b0=(W(L).jobs.find(x=>x[0]===L.job.t)||[0,L.job.pay])[1],pay=Math.round(Math.min(Math.max(L.job.pay,b0*1.8),L.job.pay*m)),t0=L.job.t;L.jobsHeld.push(t0);setJob(L,t0);L.job.co=co;L.job.pay=pay;L.job.perf=55;add(L,"hap",3);const t="You moved to "+co+". It pays "+fmt(L,shownPay(L,pay))+" a year. Your old team got you a card, and a cake shaped like a door.";return t;}},
+  {l:"Use it to ask for a raise",f:L=>{if(ch(0.6)){L.job.pay=Math.round(L.job.pay*(1+(m-1)*0.7));const t=j.co+" matched most of the offer. You now earn "+fmt(L,shownPay(L,L.job.pay))+" a year, and you're very popular in meetings.";return t;}L.job.perf=clamp(L.job.perf-10);return "You told your boss about the offer. Your boss said 'then take it'. You didn't. It's been awkward.";}},
+  {l:"Say you're happy where you are",f:L=>{L.job.perf=clamp(L.job.perf+4);return "You told the recruiter that you were happy where you were. You were, mostly.";}}]};
+}
+
+// ----- Side hustles -----
+// [key, name, what it is, youngest age, first year, yearly pay as a share of living costs, stat it uses, what it does to you]
+const HUSTLES=[
+ ["babysit","Babysitting","Other people's children, and their fridges.",14,1900,0.06,"rep",{hap:1}],
+ ["dogs","Dog walking","Six dogs, one lead each, and no plan.",14,1900,0.07,"hea",{hea:2}],
+ ["tutor","Tutoring","Helping somebody younger pass something.",16,1900,0.12,"sma",{sma:1}],
+ ["crafts","Selling things you make online","Earrings, candles or tiny paintings.",16,2005,0.08,"loo",{hap:2}],
+ ["resell","Reselling sneakers and vintage","Buying low, selling high, keeping one.",16,2008,0.1,"sma",{}],
+ ["bartend","Weekend bartending","Friday and Saturday nights behind a bar.",21,1900,0.14,"loo",{hap:1,hea:-1}],
+ ["deliver","Food delivery on an app","Your bike, a big box, and everybody's dinner.",18,2013,0.15,"hea",{hea:-1}],
+ ["ride","Driving for a ride app","Strangers in the back, telling you things.",21,2012,0.2,"rep",{hap:-1}],
+ ["freelance","Freelance design","Logos for people who want it bigger.",18,2003,0.18,"sma",{}],
+ ["coach","Coaching kids' sports","Saturday mornings, oranges at half time.",18,1900,0.05,"rep",{rep:2}]
+];
+const hustleOk=(L,h)=>L.world==="prime"&&L.age>=h[3]&&L.year>=h[4]&&(h[0]!=="ride"||legacy(L).driver)&&(h[0]!=="tutor"||L.s.sma>=60)&&(h[0]!=="freelance"||L.s.sma>=50);
+function hustleYear(L,q){
+ if(L.world!=="prime"||L.jail||!(L.hu||[]).length)return;
+ const e=realEconomy(L);let got=0;
+ for(const x of L.hu){const h=HUSTLES.find(y=>y[0]===x.k);if(!h)continue;x.yrs++;
+  const luck=x.k==="resell"?rr(-40,180):rr(60,140),skill=0.6+L.s[h[6]]/250,earn=Math.max(0,Math.round(W(L).cost*h[5]*e.pay*luck/100*skill*(1+Math.min(x.yrs,8)*0.06)));
+  L.cash+=earn;got+=earn;x.earned=(x.earned||0)+earn;for(const [k,v] of Object.entries(h[7]))add(L,k,v);
+  if(x.k==="resell"&&luck<0){const loss=Math.round(W(L).cost*0.03);L.cash-=loss;}
+  if(x.yrs>=3&&!x.asked&&L.age>=18&&HU_BIZ[x.k]&&ch(0.08)&&!q.length){x.asked=1;q.push(growEv(L,h,x));}
+ }
+ if(L.job&&L.hu.length>=2){add(L,"hea",-2);if(ch(0.3))L.job.perf=clamp(L.job.perf-5);}
+ if(got&&ch(0.5))lg(L,pick(["Your side hustle brought in ","On the side, you made ","Evenings and weekends earned you "])+fmt(L,got)+" this year.");
+}
+const HU_BIZ={babysit:"Childminder",dogs:"Dog-walking business owner",tutor:"Tutoring business owner",crafts:"Online shop owner",resell:"Vintage shop owner",freelance:"Design studio owner",coach:"Sports academy owner",bartend:"Cocktail bar owner"};
+function growEv(L,h,x){
+ return {id:"hu_grow",req:L=>(L.hu||[]).includes(x),t:"Your "+h[1].toLowerCase()+" is getting serious. There's a waiting list, and somebody's asked if you've thought about doing it full time.",c:[
+  {l:"Do it full time",f:L=>{if(L.job)L.jobsHeld.push(L.job.t);const pay=Math.round(Math.max(W(L).cost*2.2,(x.earned||0)/Math.max(1,x.yrs)*8/Math.max(.3,wageIx(L))));L.job={t:HU_BIZ[x.k],pay,perf:65,yrs:0,dg:1,co:"Your own business",cap:pay*3};L.retired=false;L.hu=L.hu.filter(y=>y!==x);add(L,"hap",8);add(L,"rep",4);const t="You went full time. Your first year's plan says "+fmt(L,shownPay(L,pay))+". The waiting list has a waiting list.";return t;}},
+  {l:"Keep it on the side",f:L=>{x.boost=1;add(L,"hap",3);return "You kept it on the side, and put your prices up. It's still yours, and it's still fun.";}}]};
+}
+function hustleHtml(L,m){
+ if(L.world!=="prime"||L.age<14||L.jail)return "";
+ L.hu??=[];const on=L.hu.map(x=>x.k),opts=HUSTLES.filter(h=>hustleOk(L,h)||on.includes(h[0]));if(!opts.length)return "";
+ let h='<h4>Side hustles</h4><p class="note">'+(on.length?"You've got "+on.length+" of 2 going. They pay once a year.":"Something extra, alongside everything else. You can run two.")+'</p>';
+ opts.forEach(x=>{const has=on.includes(x[0]),rec=L.hu.find(y=>y.k===x[0]);h+=row({a:"hu_"+x[0],t:x[1],d:has?"Running for "+rec.yrs+" year"+(rec.yrs===1?"":"s")+(rec.earned?" · "+fmt(L,rec.earned)+" so far":"")+". Tap to stop.":x[2]+" About "+fmt(L,Math.round(W(L).cost*x[5]*wageIx(L)))+" a year.",r:has?"Stop":on.length>=2?"Full":"Start",off:!has&&on.length>=2});
+  m["hu_"+x[0]]=()=>{let t;if(has){L.hu=L.hu.filter(y=>y.k!==x[0]);t="You stopped "+x[1].toLowerCase()+". You've got your evenings back.";}else{if(L.hu.length>=2)return;L.hu.push({k:x[0],yrs:0});t=pick(["You started "+x[1].toLowerCase()+". Your first customer was somebody's aunt.","You started "+x[1].toLowerCase()+". You've made a sign.","You started "+x[1].toLowerCase()+". It's going to be fine, probably."]);}lg(L,t);after(t,openCareer);};});
+ return h;
+}
+function careerCard(L){// the ladder you're on, for the Career page
+ const tr=ladderOf(L);if(L.world!=="prime"||!tr)return "";
+ const t=LADDERS[tr[0]];return '<p class="note">'+esc(t.n)+' · step '+(tr[1]+1)+' of '+t.steps.length+(t.steps[tr[1]+1]?' · next: '+esc(t.steps[tr[1]+1][0].toLowerCase()):' · the top')+'</p>';
+}
+
+// Serious illnesses on Earth Prime are real ones, and not always the same one.
+const PRIME_DIS=[["leukemia","You've been tired since the spring. There's a bruise on your arm, and you don't know where you got it."],
+ ["a brain tumour","You've had a headache for a month. It's there when you wake up, and it's there when you go to sleep."],
+ ["heart disease","You get out of breath on the stairs. You've started stopping halfway, and pretending to look at something."],
+ ["bowel cancer","Something's been wrong for months. You've been telling everybody that it's something you ate."],
+ ["lung cancer","You've had a cough since the winter. It's spring now, and it's still here."],
+ ["lymphoma","There's a lump in your neck that wasn't there before. It doesn't hurt, which is somehow worse."]];
+function primeDis(L){const kid=L.age<18,pool=kid?[PRIME_DIS[0],PRIME_DIS[1],PRIME_DIS[5]]:PRIME_DIS.slice(1);return pool[Math.floor(mix(L,"pdis"+L.age)*pool.length)];}
+
+// Earth Prime: most people live into old age. Knocks to your health heal over time, towards what's normal for your age.
+const prTarget=a=>a<30?95:a<40?92:a<50?86:a<60?78:a<70?68:a<80?56:44;
+function primeMend(L){
+ if(L.age<16||L.il||L.jail&&ch(0.5))return;
+ const t=prTarget(L.age),k=L.ill?0.12:0.3;if(L.s.hea<t)L.s.hea=Math.round(L.s.hea+(t-L.s.hea)*k);
+}
+const PR_MINOR=/migraine|bad back|cold|hay fever|toothache|sprain/i;
+function primeCause(L){
+ const a=L.age;
+ if(L.s.hea<20&&L.ill&&!PR_MINOR.test(L.ill))return "complications from "+L.ill;
+ if(a>=78&&ch(0.6))return pick(["old age, peacefully in your sleep","old age, surrounded by family","a heart that simply got tired"]);
+ if(L.job&&L.job.dg>1.4&&a<65&&ch(0.4))return "an accident at work as "+an(L.job.t);
+ if(a<40)return pick(["a car crash","a car crash","a sudden heart condition nobody knew about","a swimming accident","a motorbike accident"]);
+ if(a<65)return pick(["a heart attack","a heart attack","a stroke","a car crash","an aneurysm"]);
+ return pick(["a heart attack","a stroke","pneumonia","a fall at home","heart failure"]);
+}
 
 H&&H.ready?H.ready(start):start(H&&H.data||null);
 
