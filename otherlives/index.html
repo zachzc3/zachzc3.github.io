@@ -2277,9 +2277,26 @@ const eraOf=(cn,city,y)=>(ERAS[cn+"/"+city]||ERAS[cn]||[]).find(e=>y>=e[0]&&y<=e
 const landAt=(cn,city,y)=>(eraOf(cn,city,y)||[])[2]||cn;
 // L.country always keeps the present-day name, which everything else looks up. This is only for showing.
 function landOf(L,year=L.year){return L.world==="prime"?landAt(L.country,L.city,year):L.country;}
+const theLand=n=>/^(Soviet|Czech R|Trust|United|Netherlands|Philippines|Republic|Central African)/.test(n)?"the "+n:n;
+// Wars on Earth Prime only break out between countries that share a border and a quarrel.
+const RIVALS=`Guatemala-Belize|Honduras-El Salvador|Honduras-Nicaragua|Nicaragua-Costa Rica|Venezuela-Guyana|Venezuela-Colombia|Colombia-Ecuador|Ecuador-Peru|Peru-Chile|Bolivia-Chile|Bolivia-Paraguay|Argentina-Chile|Guyana-Suriname|Haiti-Dominican Republic
+Russia-Ukraine|Russia-Georgia|Russia-Estonia|Russia-Latvia|Russia-Lithuania|Russia-Finland|Armenia-Azerbaijan|Turkey-Armenia|Serbia-Kosovo|Serbia-Croatia|Serbia-Bosnia and Herzegovina|Greece-Turkey|Cyprus-Turkey|Iran-Azerbaijan
+Morocco-Algeria|Libya-Egypt|Libya-Chad|Libya-Tunisia|Egypt-Sudan|Sudan-South Sudan|Sudan-Chad|Sudan-Ethiopia|Eritrea-Ethiopia|Eritrea-Djibouti|Somalia-Ethiopia|Somalia-Kenya|Uganda-Tanzania|Uganda-DR Congo|Uganda-Rwanda|Rwanda-DR Congo|Rwanda-Burundi|Burundi-DR Congo|Angola-DR Congo|Angola-Namibia|Republic of the Congo-DR Congo|Nigeria-Cameroon|Nigeria-Chad|Nigeria-Niger|Niger-Benin|Mali-Burkina Faso|Mali-Mauritania|Mauritania-Senegal|Senegal-Guinea/Bissau|Guinea-Liberia|Guinea-Sierra Leone|Liberia-Sierra Leone|Ivory Coast-Liberia|Ivory Coast-Burkina Faso|Ghana-Togo|Cameroon-Central African Republic|Chad-Central African Republic|Central African Republic-South Sudan|Gabon-Equatorial Guinea|Mozambique-Zimbabwe|Zimbabwe-Zambia|Mozambique-South Africa|Malawi-Tanzania
+Israel-Lebanon|Israel-Syria|Israel-Egypt|Israel-Jordan|Israel-Palestine|Iraq-Iran|Iraq-Kuwait|Iraq-Turkey|Iraq-Saudi Arabia|Syria-Turkey|Syria-Lebanon|Syria-Jordan|Saudi Arabia-Yemen|Oman-Yemen|Iran-Afghanistan|Iran-Pakistan
+India-Pakistan|India-China|Pakistan-Afghanistan|China-Vietnam|China-Russia|North Korea-South Korea|Thailand-Cambodia|Thailand-Laos|Thailand-Myanmar|Vietnam-Cambodia|Myanmar-Bangladesh|Kyrgyzstan-Tajikistan|Uzbekistan-Kyrgyzstan|Uzbekistan-Tajikistan|Tajikistan-Afghanistan|Indonesia-Malaysia|Indonesia-Timor/Leste|Indonesia-Papua New Guinea`.split(/[|\n]/).map(x=>x.split("-").map(n=>n.replace("/","-")));
+const OLD_RIVALS="France-Germany|Belgium-Germany|Poland-Germany|Czechia-Germany|Austria-Italy|Hungary-Romania|Bulgaria-Greece|Poland-Russia".split("|").map(x=>x.split("-"));// until 1945
+// Every quarrel that could turn into a war this year. Two parts of one country, like Russia and Ukraine in the Soviet Union, don't count.
+const quarrels=y=>RIVALS.concat(y<=1945?OLD_RIVALS:[]).filter(([a,b])=>landAt(a,"",y)!==landAt(b,"",y));
+const rivalsOf=(cn,y)=>quarrels(y).filter(x=>x.includes(cn)).map(([a,b])=>a===cn?b:a);
+const warName=(L,n)=>L.world==="prime"?theLand(eraOf(n,L.city,L.year)?.[3]===2?n:landAt(n,n===L.country?L.city:"",L.year)):n;
+function refugeFrom(L,enemy){
+  const all=W(L).countries.filter(c=>c[0]!==L.country&&c[0]!==enemy);if(L.world!=="prime")return all[0];
+  const tense=quarrels(L.year).flat(),near=all.filter(c=>c[5]===regionOf(L.country)&&!tense.includes(c[0])),from=near.length?near:all;
+  return weighted(from,from.map(c=>c[6]));
+}
 function newLand(L){
   const was=eraOf(L.country,L.city,L.year-1),now=landOf(L);if(!was||was[2]===now)return;
-  const T=plc(L.city),the=n=>/^(Soviet|Czech R|Trust)/.test(n)?"the "+n:n;
+  const T=plc(L.city),the=theLand;
   lg(L,"History: "+(was[3]===2?T+" is part of "+now+" now. The flags changed overnight. The bus didn't.":was[3]===1?cap1(the(was[2]))+" is called "+the(now)+" now. The post still arrives.":T+" was in "+the(was[2])+" last year. This year it's in "+the(now)+". You haven't moved."));
 }
 
@@ -2509,10 +2526,21 @@ function castAtBirth(L){
 function birthFamily(L){
   const w=W(L);
   for(const r of L.rel.filter(isPar)){
-    r.birthJob??=pick(realJobPool(L))[0];
+    r.birthJob??=firstJob(L,r);
     r.birthAge??=r.age;
   }
   refreshBirthFamily(L);
+}
+// On Earth Prime, few parents are stars or surgeons, and nobody's a surgeon at 20.
+function firstJob(L,r){
+  if(L.world!=="prime")return pick(realJobPool(L))[0];
+  const pool=realJobPool(L).filter(j=>r.age>=(j[2]<3?18:j[1]>=130000?27:22));
+  return weighted(pool,pool.map(j=>j[1]>=300000?.3:j[1]>=130000?1.2:j[1]>=90000?3:6))[0];
+}
+// How a family lives follows from what the parents earn. Jobs outside the list are film stars and monarchs.
+function homeLevel(L){
+  const pay=L.rel.filter(isPar).map(r=>(W(L).jobs.find(j=>j[0]===r.birthJob)||[0,1e6])[1]),sum=pay.reduce((a,b)=>a+b,0);
+  return L.novel?.origin===1||sum>=200000?"Wealthy":sum<110000?"Modest":"Comfortable";
 }
 function refreshBirthFamily(L){
   const lines=L.log[0].lines;
@@ -2595,6 +2623,9 @@ function newLife(o){
     mkRel(L,"Mother",{sex:"f",age:rr(19,40),name:first(nm("f"))+" "+last});
     mkRel(L,"Father",{sex:"m",age:rr(20,45),name:first(nm("m"))+" "+last});
     const ns=rr(0,2);for(let i=0;i<ns;i++){const sx=ch(0.5)?"m":"f";mkRel(L,sx==="m"?"Brother":"Sister",{sex:sx,age:rr(1,10),name:first(nm(sx))+" "+last});}
+    // Nobody's parents were children themselves, and no two of the older children are the same age.
+    const [ma,pa]=L.rel,room=Math.min(ma.age,pa.age)-18,used=new Set();
+    L.rel=L.rel.filter(r=>{if(r===ma||r===pa)return true;let a=Math.min(r.age,room);while(a>0&&used.has(a))a--;if(a<1)return false;used.add(a);r.age=a;return true;});
   }
   L.start={w:w.id,c:L.country,t:L.city,s:sex,y:L.year-L.age,st:STATS.map(([k])=>L.s[k])};// for the replay link
   if(o.family)o.family.forEach(r=>{r.id="r"+(L.nid++);L.rel.push(r);});
@@ -10749,16 +10780,56 @@ const ico=k=>'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke
 function theme(w){const r=document.documentElement.style;r.setProperty("--g",w.pal.ground);r.setProperty("--acc",w.pal.acc);}
 
 // Earth Prime family album. Keep generated details stable across reloads.
+// How common each look is in different parts of the world: skin from light to dark, then hair and eyes in the Life Designer's order.
+const LOOKS={
+ n:[[80,19,1,0,0],[10,35,8,35,5,7],[15,15,45,5,20]],// northern Europe
+ s:[[30,55,14,1,0],[38,40,6,5,10,1],[40,12,12,18,18]],// southern Europe and the Caucasus
+ m:[[8,45,38,8,1],[52,22,3,1,22,0],[44,6,4,36,10]],// the Middle East and North Africa
+ a:[[0,0,5,40,55],[45,3,0,0,52,0],[25,0,0,73,2]],// Africa south of the Sahara
+ h:[[0,2,20,48,30],[50,5,0,0,45,0],[30,0,0,67,3]],// the Sahel and the Horn
+ i:[[1,15,44,32,8],[60,5,0,0,35,0],[35,1,0,60,4]],// South Asia
+ e:[[45,48,7,0,0],[60,8,0,0,32,0],[35,0,0,63,2]],// East Asia
+ t:[[8,45,42,5,0],[60,5,0,0,35,0],[35,0,0,63,2]],// Southeast Asia
+ l:[[8,37,42,12,1],[45,33,2,2,17,1],[55,4,3,28,10]],// Latin America
+ p:[[0,8,47,35,10],[50,12,1,1,36,0],[35,0,0,63,2]]// the Pacific
+};
+const PEOPLE={};
+for(const [mix,names] of [
+ ["n6 l2 a1.4 e.4 i.3","United States"],["n7 e1.2 i1 a.5 m.3","Canada"],["n8.5 i.8 a.5","United Kingdom"],["n8 e1 i.6 p.3","Australia"],["n7 p1.8 e1","New Zealand"],
+ ["s5 n3 m1 a.8","France|Belgium"],["s1","Spain|Portugal|Italy|Greece|Malta|Cyprus|Monaco|Andorra|San Marino|Albania|Kosovo|North Macedonia|Bulgaria|Romania|Serbia|Montenegro|Bosnia and Herzegovina|Croatia|Georgia|Armenia|Azerbaijan|Moldova"],
+ ["n8.5 s1 e.5","Russia"],["s5 m5","Turkey"],["m1","Algeria|Tunisia|Libya|Egypt|Morocco"],["h1","Sudan|Somalia|Djibouti|Eritrea|Ethiopia|Niger|Chad|Mali"],["h6 m4","Mauritania"],
+ ["a8 n1 i.6 l.5","South Africa"],["a4 l5","Cape Verde"],["i7 a2.5 n.3","Mauritius"],["a7 i2 n.5","Seychelles"],["t6 a4","Madagascar"],["a6 h3 m1","Comoros"],["a9 n.4","Namibia"],
+ ["i1","India|Pakistan|Bangladesh|Sri Lanka|Maldives"],["i6 e4","Nepal"],["e1","China|Japan|South Korea|North Korea|Taiwan|Mongolia|Bhutan"],["t1","Indonesia|Philippines|Vietnam|Thailand|Cambodia|Laos|Myanmar|Brunei|Timor-Leste"],["t6 e2.5 i1","Malaysia"],["e7.5 t1.5 i1","Singapore"],
+ ["m6 i4","Afghanistan"],["e6 n2.5 m1","Kazakhstan"],["e6 m3","Kyrgyzstan"],["m6 e4","Uzbekistan|Turkmenistan"],["m9 e1","Tajikistan"],["i6 m3 t1","United Arab Emirates|Qatar"],
+ ["s6 l4","Argentina|Uruguay"],["l6 s3","Chile|Costa Rica"],["l5 s3 a2","Brazil"],["l7 a1.5 s1","Colombia|Venezuela|Panama"],["a3 l4 s2.5","Cuba"],["l6 a3.5","Dominican Republic"],
+ ["a9.5 n.2","Haiti|Jamaica|Barbados|Bahamas|Saint Lucia|Saint Vincent and the Grenadines|Grenada|Dominica|Antigua and Barbuda|Saint Kitts and Nevis"],["i4 a4 l1.5","Guyana|Trinidad and Tobago|Suriname"],["l5 a4","Belize"],["p6 i4","Fiji"]
+])for(const n of names.split("|"))PEOPLE[n]=mix;
+const REGION_LOOK={us:"n1",canada:"n1",uk:"n1",europe:"n1",mideast:"m1",africa:"a1",asia:"e1",oceania:"p1",latam:"l1"};
+function lookGroup(cn){
+ const mix=(PEOPLE[cn]||REGION_LOOK[regionOf(cn)]).split(" ");
+ return ch(.015)?pick(Object.keys(LOOKS)):weighted(mix.map(x=>x[0]),mix.map(x=>+x.slice(1)));// anybody can be born anywhere
+}
+function geneOf(group){
+ const [skin,hair,eyes]=LOOKS[group].map(o=>weighted(o.map((_,i)=>i),o));
+ return {skin,hair,eyes,style:rr(0,3)};
+}
+const inheritLook=pair=>({skin:Math.round((pair[0].skin+pair[1].skin+pick(pair).skin)/3),hair:pick(pair).hair,eyes:pick(pair).eyes,style:pick(pair).style});
 function familyAlbum(L,origin){
  if(L.album)return L.album;
- const gene=()=>({skin:rr(0,4),hair:rr(0,5),eyes:rr(0,4),style:rr(0,3)});
- const pair=L.rel.filter(isPar).map(p=>p.features??=gene());
- while(pair.length<2)pair.push(gene());
- const inherit=()=>({skin:Math.round((pair[0].skin+pair[1].skin+pick(pair).skin)/3),hair:pick(pair).hair,eyes:pick(pair).eyes,style:pick(pair).style});
+ const from=L.start?.c||L.country,group=lookGroup(from),other=ch(.8)?group:lookGroup(from);
+ const pair=L.rel.filter(isPar).map((p,i)=>p.features??=geneOf(i?other:group));
+ while(pair.length<2)pair.push(geneOf(other));
+ const inherit=()=>inheritLook(pair);
  for(const r of L.rel.filter(r=>/Brother|Sister/.test(r.role)))r.features??=inherit();
  const f=inherit();L.skin??=f.skin;L.hair??=f.hair;
+ // A background picked in the Life Designer decides the parents' jobs, unless they're already famous or rich.
+ if(origin&&origin!=="Random"&&![1,2,5].includes(L.novel?.origin)){
+  for(let i=0;i<400&&homeLevel(L)!==origin;i++)for(const p of L.rel.filter(isPar))p.birthJob=firstJob(L,p);
+  refreshBirthFamily(L);
+ }
+ if(L.age===0)L.kin=L.rel.map(r=>Object.assign({},r));
  const y=L.start?.y??L.year-L.age,month=rr(0,11),day=rr(1,new Date(y,month+1,0).getDate());
- const level=origin&&origin!=="Random"?origin:[1,5].includes(L.novel?.origin)?"Wealthy":weighted(["Modest","Comfortable","Wealthy"],[46,47,7]);
+ const level=homeLevel(L);
  return L.album={...f,level,birthday:new Date(y,month,day).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"}),weight:rr(255,425)/100,
  street:pick(["Above a busy bakery","Near the public library","Beside a small park","On a quiet side street"]),
  story:pick(["Your first cry made the nurse laugh. You had hiccups.","You slept through your first family photo, then woke up for every one after it.","Your family went through three names before one finally stuck.","You arrived just before midnight. Your first birthday almost fell a day later."])};
@@ -10815,7 +10886,10 @@ function rootsYear(L,q){
 
 function face(L){
   const tones=["#f2d3b1","#e0ac7e","#c68642","#8d5524","#5c3a1e"];const hair=["#2b1a10","#5a3a1a","#a86b2d","#d9b26a","#1c1c1c","#7a2e1b"];
-  if(!L.features&&L.skin==null){L.skin=rr(0,4);L.hair=rr(0,5);}
+  if(!L.features&&L.skin==null){
+    if(L.world==="prime"&&!L.album)L.features=geneOf(lookGroup(L.start?.c||L.country));
+    L.skin=L.features?L.features.skin:rr(0,4);L.hair=L.features?L.features.hair:rr(0,5);
+  }
   if(L.world==="prime"||L.features){
     const g=L.features||L.album||{eyes:L.hair%5,style:L.skin%4};
     return portrait(L.age,g,L.s?.hap??75,tones[L.skin??g.skin],hair[L.hair??g.hair]);
@@ -11651,7 +11725,7 @@ function openCareer(){
         offerStake({key:"apply:"+j[0],title:"Interview: "+j[0],desc:"Don't let them see you sweat.",odds:clamp(p*100,15,85)/100,btn:"Do it yourself",back:openCareer,onAuto:()=>finish(),onDone:won=>finish(won)});
       };});
   }else if(!L.job&&!sc)h+='<p class="note">You can start applying for jobs at 16.</p>';
-  m.serviceDesk=serviceDesk;m.campus=campus;h=row({a:"serviceDesk",t:"Military & world affairs",d:localFront(L).war?"At war · "+localFront(L).war.enemy:"Branches, training and world news"})+row({a:"campus",t:sc?"Campus life":"Yearbook",d:"Classmates and school memories"})+h;sheet(sc?"School":"Career",h);bind(m);showNew(L,"work","");
+  m.serviceDesk=serviceDesk;m.campus=campus;h=row({a:"serviceDesk",t:"Military & world affairs",d:localFront(L).war?(localFront(L).war.mission?"Troops abroad · ":"At war · ")+warName(L,localFront(L).war.enemy):"Branches, training and world news"})+row({a:"campus",t:sc?"Campus life":"Yearbook",d:"Classmates and school memories"})+h;sheet(sc?"School":"Career",h);bind(m);showNew(L,"work","");
 }
 
 function classicAssets(){
@@ -14744,9 +14818,10 @@ function sibYear(L,q){
   const id="sib:"+kind+":"+r.id;
   if(!L.seen[id]){L.seen[id]=1;q.push(sibEvent(L,id));return true}
  }
- if(L.age>=2&&L.age<=15&&sibs.length<5&&parents(L).some(p=>p.age<=53)&&ch(.105)){
+ if(L.age>=2&&L.age<=15&&sibs.length<5&&parents(L).some(p=>p.role==="Mother"&&p.age<=45)&&ch(.105)){
   const sex=ch(.5)?"m":"f",last=L.name.split(" ").at(-1);
   const r=mkRel(L,sex==="m"?"Brother":"Sister",{sex,name:first(newName(L,sex))+" "+last,age:0});
+  const looks=L.rel.filter(isPar).map(p=>p.features).filter(Boolean);if(looks.length===2)r.features=inheritLook(looks);
   lg(L,"Your baby "+r.role.toLowerCase()+", "+r.name+", joined the family.");
   ask("arrival",r);return;
  }
@@ -15209,7 +15284,22 @@ function dischargeLife(L,bad=false){
  return s.out+" discharge after "+s.years+" years. Annual veteran pension · "+fmt(L,s.benefit)+"."
 }
 function conflictOdds(w){return clamp(50+(w.force-w.rival)*.38+(w.land-50)*.38+(w.support-50)*.2,5,95)}
+// Earth Prime: a rare war with a neighbor or, for soldiers, a mission to help a country that's been attacked.
+function declareRealConflict(L){
+ const f=localFront(L),foes=rivalsOf(L.country,L.year),strength=()=>({year:L.year,turn:0,land:50,force:rr(40,80),rival:rr(42,90),support:rr(45,85),lost:0,talks:0});
+ if(foes.length&&ch(.014)){
+  const enemy=pick(foes),friends=rivalsOf(enemy,L.year).filter(x=>x!==L.country),ally=friends.length&&ch(.4)?pick(friends):null;
+  f.war={home:L.country,enemy,ally,...strength()};if(ally)f.war.force+=12;
+  return lg(L,cap1(warName(L,enemy))+" challenged "+warName(L,L.country)+" over the border."+(ally?" "+cap1(warName(L,ally))+" joined your side.":""));
+ }
+ if(serviceState(L).active&&ch(.08)){
+  const [a,b]=pick(quarrels(L.year).filter(x=>!x.includes(L.country))),size=n=>W(L).countries.find(c=>c[0]===n)[6],[home,enemy]=size(a)<size(b)?[a,b]:[b,a];// the smaller one asks
+  f.war={home,enemy,ally:L.country,mission:true,...strength()};
+  lg(L,cap1(warName(L,home))+" asked for help against "+warName(L,enemy)+". "+cap1(warName(L,L.country))+" is sending troops.");
+ }
+}
 function declareConflict(L){
+ if(L.world==="prime")return declareRealConflict(L);
  const f=localFront(L),countries=W(L).countries.map(x=>x[0]).filter(x=>x!==L.country);
  const enemy=countries.length?pick(countries):"Outer Territories",others=countries.filter(x=>x!==enemy);
  const ally=others.length&&ch(.55)?pick(others):null;
@@ -15218,9 +15308,9 @@ function declareConflict(L){
 }
 function serviceNews(L,w,t){lg(L,t);chapterKeep(novel(L).feed,t,16);chapterKeep(serviceState(L).letters,L.year+" · "+t,18)}
 function endConflict(L,f,w){
- const s=serviceState(L),winner=w.land>=95?w.home:w.land<=5?w.enemy:null,loser=winner===w.home?w.enemy:w.home;
- const outcome=winner?winner+" took control of "+loser:Math.abs(w.land-50)>15?(w.land>50?w.home:w.enemy)+" gained the border region by treaty":"Both sides agreed to a ceasefire";
- if(winner)f.control[loser]=winner;
+ const s=serviceState(L),winner=w.land>=95?w.home:w.land<=5?w.enemy:null,loser=winner===w.home?w.enemy:w.home,real=L.world==="prime",N=n=>warName(L,n);
+ const outcome=winner?(real?cap1(N(winner))+" won the war with "+N(loser):winner+" took control of "+loser):Math.abs(w.land-50)>15?cap1(N(w.land>50?w.home:w.enemy))+" gained the border region by treaty":"Both sides agreed to a ceasefire";
+ if(winner&&!real)f.control[loser]=winner;
  chapterKeep(f.wars,w.year+"–"+L.year+" · "+outcome+" · "+w.lost+" casualties",10);
  serviceNews(L,w,outcome+". "+w.lost+" casualties over "+w.turn+" years.");
  if(L.world!=="olympic")s.lastEnemy=w.enemy;
@@ -15247,8 +15337,10 @@ function serviceYear(L,q){
  if(s.years===20)s.medals.push("Long Service Medal");
  if(L.age>=65)lg(L,dischargeLife(L))
  }
- if(!f.war){if(f.quiet>0)f.quiet--;else if(ch(.065))declareConflict(L);else return}
+ if(!f.war){if(f.quiet>0)f.quiet--;else if(L.world==="prime"||ch(.065))declareConflict(L);else return}
  const w=f.war;if(!w)return;
+ // Lives saved before wars needed a border: call off the impossible ones.
+ if(L.world==="prime"&&!w.mission&&!RIVALS.concat(OLD_RIVALS).some(x=>x.includes(w.home)&&x.includes(w.enemy))){w.land=50;w.turn=Math.max(1,w.turn);return endConflict(L,f,w)}
  w.turn++;
  if(L.world==="gameshow"){const votes=rr(30,70);w.support=votes;w.land=clamp(w.land+(votes>=50?6:-6));lg(L,votes+"% of viewers backed "+w.home+".")}
  if(L.world==="horizon3"&&s.tour&&!s.safe&&ch(.08)){die(L,"lost on deployment");if(!L.alive)return}
@@ -15258,10 +15350,10 @@ function serviceYear(L,q){
  if(!sports)w.lost+=rr(20,2300);
  if(w.turn>1&&(sports||w.land<=5||w.land>=95||w.turn>=12||ch(.06+w.talks*.09+(100-w.support)/650)))return endConflict(L,f,w);
  if(!involved){if(s.tour){s.tour=0;s.captive=false;if(L.job?.uniform)L.job.dg=1.1}return}
- if(!sports){
+ if(!sports&&!w.mission){
  const levy=Math.round(W(L).cost*(.015+w.turn*.005));
  if(L.age>=18)L.cash-=levy;
- lg(L,"Year "+w.turn+" · "+w.home+" controls "+w.land+"% of contested land. "+(L.age>=18?"Shortages cost "+fmt(L,levy)+".":"Your family queued for rations."));
+ lg(L,"Year "+w.turn+" · "+cap1(warName(L,w.home))+" controls "+w.land+"% of contested land. "+(L.age>=18?"Shortages cost "+fmt(L,levy)+".":"Your family queued for rations."));
  if(L.job&&!s.active&&ch(.045)){L.jobsHeld.push(L.job.t);L.job=null;lg(L,"Your workplace closed because of wartime shortages.")}
  const kin=L.rel.filter(x=>x.alive&&!x.gone&&x.age>=18&&x.age<=52&&/Mother|Father|Brother|Sister|Son|Daughter|Spouse/.test(x.role));
  const away=kin.find(r=>r.posting==="deployed");
@@ -15277,8 +15369,8 @@ function serviceYear(L,q){
  if(!sports&&!s.safe&&ch(s.branch==="Military Medicine"?.10:.19)){s.injury=true;add(L,"hea",-20);s.stress=clamp(s.stress+25);serviceNews(L,w,"A permanent leg injury limited your mobility.");s.medals.push("Wounded in Service")}
  if(!s.tour){s.tours++;L.job.dg=1.1;serviceNews(L,w,"Your tour ended. You returned home.");if(s.tours===1)s.medals.push("Service Ribbon")}
  }else if(!(s.defer>L.age))ask("orders")
- }else if(!sports&&L.age>=18&&L.age<=35&&!s.out&&!L.ed.in&&!L.retired&&!w.called&&ch(.32)){w.called=true;ask("draft")}
- else if(!sports&&L.age>=6&&(w.turn===1||ch(.45))){
+ }else if(!sports&&!w.mission&&L.age>=18&&L.age<=35&&!s.out&&!L.ed.in&&!L.retired&&!w.called&&ch(.32)){w.called=true;ask("draft")}
+ else if(!sports&&!w.mission&&L.age>=6&&(w.turn===1||ch(.45))){
  // each kind comes up once per war
  const left=["ration","shelter","evacuate"].filter(k=>!(w.asked??=[]).includes(k)&&(w.turn>1||k!==f.lastAsk));
  if(left.length){const k=pick(left);w.asked.push(k);f.lastAsk=k;ask(k)}
@@ -15308,19 +15400,19 @@ function serviceEvent(L,id){
  const ev=(t,...options)=>({id,t,c:options.map(([l,f])=>({l,f})),req:()=>!!f.war&&!L.jail});
  const tour=safe=>{s.safe=safe;s.tour=2;L.job.dg=safe||L.world==="olympic"?1.1:4;return safe?"You joined the relief corps.":"You packed for two years away."};
  const fine=()=>{L.cash-=Math.round(W(L).cost*.2);add(L,"rep",-6);return "The board fined you for refusing service."};
- if(k==="draft")return ev("The draft board calls you up for "+w.home+".",["Report for duty",()=>enlistLife(L,serviceTheme(L)[0])],["Request civilian service",()=>{add(L,"rep",4);add(L,"hap",-4);return "You spent a year in the relief kitchens."}],["Refuse",fine]);
- if(k==="orders")return ev("Orders for a two-year tour against "+w.enemy+". "+(kids(L).length?"Your children want to know when you’ll be back.":"Your squad is packing."),["Deploy",()=>tour(false)],["Ask for a postponement",()=>{if(ch(.55)){s.defer=L.age+2;return "You won a year at home."}return "Request denied. "+tour(false)}],["Request noncombat duty",()=>tour(true)],["Refuse orders",()=>dischargeLife(L,true)]);
+ if(k==="draft")return ev("The draft board calls you up for "+warName(L,w.home)+".",["Report for duty",()=>enlistLife(L,serviceTheme(L)[0])],["Request civilian service",()=>{add(L,"rep",4);add(L,"hap",-4);return "You spent a year in the relief kitchens."}],["Refuse",fine]);
+ if(k==="orders")return ev("Orders for a two-year tour "+(w.mission?"in "+warName(L,w.home)+", ":"")+"against "+warName(L,w.enemy)+". "+(kids(L).length?"Your children want to know when you’ll be back.":"Your squad is packing."),["Deploy",()=>tour(false)],["Ask for a postponement",()=>{if(ch(.55)){s.defer=L.age+2;return "You won a year at home."}return "Request denied. "+tour(false)}],["Request noncombat duty",()=>tour(true)],["Refuse orders",()=>dischargeLife(L,true)]);
  const [shelter,ration,flee]=frontLines(L);
  if(k==="ration")return ev(ration,["Share the food",()=>{add(L,"rep",7);add(L,"hea",-3);return "Everyone got a bowl."}],["Keep it at home",()=>{add(L,"hea",4);w.support=clamp(w.support-3);return "Your family ate well."}]);
- if(k==="evacuate")return ev(flee[0].replace("{city}",L.city),["Leave town",()=>{const dest=W(L).countries.find(c=>c[0]!==L.country&&c[0]!==w.enemy);if(dest)moveCountry(L,dest[0]);else L.city=pick(W(L).countries.find(c=>c[0]===L.country)[1].filter(x=>x!==L.city).concat(["Refuge camp"]));add(L,"hap",-6);return "You found refuge in "+L.city+"."}],["Stay and volunteer",()=>{add(L,"rep",7);w.force=clamp(w.force+3);return flee[1]}]);
+ if(k==="evacuate")return ev(flee[0].replace("{city}",L.city),["Leave town",()=>{const dest=refugeFrom(L,w.enemy);if(dest)moveCountry(L,dest[0]);else L.city=pick(W(L).countries.find(c=>c[0]===L.country)[1].filter(x=>x!==L.city).concat(["Refuge camp"]));add(L,"hap",-6);return "You found refuge in "+L.city+"."}],["Stay and volunteer",()=>{add(L,"rep",7);w.force=clamp(w.force+3);return flee[1]}]);
  return ev(shelter[0],["Take cover",()=>{let h=L.assets.find(x=>x.k==="home");if(h&&ch(.16)){sellFor(L,h,0);return "You survived. Your home was destroyed."}return shelter[1]}],["Guide neighbors inside",()=>{add(L,"rep",9);if(ch(.3))add(L,"hea",-12);return shelter[2]}])
 }
 
 function serviceDesk(){
  const L=S.cur,s=serviceState(L),f=localFront(L),w=f.war,items=[],theme=serviceTheme(L);
  const run=(k,t,d,fn)=>items.push(onceNovel("service"+k,t,d,fn,serviceDesk));
- let h='<div class="card" style="background:#153e45;color:white;padding:18px"><small style="color:#acf3d1">'+esc(W(L).name)+" · "+esc(String(L.year))+'</small><h2 style="color:white">'+esc(w?w.home+" vs "+w.enemy:"Peacetime")+'</h2>'+esc(theme[1])+'</div>';
- if(w)h+=novelCard("Year "+w.turn+" · "+w.lost+" casualties","Strength "+w.force+" vs "+w.rival+" · Control "+w.land+"% · Support "+w.support+"% · Chance of gaining ground "+conflictOdds(w)+"%"+(w.ally?" · Allied with "+w.ally:""))+'<progress style="width:100%;accent-color:#168878" max="100" value="'+w.land+'"></progress>';
+ let h='<div class="card" style="background:#153e45;color:white;padding:18px"><small style="color:#acf3d1">'+esc(W(L).name)+" · "+esc(String(L.year))+'</small><h2 style="color:white">'+esc(w?cap1(warName(L,w.home))+" vs "+warName(L,w.enemy):"Peacetime")+'</h2>'+esc(theme[1])+'</div>';
+ if(w)h+=novelCard("Year "+w.turn+" · "+w.lost+" casualties","Strength "+w.force+" vs "+w.rival+" · Control "+w.land+"% · Support "+w.support+"% · Chance of gaining ground "+conflictOdds(w)+"%"+(w.ally?" · "+(w.mission?"Your country is helping "+warName(L,w.home):"Allied with "+warName(L,w.ally)):""))+'<progress style="width:100%;accent-color:#168878" max="100" value="'+w.land+'"></progress>';
  if(s.branch)h+=novelCard(s.branch+" · "+serviceRanks[s.rank],(s.active?s.captive?"Prisoner of war":s.tour?(s.safe?"Relief":"Deployed")+" · "+s.tour+" years left":"On base":s.out+" discharge")+" · "+s.years+" years served · "+s.tours+" tours · Specialty "+s.specialty+" · Training "+s.skill+"% · Stress "+s.stress+"%"+(s.injury?" · Permanent leg injury":"")+(s.ptsd?" · PTSD":"")+(s.benefit?" · Pension "+fmt(L,s.benefit):""))+novelCard("Decorations",s.medals.join(" · ")||"No medals yet");
  if(s.active&&!s.captive){
  run("train","Train with your squad","Improve promotion chances",()=>{s.skill=clamp(s.skill+14);return "Your unit completed a field exercise."});
@@ -15356,7 +15448,7 @@ function serviceLegacy(L,N){
  const s=L.service,n=serviceState(N);n.lastEnemy=s.lastEnemy;n.fronts=JSON.parse(JSON.stringify(s.fronts));n.history=s.history.slice(-19);
  if(s.branch){n.history.push({name:L.name,earth:W(L).name,record:serviceRanks[s.rank]+" · "+s.branch+" · "+s.years+" years",medals:s.medals.slice(),letters:s.letters.slice(-5)});lg(N,"You inherited "+L.name+"’s service papers and "+s.medals.length+" medals.")}
  for(const x of N.rel){const old=L.rel.find(p=>p.name===x.name);if(old?.posting)x.posting=old.posting}
- if(localFront(N).war)lg(N,"The conflict with "+localFront(N).war.enemy+" continues.")
+ if(localFront(N).war)lg(N,"The conflict with "+warName(N,localFront(N).war.enemy)+" continues.")
 }
 const serviceTasks=[
  ["Boot camp","Clear the obstacle course"],
