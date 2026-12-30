@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crumb Empire</title>
+<meta name="claude:search" content="Crumb Empire is a goofy idle clicker game where you start as a lone ant queen and tap to gather crumbs. Recruit ants, then bugs like ladybugs and spiders, then animals from frogs and raccoons up to elephants and a cloned T-rex. Conquer a hill, a farm, a town, a county, a state, a country and the planet, fight off obstacles like floods, giant boots and asteroids, then send ant scientists into alternate universes to start again stronger. An incremental colony game drawn as a cross-section of an anthill.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--soil:#2a1a10;--soil2:#3a2516;--panel:#22150d;--card:#31200f;--ink:#f7ecdc;--mut:#cdb69b;--honey:#ffb52e;--leaf:#8cc152;--red:#ff6a4d;--line:#4d3421}
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--soil);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;color-scheme:dark}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--honey);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 16px;background:var(--soil2);border-bottom:2px solid var(--line)}
+h1{font:700 34px/1.05 Fredoka,sans-serif;margin:0;color:var(--honey);letter-spacing:.5px}
+h1 small{display:block;font:600 13px/1.3 Nunito,sans-serif;color:var(--mut);letter-spacing:0}
+#res{display:flex;flex-wrap:wrap;gap:8px;flex:1;justify-content:flex-end}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 12px;line-height:1.2}
+.chip b{display:block;font:700 20px/1.15 Fredoka,sans-serif}
+.chip span{font-size:13px;color:var(--mut)}
+.chip.big b{font-size:26px;color:var(--honey)}
+#gear{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;min-height:44px;font-weight:700}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);min-height:520px}
+#stage{position:relative;overflow:hidden;background:#1a0f08}
+#cv{display:block;width:100%;height:100%;touch-action:manipulation;cursor:pointer}
+#hud{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:60%}
+#hud .tag{background:rgba(26,15,8,.78);border-radius:10px;padding:4px 10px;font-weight:700;font-size:14px;width:max-content;max-width:100%}
+#hud .tag.warn{background:rgba(160,40,20,.9)}
+#hud .tag.good{background:rgba(150,95,0,.9)}
+#toasts{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:none;max-width:70%}
+.toast{background:rgba(26,15,8,.92);border:1px solid var(--honey);border-radius:12px;padding:8px 12px;font-size:14px;font-weight:600;animation:tin .3s ease-out;max-width:340px}
+.toast.bad{border-color:var(--red)}
+.toast b{color:var(--honey)}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}}
+#panel{display:flex;flex-direction:column;background:var(--panel);border-left:2px solid var(--line);overflow:hidden}
+#tabs{display:flex;gap:4px;padding:8px 8px 0;overflow-x:auto;flex:none}
+#tabs button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px;min-height:44px;font-weight:800;color:var(--mut)}
+#tabs button[aria-selected=true]{color:var(--honey);border-color:var(--honey)}
+#tabs button .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-left:5px;vertical-align:2px}
+#list{flex:1;overflow-y:auto;padding:10px}
+.bar{display:flex;gap:6px;align-items:center;margin-bottom:8px;color:var(--mut);font-size:14px;flex-wrap:wrap}
+.bar button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 12px;min-height:36px;font-weight:700}
+.bar button.on{background:var(--honey);color:#2a1a10;border-color:var(--honey)}
+.item{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin-bottom:8px;min-height:64px}
+.item:not(:disabled):hover{border-color:var(--honey)}
+.item:disabled{opacity:.5;cursor:default}
+.item .ic{font-size:32px;line-height:48px;text-align:center;width:48px;height:48px;background:#26170c;border-radius:12px}
+.item .ic svg{width:44px;height:44px;margin-top:2px}
+.item b{display:block;font:600 17px/1.2 Fredoka,sans-serif}
+.item small{display:block;color:var(--mut);font-size:13px;line-height:1.35}
+.item .cost{display:block;font-size:13px;font-weight:800;color:var(--honey);margin-top:2px}
+.item .cost.no{color:var(--red)}
+.item .own{font:700 24px/1 Fredoka,sans-serif;color:var(--ink);min-width:28px;text-align:right}
+.item.locked .ic{filter:grayscale(1) brightness(.5)}
+.sec{font:600 15px/1.3 Fredoka,sans-serif;color:var(--mut);margin:12px 2px 6px}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.stage.now{border-color:var(--honey);box-shadow:inset 4px 0 0 var(--honey)}
+.stage.done{opacity:.75}
+.stage h3{margin:0;font:600 18px/1.2 Fredoka,sans-serif}
+.stage p{margin:2px 0 6px;color:var(--mut);font-size:14px}
+.prog{height:10px;background:#1a0f08;border-radius:6px;overflow:hidden;margin:4px 0}
+.prog i{display:block;height:100%;background:var(--honey);border-radius:6px}
+.prog.m i{background:var(--red)}
+.go{background:var(--honey);color:#2a1a10;border:0;border-radius:12px;padding:8px 16px;min-height:44px;font-weight:800;margin-top:4px}
+.go:disabled{background:#5a4430;color:#a8957d;cursor:default}
+.feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.feat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--mut)}
+.feat b{display:block;color:var(--ink);font:600 15px/1.2 Fredoka,sans-serif}
+.feat.got{border-color:var(--honey)}
+.feat.got b{color:var(--honey)}
+.feat:not(.got){opacity:.55}
+#modal{position:fixed;inset:0;background:rgba(10,5,2,.7);display:grid;place-items:center;padding:16px;z-index:9}
+#modal[hidden]{display:none}
+#modal .box{background:var(--soil2);border:2px solid var(--honey);border-radius:18px;padding:18px 20px;max-width:440px;width:100%;max-height:90vh;overflow:auto}
+#modal h2{font:700 26px/1.1 Fredoka,sans-serif;margin:0 0 8px;color:var(--honey)}
+#modal p{margin:6px 0}
+#modal textarea{width:100%;min-height:90px;font:14px/1.4 ui-monospace,monospace;background:#1a0f08;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btns button{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 16px;min-height:44px;font-weight:800}
+.btns button.pri{background:var(--honey);color:#2a1a10;border-color:var(--honey)}
+.btns button.dang{background:#7a2414;border-color:var(--red)}
+.note{font-size:13px;color:var(--mut)}
+.rv{background:#26170c;border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.rvh small{display:block;color:var(--mut);font-size:12.5px}
+.spy{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 10px;min-height:36px;font-size:13px;font-weight:700;width:100%}
+.spy:disabled{opacity:.5;cursor:default}
+@media(max-width:820px){
+ body{height:auto;display:block}
+ main{grid-template-columns:minmax(0,1fr)}
+ #stage{height:52vh;min-height:320px}
+ #panel{border-left:0;border-top:2px solid var(--line);overflow:visible}
+ #list{overflow:visible}
+ h1{font-size:28px}
+ .chip b{font-size:17px}.chip.big b{font-size:21px}
+ #res{justify-content:flex-start}
+}
+@media(prefers-reduced-motion:reduce){.toast{animation:none}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Crumb Empire<small>From one ant queen to the whole planet</small></h1>
+ <div id="res">
+  <div class="chip big"><b id="rC">0</b><span id="rCs">0 crumbs a second</span></div>
+  <div class="chip"><b id="rM">0</b><span>might</span></div>
+  <div class="chip" id="qcChip" hidden><b id="rQ">0</b><span>quantum crumbs</span></div>
+ </div>
+ <button id="gear" aria-label="Save and settings">Save</button>
+</header>
+<main>
+ <section id="stage">
+  <canvas id="cv" tabindex="0" aria-label="Your ant colony. Tap to gather crumbs."></canvas>
+  <div id="hud"></div>
+  <div id="toasts" aria-live="polite"></div>
+ </section>
+ <aside id="panel">
+  <nav id="tabs" role="tablist">
+   <button data-tab="recruit" role="tab">Recruit</button>
+   <button data-tab="upgrades" role="tab">Upgrades</button>
+   <button data-tab="conquer" role="tab">Conquer</button>
+   <button data-tab="science" role="tab">Science</button>
+   <button data-tab="feats" role="tab">Feats</button>
+  </nav>
+  <div id="list"></div>
+ </aside>
+</main>
+<div id="modal" hidden><div class="box" role="dialog" aria-modal="true"><div id="mbody"></div><div class="btns" id="mbtns"></div></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const KEY='crumb-empire-v1';
+const now=()=>Date.now();
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- data ---------- */
+const R=[
+ {id:'worker',name:'Worker ant',pl:'Worker ants',e:'',cost:15,cps:.3,might:0,st:0,sz:0,d:'Lifts 50 times its body weight. Mostly crumbs.'},
+ {id:'soldier',name:'Soldier ant',pl:'Soldier ants',e:'',cost:110,cps:1,might:1,st:0,sz:0,d:'Big head. Bigger attitude. Adds might.'},
+ {id:'ladybug',name:'Ladybug',pl:'Ladybugs',e:'🐞',cost:700,cps:6,might:0,st:0,sz:18,fly:1,d:'Polka-dot PR team. Everyone trusts a ladybug.'},
+ {id:'hopper',name:'Grasshopper',pl:'Grasshoppers',e:'🦗',cost:4500,cps:28,might:0,st:1,sz:22,d:'Hops whole crops straight into the nest.'},
+ {id:'spider',name:'Spider',pl:'Spiders',e:'🕷️',cost:22000,cps:110,might:3,st:1,sz:22,d:'Eight legs, eight jobs. Knits crumb nets.'},
+ {id:'frog',name:'Frog',pl:'Frogs',e:'🐸',cost:120000,cps:480,might:6,st:1,sz:26,d:'Was hired to eat bugs. Joined the union instead.'},
+ {id:'squirrel',name:'Squirrel',pl:'Squirrels',e:'🐿️',cost:800000,cps:2400,might:0,st:2,sz:28,d:'Hides crumbs, forgets where, finds more crumbs.'},
+ {id:'raccoon',name:'Raccoon',pl:'Raccoons',e:'🦝',cost:5e6,cps:12500,might:12,st:2,sz:30,d:'Trash panda logistics. Opens any bin.'},
+ {id:'pigeon',name:'Pigeon',pl:'Pigeons',e:'🕊️',cost:3.2e7,cps:65000,might:0,st:2,sz:26,fly:1,d:'Air mail. The mail is crumbs.'},
+ {id:'goat',name:'Goat',pl:'Goats',e:'🐐',cost:2.2e8,cps:340000,might:25,st:3,sz:34,d:'Eats the paperwork. Problem solved.'},
+ {id:'cow',name:'Cow',pl:'Cows',e:'🐄',cost:1.6e9,cps:1.9e6,might:0,st:3,sz:40,d:'Handles all moo-ving operations.'},
+ {id:'bear',name:'Bear',pl:'Bears',e:'🐻',cost:1.3e10,cps:1.1e7,might:80,st:4,sz:42,d:'Head of security. Paid in honey.'},
+ {id:'bison',name:'Bison',pl:'Bison',e:'🦬',cost:1.1e11,cps:6.5e7,might:150,st:4,sz:44,d:'Nobody says no to the bison.'},
+ {id:'eagle',name:'Eagle',pl:'Eagles',e:'🦅',cost:9e11,cps:4e8,might:300,st:5,sz:36,fly:1,d:'Very majestic. Delivers crumbs at 100 mph.'},
+ {id:'elephant',name:'Elephant',pl:'Elephants',e:'🐘',cost:8e12,cps:2.6e9,might:3500,st:5,sz:56,d:'Never forgets a crumb. Or a grudge.'},
+ {id:'whale',name:'Blue whale',pl:'Blue whales',e:'🐋',cost:8e13,cps:1.8e10,might:0,st:6,sz:62,d:'Runs the ocean division from a kiddie pool.'},
+ {id:'trex',name:'Cloned T-rex',pl:'Cloned T-rexes',e:'🦖',cost:9e14,cps:1.3e11,might:60000,st:6,sz:66,d:'Ant scientists made one. Then 40 more. Oops.'}
+];
+const RI={};R.forEach(r=>RI[r.id]=r);
+const TIER=[10,25,50,100,200];
+const TCOST=[12,90,900,12000,250000];
+const TSUF=['bootcamp','with tiny hats','on energy drinks','II: The Sequel','deluxe edition'];
+
+const STAGES=[
+ {name:'The ant hill',where:'Behind the garden shed',cost:0,might:0,line:'You are one ant queen in a tiny hole. Tap to gather crumbs.'},
+ {name:"McDougal's farm",where:'Barn, cows, one very nervous farmer',cost:25000,might:20,line:'The cows have agreed to our terms.'},
+ {name:'Crumbleton',where:'A small town with a big bakery',cost:6e6,might:220,line:'The mayor now wears an ant costume to work.'},
+ {name:'Picnic County',where:'Thousands of unguarded picnics',cost:6e9,might:2500,line:'The county fair is now the Ant Fair.'},
+ {name:'East Antsylvania',where:'A whole state, mountains included',cost:6e12,might:30000,line:'The state bird is now an ant with wings glued on.'},
+ {name:'The United Hills',where:'Coast to coast, sea to shining crumb',cost:6e15,might:4e5,line:'The national anthem is now just clicking.'},
+ {name:'Planet Earth',where:'The whole thing. The moon is next.',cost:6e18,might:6e6,line:'Earth is now Ant Earth. The moon is nervous.'}
+];
+
+const UNIVERSES=[
+ {name:'The prime universe',d:'Normal. Boring. Full of crumbs.',m:{}},
+ {name:'The cheese dimension',d:'Everything is cheese. Crumbs +50%.',m:{cps:1.5}},
+ {name:'Big ant universe',d:'Ants are the size of houses. Taps x5.',m:{tap:5}},
+ {name:'Zero gravity universe',d:'Golden crumbs float by twice as often.',m:{gold:2}},
+ {name:'Upside-down universe',d:'Obstacles fall up, so they show up half as often.',m:{obs:.5}},
+ {name:'Pizza dimension',d:'Every recruit is 15% cheaper.',m:{cheap:.85}},
+ {name:'Universe where bugs rule',d:'Crumbs +100%. Humans live in anthills.',m:{cps:2}}
+];
+const uni=n=>{if(n<=UNIVERSES.length)return UNIVERSES[n-1];const b=UNIVERSES[1+((n-2)%(UNIVERSES.length-1))];return {name:'Universe #'+n+': '+b.name.replace(/^The |^/,''),d:b.d+' Also everyone hums.',m:b.m};};
+
+const SPECIAL=[
+ {id:'m1',name:'Royal mandibles',d:'Taps gather twice as much.',cost:80,req:s=>s.taps>=12},
+ {id:'m2',name:'Queen does pushups',d:'Taps gather twice as much.',cost:2500,req:s=>s.taps>=120},
+ {id:'m3',name:'Fan club',d:'Each tap also gathers 3% of your crumbs per second.',cost:60000,req:s=>s.taps>=350},
+ {id:'m4',name:'Royal megaphone',d:'Each tap gathers another 6% of crumbs per second.',cost:5e8,req:s=>s.ups.m3&&s.stage>=2},
+ {id:'m5',name:'Golden mandibles',d:'Taps gather 10 times as much.',cost:5e11,req:s=>s.ups.m4&&s.stage>=4},
+ {id:'g1',name:'Crumb nose',d:'Golden crumbs show up twice as often.',cost:30000,req:s=>s.seeds>=3},
+ {id:'g2',name:'Sugar rush training',d:'Golden crumb frenzies last twice as long.',cost:4e7,req:s=>s.seeds>=10},
+ {id:'o1',name:'Tiny sandbags',d:'Floods and sprays wear off twice as fast.',cost:15000,req:s=>s.obsSeen.flood||s.obsSeen.duster},
+ {id:'o2',name:'Bouncer training',d:'All might doubled.',cost:2e5,req:s=>s.wins>=2},
+ {id:'o3',name:'Ant lawyers',d:'Obstacles cost you half as much when they win.',cost:3e7,req:s=>s.losses>=2},
+ {id:'o4',name:'Moat around the hill',d:'All might doubled again.',cost:2e10,req:s=>s.wins>=12},
+ {id:'c1',name:'Team spirit',d:'+1% crumbs for every 10 recruits you own.',cost:2e6,req:s=>pop(s)>=100},
+ {id:'c2',name:'Ant marching band',d:'All crumbs +50%.',cost:4e9,req:s=>s.stage>=3},
+ {id:'c3',name:'Crumb futures market',d:'All crumbs doubled.',cost:6e13,req:s=>s.stage>=5}
+];
+for(const r of R)TIER.forEach((t,i)=>SPECIAL.push({id:r.id+i,name:r.pl+' '+TSUF[i],d:r.pl+' are twice as good.',cost:r.cost*TCOST[i],req:s=>s.own[r.id]>=t,rec:r.id}));
+const UP={};SPECIAL.forEach(u=>UP[u.id]=u);
+
+const PERKS=[
+ {id:'clone',name:'Clone vats',d:'Start every universe with 25 worker ants.',cost:2},
+ {id:'portal',name:'Portal memory',d:"Start every universe with McDougal's farm already yours.",cost:4},
+ {id:'naps',name:'Long naps',d:'The colony keeps working for 24 hours while you are away.',cost:3},
+ {id:'robo',name:'Robo-tapper',d:'A little robot taps 5 times a second for you.',cost:6},
+ {id:'coats',name:'Tiny lab coats',d:'Every recruit costs 10% less.',cost:8},
+ {id:'weather',name:'Weather machine',d:'Obstacles show up half as often.',cost:10},
+ {id:'magnet',name:'Crumb magnet',d:'Golden crumbs show up twice as often.',cost:10},
+ {id:'brain',name:'Hive brain',d:'Each quantum crumb gives +8% instead of +5%.',cost:25}
+];
+
+/* obstacles: kind swarm (tap the invaders), boss (tap it enough times), blight (tap the cause to clear it) */
+const OBS=[
+ {id:'raid',st:0,kind:'swarm',name:'Red ant raid',e:'red',txt:'Red ants from the next hill want your crumbs. Tap them!'},
+ {id:'hedgehog',st:0,kind:'boss',name:'Hungry hedgehog',e:'🦔',txt:'A hedgehog is snacking on your workers. Tap it until it waddles off!'},
+ {id:'flood',st:0,kind:'blight',name:'Flash flood',e:'💧',txt:'Rain is flooding the tunnels. Crumbs are halved. Tap the puddle to bail!'},
+ {id:'boot',st:1,kind:'boss',name:"Farmer McDougal's boot",e:'🥾',txt:'A giant boot is hovering over the hill. Tickle it away!'},
+ {id:'chickens',st:1,kind:'swarm',name:'Chicken stampede',e:'🐔',txt:'Chickens think your ants are snacks. Tap them!'},
+ {id:'duster',st:1,kind:'blight',name:'Crop duster',e:'🌫️',txt:'Bug spray cloud! Crumbs are halved. Tap the cloud to blow it away.'},
+ {id:'van',st:2,kind:'boss',name:'Exterminator van',e:'🚐',txt:'An exterminator parked on the lawn. Tap to let the air out of the tires!'},
+ {id:'kid',st:2,kind:'boss',name:'Kid with a magnifying glass',e:'🧒',txt:'A kid found a magnifying glass. Tap to distract them with a cartoon!'},
+ {id:'wasps',st:2,kind:'swarm',name:'Wasp gang',e:'🐝',txt:'The wasp gang wants protection money. Tap them!'},
+ {id:'forms',st:3,kind:'blight',name:'Health inspector',e:'📋',txt:'Paperwork! Crumbs are halved until you stamp every form.'},
+ {id:'tornado',st:3,kind:'boss',name:'Tornado',e:'🌪️',txt:'A tornado is heading for the picnic. Tap it to blow it back!'},
+ {id:'cowboys',st:3,kind:'swarm',name:'Rodeo round-up',e:'🤠',txt:'Cowboys are trying to lasso your cows. Tap them!'},
+ {id:'act',st:4,kind:'blight',name:'The No Ants Act',e:'📜',txt:'Lawmakers banned crumbs. Crumbs are halved. Tap the bill to veto it!'},
+ {id:'truck',st:4,kind:'boss',name:'Monster truck rally',e:'🛻',txt:'A monster truck wants to jump the hill. Tap to deflate it!'},
+ {id:'beetles',st:4,kind:'swarm',name:'Beetle biker gang',e:'🪲',txt:'The beetle bikers are crashing the party. Tap them!'},
+ {id:'news',st:5,kind:'blight',name:'Breaking news',e:'📺',txt:'Ant panic on every channel. Tap the TV to change the channel!'},
+ {id:'robot',st:5,kind:'boss',name:'Giant robot',e:'🤖',txt:'A giant anti-ant robot! Tap its off switch!'},
+ {id:'guard',st:5,kind:'swarm',name:'Bug spray brigade',e:'🧑‍🚒',txt:'The bug spray brigade is marching in. Tap them!'},
+ {id:'asteroid',st:6,kind:'boss',name:'Incoming asteroid',e:'☄️',txt:'An asteroid is heading for the hill! Tap it to bonk it away!'},
+ {id:'aliens',st:6,kind:'swarm',name:'Alien ant invasion',e:'👽',txt:'Ants from space want our planet. Tap them!'},
+ {id:'volcano',st:6,kind:'blight',name:'Volcano tantrum',e:'🌋',txt:'Ash everywhere. Crumbs are halved. Tap the volcano to calm it down!'}
+];
+
+const FEATS=[
+ ['t1','First crumb','Tap once.',s=>s.taps>=1],
+ ['t2','Busy mandibles','Tap 500 times.',s=>s.taps>=500],
+ ['t3','Finger of iron','Tap 5,000 times.',s=>s.taps>=5000],
+ ['p1','Not alone anymore','Recruit your first worker.',s=>s.own.worker>=1],
+ ['p2','A real colony','Own 50 recruits.',s=>pop(s)>=50],
+ ['p3','Zoo management','Own 300 recruits.',s=>pop(s)>=300],
+ ['p4','Noah would be proud','Own 1,000 recruits.',s=>pop(s)>=1000],
+ ['b1','First animal friend','Recruit a frog.',s=>s.own.frog>=1],
+ ['b2','Jurassic ant park','Recruit a cloned T-rex.',s=>s.own.trex>=1],
+ ['c1','Pocket change','Gather 1,000 crumbs in all.',s=>s.life>=1e3],
+ ['c2','Crumb millionaire','Gather 1 million crumbs in all.',s=>s.life>=1e6],
+ ['c3','Crumb billionaire','Gather 1 billion crumbs in all.',s=>s.life>=1e9],
+ ['c4','Too many crumbs','Gather 1 trillion crumbs in all.',s=>s.life>=1e12],
+ ['s1','Sweet stream','Make 100 crumbs a second.',(s,r)=>r.cps>=100],
+ ['s2','Crumb river','Make 1 million crumbs a second.',(s,r)=>r.cps>=1e6],
+ ['g1','Lucky crumb','Grab a golden crumb.',s=>s.seeds>=1],
+ ['g2','Crumb hoarder','Grab 25 golden crumbs.',s=>s.seeds>=25],
+ ['w1','Not today','Beat an obstacle.',s=>s.wins>=1],
+ ['w2','Unbothered','Beat 25 obstacles.',s=>s.wins>=25],
+ ['l1','Character building','Lose to an obstacle.',s=>s.losses>=1],
+ ['k1','Farm owner','Take over the farm.',s=>s.best>=1],
+ ['k2','Town mascot','Take over the town.',s=>s.best>=2],
+ ['k3','Big in the county','Take over the county.',s=>s.best>=3],
+ ['k4','State of the ant','Take over the state.',s=>s.best>=4],
+ ['k5','Ant nation','Take over the country.',s=>s.best>=5],
+ ['k6','World domination','Take over the planet.',s=>s.best>=6],
+ ['u1','Wrong universe','Jump to another universe.',s=>s.universe>=2],
+ ['u2','Multiverse tourist','Reach universe 5.',s=>s.universe>=5],
+ ['r1','Rivalry','Beat a rival queen in a showdown.',s=>Object.keys(s.court||{}).length>=1],
+ ['r2','Full court','Have all three rival queens in your court at once.',s=>Object.keys(s.court||{}).length>=3]
+];
+
+const RIVALS=[
+ {id:'blaze',q:'Queen Blaze',crew:'Fire Ants',col:'#ff4a1c',sp:.9,style:'Their raids steal twice as many crumbs.',
+  t:['Cute little hill. Shame if it got toasty.','Smell that? That is your next place, roasting.','Hot take: this place is mine now.'],
+  join:'Queen Blaze joins your court as Head of Barbecue.'},
+ {id:'sugar',q:'Don Sucrose',crew:'Sugar Ant Cartel',col:'#d98cff',sp:1.1,style:'Their raids bribe away some of your workers.',
+  t:['Everybody has a price. Even your ants.','Your workers love my candy. Just saying.','This place belongs to the cartel now. Capisce?'],
+  join:'Don Sucrose joins your court as Minister of Snacks.'},
+ {id:'timber',q:'Big Timber',crew:'Carpenter Gang',col:'#4a4a5a',sp:1.3,style:'Their raids bring twice as many ants.',
+  t:['We chew through wood. Your walls are softer.','Knock knock. Who is there? Your new landlord.','Nailed it. This place is ours.'],
+  join:'Big Timber joins your court as Royal Carpenter.'}
+];
+const RACE=[0,8,16,26,38,52,70]; /* minutes a normal rival needs to take each place */
+const RV=id=>RIVALS.find(r=>r.id===id);
+/* ---------- state ---------- */
+const fresh=()=>({v:1,crumbs:0,total:0,life:0,taps:0,own:Object.fromEntries(R.map(r=>[r.id,0])),ups:{},stage:0,best:0,qc:0,qcSpent:0,perks:{},feats:{},universe:1,last:now(),seeds:0,wins:0,losses:0,obsSeen:{},fx:{kind:'',until:0},nextSeed:now()+rnd(40,80)*1000,nextOb:now()+150000,mode:1,tab:'recruit',rv:Object.fromEntries(RIVALS.map(r=>[r.id,{p:0,tt:0,spy:0,beat:0}])),held:{},court:{}});
+let S=fresh();
+const pop=s=>R.reduce((a,r)=>a+s.own[r.id],0);
+const tierMult=(s,id)=>{let m=1;for(let i=0;i<5;i++)if(s.ups[id+i])m*=2;return m;};
+const um=()=>uni(S.universe).m;
+let OB=null; /* active obstacle */
+
+function rates(s,offline){
+ const t=now();
+ const q=1+(s.perks.brain?.08:.05)*s.qc;
+ const f=1+.01*Object.keys(s.feats).length;
+ let g=q*f*Math.pow(1.25,s.stage)*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
+ let base=0,might=0;
+ for(const r of R){const n=s.own[r.id];if(!n)continue;const tm=tierMult(s,r.id);base+=n*r.cps*tm;might+=n*r.might*tm;}
+ might*=(s.ups.o2?2:1)*(s.ups.o4?2:1);
+ let cps=base*g;
+ if(!offline){
+  if(OB&&OB.kind==='blight'&&!OB.done)cps*=.5;
+  if(s.fx.kind==='rush'&&t<s.fx.until)cps*=7;
+ }
+ let tap=(1*(s.ups.m1?2:1)*(s.ups.m2?2:1)*(s.ups.m5?10:1)*q*(um().tap||1))+base*g*((s.ups.m3?.03:0)+(s.ups.m4?.06:0));
+ if(!offline&&s.fx.kind==='frenzy'&&t<s.fx.until)tap*=15;
+ return {cps,tap,might,g};
+}
+const cheap=()=>(S.perks.coats?.9:1)*(um().cheap||1);
+function costOf(r,n){const o=S.own[r.id];return r.cost*cheap()*Math.pow(1.15,o)*(Math.pow(1.15,n)-1)/.15;}
+function maxN(r){let n=0,c=0;const o=S.own[r.id];while(n<1000){const x=r.cost*cheap()*Math.pow(1.15,o+n);if(c+x>S.crumbs)break;c+=x;n++;}return n;}
+const unlocked=r=>r.st<=S.stage;
+
+/* ---------- formatting ---------- */
+const SUF=['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'];
+function fmt(n){if(!isFinite(n))return '∞';if(n<1000)return n<10&&n%1?n.toFixed(1):Math.floor(n).toLocaleString('en-US');let i=0;while(n>=1000&&i<SUF.length-1){n/=1000;i++;}return (n<10?n.toFixed(2):n<100?n.toFixed(1):Math.floor(n))+SUF[i];}
+const secs=ms=>Math.max(0,Math.ceil(ms/1000))+'s';
+
+/* ---------- toasts & modal ---------- */
+function toast(html,bad){const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.innerHTML=html;$('toasts').prepend(d);setTimeout(()=>d.remove(),5200);while($('toasts').children.length>4)$('toasts').lastChild.remove();}
+function modal(html,btns){$('mbody').innerHTML=html;$('mbtns').innerHTML='';for(const b of btns){const e=document.createElement('button');e.textContent=b.label;if(b.cls)e.className=b.cls;e.onclick=()=>{if(b.fn&&b.fn()===false)return;$('modal').hidden=true;};$('mbtns').append(e);}$('modal').hidden=false;$('mbtns').firstChild?.focus();}
+
+/* ---------- core actions ---------- */
+function earn(x){S.crumbs+=x;S.total+=x;S.life+=x;}
+const floaters=[],ripples=[];
+function tap(px,py){
+ const r=rates(S);earn(r.tap);S.taps++;
+ floaters.push({x:px,y:py,t:'+'+fmt(r.tap),b:performance.now()});
+ ripples.push({x:px,y:py,b:performance.now()});
+ if(floaters.length>30)floaters.shift();
+}
+function buy(id){
+ const r=RI[id];if(!unlocked(r))return;
+ let n=S.mode==='max'?maxN(r):S.mode;if(n<1)return;
+ const c=costOf(r,n);if(c>S.crumbs)return;
+ S.crumbs-=c;S.own[id]+=n;
+ if(S.own[id]===n)toast('<b>'+esc(r.name)+'</b> joined the colony! '+esc(r.d));
+ syncSprites();
+}
+function buyUp(id){const u=UP[id];if(!u||S.ups[id]||!u.req(S)||S.crumbs<u.cost)return;S.crumbs-=u.cost;S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
+const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(S.held[S.stage+1]?1.4:1):0;};
+function conquer(){
+ const nx=STAGES[S.stage+1];if(!nx)return;const r=rates(S);
+ if(S.crumbs<nx.cost||r.might<needMight())return;
+ const holder=S.held[S.stage+1];
+ S.crumbs-=nx.cost;S.stage++;S.best=Math.max(S.best,S.stage);delete S.held[S.stage];
+ for(const x of RIVALS){S.rv[x.id].p=0;S.rv[x.id].tt=0;}
+ let extra='';
+ if(holder){const rv=RV(holder),first=!S.court[holder];S.court[holder]=1;S.rv[holder].beat++;
+  extra='<p><b>Showdown won!</b> You chased '+esc(rv.q)+"'s "+esc(rv.crew)+' out. '+(first?esc(rv.join)+' All crumbs +10%.':'She swore revenge and is already racing for the next place.')+'</p>';}
+ modal('<h2>You took over '+esc(nx.name)+'!</h2>'+extra+'<p>'+esc(nx.line)+'</p><p>All crumbs +25%. New recruits and new trouble are waiting.</p>',[{label:'Onward',cls:'pri'}]);
+ buildBg();syncSprites();
+}
+function rivalTick(dt){
+ const nx=S.stage+1;if(nx>6||pop(S)<5||S.held[nx])return;
+ for(const r of RIVALS){const v=S.rv[r.id];v.p+=dt/(RACE[nx]*60*r.sp);
+  const lv=v.p>=.66?2:v.p>=.33?1:0;if(lv>v.tt){v.tt=lv;taunt(r,r.t[lv-1]);}
+  if(v.p>=1){v.p=1;S.held[nx]=r.id;taunt(r,r.t[2]);toast('<b>'+esc(r.q)+'</b> took '+esc(STAGES[nx].name)+' first! Crumbs are down 10% until you win it back in the Conquer tab.',true);lastRender='';break;}
+ }
+}
+function taunt(r,line){toast('<b style="color:'+r.col+'">'+esc(r.q)+':</b> “'+esc(line)+'”');}
+const spyCost=()=>Math.max(50,(STAGES[S.stage+1]||STAGES[6]).cost*.03);
+function spy(id){const v=S.rv[id],c=spyCost();if(!v||S.held[S.stage+1]||now()<v.spy||S.crumbs<c||v.p<=0)return;S.crumbs-=c;v.p=Math.max(0,v.p-.25);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.spy=now()+45000;
+ toast('Your spies swapped '+esc(RV(id).q)+"'s map for a pizza menu. They lost ground!");}
+function qcGain(){return Math.max(0,Math.floor(Math.cbrt(S.life/1e12))-S.qc);}
+function jump(){
+ const g=qcGain();if(S.stage<6||g<1)return;
+ const next=uni(S.universe+1);
+ modal('<h2>Open the portal?</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p><p>You start over as a lone queen there, and keep your feats, science perks and <b>'+g+' new quantum crumbs</b> (each one +'+(S.perks.brain?8:5)+'% to everything, forever).</p>',[
+  {label:'Jump!',cls:'pri',fn:()=>{
+   const keep={qc:S.qc+g,qcSpent:S.qcSpent,perks:S.perks,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab};
+   S=Object.assign(fresh(),keep);startPerks();OB=null;flyers.length=0;
+   for(let i=0;i<26;i++)flyers.push({x:.3+rnd(-.03,.03),y:GY-.08,vx:rnd(-.12,.12),vy:rnd(-.35,-.15),b:performance.now()});
+   buildBg();syncSprites();save();
+   toast('Welcome to <b>'+esc(uni(S.universe).name)+'</b>. '+esc(uni(S.universe).d));
+  }},{label:'Not yet'}]);
+}
+function startPerks(){if(S.perks.clone)S.own.worker=Math.max(S.own.worker,25);if(S.perks.portal&&S.stage<1)S.stage=1;}
+function buyPerk(id){const p=PERKS.find(x=>x.id===id);if(!p||S.perks[id]||S.qc-S.qcSpent<p.cost)return;S.qcSpent+=p.cost;S.perks[id]=1;startPerks();buildBg();syncSprites();toast('Science perk: <b>'+esc(p.name)+'</b>');}
+
+/* ---------- obstacles ---------- */
+function obPower(){return Math.max(3,STAGES[S.stage].might||3)*rnd(.8,1.6)*(S.stage===0?1:1.2);}
+function spawnOb(){
+ const pool=OBS.filter(o=>o.st<=S.stage);const cur=pool.filter(o=>o.st===S.stage);
+ const list=Math.random()<.65&&cur.length?cur:pool;const o=list[Math.floor(Math.random()*list.length)];
+ const t=now();
+ OB={...o,start:t,power:obPower(),done:false};
+ const r=rates(S);
+ if(o.kind==='swarm'){OB.until=t+22000;OB.foes=[];const n=Math.round(rnd(8,13));for(let i=0;i<n;i++)OB.foes.push({x:1.0+i*.025+rnd(0,.02),y:GY+rnd(-.012,.006),hp:1,ph:Math.random()*6,dead:0});OB.kills=0;}
+ if(o.kind==='boss'){OB.until=t+15000;OB.need=Math.max(6,Math.round(26*(1-clamp(r.might/OB.power,0,.75))));OB.hits=0;OB.x=o.id==='boot'||o.id==='asteroid'?.3:.68;OB.y=o.id==='boot'?GY-.24:o.id==='asteroid'?.24:GY-.06;}
+ if(o.kind==='blight'){OB.until=t+(S.ups.o1?25000:50000);OB.need=14;OB.hits=0;OB.x=o.id==='flood'?.2:o.id==='duster'?.3:.66;OB.y=o.id==='flood'?.8:o.id==='duster'?GY-.2:GY-.07;}
+ if(o.id==='raid'){const rv=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[Math.random()<.6?0:Math.floor(Math.random()*3)];OB.rival=rv.id;OB.name=rv.crew+' raid';OB.txt=rv.q+"'s "+rv.crew+' are raiding your hill. Tap them!';
+  if(rv.id==='timber'){const n=OB.foes.length;for(let i=0;i<n;i++)OB.foes.push({x:1.0+(n+i)*.02+rnd(0,.02),y:GY+rnd(-.012,.006),hp:1,ph:Math.random()*6,dead:0});}}
+ S.obsSeen[o.id]=1;
+ if(o.kind!=='blight'&&r.might>=OB.power*1.6){OB.auto=t+2500;toast('<b>'+esc(OB.name)+'!</b> Your bouncers have it handled.');}
+ else toast('<b>'+esc(OB.name)+'!</b> '+esc(OB.txt),true);
+}
+function endOb(win,msg){
+ if(!OB)return;const r=rates(S,true);
+ if(win){S.wins++;const reward=Math.max(r.cps*25,rates(S).tap*20,30);earn(reward);toast('<b>'+esc(OB.name)+'</b> beaten! You found '+fmt(reward)+' crumbs in the mess.');}
+ else{S.losses++;let loss=0;const half=S.ups.o3?.5:1;
+  if(OB.kind==='swarm'){const left=OB.foes.filter(f=>!f.dead).length;const fire=OB.rival==='blaze'?2:1;loss=S.crumbs*Math.min(.35*fire,left*.03*fire)*half;
+   if(OB.rival==='sugar'){const w=Math.floor(S.own.worker*.1*half);if(w){S.own.worker-=w;syncSprites();msg=w+' workers took the candy bribe.';}}}
+  else{loss=S.crumbs*.2*half;const w=Math.floor(S.own.worker*.1*half);S.own.worker-=w;if(w)syncSprites();}
+  S.crumbs-=loss;toast('<b>'+esc(OB.name)+'</b> got away with '+fmt(loss)+' crumbs. '+esc(msg||'Ouch.'),true);}
+ OB.done=true;OB.endAt=now();
+ const f=(S.perks.weather?2:1)/(um().obs||1);
+ S.nextOb=now()+rnd(70,150)*1000*f;
+}
+function obTick(dt){
+ const t=now();
+ if(!OB){if(t>S.nextOb&&pop(S)>=4)spawnOb();return;}
+ if(OB.done){if(t-OB.endAt>1200)OB=null;return;}
+ if(OB.auto&&t>OB.auto){if(OB.foes)OB.foes.forEach(f=>f.dead=f.dead||t);endOb(true);return;}
+ if(OB.kind==='swarm'){
+  const r=rates(S);const rate=.25+1.4*r.might/OB.power;OB.kAcc=(OB.kAcc||0)+rate*dt;
+  const live=OB.foes.filter(f=>!f.dead);
+  while(OB.kAcc>=1&&live.length){OB.kAcc--;const f=live.sort((a,b)=>a.x-b.x).shift();f.dead=t;}
+  const sp=.06;for(const f of OB.foes)if(!f.dead)f.x=Math.max(.36,f.x-sp*dt);
+  const remain=OB.foes.filter(f=>!f.dead);
+  if(!remain.length)endOb(true);
+  else if(remain.every(f=>f.x<=.36)||t>OB.until)endOb(false,'They hauled it off over the hill.');
+ }else if(OB.kind==='boss'){if(t>OB.until)endOb(false,OB.id==='hedgehog'?'It also ate some workers.':'Some workers got squished.');}
+ else if(t>OB.until){OB.done=true;OB.endAt=t;S.nextOb=t+rnd(70,150)*1000*((S.perks.weather?2:1)/(um().obs||1));toast('The '+esc(OB.name.toLowerCase())+' wore off.');}
+}
+function hitOb(px,py){
+ if(!OB||OB.done)return false;
+ if(OB.kind==='swarm'){let best=null,bd=1e9;for(const f of OB.foes){if(f.dead)continue;const d=Math.hypot(f.x*W-px,f.y*H-py);if(d<bd){bd=d;best=f;}}
+  if(best&&bd<Math.max(30,W*.04)){best.dead=now();OB.kills++;floaters.push({x:px,y:py,t:'Bonk!',b:performance.now()});return true;}return false;}
+ const d=Math.hypot(OB.x*W-px,OB.y*H-py);
+ if(d<Math.max(48,W*.08)){OB.hits++;OB.shake=performance.now();floaters.push({x:px,y:py,t:OB.hits+'/'+OB.need,b:performance.now()});
+  if(OB.hits>=OB.need){if(OB.kind==='boss')endOb(true);else{OB.done=true;OB.endAt=now();S.wins++;S.nextOb=now()+rnd(70,150)*1000*((S.perks.weather?2:1)/(um().obs||1));toast('<b>'+esc(OB.name)+'</b> cleared! Back to full speed.');}}
+  return true;}
+ return false;
+}
+
+/* ---------- golden crumb ---------- */
+let SEED=null;
+function seedTick(){
+ const t=now();
+ if(!SEED&&t>S.nextSeed&&S.taps>=10){SEED={x:rnd(.48,.95),y:rnd(.1,GY-.06),b:t,until:t+12000};}
+ if(SEED&&t>SEED.until){SEED=null;schedSeed();}
+}
+function schedSeed(){const f=(S.ups.g1?2:1)*(S.perks.magnet?2:1)*(um().gold||1);S.nextSeed=now()+rnd(60,150)*1000/f;}
+function hitSeed(px,py){
+ if(!SEED)return false;if(Math.hypot(SEED.x*W-px,SEED.y*H-py)>Math.max(34,W*.045))return false;
+ const r=rates(S),k=Math.random(),dur=S.ups.g2?2:1;S.seeds++;
+ if(k<.45){const g=Math.max(r.cps*120,r.tap*60,50);earn(g);toast('<b>Golden crumb!</b> A crumb windfall: +'+fmt(g)+'.');}
+ else if(k<.8){S.fx={kind:'rush',until:now()+30000*dur};toast('<b>Golden crumb!</b> Sugar rush: crumbs x7 for '+30*dur+' seconds.');}
+ else{S.fx={kind:'frenzy',until:now()+15000*dur};toast('<b>Golden crumb!</b> Tap frenzy: taps x15 for '+15*dur+' seconds. Tap tap tap!');}
+ SEED=null;schedSeed();return true;
+}
+
+/* ---------- loop ---------- */
+let lastTick=now(),lastFeat=0;
+function tick(){
+ const t=now();let dt=(t-lastTick)/1000;lastTick=t;
+ if(dt>30){offline(dt);return;}
+ const r=rates(S);earn(r.cps*dt);
+ if(S.perks.robo)earn(r.tap*5*dt);
+ obTick(dt);seedTick();
+ rivalTick(dt);
+ if(t-lastFeat>1000){lastFeat=t;checkFeats(r);}
+ S.last=t;
+}
+function checkFeats(r){for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
+function offline(dt){
+ const cap=(8+(S.perks.naps?16:0))*3600;const use=Math.min(dt,cap);
+ const r=rates(S,true);const g=r.cps*use+(S.perks.robo?r.tap*5*use:0);
+ earn(g);S.last=now();lastTick=now();
+ if(S.nextOb<now())S.nextOb=now()+60000;if(S.nextSeed<now())schedSeed();
+ if(g>0&&use>60)modal('<h2>Welcome back, your majesty</h2><p>You were gone '+dur(dt)+'. The colony kept busy and gathered <b>'+fmt(g)+' crumbs</b>.</p>'+(dt>cap?'<p class="note">The colony only works '+(cap/3600)+' hours without you.</p>':''),[{label:'Nice',cls:'pri'}]);
+}
+function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':m?m+' min':Math.floor(s)+' s';}
+
+/* ---------- save ---------- */
+function save(){S.last=now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh();S=Object.assign(f,o);S.own=Object.assign(f.own,o.own||{});S.rv=Object.assign(f.rv,o.rv||{});S.held=o.held||{};S.court=o.court||{};return true;}
+function exportStr(){return btoa(unescape(encodeURIComponent(JSON.stringify(S))));}
+function settings(){
+ modal('<h2>Save and settings</h2><p class="note">Your game saves in this browser by itself every few seconds. Copy the save code below to move it to another device.</p><textarea id="sv" aria-label="Save code">'+esc(exportStr())+'</textarea><p class="note" id="svmsg"></p>',[
+  {label:'Copy code',cls:'pri',fn:()=>{const v=$('sv').value;navigator.clipboard?.writeText(v).then(()=>$('svmsg').textContent='Copied.',()=>{$('sv').select();$('svmsg').textContent='Select the code and copy it.';});return false;}},
+  {label:'Load code',fn:()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob($('sv').value.trim()))));if(!load(o))throw 0;OB=null;SEED=null;buildBg();syncSprites();save();lastRender='';toast('Save loaded.');}catch(e){$('svmsg').textContent="That code didn't work.";return false;}}},
+  {label:'Start over',cls:'dang',fn:()=>{modal('<h2>Start completely over?</h2><p>This wipes everything, including universes and science perks.</p>',[{label:'Wipe it',cls:'dang',fn:()=>{S=fresh();OB=null;SEED=null;buildBg();syncSprites();save();lastRender='';}},{label:'Keep my empire'}]);return false;}},
+  {label:'Close'}]);
+}
+
+/* ---------- panel ---------- */
+let lastRender='';
+const antSvg=(c,h)=>'<svg viewBox="0 0 44 44" aria-hidden="true"><g stroke="'+c+'" stroke-width="1.6" stroke-linecap="round"><path d="M18 20l-5-6M18 24l-6 5M22 21l0-8M22 23l0 8M26 21l5-6M26 23l5 6"/><path d="M32 18l5-6M33 19l7-2" stroke-width="1.2"/></g><g fill="'+c+'"><ellipse cx="13" cy="22" rx="7" ry="5"/><ellipse cx="22" cy="22" rx="4" ry="3"/><ellipse cx="'+(30+h)+'" cy="21" rx="'+(4+h)+'" ry="'+(3.6+h*.8)+'"/></g></svg>';
+const icon=r=>r.id==='worker'?antSvg('#c0602c',0):r.id==='soldier'?antSvg('#8e2e1c',2):r.e;
+function tabSig(){
+ const t=S.tab;
+ if(t==='recruit')return t+S.stage+S.mode;
+ if(t==='upgrades')return t+SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).map(u=>u.id).join()+Object.keys(S.ups).length;
+ if(t==='conquer')return t+S.stage+JSON.stringify(S.held)+Object.keys(S.court).length+(pop(S)>=5);
+ if(t==='science')return t+S.qc+S.qcSpent+S.stage+Object.keys(S.perks).length;
+ return t+Object.keys(S.feats).length;
+}
+function render(){
+ const hl=hillLv();if(hl!==lastHill){const nm=hillName();if(lastHill>=0&&nm!==lastHillName){toast('Your hill grew into a <b>'+esc(nm)+'</b>!');const e=E();floaters.push({x:e[0]*W,y:e[1]*H-20,t:'The hill grew!',b:performance.now()});}lastHill=hl;lastHillName=nm;syncSprites();}
+ const sig=tabSig();
+ if(sig!==lastRender){lastRender=sig;build();}
+ update();
+}
+function build(){
+ const L=$('list'),t=S.tab;let h='';
+ if(t==='recruit'){
+  h+='<div class="bar">Buy<button data-mode="1" class="'+(S.mode===1?'on':'')+'">x1</button><button data-mode="10" class="'+(S.mode===10?'on':'')+'">x10</button><button data-mode="max" class="'+(S.mode==='max'?'on':'')+'">Max</button></div>';
+  let shown=0;
+  for(const r of R){
+   if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+'</b><small>'+esc(r.d)+'</small><small data-rate></small><span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
+   else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Someone new</b><small>Take over '+esc(STAGES[r.st].name)+' to recruit them.</small></span><span></span></div>';}
+  }
+ }else if(t==='upgrades'){
+  const av=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).sort((a,b)=>a.cost-b.cost);
+  h+='<div class="bar">'+Object.keys(S.ups).length+' bought so far. New ones show up as the colony grows.</div>';
+  if(!av.length)h+='<p class="note">Nothing to buy right now. Tap more, recruit more, or get 10 of something.</p>';
+  for(const u of av){const r=u.rec?RI[u.rec]:null;h+='<button class="item" data-up="'+u.id+'"><span class="ic">'+(r?icon(r):'⭐')+'</span><span><b>'+esc(u.name)+'</b><small>'+esc(u.d)+'</small><span class="cost" data-cost></span></span><span></span></button>';}
+ }else if(t==='conquer'){
+  STAGES.forEach((st,i)=>{
+   const cls=i<S.stage?'done':i===S.stage?'now':'';
+   h+='<div class="stage '+cls+'"><h3>'+(i<=S.stage?'':'')+esc(st.name)+(i<S.stage?' (yours)':i===S.stage?' (you are here)':'')+'</h3><p>'+esc(st.where)+'</p>';
+   if(i===S.stage+1){const hd=S.held[i]?RV(S.held[i]):null;
+    if(hd)h+='<p style="color:'+hd.col+';font-weight:800">'+esc(hd.q)+"'s "+esc(hd.crew)+' got here first. Beat them in a showdown: you need 40% more might.</p>';
+    h+='<div class="note" data-cq></div><div class="prog"><i data-pc></i></div><div class="note" data-mq></div><div class="prog m"><i data-pm></i></div><button class="go" data-conquer>'+(hd?'Showdown: win it back':'Take it over')+'</button>';
+    if(!hd&&pop(S)>=5){h+='<div class="sec">The race for '+esc(st.name)+'</div>';
+     for(const r of RIVALS)h+='<div class="rv"><div class="rvh"><b style="color:'+r.col+'">'+esc(r.q)+'</b> <small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><button class="spy" data-spy="'+r.id+'"></button></div>';}
+    else if(!hd)h+='<p class="note">Rival colonies will start racing you once you have 5 recruits.</p>';}
+   h+='</div>';
+  });
+  const ct=Object.keys(S.court);if(ct.length)h+='<div class="sec">Your court</div>'+ct.map(id=>'<div class="feat got"><b>'+esc(RV(id).q)+'</b>'+esc(RV(id).join.replace(RV(id).q+' joins your court as ','').replace(/\.$/,''))+'. +10% crumbs.</div>').join('');
+  if(S.stage>=6)h+='<div class="stage now"><h3>The multiverse</h3><p>Your ant scientists built a portal. Jump to a new universe from the Science tab.</p></div>';
+ }else if(t==='science'){
+  const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
+  h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p><p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+(S.perks.brain?8:5)+'% to everything.</p>';
+  if(S.stage<6)h+='<p class="note">The ant scientists need the whole planet before they can build a portal. You are at '+esc(STAGES[S.stage].name)+'.</p>';
+  else h+='<p class="note" data-qc></p><button class="go" data-jump>Jump to a new universe</button>';
+  h+='</div><div class="sec">Science perks, bought with quantum crumbs, kept forever</div>';
+  for(const p of PERKS)h+='<button class="item" data-perk="'+p.id+'"><span class="ic">🧪</span><span><b>'+esc(p.name)+'</b><small>'+esc(p.d)+'</small><span class="cost" data-cost></span></span><span class="own">'+(S.perks[p.id]?'✓':'')+'</span></button>';
+ }else{
+  h+='<div class="bar">'+Object.keys(S.feats).length+' of '+FEATS.length+' feats. Each one gives +1% crumbs.</div><div class="feats">';
+  for(const[id,n,d]of FEATS)h+='<div class="feat'+(S.feats[id]?' got':'')+'"><b>'+esc(n)+'</b>'+esc(d)+'</div>';
+  h+='</div>';
+ }
+ L.innerHTML=h;
+ for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.tab===t);
+}
+function update(){
+ const r=rates(S);
+ $('rC').textContent=fmt(S.crumbs);$('rCs').textContent=fmt(r.cps)+' crumbs a second';$('rM').textContent=fmt(r.might);
+ $('qcChip').hidden=!S.qc;$('rQ').textContent=S.qc;
+ const L=$('list');
+ for(const el of L.querySelectorAll('[data-buy]')){
+  const rc=RI[el.dataset.buy];let n=S.mode==='max'?Math.max(1,maxN(rc)):S.mode;const c=costOf(rc,n);const ok=c<=S.crumbs;
+  el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=(n>1?'x'+n+' for ':'')+fmt(c)+' crumbs';ce.classList.toggle('no',!ok);
+  el.querySelector('[data-own]').textContent=S.own[rc.id];
+  const tm=tierMult(S,rc.id),each=rc.cps*tm*r.g;el.querySelector('[data-rate]').textContent=fmt(each)+' crumbs a second each'+(rc.might?', '+fmt(rc.might*tm*(S.ups.o2?2:1)*(S.ups.o4?2:1))+' might':'');
+ }
+ for(const el of L.querySelectorAll('[data-up]')){const u=UP[el.dataset.up];const ok=S.crumbs>=u.cost;el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=fmt(u.cost)+' crumbs';ce.classList.toggle('no',!ok);}
+ for(const el of L.querySelectorAll('[data-perk]')){const p=PERKS.find(x=>x.id===el.dataset.perk);const has=S.perks[p.id];const ok=!has&&S.qc-S.qcSpent>=p.cost;el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=has?'Owned':p.cost+' quantum crumbs';ce.classList.toggle('no',!has&&!ok);}
+ const nx=STAGES[S.stage+1];
+ if(nx&&L.querySelector('[data-conquer]')){
+  L.querySelector('[data-cq]').textContent='Crumbs: '+fmt(Math.min(S.crumbs,nx.cost))+' of '+fmt(nx.cost);
+  L.querySelector('[data-pc]').style.width=clamp(S.crumbs/nx.cost*100,0,100)+'%';
+  const nm=needMight();
+  L.querySelector('[data-mq]').textContent='Might: '+fmt(Math.min(r.might,nm))+' of '+fmt(nm)+' (soldiers, spiders, raccoons and other tough recruits)';
+  L.querySelector('[data-pm]').style.width=clamp(r.might/nm*100,0,100)+'%';
+  L.querySelector('[data-conquer]').disabled=!(S.crumbs>=nx.cost&&r.might>=nm);
+  for(const el of L.querySelectorAll('[data-rp]'))el.style.width=clamp(S.rv[el.dataset.rp].p*100,0,100)+'%';
+  for(const el of L.querySelectorAll('[data-spy]')){const v=S.rv[el.dataset.spy],c=spyCost(),cd=v.spy-now();el.textContent=cd>0?'Spies resting '+secs(cd):'Send spies ('+fmt(c)+' crumbs): set them back';el.disabled=cd>0||S.crumbs<c||v.p<=0;}
+ }
+ const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const nt=Math.pow(S.qc+Math.max(g,0)+1,3)*1e12;L.querySelector('[data-qc]').textContent=g>=1?'Jumping now earns '+g+' quantum crumbs.':'Gather '+fmt(nt)+' crumbs in all to earn your next quantum crumb.';}
+ const nxt=SPECIAL.some(u=>!S.ups[u.id]&&u.req(S)&&S.crumbs>=u.cost);
+ const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
+ const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.crumbs>=nx.cost&&r.might>=needMight();const ch='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==ch)cb.innerHTML=ch;
+ // hud
+ const tags=['<div class="tag">'+esc(STAGES[S.stage].name)+' · '+fmt(pop(S))+' recruits · '+esc(hillName())+'</div>'];
+ if(S.taps<8)tags.push('<div class="tag good">Tap the hill to gather crumbs</div>');
+ else if(S.own.worker<1&&S.crumbs>=15)tags.push('<div class="tag good">Recruit your first worker ant</div>');
+ if(S.fx.until>now())tags.push('<div class="tag good">'+(S.fx.kind==='rush'?'Sugar rush x7':'Tap frenzy x15')+' · '+secs(S.fx.until-now())+'</div>');
+ const hd=S.held[S.stage+1];if(hd)tags.push('<div class="tag warn">'+esc(RV(hd).q)+' holds '+esc(STAGES[S.stage+1].name)+' · crumbs -10%</div>');
+ else if(S.stage<6){const lead=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0];const lp=S.rv[lead.id].p;if(lp>=.5)tags.push('<div class="tag warn">'+esc(lead.q)+' is '+Math.floor(lp*100)+'% of the way to '+esc(STAGES[S.stage+1].name)+'</div>');}
+ if(OB&&!OB.done){const left=OB.kind==='swarm'?OB.foes.filter(f=>!f.dead).length+' left':OB.hits+'/'+OB.need+' taps';tags.push('<div class="tag warn">'+esc(OB.name)+' · '+left+' · '+secs(OB.until-now())+'</div>');}
+ const hh=tags.join('');if($('hud').innerHTML!==hh)$('hud').innerHTML=hh;
+}
+$('list').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.buy)buy(b.dataset.buy);
+ else if(b.dataset.up){buyUp(b.dataset.up);}
+ else if(b.dataset.mode){S.mode=b.dataset.mode==='max'?'max':+b.dataset.mode;}
+ else if('conquer' in b.dataset)conquer();
+ else if('jump' in b.dataset)jump();
+ else if(b.dataset.perk)buyPerk(b.dataset.perk);
+ else if(b.dataset.spy)spy(b.dataset.spy);
+ render();
+});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;render();});
+$('gear').addEventListener('click',settings);
+
+/* ---------- scene ---------- */
+let W=0,H=0,DPR=1,SC=1;const GY=.56;const bg=document.createElement('canvas');
+const hillLv=()=>Math.round((S.stage*.9+Math.log10(pop(S)+1)*1.5+Object.keys(S.ups).length*.04)*10)/10;
+const hillH=()=>clamp(.03+.011*hillLv(),.03,.2),hillW=()=>clamp(.065+.011*hillLv(),.065,.22);
+const HILLS=[[0,'Tiny hole'],[1,'Dirt pile'],[2,'Little mound'],[3,'Proper anthill'],[5,'Big mound'],[7,'Ant tower'],[9,'Dirt skyscraper'],[11,'Mount Crumb'],[13,'Mount Crumbmore']];
+const hillName=()=>{let n=HILLS[0][1];for(const[l,x]of HILLS)if(hillLv()>=l)n=x;return n;};
+let lastHill=-1,lastHillName='';
+const E=()=>[.3,GY-hillH()*.92];
+const NODES=[null,[.31,.64],[.27,.73],[.32,.83],[.29,.93]];
+const ROOMS=[
+ {id:'royal',name:'Royal suite',x:.43,y:.66,link:1,at:0},
+ {id:'nursery',name:'Nursery',x:.13,y:.69,link:1,at:0},
+ {id:'vault',name:'Crumb vault',x:.46,y:.79,link:2,at:8},
+ {id:'gym',name:'Soldier gym',x:.12,y:.83,link:3,at:30},
+ {id:'disco',name:'Disco',x:.48,y:.92,link:4,at:90},
+ {id:'spa',name:'Bug spa',x:.12,y:.95,link:4,at:250},
+ {id:'lab',name:'Science lab',x:.7,y:.78,link:2,at:-1}
+];
+const roomOn=rm=>rm.at===-1?S.stage>=5||S.universe>1:pop(S)>=rm.at;
+function rng(seed){return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};}
+function resize(){const b=cv.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=b.width;H=b.height;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);SC=clamp(Math.min(W/720,H/520),.7,1.5);buildBg();syncSprites();}
+let bgSig='';
+function roomR(rm){const rx=clamp(W*.075,30,80)*(rm.id==='royal'?1.1:1),ry=clamp(H*.038,13,30);return[rx,ry];}
+function buildBg(){
+ if(!W)return;bg.width=cv.width;bg.height=cv.height;const b=bg.getContext('2d');b.setTransform(DPR,0,0,DPR,0,0);
+ const gy=GY*H,R1=rng(11+S.stage);
+ // backdrop silhouettes
+ drawBackdrop(b,gy);
+ // ground
+ const g=b.createLinearGradient(0,gy,0,H);g.addColorStop(0,'#82552f');g.addColorStop(.3,'#5f3b20');g.addColorStop(1,'#2c1a0d');b.fillStyle=g;b.fillRect(0,gy,W,H-gy);
+ for(let i=0;i<4;i++){const y=gy+(H-gy)*(.22+i*.22);b.fillStyle='rgba(0,0,0,.08)';b.beginPath();b.moveTo(0,y);for(let x=0;x<=W+20;x+=W/10)b.lineTo(x,y+Math.sin(x*.012+i*2)*7);b.lineTo(W,y+22);b.lineTo(0,y+22);b.fill();}
+ const n=Math.floor(W*(H-gy)/2600);for(let i=0;i<n;i++){const x=R1()*W,y=gy+8+R1()*(H-gy),r=1+R1()*4*SC;b.fillStyle=['#8d6a4d','#6e5038','#a48366','#4b3423'][i%4];b.beginPath();b.ellipse(x,y,r*1.3,r,R1()*3,0,7);b.fill();}
+ b.strokeStyle='rgba(60,35,15,.6)';b.lineWidth=1.5;for(let i=0;i<9;i++){let x=R1()*W,y=gy;b.beginPath();b.moveTo(x,y);for(let k=0;k<6;k++){x+=(R1()-.5)*16;y+=6+R1()*10;b.lineTo(x,y);}b.stroke();}
+ // tunnels
+ const e=E(),tw=clamp(W*.016,7,14);
+ const segs=[];let deep=1;for(const rm of ROOMS)if(roomOn(rm))deep=Math.max(deep,rm.link);
+ const pts=[[.3,GY+.01]];for(let i=1;i<=deep;i++)pts.push(NODES[i]);
+ for(let i=1;i<pts.length;i++)segs.push([pts[i-1],pts[i]]);
+ for(const rm of ROOMS)if(roomOn(rm))segs.push([NODES[rm.link],[rm.x,rm.y]]);
+ for(const[w,c]of[[tw+5,'#9a6a42'],[tw,'#1f120a']]){b.strokeStyle=c;b.lineWidth=w;b.lineCap='round';b.lineJoin='round';for(const[a,z]of segs){b.beginPath();b.moveTo(a[0]*W,a[1]*H);b.lineTo(z[0]*W,z[1]*H);b.stroke();}}
+ for(const rm of ROOMS)if(roomOn(rm)){const[rx,ry]=roomR(rm);b.fillStyle='#9a6a42';b.beginPath();b.ellipse(rm.x*W,rm.y*H,rx+3,ry+3,0,0,7);b.fill();b.fillStyle='#24150b';b.beginPath();b.ellipse(rm.x*W,rm.y*H,rx,ry,0,0,7);b.fill();b.fillStyle='#3b2414';b.beginPath();b.ellipse(rm.x*W,rm.y*H+ry*.45,rx*.92,ry*.5,0,0,7);b.fill();
+  b.fillStyle='rgba(247,236,220,.8)';b.font='700 '+Math.round(12*SC)+'px Nunito,sans-serif';b.textAlign='center';b.fillText(rm.name,rm.x*W,rm.y*H+ry+14*SC);}
+ // grass
+ b.fillStyle='#5f9a34';b.fillRect(0,gy-3,W,7);b.strokeStyle='#7cb646';b.lineWidth=1.4;for(let x=0;x<W;x+=4){b.beginPath();b.moveTo(x,gy+2);b.lineTo(x+(R1()-.5)*4,gy-4-R1()*8*SC);b.stroke();}
+ // mound
+ const mh=H*hillH(),mx=.3*W,mw=W*hillW(),lv=hillLv();
+ b.fillStyle='#a06b3c';b.beginPath();b.moveTo(mx-mw,gy+2);b.bezierCurveTo(mx-mw*.5,gy-mh*1.35,mx+mw*.5,gy-mh*1.35,mx+mw,gy+2);b.fill();
+ for(let i=0;i<40+lv*22;i++){const u=R1()*2-1,x=mx+u*mw*.9,top=gy-mh*(1-u*u)*.98;const y=top+R1()*(gy-top);b.fillStyle=['#b98150','#8a5a31','#c99566'][i%3];b.beginPath();b.arc(x,y,1+R1()*1.8*SC,0,7);b.fill();}
+ b.strokeStyle='#1f120a';b.lineWidth=tw;b.lineCap='round';b.beginPath();b.moveTo(e[0]*W,e[1]*H+4);b.lineTo(.3*W,gy+6);b.stroke();
+ b.fillStyle='#120a05';b.beginPath();b.ellipse(e[0]*W,e[1]*H+2,tw*.9,tw*.45,0,0,7);b.fill();
+ const onHill=u=>[mx+u*mw,gy-mh*1.35*.75*(1-u*u)];
+ if(lv>=3)for(const u of[-.55,.5]){const[hx,hy]=onHill(u);b.fillStyle='#120a05';b.beginPath();b.ellipse(hx,hy+mh*.12,tw*.45,tw*.3,0,0,7);b.fill();}
+ if(lv>=5){b.strokeStyle='#5b3a1c';b.lineWidth=2;for(const u of[-.7,-.3,.2,.65]){const[hx,hy]=onHill(u);b.beginPath();b.moveTo(hx,hy+4);b.lineTo(hx+u*10*SC,hy-12*SC);b.stroke();}}
+ if(lv>=7){for(let k=0;k<Math.min(14,Math.floor((lv-6)*3));k++){const u=R1()*1.4-.7,[hx,hy]=onHill(u),y=hy+R1()*(gy-hy)*.7+6;b.fillStyle='#1a0e06';b.fillRect(hx-3*SC,y-3*SC,6*SC,5*SC);b.fillStyle='rgba(255,200,90,.85)';b.fillRect(hx-2*SC,y-2*SC,4*SC,3*SC);}}
+ if(lv>=9){const[hx,hy]=onHill(-.15);b.strokeStyle='#d9c3a0';b.lineWidth=1.5;b.beginPath();for(let k=0;k<5;k++){b.moveTo(hx-4*SC,hy+6+k*6*SC);b.lineTo(hx+4*SC,hy+6+k*6*SC);}b.moveTo(hx-4*SC,hy+4);b.lineTo(hx-4*SC,hy+34*SC);b.moveTo(hx+4*SC,hy+4);b.lineTo(hx+4*SC,hy+34*SC);b.stroke();}
+ // flag
+ if(S.stage>=1){const fx=e[0]*W+mw*.15,fy=e[1]*H-2;b.strokeStyle='#e8dcc8';b.lineWidth=2;b.beginPath();b.moveTo(fx,fy);b.lineTo(fx,fy-34*SC);b.stroke();b.fillStyle='#ffb52e';b.fillRect(fx,fy-34*SC,26*SC,16*SC);b.fillStyle='#2a1a10';for(const[dx,rr]of[[6,2.4],[11,1.8],[16,2.2]]){b.beginPath();b.arc(fx+dx*SC,fy-26*SC,rr*SC,0,7);b.fill();}}
+}
+function drawBackdrop(b,gy){
+ const R2=rng(5+S.stage*7),st=S.stage;
+ const hill=(col,amp,base,f)=>{b.fillStyle=col;b.beginPath();b.moveTo(0,gy);for(let x=0;x<=W+10;x+=10)b.lineTo(x,gy-base-Math.sin(x*f)*amp-Math.sin(x*f*2.7)*amp*.4);b.lineTo(W,gy);b.fill();};
+ if(st>=4)hill('rgba(70,90,120,.55)',H*.06,H*.12,.006);
+ hill('rgba(80,130,60,.45)',H*.02,H*.03,.011);
+ if(st===1||st>=3){const bx=W*.82,by=gy-2,s=SC;b.fillStyle='#a8322a';b.fillRect(bx,by-40*s,56*s,40*s);b.beginPath();b.moveTo(bx-4*s,by-40*s);b.lineTo(bx+28*s,by-62*s);b.lineTo(bx+60*s,by-40*s);b.fill();b.fillStyle='#f2e6d0';b.fillRect(bx+20*s,by-22*s,16*s,22*s);
+  b.strokeStyle='#e9dcc4';b.lineWidth=2;for(let x=W*.5;x<W*.8;x+=14*s){b.beginPath();b.moveTo(x,gy);b.lineTo(x,gy-12*s);b.stroke();}b.beginPath();b.moveTo(W*.5,gy-8*s);b.lineTo(W*.8,gy-8*s);b.stroke();}
+ if(st>=2){const n=st>=5?22:st>=3?14:7;for(let i=0;i<n;i++){const x=W*(.45+R2()*.55),hh=(st>=4?30+R2()*90:18+R2()*26)*SC,ww=(14+R2()*22)*SC;b.fillStyle=st>=4?'rgba(55,65,90,.75)':'rgba(150,110,90,.75)';b.fillRect(x,gy-hh,ww,hh);if(st<4){b.beginPath();b.moveTo(x-2,gy-hh);b.lineTo(x+ww/2,gy-hh-10*SC);b.lineTo(x+ww+2,gy-hh);b.fillStyle='rgba(120,50,40,.8)';b.fill();}
+  else{b.fillStyle='rgba(255,215,120,.5)';for(let wy=gy-hh+6;wy<gy-6;wy+=9*SC)for(let wx=x+3;wx<x+ww-4;wx+=7*SC)if(R2()<.5)b.fillRect(wx,wy,3*SC,4*SC);}}}
+}
+// sprites
+let spr=[],yard=[];
+function routeFor(type){
+ const e=E(),on=ROOMS.filter(roomOn);
+ const surf=[[.3,GY+.01]];
+ const down=rm=>{const p=[e,[.3,GY+.01]];for(let i=1;i<=rm.link;i++)p.push(NODES[i]);p.push([rm.x+rnd(-.04,.04),rm.y+rnd(-.008,.012)]);return p;};
+ if(type==='soldier'){if(Math.random()<.5&&on.find(r=>r.id==='gym'))return down(on.find(r=>r.id==='gym'));return[e,[.3+rnd(.06,.1),GY-.012],[rnd(.42,.6),GY-.006]];}
+ if(Math.random()<.6)return[e,[.36,GY-.02],[.42,GY-.006],[rnd(.5,.97),GY-.006]];
+ const rm=on[Math.floor(Math.random()*on.length)];return down(rm);
+}
+function syncSprites(){
+ if(!W)return;
+ const want={worker:dispN(S.own.worker,46),soldier:dispN(S.own.soldier,20)};
+ for(const k in want){let have=spr.filter(s=>s.type===k);while(have.length<want[k]){const s={type:k,route:routeFor(k),u:Math.random(),dir:Math.random()<.5?1:-1,sp:rnd(28,46)*SC,wait:0,ph:Math.random()*6,carry:false};spr.push(s);have.push(s);}while(have.length>want[k]){const s=have.pop();spr.splice(spr.indexOf(s),1);}}
+ // reroute when rooms or stage change
+ const sig=ROOMS.filter(roomOn).length+'-'+S.stage+'-'+W+'-'+hillLv();if(sig!==bgSig){bgSig=sig;for(const s of spr)s.route=routeFor(s.type);buildBg();}
+ const yw=[];for(const r of R)if(r.e&&S.own[r.id])yw.push([r,Math.min(4,1+Math.floor(Math.log2(S.own[r.id])))]);
+ for(const[r,n]of yw){let have=yard.filter(y=>y.r===r);while(have.length<n){const y={r,x:rnd(.5,.97),tx:rnd(.5,.97),y:r.fly?rnd(.1,GY-.12):GY,ph:Math.random()*6,wait:rnd(0,3)};yard.push(y);have.push(y);}while(have.length>n){const y=have.pop();yard.splice(yard.indexOf(y),1);}}
+ yard=yard.filter(y=>S.own[y.r.id]>0);yard.sort((a,b)=>a.r.sz-b.r.sz);
+}
+const dispN=(n,cap)=>n<=10?n:Math.min(cap,Math.round(10+Math.sqrt(n-10)*3));
+function along(pts,u){let L=0;const seg=[];for(let i=1;i<pts.length;i++){const l=Math.hypot((pts[i][0]-pts[i-1][0])*W,(pts[i][1]-pts[i-1][1])*H);seg.push(l);L+=l;}let d=u*L;for(let i=0;i<seg.length;i++){if(d<=seg[i]||i===seg.length-1){const f=seg[i]?clamp(d/seg[i],0,1):0;const a=pts[i],b=pts[i+1];return{x:(a[0]+(b[0]-a[0])*f)*W,y:(a[1]+(b[1]-a[1])*f)*H,ang:Math.atan2((b[1]-a[1])*H,(b[0]-a[0])*W),L};}d-=seg[i];}return{x:0,y:0,ang:0,L:1};}
+function drawAnt(x,y,ang,sz,col,head,ph,carry,wings){
+ ctx.save();ctx.translate(x,y);ctx.rotate(ang);ctx.scale(sz,sz);
+ ctx.strokeStyle=col;ctx.lineWidth=.9;ctx.lineCap='round';
+ for(let i=-1;i<=1;i++){const sw=Math.sin(ph+i*2.1)*1.6;ctx.beginPath();ctx.moveTo(i*1.6,0);ctx.lineTo(i*2.2+sw,-4.2);ctx.moveTo(i*1.6,0);ctx.lineTo(i*2.2-sw,4.2);ctx.stroke();}
+ ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(-4.4,0,3.2,2.3,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(-.2,0,1.8,1.2,0,0,7);ctx.fill();ctx.beginPath();ctx.ellipse(2.8+head*.4,0,1.9*head,1.7*head,0,0,7);ctx.fill();
+ ctx.beginPath();ctx.moveTo(3.5*head+1,-.6);ctx.lineTo(5.8*head+1,-2.4);ctx.moveTo(3.5*head+1,.6);ctx.lineTo(5.8*head+1,2.4);ctx.stroke();
+ if(wings){ctx.fillStyle='rgba(230,240,255,.55)';ctx.beginPath();ctx.ellipse(-2,-3.5,4.5,1.8,-.4,0,7);ctx.ellipse(-2,3.5,4.5,1.8,.4,0,7);ctx.fill();}
+ if(carry){ctx.fillStyle=carry;ctx.beginPath();ctx.arc(5.4*head+1.2,0,1.8,0,7);ctx.fill();}
+ ctx.restore();
+}
+function emo(e,x,y,size,flip){ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,1);ctx.font=Math.round(size)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillText(e,0,0);ctx.restore();}
+const flyers=[];
+let lastFrame=performance.now();
+function frame(t){
+ const dt=Math.min(.05,(t-lastFrame)/1000);lastFrame=t;
+ if(!W){requestAnimationFrame(frame);return;}
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+ const gy=GY*H,st=S.stage;
+ // sky
+ const day=.5+.5*Math.cos(now()/300000*Math.PI*2);const space=st>=6;
+ const sk=ctx.createLinearGradient(0,0,0,gy);
+ if(space){sk.addColorStop(0,'#05061a');sk.addColorStop(1,'#1d2a5e');}
+ else{const top=mix([20,30,64],[110,190,235],day),bot=mix([60,60,100],[220,240,250],day);sk.addColorStop(0,rgb(top));sk.addColorStop(1,rgb(bot));}
+ ctx.fillStyle=sk;ctx.fillRect(0,0,W,gy+4);
+ if(space||day<.45){ctx.fillStyle='rgba(255,255,255,.8)';const R3=rng(3);for(let i=0;i<60;i++){const s=R3()*1.6+.4;ctx.globalAlpha=(space?1:(.45-day)*2)*(.5+.5*Math.sin(t/700+i));ctx.fillRect(R3()*W,R3()*gy*.9,s,s);}ctx.globalAlpha=1;}
+ const ang=now()/300000*Math.PI*2;
+ if(space){ctx.fillStyle='#d9dde8';ctx.beginPath();ctx.arc(W*.82,gy*.3,26*SC,0,7);ctx.fill();ctx.fillStyle='#b9bfcc';ctx.beginPath();ctx.arc(W*.82-8*SC,gy*.3-6*SC,5*SC,0,7);ctx.arc(W*.82+9*SC,gy*.3+7*SC,4*SC,0,7);ctx.fill();emo('😰',W*.82,gy*.3+10*SC,18*SC);}
+ else{const sx=W*(.5+.42*Math.sin(ang)),sy=gy*(.95-.8*Math.max(0,Math.cos(ang)));ctx.fillStyle=day>.5?'#ffd75e':'#e8ecf5';ctx.beginPath();ctx.arc(sx,Math.max(18,sy),16*SC,0,7);ctx.fill();}
+ // clouds
+ if(!space){ctx.fillStyle='rgba(255,255,255,'+(.35+.4*day)+')';for(let i=0;i<4;i++){const cx=((t/90000*(1+i*.3)+i*.27)%1.3-.15)*W,cy=gy*(.15+i*.13);ctx.beginPath();ctx.ellipse(cx,cy,34*SC,11*SC,0,0,7);ctx.ellipse(cx+20*SC,cy-7*SC,22*SC,11*SC,0,0,7);ctx.fill();}}
+ ctx.drawImage(bg,0,0,W,H);
+ if(S.stage<6&&pop(S)>=5){RIVALS.forEach((r,i)=>{const v=S.rv[r.id],own=S.held[S.stage+1]===r.id,x=W*(.62+i*.13),h=(7+22*v.p+(own?8:0))*SC,w=h*1.7;
+  ctx.fillStyle=own?'#8a5a31':'#7a5634';ctx.beginPath();ctx.moveTo(x-w,gy+1);ctx.quadraticCurveTo(x,gy-h*2,x+w,gy+1);ctx.fill();
+  ctx.strokeStyle='#e8dcc8';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,gy-h);ctx.lineTo(x,gy-h-16*SC);ctx.stroke();ctx.fillStyle=r.col;ctx.fillRect(x,gy-h-16*SC,13*SC,8*SC);
+  ctx.font='700 '+Math.round(10.5*SC)+'px Nunito,sans-serif';ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.lineWidth=3;ctx.strokeStyle='rgba(20,10,5,.75)';const lb=r.q+(own?' (holds it)':' '+Math.floor(v.p*100)+'%');ctx.strokeText(lb,x,gy-h-20*SC);ctx.fillStyle='#fff';ctx.fillText(lb,x,gy-h-20*SC);});}
+ // room contents
+ for(const rm of ROOMS){if(!roomOn(rm))continue;const[rx,ry]=roomR(rm),cx=rm.x*W,cy=rm.y*H;
+  if(rm.id==='nursery'){const n=Math.min(14,2+Math.floor(pop(S)/3));for(let i=0;i<n;i++){const a=i/n*Math.PI*2;ctx.fillStyle='#f4ead6';ctx.beginPath();ctx.ellipse(cx+Math.cos(a*1.7)*rx*.6*((i%3+1)/3),cy+ry*.2+Math.sin(a)*ry*.3,3.2*SC,2*SC,a,0,7);ctx.fill();}}
+  if(rm.id==='vault'){const n=Math.min(34,Math.floor(Math.log10(S.crumbs+10)*3));for(let i=0;i<n;i++){const row=Math.floor(Math.sqrt(i*2));ctx.fillStyle=i%5?'#e0a84a':'#ffd36a';ctx.beginPath();ctx.arc(cx+(i%7-3)*5*SC,cy+ry*.55-row*4*SC,2.6*SC,0,7);ctx.fill();}}
+  if(rm.id==='gym'){ctx.strokeStyle='#bbb';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx-14*SC,cy+ry*.4);ctx.lineTo(cx+14*SC,cy+ry*.4);ctx.stroke();ctx.fillStyle='#777';for(const d of[-14,14]){ctx.beginPath();ctx.arc(cx+d*SC,cy+ry*.4,4.5*SC,0,7);ctx.fill();}}
+  if(rm.id==='disco'){ctx.fillStyle='#ccd';ctx.beginPath();ctx.arc(cx,cy-ry*.55,5*SC,0,7);ctx.fill();for(let i=0;i<10;i++){const a=t/600+i*.63;ctx.fillStyle='hsla('+(i*36+t/20)%360+',90%,65%,.75)';ctx.beginPath();ctx.arc(cx+Math.cos(a)*rx*.8,cy+Math.sin(a*1.3)*ry*.6,2.2*SC,0,7);ctx.fill();}}
+  if(rm.id==='spa'){for(let i=0;i<7;i++){const p=(t/1400+i/7)%1;ctx.strokeStyle='rgba(180,220,255,'+(1-p)+')';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(cx+(i-3)*7*SC,cy+ry*.4-p*ry*1.1,2.5*SC,0,7);ctx.stroke();}}
+  if(rm.id==='lab'){for(let i=0;i<3;i++){ctx.fillStyle=['#7cf0b2','#ff7ae0','#7ad3ff'][i];ctx.globalAlpha=.6+.4*Math.sin(t/300+i);ctx.fillRect(cx+(i-1)*14*SC-3*SC,cy+ry*.1,6*SC,ry*.45);ctx.globalAlpha=1;}drawAnt(cx+rx*.5,cy+ry*.4,Math.PI,1.3*SC,'#f2f2f2',1.2,t/200,0);}
+  if(rm.id==='royal')drawQueen(cx,cy+ry*.25,t);
+ }
+ // tunnel ants
+ for(const s of spr){
+  if(s.wait>0)s.wait-=dt;else{const p=along(s.route,s.u);s.u+=s.dir*s.sp*dt/(p.L||1);
+   if(s.u>=1){s.u=1;s.dir=-1;s.wait=rnd(.2,1.2);s.carry=s.type==='worker'?'#f1c46a':false;}
+   if(s.u<=0){s.u=0;s.dir=1;s.wait=rnd(.2,1);s.carry=false;}}
+  const p=along(s.route,s.u);
+  drawAnt(p.x,p.y,p.ang+(s.dir<0?Math.PI:0),(s.type==='soldier'?1.55:1.2)*SC,s.type==='soldier'?'#7c2617':'#a54d22',s.type==='soldier'?1.5:1,s.wait>0?0:t/70+s.ph,s.carry,false);
+ }
+ // yard recruits
+ for(const y of yard){
+  if(y.wait>0)y.wait-=dt;else{const d=y.tx-y.x;const v=(.03+.015*Math.random())*dt*(y.r.fly?1.6:1);if(Math.abs(d)<v){y.x=y.tx;y.tx=rnd(.5,.97);y.wait=rnd(1,4);}else y.x+=Math.sign(d)*v;}
+  const bob=y.r.fly?Math.sin(t/300+y.ph)*6:y.wait>0?0:-Math.abs(Math.sin(t/160+y.ph))*3;
+  emo(y.r.e,y.x*W,(y.r.fly?y.y*H:gy+2)+bob,y.r.sz*SC,y.tx>y.x);
+ }
+ // queen alone hint
+ // obstacles
+ drawOb(t);
+ // golden crumb
+ if(SEED){const x=SEED.x*W,y=SEED.y*H+Math.sin(t/250)*4,rr=(10+Math.sin(t/150)*1.5)*SC;const gl=ctx.createRadialGradient(x,y,0,x,y,rr*3);gl.addColorStop(0,'rgba(255,230,120,.9)');gl.addColorStop(1,'rgba(255,200,60,0)');ctx.fillStyle=gl;ctx.beginPath();ctx.arc(x,y,rr*3,0,7);ctx.fill();ctx.fillStyle='#ffc93a';ctx.strokeStyle='#8a5a00';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<9;i++){const a=i/9*Math.PI*2,q=rr*(i%2?.8:1.05);ctx.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}ctx.closePath();ctx.fill();ctx.stroke();
+  const left=(SEED.until-now())/12000;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,rr*1.7,-Math.PI/2,-Math.PI/2+left*Math.PI*2);ctx.stroke();}
+ // flyers (new universe)
+ for(let i=flyers.length-1;i>=0;i--){const f=flyers[i],a=(t-f.b)/1000;if(a>3.5){flyers.splice(i,1);continue;}drawAnt((f.x+f.vx*a)*W,(f.y+f.vy*a)*H,-Math.PI/2+f.vx,1.5*SC,'#3a1e10',1,t/40,0,true);}
+ // rain during flood
+ if(OB&&!OB.done&&OB.id==='flood'){ctx.strokeStyle='rgba(170,210,255,.6)';ctx.lineWidth=1;for(let i=0;i<70;i++){const x=(i*97.3+t*.3)%W,y=(i*53.1+t*.9)%gy;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-3,y+10);ctx.stroke();}const lvl=H*(1-.22*clamp((now()-OB.start)/8000,0,1)*(1-OB.hits/OB.need));ctx.fillStyle='rgba(70,130,200,.45)';ctx.fillRect(0,lvl,W,H-lvl);}
+ // ripples & floaters
+ for(let i=ripples.length-1;i>=0;i--){const r=ripples[i],a=(t-r.b)/450;if(a>1){ripples.splice(i,1);continue;}ctx.strokeStyle='rgba(255,200,80,'+(1-a)+')';ctx.lineWidth=2;ctx.beginPath();ctx.arc(r.x,r.y,8+a*26,0,7);ctx.stroke();}
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ for(let i=floaters.length-1;i>=0;i--){const f=floaters[i],a=(t-f.b)/1000;if(a>1){floaters.splice(i,1);continue;}ctx.globalAlpha=1-a;ctx.font='700 '+Math.round(18*SC)+'px Fredoka,sans-serif';ctx.lineWidth=4;ctx.strokeStyle='rgba(30,15,5,.8)';ctx.strokeText(f.t,f.x,f.y-a*44);ctx.fillStyle='#ffd36a';ctx.fillText(f.t,f.x,f.y-a*44);}
+ ctx.globalAlpha=1;
+ requestAnimationFrame(frame);
+}
+function drawQueen(x,y,t){
+ const s=SC*1.9,b=Math.sin(t/600)*1.2;
+ ctx.save();ctx.translate(x,y+b);ctx.scale(s,s);
+ ctx.fillStyle='#7a3a17';ctx.beginPath();ctx.ellipse(-9,0,8,5,0,0,7);ctx.fill();
+ ctx.strokeStyle='#5a2a10';ctx.lineWidth=.8;for(let i=-14;i<-3;i+=3){ctx.beginPath();ctx.moveTo(i,-4.4);ctx.lineTo(i,4.4);ctx.stroke();}
+ ctx.restore();
+ drawAnt(x+3*s,y+b,0,s*1.05,'#8a4219',1.15,t/400,0,false);
+ // crown
+ ctx.fillStyle='#ffc93a';const cx=x+6.4*s,cy=y+b-3.4*s;ctx.beginPath();ctx.moveTo(cx-3.2*SC,cy);ctx.lineTo(cx-3*SC,cy-6*SC);ctx.lineTo(cx-1*SC,cy-3*SC);ctx.lineTo(cx+.8*SC,cy-7*SC);ctx.lineTo(cx+2.4*SC,cy-3*SC);ctx.lineTo(cx+4.4*SC,cy-6*SC);ctx.lineTo(cx+4.2*SC,cy);ctx.closePath();ctx.fill();
+}
+function drawOb(t){
+ if(!OB)return;const fade=OB.done?clamp(1-(now()-OB.endAt)/1200,0,1):1;ctx.globalAlpha=fade;
+ const shake=OB.shake&&t-OB.shake<200?Math.sin(t/12)*5:0;
+ if(OB.kind==='swarm'){for(const f of OB.foes){const dead=f.dead?(now()-f.dead)/500:0;if(dead>1)continue;ctx.globalAlpha=fade*(1-dead);const x=f.x*W,y=f.y*H-dead*20;
+   if(OB.e==='red')drawAnt(x,y,Math.PI,1.5*SC,OB.rival?RV(OB.rival).col:'#d8321a',1.1,t/60+f.ph,0,false);else emo(OB.e,x,y+4,28*SC,false);
+   if(f.dead){ctx.fillStyle='#fff';ctx.font='700 '+Math.round(14*SC)+'px Fredoka';ctx.textAlign='center';ctx.fillText('poof',x,y-18*SC);}}
+  ctx.globalAlpha=1;return;}
+ const x=OB.x*W+shake,y=OB.y*H,pulse=1+Math.sin(t/220)*.06;
+ let size=(OB.kind==='boss'?80:62)*SC*pulse;if(OB.kind==='boss'&&OB.need)size*=1-.35*OB.hits/OB.need;
+ if(OB.kind==='blight'){ctx.strokeStyle='rgba(255,106,77,.8)';ctx.lineWidth=3;ctx.setLineDash([6,6]);ctx.beginPath();ctx.arc(x,y-size*.45,size*.75,0,7);ctx.stroke();ctx.setLineDash([]);}
+ if(OB.id==='boot'){ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(.3*W,GY*H,W*.12,8*SC,0,0,7);ctx.fill();}
+ emo(OB.e,x,y+size*.5,size,false);
+ if(!OB.done&&OB.need){const w=70*SC,by=Math.max(6,y-size*.55-14);ctx.fillStyle='rgba(20,10,5,.7)';ctx.fillRect(x-w/2,by,w,8);ctx.fillStyle='#ff6a4d';ctx.fillRect(x-w/2,by,w*(1-OB.hits/OB.need),8);}
+ ctx.globalAlpha=1;
+}
+const mix=(a,b,f)=>a.map((v,i)=>v+(b[i]-v)*f);const rgb=c=>'rgb('+c.map(Math.round).join(',')+')';
+
+/* ---------- input ---------- */
+function pointer(e){
+ const b=cv.getBoundingClientRect(),px=e.clientX-b.left,py=e.clientY-b.top;
+ if(hitSeed(px,py))return;if(hitOb(px,py))return;tap(px,py);
+}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();pointer(e);});
+cv.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();const p=E();if(OB&&!OB.done&&OB.kind!=='swarm'&&hitOb(OB.x*W,OB.y*H))return;tap(p[0]*W,p[1]*H-10);}});
+
+/* ---------- boot ---------- */
+function start(data){
+ let ok=false;
+ if(data&&data.S)ok=load(data.S);
+ if(!ok){try{ok=load(JSON.parse(localStorage.getItem(KEY)||'null'));}catch(e){}}
+ const ro=new ResizeObserver(resize);ro.observe(cv);
+ resize();
+ lastTick=now();const away=(now()-(S.last||now()))/1000;if(ok&&away>30)offline(away);
+ if(S.nextOb<now()+20000)S.nextOb=now()+rnd(40,90)*1000;
+ window.claude?.hot?.snapshot?.(()=>({S}));
+ setInterval(tick,100);setInterval(render,250);setInterval(save,5000);
+ addEventListener('visibilitychange',()=>{if(document.hidden)save();});addEventListener('pagehide',save);
+ render();requestAnimationFrame(frame);
+}
+const hot=window.claude?.hot;
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
