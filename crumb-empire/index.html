@@ -463,6 +463,7 @@ function tabSig(){
  return t+Object.keys(S.feats).length;
 }
 function render(){
+ const hl=hillLv();if(hl!==lastHill){const nm=hillName();if(lastHill>=0&&nm!==lastHillName){toast('Your hill grew into a <b>'+esc(nm)+'</b>!');const e=E();floaters.push({x:e[0]*W,y:e[1]*H-20,t:'The hill grew!',b:performance.now()});}lastHill=hl;lastHillName=nm;syncSprites();}
  const sig=tabSig();
  if(sig!==lastRender){lastRender=sig;build();}
  update();
@@ -530,7 +531,7 @@ function update(){
  const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.crumbs>=nx.cost&&r.might>=nx.might;const ch='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==ch)cb.innerHTML=ch;
  // hud
- const tags=['<div class="tag">'+esc(STAGES[S.stage].name)+' · '+fmt(pop(S))+' recruits</div>'];
+ const tags=['<div class="tag">'+esc(STAGES[S.stage].name)+' · '+fmt(pop(S))+' recruits · '+esc(hillName())+'</div>'];
  if(S.taps<8)tags.push('<div class="tag good">Tap the hill to gather crumbs</div>');
  else if(S.own.worker<1&&S.crumbs>=15)tags.push('<div class="tag good">Recruit your first worker ant</div>');
  if(S.fx.until>now())tags.push('<div class="tag good">'+(S.fx.kind==='rush'?'Sugar rush x7':'Tap frenzy x15')+' · '+secs(S.fx.until-now())+'</div>');
@@ -552,7 +553,12 @@ $('gear').addEventListener('click',settings);
 
 /* ---------- scene ---------- */
 let W=0,H=0,DPR=1,SC=1;const GY=.56;const bg=document.createElement('canvas');
-const E=()=>[.3,GY-(.05+S.stage*.012)*.92];
+const hillLv=()=>Math.round((S.stage*.9+Math.log10(pop(S)+1)*1.5+Object.keys(S.ups).length*.04)*10)/10;
+const hillH=()=>clamp(.03+.011*hillLv(),.03,.2),hillW=()=>clamp(.065+.011*hillLv(),.065,.22);
+const HILLS=[[0,'Tiny hole'],[1,'Dirt pile'],[2,'Little mound'],[3,'Proper anthill'],[5,'Big mound'],[7,'Ant tower'],[9,'Dirt skyscraper'],[11,'Mount Crumb'],[13,'Mount Crumbmore']];
+const hillName=()=>{let n=HILLS[0][1];for(const[l,x]of HILLS)if(hillLv()>=l)n=x;return n;};
+let lastHill=-1,lastHillName='';
+const E=()=>[.3,GY-hillH()*.92];
 const NODES=[null,[.31,.64],[.27,.73],[.32,.83],[.29,.93]];
 const ROOMS=[
  {id:'royal',name:'Royal suite',x:.43,y:.66,link:1,at:0},
@@ -590,11 +596,16 @@ function buildBg(){
  // grass
  b.fillStyle='#5f9a34';b.fillRect(0,gy-3,W,7);b.strokeStyle='#7cb646';b.lineWidth=1.4;for(let x=0;x<W;x+=4){b.beginPath();b.moveTo(x,gy+2);b.lineTo(x+(R1()-.5)*4,gy-4-R1()*8*SC);b.stroke();}
  // mound
- const mh=H*(.05+S.stage*.012),mx=.3*W,mw=W*(.1+S.stage*.012);
+ const mh=H*hillH(),mx=.3*W,mw=W*hillW(),lv=hillLv();
  b.fillStyle='#a06b3c';b.beginPath();b.moveTo(mx-mw,gy+2);b.bezierCurveTo(mx-mw*.5,gy-mh*1.35,mx+mw*.5,gy-mh*1.35,mx+mw,gy+2);b.fill();
- for(let i=0;i<60*(1+S.stage*.3);i++){const u=R1()*2-1,x=mx+u*mw*.9,top=gy-mh*(1-u*u)*.98;const y=top+R1()*(gy-top);b.fillStyle=['#b98150','#8a5a31','#c99566'][i%3];b.beginPath();b.arc(x,y,1+R1()*1.8*SC,0,7);b.fill();}
+ for(let i=0;i<40+lv*22;i++){const u=R1()*2-1,x=mx+u*mw*.9,top=gy-mh*(1-u*u)*.98;const y=top+R1()*(gy-top);b.fillStyle=['#b98150','#8a5a31','#c99566'][i%3];b.beginPath();b.arc(x,y,1+R1()*1.8*SC,0,7);b.fill();}
  b.strokeStyle='#1f120a';b.lineWidth=tw;b.lineCap='round';b.beginPath();b.moveTo(e[0]*W,e[1]*H+4);b.lineTo(.3*W,gy+6);b.stroke();
  b.fillStyle='#120a05';b.beginPath();b.ellipse(e[0]*W,e[1]*H+2,tw*.9,tw*.45,0,0,7);b.fill();
+ const onHill=u=>[mx+u*mw,gy-mh*1.35*.75*(1-u*u)];
+ if(lv>=3)for(const u of[-.55,.5]){const[hx,hy]=onHill(u);b.fillStyle='#120a05';b.beginPath();b.ellipse(hx,hy+mh*.12,tw*.45,tw*.3,0,0,7);b.fill();}
+ if(lv>=5){b.strokeStyle='#5b3a1c';b.lineWidth=2;for(const u of[-.7,-.3,.2,.65]){const[hx,hy]=onHill(u);b.beginPath();b.moveTo(hx,hy+4);b.lineTo(hx+u*10*SC,hy-12*SC);b.stroke();}}
+ if(lv>=7){for(let k=0;k<Math.min(14,Math.floor((lv-6)*3));k++){const u=R1()*1.4-.7,[hx,hy]=onHill(u),y=hy+R1()*(gy-hy)*.7+6;b.fillStyle='#1a0e06';b.fillRect(hx-3*SC,y-3*SC,6*SC,5*SC);b.fillStyle='rgba(255,200,90,.85)';b.fillRect(hx-2*SC,y-2*SC,4*SC,3*SC);}}
+ if(lv>=9){const[hx,hy]=onHill(-.15);b.strokeStyle='#d9c3a0';b.lineWidth=1.5;b.beginPath();for(let k=0;k<5;k++){b.moveTo(hx-4*SC,hy+6+k*6*SC);b.lineTo(hx+4*SC,hy+6+k*6*SC);}b.moveTo(hx-4*SC,hy+4);b.lineTo(hx-4*SC,hy+34*SC);b.moveTo(hx+4*SC,hy+4);b.lineTo(hx+4*SC,hy+34*SC);b.stroke();}
  // flag
  if(S.stage>=1){const fx=e[0]*W+mw*.15,fy=e[1]*H-2;b.strokeStyle='#e8dcc8';b.lineWidth=2;b.beginPath();b.moveTo(fx,fy);b.lineTo(fx,fy-34*SC);b.stroke();b.fillStyle='#ffb52e';b.fillRect(fx,fy-34*SC,26*SC,16*SC);b.fillStyle='#2a1a10';for(const[dx,rr]of[[6,2.4],[11,1.8],[16,2.2]]){b.beginPath();b.arc(fx+dx*SC,fy-26*SC,rr*SC,0,7);b.fill();}}
 }
@@ -623,7 +634,7 @@ function syncSprites(){
  const want={worker:dispN(S.own.worker,46),soldier:dispN(S.own.soldier,20)};
  for(const k in want){let have=spr.filter(s=>s.type===k);while(have.length<want[k]){const s={type:k,route:routeFor(k),u:Math.random(),dir:Math.random()<.5?1:-1,sp:rnd(28,46)*SC,wait:0,ph:Math.random()*6,carry:false};spr.push(s);have.push(s);}while(have.length>want[k]){const s=have.pop();spr.splice(spr.indexOf(s),1);}}
  // reroute when rooms or stage change
- const sig=ROOMS.filter(roomOn).length+'-'+S.stage+'-'+W;if(sig!==bgSig){bgSig=sig;for(const s of spr)s.route=routeFor(s.type);buildBg();}
+ const sig=ROOMS.filter(roomOn).length+'-'+S.stage+'-'+W+'-'+hillLv();if(sig!==bgSig){bgSig=sig;for(const s of spr)s.route=routeFor(s.type);buildBg();}
  const yw=[];for(const r of R)if(r.e&&S.own[r.id])yw.push([r,Math.min(4,1+Math.floor(Math.log2(S.own[r.id])))]);
  for(const[r,n]of yw){let have=yard.filter(y=>y.r===r);while(have.length<n){const y={r,x:rnd(.5,.97),tx:rnd(.5,.97),y:r.fly?rnd(.1,GY-.12):GY,ph:Math.random()*6,wait:rnd(0,3)};yard.push(y);have.push(y);}while(have.length>n){const y=have.pop();yard.splice(yard.indexOf(y),1);}}
  yard=yard.filter(y=>S.own[y.r.id]>0);yard.sort((a,b)=>a.r.sz-b.r.sz);
