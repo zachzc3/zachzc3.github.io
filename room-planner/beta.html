@@ -435,7 +435,7 @@ function pickItem(e) {
   const hits = ray.intersectObjects(itemsGroup.children, true);
   // Prefer non-rug items when a rug and something on it both hit
   let best = null;
-  for (const h of hits) { let o = h.object; while (o && !o.userData.id) o = o.parent; if (!o) continue; const it = S.items.find(i => i.id === o.userData.id); if (!it) continue; if (!best) best = it; if (byType[it.type]?.build !== 'rug') { best = it; break; } }
+  for (const h of hits) { if (h.object.isLine) continue; let o = h.object; while (o && !o.userData.id) o = o.parent; if (!o) continue; const it = S.items.find(i => i.id === o.userData.id); if (!it) continue; if (!best) best = it; if (byType[it.type]?.build !== 'rug') { best = it; break; } }
   return best;
 }
 function onDown(e) {
@@ -641,18 +641,20 @@ function floodOutside(G, wall) {
   while (h < t) { const k = q[h++], i = k % G.nx; if (i > 0) push(k - 1); if (i < G.nx - 1) push(k + 1); if (k >= G.nx) push(k - G.nx); if (k < (G.nz - 1) * G.nx) push(k + G.nx); }
   return out;
 }
-function finishGrid(G) {
+function finishGrid(G, isScan) {
   const N = G.nx * G.nz, minInside = 1500 / (G.cell * G.cell); // a room needs at least ~10 sq ft of floor
   const insideCount = out => { let c = 0; for (let k = 0; k < N; k++) if (!out[k] && !G.bar[k]) c++; return c; };
   let out = floodOutside(G, G.bar);
-  if (insideCount(out) < minInside) {
-    // The outline has gaps (an open doorway with nothing drawn in it). Close gaps up to about 3 ft, find outside, then grow back to the walls.
+  if (isScan) {
+    // A scan can leave a doorway open with nothing in it, which lets "outside" leak into a room. Close gaps up to about 3 ft,
+    // find outside again, then grow it back to the walls. Use that if it keeps noticeably more floor inside.
     const r = Math.ceil(18 / G.cell); const d = distFrom(G, G.bar, r); const closed = new Uint8Array(N);
     for (let k = 0; k < N; k++) closed[k] = d[k] <= r ? 1 : 0;
     const o2 = floodOutside(G, closed); const d2 = distFrom(G, o2, r);
-    out = new Uint8Array(N); for (let k = 0; k < N; k++) out[k] = d2[k] <= r && !G.solid[k] ? 1 : 0;
-    if (insideCount(out) < minInside) out = new Uint8Array(N); // still no room found: walls only
+    const out2 = new Uint8Array(N); for (let k = 0; k < N; k++) out2[k] = d2[k] <= r && !G.solid[k] ? 1 : 0;
+    if (insideCount(out2) > insideCount(out) * 1.25 + minInside) out = out2;
   }
+  if (insideCount(out) < minInside) out = new Uint8Array(N); // no room found: walls only
   const blk = new Uint8Array(N); for (let k = 0; k < N; k++) blk[k] = G.solid[k] || out[k] ? 1 : 0;
   const W = G.nx + 1, sat = new Int32Array(W * (G.nz + 1));
   for (let j = 0; j < G.nz; j++) { let row = 0; for (let i = 0; i < G.nx; i++) { row += blk[j * G.nx + i]; sat[(j + 1) * W + i + 1] = sat[j * W + i + 1] + row; } }
@@ -662,7 +664,7 @@ function finishGrid(G) {
 function wallGrid() {
   if (!COL.dirty) return COL.grid;
   COL.dirty = false; COL.grid = null;
-  try { const G = S.room?.kind === 'scan' ? gridFromScan() : gridFromWalls(S.room); if (G) COL.grid = finishGrid(G); } catch (e) { console.error('wall grid', e); }
+  try { const G = S.room?.kind === 'scan' ? gridFromScan() : gridFromWalls(S.room); if (G) COL.grid = finishGrid(G, S.room?.kind === 'scan'); } catch (e) { console.error('wall grid', e); }
   return COL.grid;
 }
 // Does the piece's footprint (rotated box) stay clear of walls and inside the room at this spot?
