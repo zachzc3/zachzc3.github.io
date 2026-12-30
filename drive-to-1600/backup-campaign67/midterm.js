@@ -234,7 +234,7 @@ function midtermNight() {
   $("main").innerHTML = `<section class=midterm><div class="hero row"><div><div class=label>${year} midterms · ${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : m.races.some((r) => r.you) ? "Real results, except your race" : "Real results") : "Simulated results"} · Simulated call times</div><h1>${finished ? "The results are in" : midtermClock(m.hour)}</h1></div><div class=tools>${
     finished
       ? `<button class=gold onclick="finishMidterm()">Start your ${g.year} campaign →</button>`
-      : `<button id=midtermPlay onpointerdown="toggleMidterm()" onclick="if(event.detail===0)toggleMidterm()">${timer ? "Pause" : "Play"}</button><button id=midtermSkip onpointerdown="finishMidtermCount()" onclick="if(event.detail===0)finishMidtermCount()">Skip to results</button>`
+      : `<button id=midtermPlay onclick="toggleMidterm()">${timer ? "Pause" : "Play"}</button><button id=midtermSkip onclick="finishMidtermCount()">Skip to results</button>`
   }</div></div>
  <div class=chambers aria-live=polite>${["S", "H", "G"].map(chamberCard).join("")}</div>
  ${ownRaceCard()}

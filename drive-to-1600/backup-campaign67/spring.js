@@ -131,7 +131,7 @@ function endSpring(before) {
   if (lost < 2 || g.cash < cushionSize()) return "";
   const back = Math.floor(lost / 2);
   g.m += back;
-  return `Momentum slipped by ${lost} this turn, and your ${money(g.cash)} in the bank steadies supporters. +${back} momentum back.`;
+  return `Your ${money(g.cash)} in the bank reassures supporters after a rough night. +${back} momentum back.`;
 }
 function springDesk() {
   if (!g.spring) return;

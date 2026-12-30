@@ -832,7 +832,7 @@ function moreTools() {
     ${needBallot ? `<button class=hqAlert onclick="ballotDesk()">File for ballot</button>` : ""}
     ${g.watch && !g.done ? `<button onclick="simulate()">Simulate race</button>` : ""}
     <div class=hqGroups>
-      ${hqMenu("Campaign", !g.done && !invDone && invCount ? `<span class=hqPill title="${invCount} invitations available">${invCount}</span>` : "", campaignItems)}
+      ${hqMenu("Campaign", !g.done && !invDone && invCount ? `<span class=hqPill title="${invCount} invitations available">1</span>` : "", campaignItems)}
       ${hqMenu("Polls & Data", "", pollsItems)}
       ${hqMenu("Coalition", deals ? `<span class=hqPill>${deals}</span>` : "", coalitionItems)}
       ${hqMenu("Media", hasCrisis ? `<span class="hqPill alert">!</span>` : "", mediaItems)}
@@ -1399,7 +1399,7 @@ function surveyEstimate(s, mode = g.surveyMode) {
 }
 function surveyControls() {
   const staticNotes = {
-    2: `Teal counties lean toward your party.${launchWindow() ? " State polls arrive when you end this turn." : ""}`,
+    2: `Teal counties lean toward your party.${launchWindow() ? " State polls arrive after your launch." : ""}`,
     3: "Darker counties have larger voting populations. Click any state to zoom in.",
     4: "Colors show each state’s contest format (open, mixed, closed, or caucus).",
     5: "Darker states award more electoral votes in November.",
@@ -2361,8 +2361,8 @@ const moneyPolicies = [
     about: "How much of your savings goes in at launch? You can add the rest later. The more you put in, the more it looks like you’re buying the race.",
     options: [
       ["Keep it separate", "Spends no personal money", { own: 0 }, ""],
-      ["Put in half", "Puts in half of personal savings", { own: 0.5 }, "Only worth it with real wealth. Most savings barely register next to a campaign’s millions."],
-      ["Go all in", "Puts in all personal savings", { own: 1 }, "Only worth it with real wealth. Most savings barely register next to a campaign’s millions."],
+      ["Put in half", "Puts in half of personal savings", { own: 0.5 }, ""],
+      ["Go all in", "Puts in all personal savings", { own: 1 }, ""],
     ],
   },
   {

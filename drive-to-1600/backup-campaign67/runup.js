@@ -308,7 +308,6 @@ function cancelRunupLaunch() {
 }
 function runupLaunched() {
   g.runup.donors += 15;
-  render();
   runupLog(`You’re in. ${g.name} announces in ${states[g.launchPlan.place].name}`);
   modal(
     "You’re running",
@@ -579,7 +578,7 @@ function runupPage() {
   }
   $("main").innerHTML = `<section class="insider runup"><div class=hero><div class=label>${g.year - 1} · ${g.partyLabel} primary · Month ${r.month + 1} of ${runupRules.months.length}</div><h1>${runupWhen()}</h1></div>
  <div class=insiderBar><div aria-live=polite><small>${declared ? "Candidate" : "Exploring a run"} · ${money(g.cash)}</small><b>${g.ap} move${g.ap === 1 ? "" : "s"} left</b></div><button class=gold onclick="endRunupMonth()" ${x ? "disabled" : ""}>${x ? "Answer this month’s story first" : "End month →"}</button></div>
- <div class=runupStats>${[["Support", pct(v[0])], ["Donors", r.donors + "K"], ["Recognition added", r.known ? `${plusMinus(r.known, 1)} pts` : "None yet"], ["Momentum", plusMinus(g.m)], ["Fatigue", g.fatigue + (fatigueLevel() ? " · Tired" : "")]].map(([k, y]) => `<div><small>${k}</small><b>${y}</b></div>`).join("")}</div>
+ <div class=runupStats>${[["Support", pct(v[0])], ["Donors", r.donors + "K"], ["Name recognition", r.known ? `${plusMinus(r.known, 1)} pts` : "0 pts"], ["Momentum", plusMinus(g.m)], ["Fatigue", g.fatigue + (fatigueLevel() ? " · Tired" : "")]].map(([k, y]) => `<div><small>${k}</small><b>${y}</b></div>`).join("")}</div>
  ${r.note ? `<div class="recapNote" role=status>${r.note}</div>` : ""}
  ${story}
  ${declared ? "" : `<article class="pad runupLaunch"><h2>When will you announce?</h2><p>Until you do, you raise ${Math.round(runupRules.explore * 100)}% as much and can’t debate or open offices, but you spend only ${money(runupCash(runupRules.burn[0]))} a month instead of ${money(runupCash(runupRules.burn[1]))}. Announcing now counts as ${["an early", "a traditional", "a late"][runupTiming()]} launch.</p><button class=gold onclick="launchRunup()">Plan your launch →</button></article>`}
