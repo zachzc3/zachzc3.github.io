@@ -587,7 +587,10 @@ test("The year before the primaries runs month by month, and skipping it changes
 test("Quick-start candidates begin close together, and a third party-line issue adds less", () => {
   const c = loadGame();
   // Set-up as the form would build it, on the same map and with the same rivals.
-  c.eval(`var lane = (party, a, signatures) => { start(party, 0, 0, 15, 0, 0, 1, campaignTypes[party][a][1], false, { archetype: a, signatures: signatures || laneIssues[party][a].map(([issue, side]) => ({ issue, side })), platform: issues.map((_, i) => (signatures || laneIssues[party][a].map(([issue, side]) => ({ issue, side }))).find((x) => x.issue === i)?.side || 0) }); return runupPolls()[0]; }`);
+  // Every lane gets the same random draws, so the gap measures the lane, not the luck of the rival roll.
+  c.eval(`var laneSeed = 12345, seeded = (n) => () => { n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };`);
+  c.eval(`var lane = (party, a, signatures) => { const real = Math.random; Math.random = seeded(laneSeed); try { return laneRun(party, a, signatures); } finally { Math.random = real; } }`);
+  c.eval(`var laneRun = (party, a, signatures) => { start(party, 0, 0, 15, 0, 0, 1, campaignTypes[party][a][1], false, { archetype: a, signatures: signatures || laneIssues[party][a].map(([issue, side]) => ({ issue, side })), platform: issues.map((_, i) => (signatures || laneIssues[party][a].map(([issue, side]) => ({ issue, side }))).find((x) => x.issue === i)?.side || 0) }); return runupPolls()[0]; }`);
   const [mainD, prog, mainR, cons] = [[0, 1], [0, 2], [1, 1], [1, 2]].map(([p, a]) => c.eval(`lane(${p}, ${a})`));
   assert.ok(Math.abs(prog - mainD) < 0.015, `Progressive ${prog} is close to Mainstream ${mainD}`);
   assert.ok(Math.abs(cons - mainR) < 0.03, `Conservative ${cons} is close to Mainstream ${mainR}`);
