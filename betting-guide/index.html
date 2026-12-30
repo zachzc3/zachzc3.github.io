@@ -121,6 +121,10 @@ footer{border-top:2px solid var(--ink);margin-top:30px}
 .ats{display:flex;gap:3px;margin:4px 0}.ats i{font-style:normal;font-size:11px;font-weight:700;width:22px;height:22px;display:grid;place-items:center;border-radius:5px;background:var(--bg)}
 .ats i.W{color:var(--good)}.ats i.L{color:var(--bad)}
 .b2b{color:var(--bad);font-weight:600}
+.mv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:4px}
+.mv svg{width:100%;height:auto;display:block}
+.mv .ax{stroke:var(--line)}.mv .ln{fill:none;stroke:var(--acc);stroke-width:2.5}.mv .pt{fill:var(--acc)}.mv .op{fill:var(--bg);stroke:var(--acc);stroke-width:2}
+.mv text{font:12px "Instrument Sans",sans-serif;fill:var(--mute)}.mv text.v{fill:var(--ink);font-weight:600}
 textarea{width:100%;min-height:80px;font:14px/1.4 ui-monospace,monospace;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:inherit;padding:8px}
 footer .wrap{padding-top:22px;padding-bottom:40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;font-size:15px}
 footer h2{font-size:24px;margin-bottom:6px}
@@ -363,7 +367,7 @@ function detailHTML(g,t){
  const tl=`<div class="box"><h3>Factor tally</h3><ul class="tally">${t.F.map(f=>`<li><span>${esc(f.k)}<br><span class="sub">${esc(f.why)}</span></span><b>${f.side?esc(g[f.side].abbr):'Even'}</b></li>`).join('')}</ul>
   <div class="verdict">${t.lean?`Leans ${esc(t.lean.abbr)} ${signed(t.lean.line)}`:'No clear side'}</div><p class="sub">${esc(A.abbr)} ${t.v.away}, ${esc(H.abbr)} ${t.v.home}, even ${t.F.length-t.v.away-t.v.home}.</p>
   ${t.T.length?`<ul class="tally" style="margin-top:12px">${t.T.map(f=>`<li><span>${esc(f.k)}<br><span class="sub">${esc(f.why)}</span></span><b>${f.side?f.side[0].toUpperCase()+f.side.slice(1):'Even'}</b></li>`).join('')}</ul><div class="verdict">${t.tot?t.tot+' '+(o.total??''):'No lean on the total'}</div>`:''}</div>`;
- return `${head}<div class="grid">${line}${tl}${pickBox(g)}${histBox(g)}${h2hBox(g)}${formB}${place}${wbox}${inj}</div>`;
+ return `${head}<div class="grid">${line}${moveBox(g)}${tl}${pickBox(g)}${histBox(g)}${h2hBox(g)}${formB}${place}${wbox}${inj}</div>`;
 }
 function probBars(g){
  const m=market(g),e=g.home.winProb;const bar=(h,l)=>`<p class="plab">${l}</p><div class="pbar"><div style="width:${(100-h*100).toFixed(1)}%;background:${hex(g.away.color)||'#555'}">${esc(g.away.abbr)} ${pct(1-h)}</div><div style="width:${(h*100).toFixed(1)}%;background:${hex(g.home.color)||'#999'};justify-content:flex-end">${esc(g.home.abbr)} ${pct(h)}</div></div>`;
@@ -404,6 +408,44 @@ $('map').addEventListener('click',pickVenue);
 $('map').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickVenue(e)}});
 $('board').addEventListener('click',e=>{const pb=e.target.closest('[data-pick]');if(pb){const g=games.find(x=>x.id===pb.closest('.game').dataset.id);if(g)togglePick(g,pb.dataset.pick);return}const r=e.target.closest('.row');if(r)openGame(r.parentElement.dataset.id,false)});
 
+
+
+/* ---------- line movement history ---------- */
+const HIST_URL='https://raw.githubusercontent.com/zachzc3/zachzc3.github.io/lines-data/betting-guide/history.json';
+let SHIST={};
+async function loadHist(){try{const r=await fetch(HIST_URL+'?t='+Math.floor(Date.now()/3e5),{cache:'no-store'});if(r.ok){const j=await r.json();SHIST=j.games||{}}}catch(e){}}
+const LH='bg-lh:';
+function recordLocal(){const now=Date.now();
+ for(const g of games){const o=g.odds;if(!o||o.homeSpread==null)continue;const k=LH+g.id;const v=cget(k)||{st:start(g).getTime(),p:[]};const last=v.p.at(-1);
+  if(last&&last[1]===o.homeSpread&&last[2]===(o.total??null))continue;v.p.push([now,o.homeSpread,o.total??null]);v.p=v.p.slice(-80);cset(k,v)}
+ try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(!k||!k.startsWith(LH))continue;const v=cget(k);if(!v||v.st<now-3*864e5)localStorage.removeItem(k)}}catch(e){}}
+function movePoints(g){const o=g.odds||{};const P=[];
+ for(const q of (SHIST[g.id]||[]))P.push({t:q[0],s:q[1],tot:q[2]});
+ for(const q of ((cget(LH+g.id)||{}).p||[]))P.push({t:q[0],s:q[1],tot:q[2]});
+ P.sort((a,b)=>a.t-b.t);const D=[];for(const q of P){const l=D.at(-1);if(l&&l.s===q.s&&l.tot===q.tot)continue;D.push(q)}
+ if(o.homeSpread!=null&&(!D.length||D.at(-1).s!==o.homeSpread||D.at(-1).tot!==o.total))D.push({t:Date.now(),s:o.homeSpread,tot:o.total});
+ return D}
+function chart(pts,open,label,fmt){
+ const W=320,H=130,L=70,Rr=10,T=12,B=24;if(!pts.length&&open==null)return '';
+ const S=[];if(open!=null)S.push({x:0,v:open,open:true});const t0=pts.length?pts[0].t:0,t1=pts.length?pts.at(-1).t:1;
+ pts.forEach((q,i)=>S.push({x:pts.length===1?1:(open!=null?.12:0)+(1-(open!=null?.12:0))*((q.t-t0)/((t1-t0)||1)),v:q.v,t:q.t}));
+ const vs=S.map(q=>q.v);let lo=Math.min(...vs),hi=Math.max(...vs);if(lo===hi){lo-=1;hi+=1}
+ const X=x=>L+x*(W-L-Rr),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+ let d='';S.forEach((q,i)=>{d+=i?`H${X(q.x).toFixed(1)}V${Y(q.v).toFixed(1)}`:`M${X(q.x).toFixed(1)},${Y(q.v).toFixed(1)}`});
+ const ticks=[hi,(hi+lo)/2,lo];const dt=t=>new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ return `<div><p class="plab">${esc(label)}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}: ${S.map(q=>fmt(q.v)).join(' to ')}">
+ ${ticks.map(v=>`<line class="ax" x1="${L}" x2="${W-Rr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L-6}" y="${(Y(v)+4).toFixed(1)}" text-anchor="end">${esc(fmt(Math.round(v*2)/2))}</text>`).join('')}
+ <path class="ln" d="${d}"/>${S.map(q=>`<circle class="${q.open?'op':'pt'}" cx="${X(q.x).toFixed(1)}" cy="${Y(q.v).toFixed(1)}" r="${q.open?4.5:3.5}"><title>${esc((q.open?'Open':dt(q.t)+' '+new Date(q.t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}))+': '+fmt(q.v))}</title></circle>`).join('')}
+ <text x="${X(S[0].x)}" y="${H-6}">${S[0].open?'Open':esc(dt(S[0].t))}</text><text x="${W-Rr}" y="${H-6}" text-anchor="end">Now</text>
+ <text class="v" x="${(X(S.at(-1).x)-9).toFixed(1)}" y="${(Y(S.at(-1).v)+(Y(S.at(-1).v)<T+20?14:-8)).toFixed(1)}" text-anchor="end">${esc(fmt(S.at(-1).v))}</text></svg></div>`}
+function moveBox(g){const o=g.odds||{};if(o.homeSpread==null)return '';const D=movePoints(g);
+ const favHome=o.homeSpread<=0,fab=favHome?g.home.abbr:g.away.abbr;
+ const sp=D.map(q=>({t:q.t,v:favHome?-q.s:q.s}));const ov=o.openHomeSpread==null?null:(favHome?-o.openHomeSpread:o.openHomeSpread);
+ const fs=v=>v===0?'PK':`${fab} ${v>0?'-':'+'}${Math.abs(v)}`;
+ const tp=D.filter(q=>q.tot!=null).map(q=>({t:q.t,v:q.tot}));
+ const n=D.length;
+ return `<div class="box"><h3>Line movement<small>${esc(fab)} line and the total</small></h3><div class="mv">${chart(sp,ov,`Spread, shown as ${fab}'s line`,fs)}${tp.length?chart(tp,o.openTotal,'Total',v=>String(v)):''}</div>
+ <p class="sub">${n<=1?'Only the opening and current numbers are known so far. Each point after this is a saved snapshot of the line.':`${n} saved snapshots since tracking started, plus the opening number.`}</p></div>`}
 
 /* ---------- past lines: ATS, over/under, head to head ---------- */
 const LC='bg-line2:';
@@ -564,6 +606,7 @@ async function boot(){
   $('stamp').innerHTML=`<b>Gathered ${esc(d.asOf)}</b>Snapshot · ${games.length} games`;
   $('msg').innerHTML=location.hostname.endsWith('github.io')?`<p class="notice">Live lines from ESPN couldn't load just now, so this shows the last saved games that haven't started. Try a refresh in a minute.</p>`:`<p class="notice">This copy shows a snapshot, and some lines may be a day or two old. Team logos and live lines load when the page runs on a normal website.</p>`}
   catch(x){$('stamp').textContent='Could not load games';$('board').innerHTML='<p class="empty">No game data could be loaded.</p>';return}}
+ await loadHist();if(live)recordLocal();
  render();renderPicks();gradePicks().catch(()=>{})}
 boot();
 }
