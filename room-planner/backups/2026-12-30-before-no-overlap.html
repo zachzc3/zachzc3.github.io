@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Room planner</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<meta name="description" content="Load a room scan from your phone, or type a room's measurements, then drag real-size furniture in and try layouts in a top-down plan, a 3D view or a walk-through. Layouts save on your device.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Room Planner">
+<meta property="og:description" content="Load a room scan from your phone, or type a room's measurements, then drag real-size furniture in and try layouts in a top-down plan, a 3D view or a walk-through. Layouts save on your device.">
+<meta property="og:url" content="https://zachzc3.github.io/room-planner/">
+<meta property="og:image" content="https://zachzc3.github.io/room-planner/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2453ff">
+<meta name="claude:search" content="A 3D room planner where you load a phone room scan, or type a room's measurements, and drag furniture into it to try layouts. Switch between a top-down plan, an orbiting 3D view and a walk-around view, resize and rotate pieces, and save layouts in the browser. Works like a home design app or the build mode of a life simulation game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15171a,#eef0f3);--soft:light-dark(#5b6168,#a6adb6);
+--line:light-dark(#e3e5e8,#2a2e34);--card:light-dark(#f5f6f8,#1b1e22);--acc:#2453ff;--acc-ink:#ffffff;
+--scene:light-dark(#e8e5df,#202328);--bad:#d6453d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 14px;font-weight:500}
+button:hover{border-color:var(--soft)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button.bad{color:var(--bad)}
+input,select{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;width:100%}
+label{display:block;font-size:13px;color:var(--soft);margin-bottom:4px}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr);height:100dvh}
+header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font:700 22px/1.05 "Inter Tight",Inter,sans-serif;margin:0;flex:1 1 auto;letter-spacing:-.01em}
+h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--soft);letter-spacing:0;margin-top:3px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;background:var(--card)}
+.seg button{border:0;min-height:38px;border-radius:9px;background:transparent;padding:0 12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.icons{display:flex;gap:6px}
+.icons button{padding:0 12px}
+#stage{position:relative;overflow:hidden;background:var(--scene);touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+#labels{position:absolute;inset:0;pointer-events:none}
+.tag{font:600 11px/1.2 Inter,sans-serif;color:#15171a;background:rgba(255,255,255,.86);padding:2px 6px;border-radius:6px;white-space:nowrap;transform:translateY(-2px)}
+.tag.sel{background:var(--acc);color:#fff}
+.tag.bad{background:var(--bad);color:#fff}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin:4px 0 0;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--acc)}
+#boot{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font-size:15px;text-align:center;padding:20px}
+#selbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 6px 24px rgba(0,0,0,.15);max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:center}
+#selbar b{padding:0 8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}
+#selbar button{min-height:40px;padding:0 10px;white-space:nowrap}
+#walkpad{position:absolute;left:14px;bottom:14px;display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px}
+#walkpad button{min-height:52px;padding:0;font-size:20px;background:rgba(255,255,255,.88);color:#15171a;border-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none}
+#walkpad .up{grid-column:2}#walkpad .l{grid-column:1;grid-row:2}#walkpad .dn{grid-column:2;grid-row:2}#walkpad .r{grid-column:3;grid-row:2}
+#hint{position:absolute;top:10px;left:10px;right:10px;text-align:center;font-size:13px;color:#15171a;pointer-events:none}
+#hint span{background:rgba(255,255,255,.85);padding:4px 10px;border-radius:8px;display:inline-block}
+#toast{position:absolute;top:44px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;border-bottom:3px solid transparent;background:transparent;min-height:46px}
+.tabs button[aria-selected=true]{border-bottom-color:var(--acc);font-weight:600}
+.pane{overflow:auto;padding:14px;flex:1;min-height:0}
+.pane[hidden]{display:none}
+h2{font:600 16px/1.25 "Inter Tight",Inter,sans-serif;margin:16px 0 8px}
+h2:first-child{margin-top:2px}
+p{margin:0 0 10px}
+.muted{color:var(--soft);font-size:13px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-bottom:10px}
+.row.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.walking #selbar{bottom:auto;top:52px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}
+.cats button{flex:none;min-height:36px;border-radius:18px;font-size:14px}
+.cats button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;min-height:64px;border-radius:12px;background:var(--card);border-color:transparent}
+.item b{font-weight:600}
+.item span{font-size:12px;color:var(--soft)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.swatches button{width:36px;min-height:36px;height:36px;padding:0;border-radius:50%;border:2px solid var(--line)}
+.swatches button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.list{display:grid;gap:8px}
+.lrow{display:flex;gap:8px;align-items:center;background:var(--card);border-radius:12px;padding:8px 10px}
+.lrow div{flex:1}
+.lrow div span{display:block;font-size:12px;color:var(--soft)}
+.lrow button{min-height:38px;padding:0 10px}
+.op{display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:6px;align-items:end;margin-bottom:8px}
+.op button{padding:0 10px}
+.note{background:var(--card);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--soft);margin-bottom:10px}
+input[type=range]{padding:0;border:0;accent-color:var(--acc)}
+input[type=file]{padding:8px}
+details.how{background:var(--card);border-radius:12px;padding:6px 12px;margin-bottom:10px;font-size:14px}
+details.how summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+details.how ol{margin:4px 0 8px;padding-left:20px}
+details.how li{margin-bottom:6px}
+.own{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.own label.item{position:relative;cursor:pointer;margin:0}
+.own input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+.thumb{display:block;max-width:100%;max-height:150px;border-radius:10px;margin-bottom:8px}
+.thumb[hidden]{display:none}
+#scanObjs .note b{color:var(--ink)}
+@media(max-width:760px){
+#app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(0,44dvh)}
+aside{border-left:0;border-top:1px solid var(--line)}
+h1 small{display:none}
+header{gap:6px;padding:8px 10px;flex-wrap:nowrap}
+h1{font-size:17px}
+.seg button{padding:0 9px;min-height:36px}
+.icons{gap:4px}
+.icons button{padding:0 9px;min-height:42px}
+#selbar{flex-wrap:nowrap;bottom:8px}
+#selbar b{display:none}
+#selbar button{padding:0 9px}
+#walkpad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,46px)}
+#walkpad button{min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>Room planner<small>Load your scan, then drag furniture around it</small></h1>
+  <div class="seg" role="group" aria-label="View">
+    <button id="vTop" aria-pressed="true">Plan</button>
+    <button id="v3d" aria-pressed="false">3D</button>
+    <button id="vWalk" aria-pressed="false">Walk</button>
+  </div>
+  <div class="icons">
+    <button id="undo" title="Undo" aria-label="Undo">↶</button>
+    <button id="redo" title="Redo" aria-label="Redo">↷</button>
+  </div>
+</header>
+<div id="stage">
+  <div id="boot">Loading the 3D view…</div>
+  <div id="labels"></div>
+  <div id="hint" hidden><span></span></div>
+  <div id="toast" role="status"></div>
+  <div id="walkpad" hidden>
+    <button class="up" data-k="f" aria-label="Walk forward">▲</button>
+    <button class="l" data-k="tl" aria-label="Turn left">⟲</button>
+    <button class="dn" data-k="b" aria-label="Walk back">▼</button>
+    <button class="r" data-k="tr" aria-label="Turn right">⟳</button>
+  </div>
+  <div id="selbar" hidden>
+    <b id="selName"></b>
+    <button id="sbRotL" aria-label="Rotate left 45 degrees">⟲ 45°</button>
+    <button id="sbRotR" aria-label="Rotate right 45 degrees">⟳ 45°</button>
+    <button id="sbEdit">Edit</button>
+    <button id="sbDel" class="bad" aria-label="Delete">Delete</button>
+  </div>
+</div>
+<aside>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tRoom" aria-selected="true" aria-controls="pRoom">Room</button>
+    <button role="tab" id="tAdd" aria-selected="false" aria-controls="pAdd">Furniture</button>
+    <button role="tab" id="tEdit" aria-selected="false" aria-controls="pEdit">Edit</button>
+    <button role="tab" id="tSaved" aria-selected="false" aria-controls="pSaved">Saved</button>
+  </div>
+
+  <section class="pane" id="pRoom" role="tabpanel">
+    <h2>Your scan</h2>
+    <p class="muted">Load the GLB, OBJ, USDZ or zip file your scan app exported. It stays on this device.</p>
+    <details class="how">
+      <summary>How to scan a room with your iPhone</summary>
+      <ol>
+        <li>You need an iPhone with LiDAR. That's the Pro models, iPhone 12 Pro and newer.</li>
+        <li>Get the free <b>3d Scanner App</b> from the App Store and pick <b>Room</b> mode.</li>
+        <li>Walk slowly around the room. Point at every wall, door, window and piece of furniture until the outline closes, then tap done.</li>
+        <li>Tap <b>Share</b> or <b>Export</b>, pick <b>USDZ</b>, and save it to Files.</li>
+        <li>Back here, choose that file above. Then tap <b>Make the furniture movable</b>.</li>
+      </ol>
+      <p class="muted">No LiDAR? Type your room's size under "Or type your room", then add your own pieces from photos in the Furniture tab.</p>
+    </details>
+    <input type="file" id="scanFile" accept=".glb,.gltf,.obj,.usdz,.usdc,.usda,.zip">
+    <div id="scanInfo" class="note" hidden></div>
+    <div id="scanTools" hidden>
+      <div class="btns">
+        <button id="scanRot">Turn scan 90°</button>
+        <button id="scanFlip">Stand it upright</button>
+      </div>
+      <div class="row">
+        <div><label for="scanUnits">Scan units</label>
+          <select id="scanUnits"><option value="auto">Auto</option><option value="1">Meters</option><option value="0.01">Centimeters</option><option value="0.001">Millimeters</option><option value="0.0254">Inches</option></select></div>
+      </div>
+    </div>
+    <div id="scanObjs" hidden></div>
+    <h2>See inside</h2>
+    <p class="muted">In Plan and 3D, walls and the ceiling are cut off at this height so you can see in. Walk always shows full walls.</p>
+    <div class="row"><div><label for="cut">Cut at <b id="cutVal"></b></label><input type="range" id="cut" min="24" max="132" step="1"></div></div>
+
+    <h2>Walls</h2>
+    <label class="chk"><input type="checkbox" id="wallsBlock" checked> Walls stop furniture</label>
+    <p class="muted">Pieces stop at the wall instead of passing through, and stay inside the room. Doorways let a piece through if it fits. A piece already stuck in a wall shows a red label: drag it back in.</p>
+
+    <h2>Or type your room</h2>
+    <div class="row four">
+      <div><label for="rwF">Width ft</label><input id="rwF" type="number" inputmode="decimal" min="4" max="80" value="14"></div>
+      <div><label for="rwI">in</label><input id="rwI" type="number" inputmode="decimal" min="0" max="11" value="0"></div>
+      <div><label for="rlF">Length ft</label><input id="rlF" type="number" inputmode="decimal" min="4" max="80" value="12"></div>
+      <div><label for="rlI">in</label><input id="rlI" type="number" inputmode="decimal" min="0" max="11" value="0"></div>
+    </div>
+    <div class="row">
+      <div><label for="rhF">Ceiling ft</label><input id="rhF" type="number" inputmode="decimal" min="6" max="20" value="9"></div>
+    </div>
+    <p class="muted">Doors and windows: measure from the wall's left corner as you face it from inside.</p>
+    <div id="ops"></div>
+    <div class="btns">
+      <button id="addDoor">Add door</button>
+      <button id="addWin">Add window</button>
+    </div>
+    <div class="btns"><button id="buildRoom" class="pri">Use these measurements</button></div>
+    <h2>Sample</h2>
+    <div class="btns"><button id="sampleRoom">Load the sample apartment</button></div>
+  </section>
+
+  <section class="pane" id="pAdd" role="tabpanel" hidden>
+    <h2>Your own pieces</h2>
+    <div class="own">
+      <label class="item"><b>From a photo</b><span>Snap it, then type its size</span><input type="file" id="ownPhoto" accept="image/*" aria-label="Add a piece from a photo"></label>
+      <label class="item"><b>From a 3D scan</b><span>One piece as GLB, OBJ, USDZ or zip</span><input type="file" id="ownModel" accept=".glb,.gltf,.obj,.usdz,.usdc,.usda,.zip" aria-label="Add a piece from a 3D scan file"></label>
+    </div>
+    <div id="ownForm" class="note" hidden>
+      <img id="ownThumb" class="thumb" alt="Your photo" hidden>
+      <p id="ownMsg"></p>
+      <div class="row" id="ownKindRow"><div><label for="ownKind">What is it?</label><select id="ownKind"></select></div></div>
+      <div class="row"><div><label for="ownName">Name</label><input id="ownName" maxlength="40"></div></div>
+      <div class="row">
+        <div><label for="ownW">Width in</label><input id="ownW" type="number" inputmode="decimal" min="1" max="400"></div>
+        <div><label for="ownD">Depth in</label><input id="ownD" type="number" inputmode="decimal" min="0.5" max="400"></div>
+        <div><label for="ownH">Height in</label><input id="ownH" type="number" inputmode="decimal" min="0.2" max="200"></div>
+      </div>
+      <div class="btns"><button id="ownAdd" class="pri">Add to room</button><button id="ownCancel">Cancel</button></div>
+    </div>
+    <details class="how">
+      <summary>How to capture one piece in 3D</summary>
+      <ol>
+        <li>Get a photo scanning app. <b>KIRI Engine</b> is free and works on any iPhone. On a Pro iPhone, <b>3d Scanner App</b> also has a Photo mode.</li>
+        <li>Walk all the way around the piece taking photos as the app guides you, and let it build the model.</li>
+        <li>Export it as GLB, OBJ or USDZ and save it to Files.</li>
+        <li>Tap <b>From a 3D scan</b> above, pick the file, and type the piece's real width from a tape measure.</li>
+      </ol>
+    </details>
+    <h2>Catalog</h2>
+    <div class="cats" id="cats"></div>
+    <div class="grid" id="catalog"></div>
+    <p class="muted" style="margin-top:12px">Sizes are common real-world sizes. Change any piece to your own measurements in Edit.</p>
+  </section>
+
+  <section class="pane" id="pEdit" role="tabpanel" hidden>
+    <div id="editEmpty"><p class="muted">Tap a piece of furniture to edit it.</p></div>
+    <div id="editForm" hidden>
+      <img id="ePhoto" class="thumb" alt="Your photo of this piece" hidden>
+      <div class="row"><div><label for="eName">Name</label><input id="eName" maxlength="40"></div></div>
+      <div class="row">
+        <div><label for="eW">Width in</label><input id="eW" type="number" inputmode="decimal" min="1" max="400"></div>
+        <div><label for="eD">Depth in</label><input id="eD" type="number" inputmode="decimal" min="0.5" max="400"></div>
+        <div><label for="eH">Height in</label><input id="eH" type="number" inputmode="decimal" min="0.2" max="200"></div>
+      </div>
+      <p class="muted" id="eSize"></p>
+      <div class="row">
+        <div><label for="eRot">Turn °</label><input id="eRot" type="number" inputmode="decimal" step="15"></div>
+        <div><label for="eEl">Off floor in</label><input id="eEl" type="number" inputmode="decimal" min="0" max="120"></div>
+      </div>
+      <div class="btns">
+        <button id="eRotL">⟲ 15°</button><button id="eRotR">⟳ 15°</button><button id="eRot90">Turn 90°</button><button id="eUpright" hidden>Stand it upright</button>
+      </div>
+      <div id="eColorBox"><label>Color</label>
+      <div class="swatches" id="swatches"></div></div>
+      <div class="btns">
+        <button id="eDup">Duplicate</button>
+        <button id="eDel" class="bad">Delete</button>
+      </div>
+      <p class="muted">Keyboard: arrows nudge 1 inch (Shift for 6), R turns, Delete removes.</p>
+    </div>
+  </section>
+
+  <section class="pane" id="pSaved" role="tabpanel" hidden>
+    <h2>Save this layout</h2>
+    <div class="row"><div><label for="saveName">Layout name</label><input id="saveName" maxlength="50" placeholder="Living room, couch by window"></div></div>
+    <div class="btns"><button id="saveBtn" class="pri">Save layout</button><button id="clearItems" class="bad">Clear all furniture</button></div>
+    <p class="muted">Your current layout also saves itself as you work. Layouts live in this browser only.</p>
+    <h2>Saved layouts</h2>
+    <div class="list" id="savedList"></div>
+  </section>
+</aside>
+</div>
+<div id="sceneColor" style="background:var(--scene);display:none"></div>
+
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+const boot = $('boot');
+let THREE, OrbitControls, GLTFLoader, OBJLoader, USDLoader, CSS2DRenderer, CSS2DObject, unzipSync;
+try {
+  THREE = await import('three');
+  ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+  ({ GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'));
+  ({ OBJLoader } = await import('three/addons/loaders/OBJLoader.js'));
+  ({ CSS2DRenderer, CSS2DObject } = await import('three/addons/renderers/CSS2DRenderer.js'));
+  ({ unzipSync } = await import('three/addons/libs/fflate.module.js'));
+} catch (e) {
+  boot.textContent = 'The 3D engine did not load. Check your connection and reload the page.';
+  throw e;
+}
+
+const IN = 0.0254;           // inches to meters
+const KEY = 'roomplanner.v1';
+const fmt = inch => { const t = Math.round(inch); const f = Math.floor(t / 12), i = t % 12; return f ? `${f}′ ${i}″` : `${i}″`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/* ---------- Catalog (sizes in inches: width x depth x height) ---------- */
+const CATS = ['Living', 'Bedroom', 'Dining', 'Office', 'Decor', 'Other'];
+const CATALOG = [
+  { type: 'sofa', name: 'Sofa', cat: 'Living', w: 84, d: 36, h: 34, color: '#6b7a8f', build: 'sofa', seats: 3 },
+  { type: 'loveseat', name: 'Loveseat', cat: 'Living', w: 62, d: 35, h: 34, color: '#6b7a8f', build: 'sofa', seats: 2 },
+  { type: 'sectional', name: 'Sectional', cat: 'Living', w: 110, d: 68, h: 34, color: '#8a8478', build: 'sectional' },
+  { type: 'armchair', name: 'Armchair', cat: 'Living', w: 32, d: 34, h: 34, color: '#b07d52', build: 'sofa', seats: 1 },
+  { type: 'coffee', name: 'Coffee table', cat: 'Living', w: 48, d: 24, h: 17, color: '#9c7754', build: 'table' },
+  { type: 'side', name: 'Side table', cat: 'Living', w: 20, d: 20, h: 22, color: '#9c7754', build: 'table' },
+  { type: 'tvstand', name: 'TV stand', cat: 'Living', w: 60, d: 16, h: 22, color: '#3b3f45', build: 'cabinet', drawers: 0 },
+  { type: 'tv', name: 'TV, 65 inch', cat: 'Living', w: 57, d: 2, h: 33, color: '#111111', build: 'tv', elev: 22 },
+  { type: 'ottoman', name: 'Ottoman', cat: 'Living', w: 30, d: 20, h: 17, color: '#b07d52', build: 'block' },
+  { type: 'queen', name: 'Queen bed', cat: 'Bedroom', w: 64, d: 86, h: 44, color: '#7d8c7a', build: 'bed' },
+  { type: 'king', name: 'King bed', cat: 'Bedroom', w: 80, d: 86, h: 46, color: '#7d8c7a', build: 'bed' },
+  { type: 'full', name: 'Full bed', cat: 'Bedroom', w: 57, d: 80, h: 42, color: '#7d8c7a', build: 'bed' },
+  { type: 'twin', name: 'Twin bed', cat: 'Bedroom', w: 41, d: 80, h: 40, color: '#7d8c7a', build: 'bed' },
+  { type: 'night', name: 'Nightstand', cat: 'Bedroom', w: 22, d: 16, h: 24, color: '#a07a55', build: 'cabinet', drawers: 2 },
+  { type: 'dresser', name: 'Dresser', cat: 'Bedroom', w: 60, d: 18, h: 32, color: '#a07a55', build: 'cabinet', drawers: 3 },
+  { type: 'wardrobe', name: 'Wardrobe', cat: 'Bedroom', w: 40, d: 22, h: 72, color: '#d9d4cb', build: 'wardrobe' },
+  { type: 'bench', name: 'Bench', cat: 'Bedroom', w: 48, d: 16, h: 18, color: '#9c7754', build: 'table' },
+  { type: 'dining', name: 'Dining table', cat: 'Dining', w: 60, d: 36, h: 30, color: '#9c7754', build: 'table' },
+  { type: 'round', name: 'Round table', cat: 'Dining', w: 42, d: 42, h: 30, color: '#9c7754', build: 'round' },
+  { type: 'dchair', name: 'Dining chair', cat: 'Dining', w: 18, d: 21, h: 34, color: '#6e5440', build: 'chair' },
+  { type: 'stool', name: 'Bar stool', cat: 'Dining', w: 17, d: 17, h: 30, color: '#3b3f45', build: 'stool' },
+  { type: 'desk', name: 'Desk', cat: 'Office', w: 55, d: 24, h: 30, color: '#c9b79c', build: 'table' },
+  { type: 'ochair', name: 'Desk chair', cat: 'Office', w: 26, d: 26, h: 40, color: '#2e3238', build: 'ochair' },
+  { type: 'monitor', name: 'Monitor', cat: 'Office', w: 24, d: 8, h: 18, color: '#111111', build: 'monitor', elev: 30 },
+  { type: 'shelf', name: 'Bookshelf', cat: 'Office', w: 31, d: 12, h: 71, color: '#c9b79c', build: 'shelf' },
+  { type: 'rug810', name: 'Rug, 8 by 10', cat: 'Decor', w: 96, d: 120, h: 0.5, color: '#c4b39a', build: 'rug' },
+  { type: 'rug58', name: 'Rug, 5 by 8', cat: 'Decor', w: 60, d: 96, h: 0.5, color: '#9fae9b', build: 'rug' },
+  { type: 'flamp', name: 'Floor lamp', cat: 'Decor', w: 14, d: 14, h: 62, color: '#f2e6cf', build: 'lamp' },
+  { type: 'tlamp', name: 'Table lamp', cat: 'Decor', w: 12, d: 12, h: 20, color: '#f2e6cf', build: 'lamp', elev: 24 },
+  { type: 'plant', name: 'Plant', cat: 'Decor', w: 18, d: 18, h: 42, color: '#4f8a4f', build: 'plant' },
+  { type: 'box', name: 'Box (anything)', cat: 'Other', w: 24, d: 24, h: 24, color: '#9aa3ad', build: 'block' },
+];
+const SWATCHES = ['#6b7a8f', '#8a8478', '#b07d52', '#9c7754', '#6e5440', '#3b3f45', '#d9d4cb', '#7d8c7a', '#4f6d8a', '#a94f45', '#c4b39a', '#f2f0eb'];
+const byType = Object.fromEntries(CATALOG.map(c => [c.type, c]));
+
+/* ---------- Sample apartment (inches) ---------- */
+const SAMPLE = {
+  kind: 'walls', name: 'Sample apartment', h: 108,
+  walls: [
+    { a: [0, 0], b: [324, 0], ops: [{ t: 'window', at: 54, w: 72 }, { t: 'window', at: 230, w: 48 }] },
+    { a: [324, 0], b: [324, 156], ops: [] },
+    { a: [324, 156], b: [0, 156], ops: [{ t: 'door', at: 250, w: 36 }] },
+    { a: [0, 156], b: [0, 0], ops: [{ t: 'window', at: 46, w: 60 }] },
+    { a: [180, 0], b: [180, 156], ops: [{ t: 'door', at: 108, w: 32 }] },
+  ],
+};
+const SAMPLE_ITEMS = [
+  { type: 'rug810', x: -72, z: 6, rot: 90 },
+  { type: 'sofa', x: -72, z: 50, rot: 180 },
+  { type: 'coffee', x: -72, z: 8, rot: 0 },
+  { type: 'tvstand', x: -72, z: -68, rot: 0 },
+  { type: 'tv', x: -72, z: -70, rot: 0 },
+  { type: 'armchair', x: -136, z: 2, rot: 90 },
+  { type: 'flamp', x: -140, z: 52, rot: 0 },
+  { type: 'plant', x: -12, z: -60, rot: 0 },
+  { type: 'queen', x: 92, z: -32, rot: 0 },
+  { type: 'night', x: 47, z: -66, rot: 0 },
+  { type: 'night', x: 137, z: -66, rot: 0 },
+  { type: 'dresser', x: 92, z: 66, rot: 180 },
+];
+function rectRoom(wIn, lIn, hIn, ops) {
+  const W = wIn, L = lIn;
+  const walls = [
+    { a: [0, 0], b: [W, 0], ops: [] },
+    { a: [W, 0], b: [W, L], ops: [] },
+    { a: [W, L], b: [0, L], ops: [] },
+    { a: [0, L], b: [0, 0], ops: [] },
+  ];
+  // Facing a wall from inside, its left corner is: back->(0,0), right->(W,0), front->(W,L), left->(0,L): matches a.
+  const idx = { back: 0, right: 1, front: 2, left: 3 };
+  for (const o of ops) { const w = walls[idx[o.wall]]; if (w) w.ops.push({ t: o.t, at: o.at, w: o.w }); }
+  return { kind: 'walls', name: `${fmt(W)} by ${fmt(L)} room`, h: hIn, walls };
+}
+
+/* ---------- State ---------- */
+const S = {
+  room: SAMPLE, items: [], view: 'top', cut: 54,
+  scan: null,            // {name, rotY, flipX, units}
+  sel: null, cat: 'Living',
+  ops: [{ t: 'door', wall: 'front', at: 24, w: 36 }],
+  saved: [],
+  wallsBlock: true,
+};
+let past = [], future = [];
+
+function load() {
+  try { const raw = localStorage.getItem(KEY); if (!raw) return false; const d = JSON.parse(raw);
+    if (d.room) S.room = d.room; if (Array.isArray(d.items)) S.items = d.items; if (d.view) S.view = d.view;
+    if (typeof d.cut === 'number') S.cut = d.cut; if (d.scan) S.scan = d.scan; if (Array.isArray(d.saved)) S.saved = d.saved;
+    if (Array.isArray(d.ops)) S.ops = d.ops; if (typeof d.wallsBlock === 'boolean') S.wallsBlock = d.wallsBlock; return true;
+  } catch { return false; }
+}
+let saveT;
+function writeNow() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify({ room: S.room, items: S.items, view: S.view, cut: S.cut, scan: S.scan, saved: S.saved, ops: S.ops, wallsBlock: S.wallsBlock })); } catch {} }
+function persist(now) { clearTimeout(saveT); if (now) writeNow(); else saveT = setTimeout(writeNow, 250); }
+addEventListener('pagehide', writeNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) writeNow(); });
+function snap() { past.push(JSON.stringify(S.items)); if (past.length > 80) past.shift(); future = []; }
+function undo() { if (!past.length) return; future.push(JSON.stringify(S.items)); S.items = JSON.parse(past.pop()); afterItemsChange(); }
+function redo() { if (!future.length) return; past.push(JSON.stringify(S.items)); S.items = JSON.parse(future.pop()); afterItemsChange(); }
+
+/* ---------- IndexedDB for the scan file ---------- */
+const idb = {
+  open() { return new Promise((res, rej) => { const r = indexedDB.open('roomplanner', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async put(k, v) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); },
+  async del(k) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); },
+  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction('files'); const q = tx.objectStore('files').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+};
+
+/* ---------- Three.js setup ---------- */
+const stage = $('stage');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
+catch (e) { boot.textContent = 'This browser could not start 3D graphics. Try Safari or Chrome, or turn on hardware acceleration in your browser settings.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+stage.prepend(renderer.domElement);
+const labelR = new CSS2DRenderer({ element: $('labels') });
+
+const scene = new THREE.Scene();
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a7f72, 1.6);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(4, 9, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 0.5, far: 30 });
+scene.add(sun);
+
+const persp = new THREE.PerspectiveCamera(55, 1, 0.05, 200);
+const ortho = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+ortho.position.set(0, 30, 0.001); ortho.lookAt(0, 0, 0);
+let cam = ortho;
+
+const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), S.cut * IN);
+const roomGroup = new THREE.Group(); scene.add(roomGroup);
+const scanGroup = new THREE.Group(); scene.add(scanGroup);
+const itemsGroup = new THREE.Group(); scene.add(itemsGroup);
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let roomBounds = new THREE.Box3(new THREE.Vector3(-4, 0, -3), new THREE.Vector3(4, 3, 3));
+
+/* Controls: our pointer handler is registered on the canvas BEFORE OrbitControls so it can claim drags. */
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let drag = null, look = null;
+const canvas = renderer.domElement;
+canvas.addEventListener('pointerdown', onDown);
+const controls = new OrbitControls(cam, canvas);
+controls.enableDamping = true;
+
+function setNdc(e) { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); }
+function floorHit(e, y = 0) { setNdc(e); ray.setFromCamera(ndc, cam); floorPlane.constant = -y; const p = new THREE.Vector3(); return ray.ray.intersectPlane(floorPlane, p) ? p : null; }
+function pickItem(e) {
+  setNdc(e); ray.setFromCamera(ndc, cam);
+  const hits = ray.intersectObjects(itemsGroup.children, true);
+  // Prefer non-rug items when a rug and something on it both hit
+  let best = null;
+  for (const h of hits) { if (h.object.isLine) continue; let o = h.object; while (o && !o.userData.id) o = o.parent; if (!o) continue; const it = S.items.find(i => i.id === o.userData.id); if (!it) continue; if (!best) best = it; if (byType[it.type]?.build !== 'rug') { best = it; break; } }
+  return best;
+}
+function onDown(e) {
+  if (e.button && e.button !== 0) return;
+  const it = pickItem(e);
+  if (it) {
+    select(it.id);
+    const p = floorHit(e);
+    if (p) { drag = { id: it.id, dx: it.x * IN - p.x, dz: it.z * IN - p.z, moved: false, pid: e.pointerId, before: JSON.stringify(S.items) }; controls.enabled = false; canvas.setPointerCapture(e.pointerId); }
+    e.stopImmediatePropagation();
+    return;
+  }
+  if (S.view === 'walk') { look = { x: e.clientX, y: e.clientY, pid: e.pointerId, moved: false }; canvas.setPointerCapture(e.pointerId); return; }
+  downAt = { x: e.clientX, y: e.clientY };
+}
+let downAt = null;
+canvas.addEventListener('pointermove', e => {
+  if (drag && e.pointerId === drag.pid) {
+    const p = floorHit(e); if (!p) return;
+    const it = S.items.find(i => i.id === drag.id); if (!it) return;
+    const [nx, nz] = moveWithin(it, (p.x + drag.dx) / IN, (p.z + drag.dz) / IN);
+    if (nx !== it.x || nz !== it.z) { it.x = nx; it.z = nz; drag.moved = true; placeMesh(it); }
+  } else if (look && e.pointerId === look.pid) {
+    walk.yaw -= (e.clientX - look.x) * 0.005; walk.pitch = clamp(walk.pitch - (e.clientY - look.y) * 0.004, -1.1, 1.1);
+    look.x = e.clientX; look.y = e.clientY;
+  }
+});
+function endPointer(e) {
+  if (drag && e.pointerId === drag.pid) {
+    const dit = S.items.find(i => i.id === drag.id);
+    if (drag.moved && dit && !itemFits(dit)) { const f = nearestFit(dit, dit.x, dit.z); if (f) { [dit.x, dit.z] = f; placeMesh(dit); } }
+    if (drag.moved) { past.push(drag.before); if (past.length > 80) past.shift(); future = []; persist(); syncEdit(); }
+    drag = null; controls.enabled = S.view !== 'walk';
+  }
+  if (look && e.pointerId === look.pid) look = null;
+  if (downAt && e.type === 'pointerup' && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 6) select(null);
+  downAt = null;
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+
+/* ---------- Room building ---------- */
+const wallMat = new THREE.MeshStandardMaterial({ color: 0xf3f1ec, roughness: 0.95, clippingPlanes: [cutPlane], side: THREE.DoubleSide });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x9cc8ff, transparent: true, opacity: 0.35, roughness: 0.1, clippingPlanes: [cutPlane] });
+const floorMat = new THREE.MeshStandardMaterial({ color: 0xc9a77f, roughness: 0.8 });
+const WALL_T = 4.5 * IN;
+
+function clearGroup(g) { while (g.children.length) { const c = g.children.pop(); c.traverse(o => { o.geometry?.dispose?.(); }); } }
+function wallBox(len, y0, y1, along, wall, a, dir, mat = wallMat) {
+  if (y1 - y0 <= 0.001 || len <= 0.001) return;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, y1 - y0, mat === glassMat ? 0.01 : WALL_T), mat);
+  const cx = a.x + dir.x * (along + len / 2), cz = a.z + dir.z * (along + len / 2);
+  m.position.set(cx, (y0 + y1) / 2, cz);
+  m.rotation.y = -Math.atan2(dir.z, dir.x);
+  m.castShadow = mat !== glassMat; m.receiveShadow = true;
+  roomGroup.add(m);
+}
+function buildWalls(room) {
+  clearGroup(roomGroup);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const w of room.walls) for (const p of [w.a, w.b]) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  const H = room.h * IN;
+  const toV = p => new THREE.Vector3((p[0] - cx) * IN, 0, (p[1] - cz) * IN);
+  for (const w of room.walls) {
+    const a = toV(w.a), b = toV(w.b); const len = a.distanceTo(b); if (len < 0.01) continue;
+    const dir = b.clone().sub(a).normalize();
+    const ops = (w.ops || []).map(o => ({ ...o, s: clamp(o.at * IN, 0, len), e: clamp((o.at + o.w) * IN, 0, len) })).filter(o => o.e > o.s).sort((p, q) => p.s - q.s);
+    let at = 0;
+    for (const o of ops) {
+      wallBox(o.s - at, 0, H, at, w, a, dir);
+      const ow = o.e - o.s;
+      if (o.t === 'door') { wallBox(ow, 80 * IN, H, o.s, w, a, dir); }
+      else { wallBox(ow, 0, 36 * IN, o.s, w, a, dir); wallBox(ow, 84 * IN, H, o.s, w, a, dir); wallBox(ow, 36 * IN, 84 * IN, o.s, w, a, dir, glassMat); }
+      at = Math.max(at, o.e);
+    }
+    wallBox(len - at, 0, H, at, w, a, dir);
+  }
+  const W = (maxX - minX) * IN, L = (maxZ - minZ) * IN;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W + WALL_T, L + WALL_T), floorMat);
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; roomGroup.add(floor);
+  const grid = new THREE.GridHelper(Math.max(W, L) + 1, Math.round((Math.max(W, L) + 1) / (12 * IN)), 0x000000, 0x000000);
+  grid.material.opacity = 0.08; grid.material.transparent = true; grid.position.y = 0.002; roomGroup.add(grid);
+  roomBounds = new THREE.Box3(new THREE.Vector3(-W / 2, 0, -L / 2), new THREE.Vector3(W / 2, H, L / 2));
+  wallsInvalidate(); refreshTags();
+}
+
+
+/* ---------- Walls stop furniture ----------
+   A 2D grid over the floor plan in inches, in the same frame as item x/z (room center = 0).
+   blocked = wall (doorways left open) or outside the room. Built lazily; rebuilt when the room changes. */
+const COL = { grid: null, dirty: true };
+const FIT_EPS = 0.3; // inches of slack so pieces can sit flush against a wall
+const PASS_NAMES = new Set(['door', 'doors', 'opening', 'openings', 'doorway']);
+const SKIP_NAMES = new Set(['floor', 'floors', 'ceiling', 'ceilings', 'object', 'objects', 'storage', 'refrigerator', 'fridge', 'stove', 'bed', 'sink', 'washer', 'dryer', 'washerdryer', 'toilet', 'bathtub', 'oven', 'dishwasher', 'table', 'sofa', 'chair', 'fireplace', 'television', 'tv', 'stairs']);
+function wallsInvalidate() { COL.dirty = true; COL.grid = null; }
+function makeGrid(minX, maxX, minZ, maxZ) {
+  const pad = 30; minX -= pad; minZ -= pad; maxX += pad; maxZ += pad;
+  const cell = Math.max(1, Math.max(maxX - minX, maxZ - minZ) / 900);
+  const nx = Math.max(1, Math.ceil((maxX - minX) / cell)), nz = Math.max(1, Math.ceil((maxZ - minZ) / cell));
+  return { x0: minX, z0: minZ, cell, nx, nz, solid: new Uint8Array(nx * nz), bar: new Uint8Array(nx * nz) };
+}
+// Fill cells whose centers fall in the rectangle around segment a-b (half thickness t, ends extended by ea/eb, plus tolerance h).
+function rastSeg(G, arr, ax, az, bx, bz, t, ea, eb, h) {
+  const len = Math.hypot(bx - ax, bz - az);
+  const ux = len > 1e-9 ? (bx - ax) / len : 1, uz = len > 1e-9 ? (bz - az) / len : 0;
+  const s0 = -ea - h, s1 = len + eb + h, tt = t + h;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [s, n] of [[s0, -tt], [s0, tt], [s1, -tt], [s1, tt]]) { const x = ax + ux * s - uz * n, z = az + uz * s + ux * n; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const i0 = Math.max(0, Math.floor((x0 - G.x0) / G.cell)), i1 = Math.min(G.nx - 1, Math.floor((x1 - G.x0) / G.cell));
+  const j0 = Math.max(0, Math.floor((z0 - G.z0) / G.cell)), j1 = Math.min(G.nz - 1, Math.floor((z1 - G.z0) / G.cell));
+  for (let j = j0; j <= j1; j++) {
+    const dz = G.z0 + (j + 0.5) * G.cell - az;
+    for (let i = i0; i <= i1; i++) {
+      const dx = G.x0 + (i + 0.5) * G.cell - ax;
+      const s = dx * ux + dz * uz, n = -dx * uz + dz * ux;
+      if (s >= s0 && s <= s1 && Math.abs(n) <= tt) arr[j * G.nx + i] = 1;
+    }
+  }
+}
+function gridFromWalls(room) {
+  if (!room?.walls?.length) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const w of room.walls) for (const p of [w.a, w.b]) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  const G = makeGrid(minX - cx, maxX - cx, minZ - cz, maxZ - cz);
+  const t = WALL_T / IN / 2;
+  for (const w of room.walls) {
+    const ax = w.a[0] - cx, az = w.a[1] - cz, bx = w.b[0] - cx, bz = w.b[1] - cz;
+    const len = Math.hypot(bx - ax, bz - az); if (len < 0.4) continue;
+    const ux = (bx - ax) / len, uz = (bz - az) / len;
+    rastSeg(G, G.bar, ax, az, bx, bz, t, t, t, G.cell * 0.5); // closed outline, doors shut: tells inside from outside
+    const doors = (w.ops || []).filter(o => o.t === 'door').map(o => [clamp(o.at, 0, len), clamp(o.at + o.w, 0, len)]).filter(d => d[1] > d[0]).sort((p, q) => p[0] - q[0]);
+    const piece = (s, e) => { if (e - s > 0.01) rastSeg(G, G.solid, ax + ux * s, az + uz * s, ax + ux * e, az + uz * e, t, s <= 0.01 ? t : 0, e >= len - 0.01 ? t : 0, 0); };
+    let at = 0; for (const [s, e] of doors) { piece(at, s); at = Math.max(at, e); } piece(at, len);
+  }
+  return G;
+}
+// Scans: walls are whatever geometry crosses the furniture-height band. Doors and openings (by name, as iPhone scans label them) stay passable.
+function gridFromScan() {
+  if (!scanRoot) return null;
+  const b = roomBounds;
+  const G = makeGrid(b.min.x / IN, b.max.x / IN, b.min.z / IN, b.max.z / IN);
+  const clear = new Uint8Array(G.nx * G.nz);
+  const base = Math.max(b.min.y, 0) / IN, lo = base + 6, hi = base + 40;
+  const mark = (arr, x, z) => { const i = Math.floor((x - G.x0) / G.cell), j = Math.floor((z - G.z0) / G.cell); if (i >= 0 && j >= 0 && i < G.nx && j < G.nz) arr[j * G.nx + i] = 1; };
+  const edge = (arrs, ax, az, bx, bz) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (G.cell * 0.5))); for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; for (const a of arrs) mark(a, x, z); } };
+  const clipY = (poly, y, keepAbove) => { const out = []; for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; const pin = keepAbove ? p[1] >= y : p[1] <= y, qin = keepAbove ? q[1] >= y : q[1] <= y; if (pin) out.push(p); if (pin !== qin) { const f = (y - p[1]) / (q[1] - p[1]); out.push([p[0] + (q[0] - p[0]) * f, y, p[2] + (q[2] - p[2]) * f]); } } return out; };
+  const fill = (arrs, poly) => {
+    let area = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; area += p[0] * q[2] - q[0] * p[2]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+    if (Math.abs(area) / 2 < G.cell * G.cell) return;
+    const i0 = Math.max(0, Math.floor((x0 - G.x0) / G.cell)), i1 = Math.min(G.nx - 1, Math.floor((x1 - G.x0) / G.cell));
+    const j0 = Math.max(0, Math.floor((z0 - G.z0) / G.cell)), j1 = Math.min(G.nz - 1, Math.floor((z1 - G.z0) / G.cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = G.x0 + (i + 0.5) * G.cell, z = G.z0 + (j + 0.5) * G.cell; let inside = false;
+      for (let k = 0, m = poly.length - 1; k < poly.length; m = k++) { const p = poly[k], q = poly[m]; if ((p[2] > z) !== (q[2] > z) && x < (q[0] - p[0]) * (z - p[2]) / (q[2] - p[2]) + p[0]) inside = !inside; }
+      if (inside) for (const a of arrs) a[j * G.nx + i] = 1;
+    }
+  };
+  scanRoot.updateMatrixWorld(true);
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  scanRoot.traverse(o => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    if (o.userData.rpObj && S.scan?.converted) return;
+    const words = []; for (let p = o; p && p !== scanGroup; p = p.parent) for (const w of String(p.name || '').toLowerCase().split(/[^a-z]+|\d+/)) if (w) words.push(w);
+    if (words.some(w => SKIP_NAMES.has(w))) return;
+    const pass = words.some(w => PASS_NAMES.has(w));
+    const arrs = pass ? [G.bar, clear] : [G.bar, G.solid];
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, mw = o.matrixWorld;
+    const n = idx ? idx.count : pos.count;
+    for (let k = 0; k + 2 < n; k += 3) {
+      for (let q = 0; q < 3; q++) { v[q].fromBufferAttribute(pos, idx ? idx.getX(k + q) : k + q).applyMatrix4(mw); }
+      const ys = [v[0].y / IN, v[1].y / IN, v[2].y / IN];
+      if (Math.max(...ys) < lo || Math.min(...ys) > hi) continue;
+      let poly = v.map((p, q) => [p.x / IN, ys[q], p.z / IN]);
+      poly = clipY(poly, lo, true); if (poly.length < 2) continue;
+      poly = clipY(poly, hi, false); if (poly.length < 2) continue;
+      for (let e = 0; e < poly.length; e++) { const p = poly[e], q = poly[(e + 1) % poly.length]; edge(arrs, p[0], p[2], q[0], q[2]); }
+      if (poly.length >= 3) fill(arrs, poly);
+    }
+  });
+  // Walls are usually solid across a door; carve the doorway (and a few inches either side of it) back out.
+  const near = distFrom(G, clear, Math.ceil(5 / G.cell));
+  for (let k = 0; k < near.length; k++) if (near[k] <= Math.ceil(5 / G.cell)) G.solid[k] = 0;
+  return G;
+}
+// Chessboard distance (in cells) from cells set in src, up to max; farther cells get max + 1.
+function distFrom(G, src, max) {
+  const d = new Uint16Array(G.nx * G.nz).fill(max + 1); const q = new Int32Array(G.nx * G.nz); let h = 0, t = 0;
+  for (let k = 0; k < src.length; k++) if (src[k]) { d[k] = 0; q[t++] = k; }
+  while (h < t) {
+    const k = q[h++], dk = d[k]; if (dk >= max) continue; const i = k % G.nx, j = (k - i) / G.nx;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= G.nx || jj >= G.nz) continue; const kk = jj * G.nx + ii; if (d[kk] > dk + 1) { d[kk] = dk + 1; q[t++] = kk; } }
+  }
+  return d;
+}
+// Flood from the grid's edge through cells not in wall; returns 1 for every cell reached (outside the room).
+function floodOutside(G, wall) {
+  const out = new Uint8Array(G.nx * G.nz); const q = new Int32Array(G.nx * G.nz); let h = 0, t = 0;
+  const push = k => { if (!wall[k] && !out[k]) { out[k] = 1; q[t++] = k; } };
+  for (let i = 0; i < G.nx; i++) { push(i); push((G.nz - 1) * G.nx + i); }
+  for (let j = 0; j < G.nz; j++) { push(j * G.nx); push(j * G.nx + G.nx - 1); }
+  while (h < t) { const k = q[h++], i = k % G.nx; if (i > 0) push(k - 1); if (i < G.nx - 1) push(k + 1); if (k >= G.nx) push(k - G.nx); if (k < (G.nz - 1) * G.nx) push(k + G.nx); }
+  return out;
+}
+function finishGrid(G, isScan) {
+  const N = G.nx * G.nz, minInside = 1500 / (G.cell * G.cell); // a room needs at least ~10 sq ft of floor
+  const insideCount = out => { let c = 0; for (let k = 0; k < N; k++) if (!out[k] && !G.bar[k]) c++; return c; };
+  let out = floodOutside(G, G.bar);
+  if (isScan) {
+    // A scan can leave a doorway open with nothing in it, which lets "outside" leak into a room. Close gaps up to about 3 ft,
+    // find outside again, then grow it back to the walls. Use that if it keeps noticeably more floor inside.
+    const r = Math.ceil(18 / G.cell); const d = distFrom(G, G.bar, r); const closed = new Uint8Array(N);
+    for (let k = 0; k < N; k++) closed[k] = d[k] <= r ? 1 : 0;
+    const o2 = floodOutside(G, closed); const d2 = distFrom(G, o2, r);
+    const out2 = new Uint8Array(N); for (let k = 0; k < N; k++) out2[k] = d2[k] <= r && !G.solid[k] ? 1 : 0;
+    if (insideCount(out2) > insideCount(out) * 1.25 + minInside) out = out2;
+  }
+  if (insideCount(out) < minInside) out = new Uint8Array(N); // no room found: walls only
+  const blk = new Uint8Array(N); for (let k = 0; k < N; k++) blk[k] = G.solid[k] || out[k] ? 1 : 0;
+  const W = G.nx + 1, sat = new Int32Array(W * (G.nz + 1));
+  for (let j = 0; j < G.nz; j++) { let row = 0; for (let i = 0; i < G.nx; i++) { row += blk[j * G.nx + i]; sat[(j + 1) * W + i + 1] = sat[j * W + i + 1] + row; } }
+  G.blk = blk; G.sat = sat; delete G.bar;
+  return G;
+}
+function wallGrid() {
+  if (!COL.dirty) return COL.grid;
+  COL.dirty = false; COL.grid = null;
+  try { const G = S.room?.kind === 'scan' ? gridFromScan() : gridFromWalls(S.room); if (G) COL.grid = finishGrid(G, S.room?.kind === 'scan'); } catch (e) { console.error('wall grid', e); }
+  return COL.grid;
+}
+// Does the piece's footprint (rotated box) stay clear of walls and inside the room at this spot?
+function itemFits(it, x = it.x, z = it.z, rot = it.rot || 0, w = it.w, d = it.d) {
+  if (!S.wallsBlock) return true;
+  const G = wallGrid(); if (!G) return true;
+  const r = rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  const hw = w / 2 - FIT_EPS, hd = d / 2 - FIT_EPS; if (hw <= 0 || hd <= 0) return true;
+  const ex = Math.abs(c) * hw + Math.abs(s) * hd, ez = Math.abs(s) * hw + Math.abs(c) * hd;
+  const i0 = Math.floor((x - ex - G.x0) / G.cell - 0.5) + 1, i1 = Math.ceil((x + ex - G.x0) / G.cell - 0.5) - 1;
+  const j0 = Math.floor((z - ez - G.z0) / G.cell - 0.5) + 1, j1 = Math.ceil((z + ez - G.z0) / G.cell - 0.5) - 1;
+  if (i1 < i0 || j1 < j0) return true;
+  if (i0 < 0 || j0 < 0 || i1 >= G.nx || j1 >= G.nz) return false;
+  const W = G.nx + 1;
+  if (G.sat[(j1 + 1) * W + i1 + 1] - G.sat[j0 * W + i1 + 1] - G.sat[(j1 + 1) * W + i0] + G.sat[j0 * W + i0] === 0) return true;
+  if (Math.abs(s) < 1e-6 || Math.abs(c) < 1e-6) return false; // square to the grid: the box is the footprint
+  for (let j = j0; j <= j1; j++) {
+    const dz = G.z0 + (j + 0.5) * G.cell - z;
+    for (let i = i0; i <= i1; i++) {
+      if (!G.blk[j * G.nx + i]) continue;
+      const dx = G.x0 + (i + 0.5) * G.cell - x;
+      if (Math.abs(dx * c + dz * s) < hw && Math.abs(-dx * s + dz * c) < hd) return false;
+    }
+  }
+  return true;
+}
+// Walk from (x0,z0) toward (x1,z1) an inch at a time and stop at the last spot that fits.
+function sweepTo(it, x0, z0, x1, z1) {
+  const step = Math.max(1, COL.grid?.cell || 1);
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)) / step));
+  let bx = x0, bz = z0;
+  for (let k = 1; k <= n; k++) { const x = Math.round(x0 + (x1 - x0) * k / n), z = Math.round(z0 + (z1 - z0) * k / n); if (x === bx && z === bz) continue; if (!itemFits(it, x, z)) break; bx = x; bz = z; }
+  return [bx, bz];
+}
+// Where a move toward (tx,tz) ends up: stops at walls and slides along them. A piece already stuck in a wall moves freely until it is clear.
+function moveWithin(it, tx, tz) {
+  tx = Math.round(tx); tz = Math.round(tz);
+  if (!S.wallsBlock || !wallGrid() || !itemFits(it)) return [tx, tz];
+  let [x, z] = sweepTo(it, it.x, it.z, tx, tz);
+  if (x !== tx || z !== tz) { [x, z] = sweepTo(it, x, z, tx, z); [x, z] = sweepTo(it, x, z, x, tz); }
+  return [x, z];
+}
+// Closest spot to (x,z) where the piece fits, searching out to R inches. null if none.
+function nearestFit(it, x, z, rot = it.rot || 0, w = it.w, d = it.d, R = 48) {
+  x = Math.round(x); z = Math.round(z);
+  if (itemFits(it, x, z, rot, w, d)) return [x, z];
+  for (let r = 2; r <= R; r += 2) {
+    const m = Math.max(8, Math.ceil(2 * Math.PI * r / 2));
+    for (let k = 0; k < m; k++) { const a = k / m * 2 * Math.PI; const px = Math.round(x + r * Math.cos(a)), pz = Math.round(z + r * Math.sin(a)); if (itemFits(it, px, pz, rot, w, d)) return [px, pz]; }
+  }
+  return null;
+}
+function refreshTags() { for (const it of S.items) markFit(it); }
+function markFit(it) { const m = meshes.get(it.id); if (!m) return; const bad = !itemFits(it); m.tag.element.classList.toggle('bad', bad); m.tag.element.title = bad ? 'Stuck in a wall or outside the room' : ''; }
+
+/* ---------- Scan loading ---------- */
+let scanRoot = null, scanBuf = null;
+function scanMaterials(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = false; o.receiveShadow = true;
+    const fix = m => { m = m.clone(); m.clippingPlanes = [cutPlane]; m.side = THREE.DoubleSide; return m; };
+    o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material || new THREE.MeshStandardMaterial({ color: 0xdddddd }));
+  });
+}
+function parseUSD(buf) {
+  return new Promise(async (res, rej) => {
+    try { if (!USDLoader) ({ USDLoader } = await import('three/addons/loaders/USDLoader.js')); new USDLoader().parse(buf, '', res, rej); } catch (e) { rej(e); }
+  });
+}
+async function parseFile(name, buf) {
+  const n = name.toLowerCase();
+  if (n.endsWith('.glb')) return (await new GLTFLoader().parseAsync(buf, '')).scene;
+  if (n.endsWith('.gltf')) return (await new GLTFLoader().parseAsync(new TextDecoder().decode(buf), '')).scene;
+  if (n.endsWith('.obj')) return new OBJLoader().parse(new TextDecoder().decode(buf));
+  if (/\.usd[zca]?$/.test(n)) return await parseUSD(buf);
+  if (n.endsWith('.zip')) {
+    const files = unzipSync(new Uint8Array(buf));
+    const names = Object.keys(files).filter(k => !k.startsWith('__MACOSX') && !k.endsWith('/'));
+    const urls = {}; const toRevoke = [];
+    for (const k of names) { const u = URL.createObjectURL(new Blob([files[k]])); urls[k.split('/').pop()] = u; toRevoke.push(u); }
+    const pick = ext => names.find(k => k.toLowerCase().endsWith(ext));
+    const mgr = new THREE.LoadingManager();
+    mgr.setURLModifier(u => { const base = decodeURIComponent(u.split('/').pop().split('?')[0]); return urls[base] || u; });
+    try {
+      let f;
+      if ((f = pick('.glb'))) return (await new GLTFLoader(mgr).parseAsync(files[f].slice().buffer, '')).scene;
+      if ((f = pick('.gltf'))) return (await new GLTFLoader(mgr).parseAsync(new TextDecoder().decode(files[f]), '')).scene;
+      if ((f = pick('.usdz')) || (f = pick('.usdc')) || (f = pick('.usda'))) return await parseUSD(files[f].slice().buffer);
+      if ((f = pick('.obj'))) return new OBJLoader().parse(new TextDecoder().decode(files[f]));
+      throw new Error('No 3D model found inside the zip.');
+    } finally { setTimeout(() => toRevoke.forEach(u => URL.revokeObjectURL(u)), 20000); }
+  }
+  throw new Error('That file type is not supported. Export GLB, OBJ, USDZ or a zip.');
+}
+function placeScan() {
+  if (!scanRoot) return;
+  scanRoot.rotation.set(0, 0, 0); scanRoot.scale.setScalar(1); scanRoot.position.set(0, 0, 0);
+  scanRoot.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(scanRoot);
+  let size = box.getSize(new THREE.Vector3());
+  let unit = S.scan.units;
+  if (unit === 'auto' || !unit) { const m = Math.max(size.x, size.y, size.z); unit = m > 2500 ? 0.001 : m > 60 ? 0.01 : 1; S.scan.autoUnit = unit; }
+  scanRoot.scale.setScalar(+unit);
+  if (S.scan.flipX) scanRoot.rotation.x = -Math.PI / 2;
+  scanRoot.rotation.y = (S.scan.rotY || 0) * Math.PI / 180;
+  scanRoot.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(scanRoot);
+  const c = box.getCenter(new THREE.Vector3());
+  // Stand furniture on the scanned floor's top surface, not under a thick floor slab.
+  let floorTop = box.min.y;
+  scanRoot.traverse(o => { if (!o.isMesh) return; let f = false; for (let p = o; p && p !== scanGroup; p = p.parent) if (/(^|[^a-z])floors?([^a-z]|$)/i.test(p.name || '')) f = true; if (!f) return; const fb = new THREE.Box3().setFromObject(o); if (fb.max.y - box.min.y < 0.3) floorTop = Math.max(floorTop, fb.max.y); });
+  scanRoot.position.set(-c.x, -floorTop, -c.z);
+  scanRoot.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(scanRoot);
+  size = box.getSize(new THREE.Vector3());
+  roomBounds = box;
+  tagScanObjects(); applyObjVis();
+  wallsInvalidate(); refreshTags(); renderScanObjs();
+  $('scanInfo').hidden = false;
+  $('scanInfo').textContent = `${S.scan.name}: about ${fmt(size.x / IN)} by ${fmt(size.z / IN)}, ${fmt(size.y / IN)} tall. If that looks wrong, change Scan units or stand it upright.`;
+  $('scanTools').hidden = false;
+}
+async function useScan(name, buf, fresh) {
+  toast('Loading your scan…');
+  try {
+    const root = await parseFile(name, buf);
+    clearGroup(scanGroup); clearGroup(roomGroup);
+    scanMaterials(root);
+    scanRoot = root; scanBuf = buf; scanGroup.add(root);
+    if (fresh) { S.scan = { name, rotY: 0, flipX: false, units: 'auto' }; S.cut = 54; }
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.18 }));
+    fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; fl.position.y = 0.003; fl.name = 'shadowFloor';
+    S.room = { kind: 'scan', name };
+    placeScan();
+    if (fresh) { const z = roomBounds.getSize(new THREE.Vector3()); if (z.y > 3.7 && Math.min(z.x, z.z) < 3.7) { S.scan.flipX = true; placeScan(); } }
+    const sz = roomBounds.getSize(new THREE.Vector3()); fl.scale.set(sz.x + 1, sz.z + 1, 1); roomGroup.add(fl);
+    $('scanUnits').value = S.scan.units || 'auto';
+    syncCut(); fitView(); persist();
+    if (fresh) { try { await idb.put('scan', { name, buf }); } catch {} toast('Scan loaded'); }
+  } catch (err) {
+    console.error(err);
+    toast(err.message && err.message.length < 120 ? err.message : 'That scan did not open. Try exporting it as GLB.', 4200);
+  }
+}
+$('scanFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 250 * 1024 * 1024) { toast('That file is over 250 MB. Export a lighter version from the app.', 4200); return; }
+  await useScan(f.name, await f.arrayBuffer(), true);
+  e.target.value = '';
+});
+$('scanRot').onclick = () => { if (!S.scan) return; S.scan.rotY = ((S.scan.rotY || 0) + 90) % 360; placeScan(); fitView(); persist(); };
+$('scanFlip').onclick = () => { if (!S.scan) return; S.scan.flipX = !S.scan.flipX; placeScan(); fitView(); persist(); };
+$('scanUnits').onchange = e => { if (!S.scan) return; S.scan.units = e.target.value; placeScan(); fitView(); persist(); };
+
+function useWalls(room) {
+  clearGroup(scanGroup); scanRoot = null; scanBuf = null; S.scan = null; scanObjs = []; renderScanObjs(); wallsInvalidate();
+  $('scanInfo').hidden = true; $('scanTools').hidden = true;
+  S.room = room; buildWalls(room); fitView(); persist();
+}
+
+/* ---------- Furniture models ---------- */
+const matCache = new Map();
+function mat(color, opt = {}) {
+  const k = color + JSON.stringify(opt);
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...opt }));
+  return matCache.get(k);
+}
+function shade(hex, f) { const c = new THREE.Color(hex); const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s, clamp(hsl.l * f, 0, 1)); return '#' + c.getHexString(); }
+function box(g, w, h, d, x, y, z, m) { const o = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, 0.002), Math.max(h, 0.002), Math.max(d, 0.002)), m); o.position.set(x, y + h / 2, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; }
+function cyl(g, r1, r2, h, x, y, z, m, seg = 24) { const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m); o.position.set(x, y + h / 2, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; }
+const LEG = 0.035;
+function legs(g, W, D, H, m, inset = 0.03, t = LEG) {
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, t, H, t, sx * (W / 2 - inset - t / 2), 0, sz * (D / 2 - inset - t / 2), m);
+}
+const BUILD = {
+  sofa(g, W, D, H, c, def) {
+    const m = mat(c), dark = mat(shade(c, 0.8)), lite = mat(shade(c, 1.08)), leg = mat('#3a2e24');
+    const legH = Math.min(0.08, H * 0.12), arm = Math.min(0.18, W * 0.14), back = Math.min(0.24, D * 0.28);
+    const seatH = Math.min(0.46, H * 0.62);
+    legs(g, W, D, legH, leg, 0.04, 0.04);
+    box(g, W, seatH - legH - 0.12, D, 0, legH, 0, dark);
+    box(g, W, H - legH, back, 0, legH, -D / 2 + back / 2, m);
+    for (const s of [-1, 1]) box(g, arm, Math.min(H * 0.72, H - legH) - legH + legH, D, s * (W / 2 - arm / 2), legH, 0, m);
+    const n = def.seats || Math.max(1, Math.round((W - 2 * arm) / 0.6)); const cw = (W - 2 * arm) / n;
+    for (let i = 0; i < n; i++) box(g, cw - 0.015, 0.13, D - back - 0.02, -W / 2 + arm + cw * (i + 0.5), seatH - 0.12, back / 2, lite);
+  },
+  sectional(g, W, D, H, c) {
+    const m = mat(c), dark = mat(shade(c, 0.8)), lite = mat(shade(c, 1.08)), leg = mat('#3a2e24');
+    const legH = 0.07, back = Math.min(0.24, D * 0.3), arm = 0.16, seatH = Math.min(0.46, H * 0.62);
+    const main = Math.min(D, 0.98), chW = Math.min(0.95, W * 0.4);
+    box(g, W, seatH - 0.12 - legH, main, 0, legH, -D / 2 + main / 2, dark);
+    box(g, chW, seatH - 0.12 - legH, D - main, W / 2 - chW / 2, legH, D / 2 - (D - main) / 2, dark);
+    box(g, W, H - legH, back, 0, legH, -D / 2 + back / 2, m);
+    box(g, arm, H * 0.7 - legH, main, -W / 2 + arm / 2, legH, -D / 2 + main / 2, m);
+    box(g, W - arm - chW, 0.13, main - back - 0.02, -W / 2 + arm + (W - arm - chW) / 2, seatH - 0.12, -D / 2 + back + (main - back) / 2, lite);
+    box(g, chW - 0.02, 0.13, D - back - 0.02, W / 2 - chW / 2, seatH - 0.12, back / 2, lite);
+    box(g, W, legH, D * 0.02, 0, 0, -D / 2 + 0.05, leg);
+  },
+  bed(g, W, D, H, c) {
+    const frame = mat(shade(c, 0.75)), sheet = mat('#f4f2ee'), duvet = mat(c), pil = mat('#ffffff');
+    const fh = 0.3, mh = 0.25, head = Math.max(H, fh + mh + 0.1);
+    box(g, W, fh, D, 0, 0, 0, frame);
+    box(g, W - 0.05, mh, D - 0.1, 0, fh, 0.02, sheet);
+    box(g, W - 0.02, 0.05, (D - 0.1) * 0.68, 0, fh + mh - 0.02, D / 2 - (D - 0.1) * 0.34 - 0.03, duvet);
+    box(g, W, head, 0.08, 0, 0, -D / 2 + 0.04, frame);
+    const np = W > 1.2 ? 2 : 1, pw = (W - 0.2) / np;
+    for (let i = 0; i < np; i++) box(g, pw - 0.06, 0.12, 0.38, -W / 2 + 0.1 + pw * (i + 0.5), fh + mh, -D / 2 + 0.3, pil);
+  },
+  cabinet(g, W, D, H, c, def) {
+    const m = mat(c), dk = mat(shade(c, 0.7)), knob = mat('#c8a96a', { metalness: 0.6, roughness: 0.4 });
+    const legH = Math.min(0.06, H * 0.12);
+    legs(g, W, D, legH, dk, 0.02, 0.03);
+    box(g, W, H - legH, D, 0, legH, 0, m);
+    const n = def.drawers || 0;
+    if (n) { const dh = (H - legH) / n; for (let i = 0; i < n; i++) { box(g, W - 0.04, 0.006, 0.004, 0, legH + dh * i + 0.01, D / 2, dk); box(g, 0.08, 0.015, 0.015, 0, legH + dh * (i + 0.5), D / 2 + 0.006, knob); } }
+    else { box(g, 0.006, H - legH - 0.04, 0.004, 0, legH + 0.02, D / 2, dk); for (const s of [-1, 1]) box(g, 0.015, 0.08, 0.015, s * 0.04, legH + (H - legH) / 2, D / 2 + 0.006, knob); }
+  },
+  wardrobe(g, W, D, H, c) {
+    const m = mat(c), dk = mat(shade(c, 0.75)), knob = mat('#8f8f8f', { metalness: 0.6, roughness: 0.4 });
+    box(g, W, H, D, 0, 0, 0, m);
+    box(g, 0.006, H - 0.06, 0.004, 0, 0.03, D / 2, dk);
+    for (const s of [-1, 1]) box(g, 0.015, 0.22, 0.02, s * 0.05, H * 0.45, D / 2 + 0.008, knob);
+  },
+  table(g, W, D, H, c) {
+    const m = mat(c), dk = mat(shade(c, 0.75)); const t = Math.min(0.04, H * 0.15);
+    box(g, W, t, D, 0, H - t, 0, m);
+    legs(g, W, D, H - t, dk, Math.min(0.05, W * 0.06), Math.min(0.05, Math.max(0.025, W * 0.04)));
+  },
+  round(g, W, D, H, c) {
+    const m = mat(c), dk = mat(shade(c, 0.75));
+    const top = cyl(g, W / 2, W / 2, 0.035, 0, H - 0.035, 0, m, 40); top.scale.z = D / W;
+    cyl(g, 0.05, 0.06, H - 0.035, 0, 0, 0, dk); const base = cyl(g, W * 0.22, W * 0.24, 0.03, 0, 0, 0, dk, 32); base.scale.z = D / W;
+  },
+  chair(g, W, D, H, c) {
+    const m = mat(c), dk = mat(shade(c, 0.75)); const sh = Math.min(0.46, H * 0.55);
+    legs(g, W, D, sh - 0.04, dk, 0.02, 0.03);
+    box(g, W, 0.05, D, 0, sh - 0.05, 0, m);
+    box(g, W, H - sh, 0.04, 0, sh, -D / 2 + 0.02, m);
+  },
+  stool(g, W, D, H, c) {
+    const m = mat(c), dk = mat(shade(c, 0.6));
+    const s = cyl(g, W / 2, W / 2, 0.05, 0, H - 0.05, 0, m, 28); s.scale.z = D / W;
+    legs(g, W * 0.8, D * 0.8, H - 0.05, dk, 0.01, 0.025);
+    box(g, W * 0.7, 0.02, 0.02, 0, H * 0.32, 0, dk);
+  },
+  ochair(g, W, D, H, c) {
+    const m = mat(c), dk = mat('#222428'); const sh = Math.min(0.48, H * 0.45);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const o = box(g, W / 2 - 0.03, 0.03, 0.04, Math.cos(a) * (W / 4 - 0.015), 0.04, Math.sin(a) * (W / 4 - 0.015), dk); o.rotation.y = -a; }
+    cyl(g, 0.025, 0.025, sh - 0.1, 0, 0.06, 0, dk);
+    box(g, W * 0.82, 0.08, D * 0.8, 0, sh - 0.06, 0.02, m);
+    box(g, W * 0.75, H - sh, 0.07, 0, sh, -D / 2 + 0.09, m);
+  },
+  tv(g, W, D, H, c) {
+    const m = mat(c, { roughness: 0.3 }), scr = mat('#1d2a3a', { roughness: 0.15, metalness: 0.2 });
+    box(g, W, H, Math.max(D, 0.02), 0, 0.04, 0, m);
+    box(g, W - 0.03, H - 0.03, 0.002, 0, 0.055, Math.max(D, 0.02) / 2 + 0.001, scr);
+    for (const s of [-1, 1]) box(g, 0.05, 0.04, Math.max(D, 0.02) + 0.12, s * W * 0.35, 0, 0, m);
+  },
+  monitor(g, W, D, H, c) {
+    const m = mat(c, { roughness: 0.3 }), scr = mat('#1d2a3a', { roughness: 0.15 });
+    box(g, W * 0.35, 0.015, D, 0, 0, 0, m); box(g, 0.04, H * 0.45, 0.03, 0, 0.015, -D * 0.2, m);
+    box(g, W, H * 0.6, 0.025, 0, H * 0.38, 0, m); box(g, W - 0.02, H * 0.6 - 0.02, 0.002, 0, H * 0.38 + 0.01, 0.0135, scr);
+  },
+  shelf(g, W, D, H, c) {
+    const m = mat(c), back = mat(shade(c, 0.8)); const t = 0.02;
+    for (const s of [-1, 1]) box(g, t, H, D, s * (W / 2 - t / 2), 0, 0, m);
+    box(g, W, t, D, 0, H - t, 0, m); box(g, W, 0.06, D, 0, 0, 0, m); box(g, W, H, 0.006, 0, 0, -D / 2 + 0.003, back);
+    const n = Math.max(2, Math.round(H / 0.36)); const bc = ['#7b4b3a', '#2f5d62', '#c9a227', '#5b5f97', '#8c8c8c', '#a84432'];
+    for (let i = 1; i < n; i++) { const y = H / n * i; box(g, W - 2 * t, t, D - 0.01, 0, y, 0, m);
+      let x = -W / 2 + t + 0.01; const end = -W / 2 + W * (0.4 + 0.18 * (i % 3)); let k = i * 3;
+      while (x < end) { const bw = 0.025 + ((k * 7) % 4) * 0.008; const bh = Math.min(H / n - 0.04, 0.2 + ((k * 5) % 3) * 0.03); box(g, bw, bh, D * 0.75, x + bw / 2, y + t, 0.01, mat(bc[k % bc.length])); x += bw + 0.002; k++; } }
+  },
+  rug(g, W, D, H, c) {
+    box(g, W, Math.max(H, 0.006), D, 0, 0, 0, mat(shade(c, 0.78))).castShadow = false;
+    box(g, W - 0.12, Math.max(H, 0.006) + 0.001, D - 0.12, 0, 0, 0, mat(c)).castShadow = false;
+  },
+  lamp(g, W, D, H, c) {
+    const base = mat('#2b2b2b', { metalness: 0.5, roughness: 0.4 }), sh = mat(c, { emissive: new THREE.Color(c), emissiveIntensity: 0.35, side: THREE.DoubleSide });
+    const sH = Math.min(0.3, H * 0.3);
+    cyl(g, W * 0.4, W * 0.45, 0.025, 0, 0, 0, base); cyl(g, 0.012, 0.012, H - sH * 0.6, 0, 0.025, 0, base);
+    cyl(g, W * 0.38, W / 2, sH, 0, H - sH, 0, sh, 28);
+  },
+  plant(g, W, D, H, c) {
+    const pot = mat('#c86b4a'), leaf = mat(c), leaf2 = mat(shade(c, 0.8));
+    const pH = Math.min(0.3, H * 0.32);
+    cyl(g, W * 0.3, W * 0.24, pH, 0, 0, 0, pot);
+    const blobs = [[0, 0.62, 0, 0.42], [-0.18, 0.52, 0.1, 0.3], [0.2, 0.5, -0.06, 0.32], [0.05, 0.82, -0.1, 0.3]];
+    for (const [x, y, z, r] of blobs) { const s = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), y > 0.7 ? leaf2 : leaf); s.scale.set(W * r, (H - pH) * r * 0.9, D * r); s.position.set(x * W, pH + (H - pH) * (y - 0.15), z * D); s.castShadow = true; g.add(s); }
+  },
+  block(g, W, D, H, c) { const m = mat(c); box(g, W, H, D, 0, 0, 0, m); },
+  // A piece from the person's own 3D scan file, stretched to the sizes in Edit.
+  model(g, W, D, H, c, def, it) {
+    const key = it && modelKey(it); const m = key && MODELS.get(key);
+    if (m) { const k = m.holder.clone(true); k.scale.set(W / m.size.x, H / m.size.y, D / m.size.z); g.add(k); return; }
+    box(g, W, H, D, 0, 0, 0, mat(c, { transparent: true, opacity: 0.35 }));
+    if (!it || !key || modelFailed.has(key)) return;
+    loadModel(it.model, it.flip).then(() => { const cur = S.items.find(i => i.id === it.id); if (cur && meshes.has(cur.id)) buildMesh(cur); })
+      .catch(() => { if (!modelFailed.has(key)) { modelFailed.add(key); toast(`The 3D file for “${it.name}” isn't on this device any more. Add it again from its file.`, 4200); } });
+  },
+};
+const meshes = new Map(); // id -> {g, tag, sel}
+function buildMesh(it) {
+  const def = byType[it.type] || byType.box;
+  const g = new THREE.Group(); g.userData.id = it.id;
+  const body = new THREE.Group(); g.add(body);
+  (BUILD[def.build] || BUILD.block)(body, it.w * IN, it.d * IN, it.h * IN, it.color || def.color, def, it);
+  const el = document.createElement('div'); el.className = 'tag'; el.textContent = it.name;
+  const tag = new CSS2DObject(el); g.add(tag);
+  const old = meshes.get(it.id); if (old) { itemsGroup.remove(old.g); old.g.traverse(o => { if (!o.userData.shared) o.geometry?.dispose?.(); }); old.tag.element.remove(); }
+  meshes.set(it.id, { g, tag, body });
+  itemsGroup.add(g); placeMesh(it); markSel();
+}
+function placeMesh(it) {
+  const m = meshes.get(it.id); if (!m) return;
+  m.g.position.set(it.x * IN, (it.elev || 0) * IN, it.z * IN);
+  m.g.rotation.y = -(it.rot || 0) * Math.PI / 180;
+  m.tag.position.set(0, it.h * IN + 0.05, 0);
+  markFit(it);
+}
+let selBox = null;
+function markSel() {
+  if (selBox) { selBox.parent?.remove(selBox); selBox.geometry.dispose(); selBox = null; }
+  for (const [id, m] of meshes) m.tag.element.classList.toggle('sel', id === S.sel);
+  const it = S.items.find(i => i.id === S.sel); const m = it && meshes.get(it.id); if (!m) return;
+  const geo = new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w * IN + 0.03, Math.max(it.h * IN, 0.01) + 0.03, it.d * IN + 0.03));
+  selBox = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x2453ff, depthTest: false, transparent: true }));
+  selBox.renderOrder = 10; selBox.position.y = (Math.max(it.h * IN, 0.01)) / 2; m.g.add(selBox);
+}
+function rebuildAll() {
+  for (const [id, m] of meshes) { itemsGroup.remove(m.g); m.tag.element.remove(); }
+  meshes.clear();
+  for (const it of S.items) buildMesh(it);
+  markSel();
+}
+function afterItemsChange() { if (S.sel && !S.items.find(i => i.id === S.sel)) S.sel = null; rebuildAll(); syncEdit(); persist(); }
+
+/* ---------- Items ---------- */
+function newItem(type, x, z) {
+  const d = byType[type];
+  return { id: uid(), type, name: d.name, w: d.w, d: d.d, h: d.h, x: x ?? 0, z: z ?? 0, rot: 0, elev: d.elev || 0, color: d.color };
+}
+function addItem(type) { placeNew(newItem(type)); }
+function placeNew(it) {
+  snap();
+  const t = controls.target;
+  it.x = Math.round(t.x / IN); it.z = Math.round(t.z / IN);
+  let tries = 0; while (tries < 6 && S.items.some(o => Math.abs(o.x - it.x) < 6 && Math.abs(o.z - it.z) < 6)) { it.x += 12; it.z += 12; tries++; }
+  const f = nearestFit(it, it.x, it.z, 0, it.w, it.d, 240); if (f) [it.x, it.z] = f;
+  S.items.push(it); buildMesh(it); select(it.id); persist();
+  toast(f || !S.wallsBlock ? `${it.name} added. Drag it into place.` : `${it.name} added, but it's too big to fit between these walls.`, f || !S.wallsBlock ? 2400 : 4200);
+}
+function select(id) {
+  S.sel = id; markSel(); syncEdit();
+}
+function selItem() { return S.items.find(i => i.id === S.sel); }
+function turnTo(it, rot) {
+  if (!itemFits(it)) { it.rot = rot; return true; }
+  const f = nearestFit(it, it.x, it.z, rot, it.w, it.d, 36);
+  if (!f) { toast(`There isn't room to turn the ${it.name.toLowerCase()} here. Move it away from the wall first.`, 3600); return false; }
+  [it.x, it.z] = f; it.rot = rot; return true;
+}
+function resizeTo(it, key, val) {
+  const w = key === 'w' ? val : it.w, d = key === 'd' ? val : it.d;
+  if (itemFits(it)) { const f = nearestFit(it, it.x, it.z, it.rot || 0, w, d, 48); if (f) [it.x, it.z] = f; else toast(`At that size the ${it.name.toLowerCase()} won't fit between the walls here.`, 3600); }
+  it[key] = val;
+}
+function rotateSel(deg) { const it = selItem(); if (!it) return; snap(); if (!turnTo(it, (((it.rot || 0) + deg) % 360 + 360) % 360)) { past.pop(); return; } placeMesh(it); syncEdit(); persist(); }
+function deleteSel() { const it = selItem(); if (!it) return; snap(); S.items = S.items.filter(i => i !== it); S.sel = null; afterItemsChange(); toast(`${it.name} removed. Undo brings it back.`); }
+function dupSel() { const it = selItem(); if (!it) return; snap(); const c = { ...it, id: uid(), x: it.x + 18, z: it.z + 18 }; const f = nearestFit(c, c.x, c.z, c.rot || 0, c.w, c.d, 160); if (f) [c.x, c.z] = f; S.items.push(c); buildMesh(c); select(c.id); persist(); }
+
+/* ---------- Views ---------- */
+const walk = { yaw: 0, pitch: 0, pos: new THREE.Vector3(), keys: {} };
+function resize() {
+  const r = stage.getBoundingClientRect(); const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  renderer.setSize(w, h, false); labelR.setSize(w, h);
+  persp.aspect = w / h; persp.updateProjectionMatrix();
+  const a = w / h; const half = ortho.userData.half || 5;
+  ortho.left = -half * a; ortho.right = half * a; ortho.top = half; ortho.bottom = -half; ortho.updateProjectionMatrix();
+}
+function fitView() {
+  const size = roomBounds.getSize(new THREE.Vector3()); const c = roomBounds.getCenter(new THREE.Vector3());
+  const r = stage.getBoundingClientRect(); const a = Math.max(0.3, r.width / Math.max(1, r.height));
+  if (S.view === 'top') {
+    ortho.userData.half = Math.max(size.z / 2, size.x / 2 / a) * 1.15 + 0.2; ortho.zoom = 1;
+    ortho.position.set(c.x, 30, c.z + 0.001); controls.target.set(c.x, 0, c.z);
+  } else if (S.view === '3d') {
+    const d = Math.max(size.x, size.z) * 1.05 + 2;
+    persp.position.set(c.x + d * 0.35, d * 0.85, c.z + d * 0.75); controls.target.set(c.x, 0.4, c.z);
+  } else {
+    walk.pos.set(c.x - size.x * 0.2, 64 * IN, c.z + size.z * 0.3); walk.yaw = 0; walk.pitch = -0.08;
+  }
+  resize(); controls.update();
+}
+function setView(v) {
+  S.view = v; persist();
+  for (const [id, k] of [['vTop', 'top'], ['v3d', '3d'], ['vWalk', 'walk']]) $(id).setAttribute('aria-pressed', String(k === v));
+  cam = v === 'top' ? ortho : persp;
+  controls.object = cam;
+  controls.enabled = v !== 'walk';
+  if (v === 'top') {
+    controls.enableRotate = false; controls.screenSpacePanning = true; controls.minPolarAngle = 0; controls.maxPolarAngle = 0;
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+  } else {
+    controls.enableRotate = true; controls.screenSpacePanning = true; controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI * 0.49;
+    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+  }
+  $('labels').style.display = v === 'top' ? '' : 'none';
+  $('walkpad').hidden = v !== 'walk';
+  stage.classList.toggle('walking', v === 'walk');
+  syncCut();
+  hint(v === 'top' ? 'Drag furniture to move it. Drag empty floor to pan, pinch or scroll to zoom.' : v === '3d' ? 'Drag empty space to spin around. Drag furniture to move it.' : 'Drag to look around. Use the arrows or W A S D to walk.');
+  fitView();
+}
+$('vTop').onclick = () => setView('top');
+$('v3d').onclick = () => setView('3d');
+$('vWalk').onclick = () => setView('walk');
+
+for (const b of document.querySelectorAll('#walkpad button')) {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); walk.keys[k] = true; b.setPointerCapture(e.pointerId); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { walk.keys[k] = false; });
+}
+const keyMap = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'sl', KeyD: 'sr', ArrowLeft: 'tl', ArrowRight: 'tr' };
+addEventListener('keydown', e => {
+  if (e.target.closest('input,select,textarea')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (S.view === 'walk' && keyMap[e.code]) { walk.keys[keyMap[e.code]] = true; e.preventDefault(); return; }
+  const it = selItem(); if (!it) return;
+  const step = e.shiftKey ? 6 : 1;
+  const nudge = (dx, dz) => { e.preventDefault(); const [nx, nz] = moveWithin(it, it.x + dx, it.z + dz); if (nx === it.x && nz === it.z) return; snap(); it.x = nx; it.z = nz; placeMesh(it); persist(); syncEdit(); };
+  if (e.key === 'ArrowLeft') nudge(-step, 0); else if (e.key === 'ArrowRight') nudge(step, 0);
+  else if (e.key === 'ArrowUp') nudge(0, -step); else if (e.key === 'ArrowDown') nudge(0, step);
+  else if (e.key === 'r' || e.key === 'R') rotateSel(e.shiftKey ? -15 : 15);
+  else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSel(); }
+  else if (e.key === 'Escape') select(null);
+});
+addEventListener('keyup', e => { if (keyMap[e.code]) walk.keys[keyMap[e.code]] = false; });
+
+/* ---------- UI: tabs, toast, hint ---------- */
+const tabs = [['tRoom', 'pRoom'], ['tAdd', 'pAdd'], ['tEdit', 'pEdit'], ['tSaved', 'pSaved']];
+function showTab(t) { for (const [b, p] of tabs) { $(b).setAttribute('aria-selected', String(b === t)); $(p).hidden = b !== t; } }
+for (const [b] of tabs) $(b).onclick = () => showTab(b);
+let toastT;
+function toast(msg, ms = 2400) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+let hintT;
+function hint(msg) { const h = $('hint'); h.firstElementChild.textContent = msg; h.hidden = false; clearTimeout(hintT); hintT = setTimeout(() => h.hidden = true, 5000); }
+
+/* Catalog */
+function renderCats() {
+  $('cats').innerHTML = CATS.map(c => `<button data-c="${c}" aria-pressed="${c === S.cat}">${c}</button>`).join('');
+  $('catalog').innerHTML = CATALOG.filter(c => c.cat === S.cat).map(c => `<button class="item" data-t="${c.type}"><b>${esc(c.name)}</b><span>${fmt(c.w)} × ${fmt(c.d)}</span></button>`).join('');
+}
+$('cats').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.cat = b.dataset.c; renderCats(); };
+$('catalog').onclick = e => { const b = e.target.closest('button'); if (!b) return; addItem(b.dataset.t); };
+
+/* Edit form */
+$('swatches').innerHTML = SWATCHES.map(c => `<button data-c="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="false"></button>`).join('');
+function syncEdit() {
+  const it = selItem();
+  $('editEmpty').hidden = !!it; $('editForm').hidden = !it; $('selbar').hidden = !it;
+  if (!it) return;
+  $('selName').textContent = it.name;
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  set('eName', it.name); set('eW', +it.w.toFixed(1)); set('eD', +it.d.toFixed(1)); set('eH', +it.h.toFixed(1));
+  set('eRot', Math.round(it.rot || 0)); set('eEl', +(it.elev || 0).toFixed(1));
+  $('eSize').textContent = `${fmt(it.w)} wide, ${fmt(it.d)} deep, ${fmt(it.h)} tall`;
+  const ph = $('ePhoto'); if (it.photo) { if (ph.getAttribute('src') !== it.photo) ph.src = it.photo; ph.hidden = false; } else { ph.hidden = true; ph.removeAttribute('src'); }
+  $('eUpright').hidden = it.type !== 'custom'; $('eColorBox').hidden = it.type === 'custom';
+  for (const b of $('swatches').children) b.setAttribute('aria-pressed', String(b.dataset.c === it.color));
+}
+let editSnapT = 0;
+function editField(id, fn) {
+  $(id).addEventListener('input', () => { const it = selItem(); if (!it) return; if (Date.now() - editSnapT > 1500) snap(); editSnapT = Date.now(); fn(it, $(id).value); persist(); syncEdit(); });
+}
+const num = (v, lo, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? clamp(n, lo, hi) : null; };
+editField('eName', (it, v) => { it.name = v.trim() || byType[it.type].name; meshes.get(it.id).tag.element.textContent = it.name; });
+editField('eW', (it, v) => { const n = num(v, 1, 400); if (n) { resizeTo(it, 'w', n); buildMesh(it); } });
+editField('eD', (it, v) => { const n = num(v, 0.5, 400); if (n) { resizeTo(it, 'd', n); buildMesh(it); } });
+editField('eH', (it, v) => { const n = num(v, 0.2, 200); if (n) { it.h = n; buildMesh(it); } });
+editField('eRot', (it, v) => { const n = num(v, -720, 720); if (n !== null && turnTo(it, ((n % 360) + 360) % 360)) placeMesh(it); });
+editField('eEl', (it, v) => { const n = num(v, 0, 120); if (n !== null) { it.elev = n; placeMesh(it); } });
+$('swatches').onclick = e => { const b = e.target.closest('button'); const it = selItem(); if (!b || !it) return; snap(); it.color = b.dataset.c; buildMesh(it); syncEdit(); persist(); };
+$('eRotL').onclick = () => rotateSel(-15); $('eRotR').onclick = () => rotateSel(15); $('eRot90').onclick = () => rotateSel(90);
+$('eDup').onclick = dupSel; $('eDel').onclick = deleteSel;
+$('eUpright').onclick = () => { const it = selItem(); if (!it || it.type !== 'custom') return; snap(); it.flip = !it.flip; [it.d, it.h] = [it.h, it.d]; buildMesh(it); syncEdit(); persist(); };
+$('sbRotL').onclick = () => rotateSel(-45); $('sbRotR').onclick = () => rotateSel(45);
+$('sbDel').onclick = deleteSel; $('sbEdit').onclick = () => showTab('tEdit');
+$('undo').onclick = undo; $('redo').onclick = redo;
+
+/* Room form */
+function renderOps() {
+  const walls = ['back', 'right', 'front', 'left'];
+  $('ops').innerHTML = S.ops.map((o, i) => `<div class="op">
+    <div><label for="oW${i}">${o.t === 'door' ? 'Door' : 'Window'} wall</label><select id="oW${i}" data-i="${i}" data-f="wall">${walls.map(w => `<option ${w === o.wall ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
+    <div><label for="oA${i}">From corner in</label><input id="oA${i}" data-i="${i}" data-f="at" type="number" inputmode="decimal" min="0" value="${o.at}"></div>
+    <div><label for="oS${i}">Width in</label><input id="oS${i}" data-i="${i}" data-f="w" type="number" inputmode="decimal" min="12" value="${o.w}"></div>
+    <button data-del="${i}" aria-label="Remove">✕</button></div>`).join('');
+}
+$('ops').addEventListener('input', e => { const el = e.target; const i = +el.dataset.i; const f = el.dataset.f; if (!S.ops[i]) return; S.ops[i][f] = f === 'wall' ? el.value : (parseFloat(el.value) || 0); persist(); });
+$('ops').addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (!b) return; S.ops.splice(+b.dataset.del, 1); renderOps(); persist(); });
+$('addDoor').onclick = () => { S.ops.push({ t: 'door', wall: 'front', at: 24, w: 36 }); renderOps(); persist(); };
+$('addWin').onclick = () => { S.ops.push({ t: 'window', wall: 'back', at: 36, w: 48 }); renderOps(); persist(); };
+const v = id => parseFloat($(id).value) || 0;
+$('buildRoom').onclick = () => {
+  const W = v('rwF') * 12 + v('rwI'), L = v('rlF') * 12 + v('rlI'), H = v('rhF') * 12;
+  if (W < 36 || L < 36 || H < 72) { toast('Check the measurements: rooms need to be at least 3 feet each way.'); return; }
+  useWalls(rectRoom(W, L, H, S.ops)); toast('Room built from your measurements');
+};
+$('sampleRoom').onclick = () => {
+  useWalls(SAMPLE);
+  if (!S.items.length) { snap(); S.items = SAMPLE_ITEMS.map(s => ({ ...newItem(s.type, s.x, s.z), rot: s.rot })); afterItemsChange(); }
+  toast('Sample apartment loaded');
+};
+function syncCut() { $('cut').value = S.cut; $('cutVal').textContent = S.cut >= 132 ? 'full height' : fmt(S.cut); cutPlane.constant = (S.cut >= 132 || S.view === 'walk') ? 1000 : S.cut * IN; }
+$('cut').addEventListener('input', e => { S.cut = +e.target.value; syncCut(); persist(); });
+$('wallsBlock').addEventListener('change', e => { S.wallsBlock = e.target.checked; refreshTags(); persist(); toast(S.wallsBlock ? 'Walls stop furniture' : 'Furniture can pass through walls'); });
+
+/* Saved layouts */
+function renderSaved() {
+  $('savedList').innerHTML = S.saved.length ? S.saved.map(s => `<div class="lrow"><div><b>${esc(s.name)}</b><span>${s.items.length} pieces · ${esc(s.roomName || '')} · ${esc(new Date(s.at).toLocaleDateString())}</span></div><button data-load="${esc(s.id)}">Open</button><button data-rm="${esc(s.id)}" class="bad" aria-label="Delete layout">✕</button></div>`).join('') : '<p class="muted">Nothing saved yet.</p>';
+}
+$('saveBtn').onclick = () => {
+  const name = $('saveName').value.trim() || `Layout ${S.saved.length + 1}`;
+  S.saved.unshift({ id: uid(), name, at: Date.now(), room: S.room.kind === 'scan' ? { kind: 'scan', name: S.room.name } : S.room, scan: S.scan, roomName: S.room.name, items: JSON.parse(JSON.stringify(S.items)) });
+  $('saveName').value = ''; renderSaved(); persist(true); toast(`Saved “${name}”`);
+};
+$('savedList').onclick = async e => {
+  const ld = e.target.closest('[data-load]'), rm = e.target.closest('[data-rm]');
+  if (rm) { S.saved = S.saved.filter(s => s.id !== rm.dataset.rm); renderSaved(); persist(); return; }
+  if (!ld) return; const s = S.saved.find(x => x.id === ld.dataset.load); if (!s) return;
+  snap(); S.items = JSON.parse(JSON.stringify(s.items));
+  if (s.room.kind === 'scan') {
+    const rec = await idb.get('scan').catch(() => null);
+    if (rec && rec.name === s.room.name) { S.scan = { ...s.scan }; await useScan(rec.name, rec.buf, false); }
+    else toast(`This layout was made on the scan “${s.room.name}”. Load that file in Room to see it.`, 4200);
+  } else useWalls(s.room);
+  afterItemsChange(); toast(`Opened “${s.name}”`);
+};
+$('clearItems').onclick = () => { if (!S.items.length) return; snap(); S.items = []; afterItemsChange(); toast('Furniture cleared. Undo brings it back.'); };
+
+/* ---------- Scanned furniture: turn the pieces in an iPhone room scan into movable furniture ---------- */
+// Room scans made with Apple's RoomPlan (3d Scanner App's Room mode and others) name each piece: Bed0, Chair3, Storage1, Table_grp...
+const OBJ_WORDS = new Set(['bed', 'sofa', 'chair', 'table', 'storage', 'television', 'tv', 'refrigerator', 'fridge', 'stove', 'oven', 'dishwasher', 'sink', 'washer', 'dryer', 'washerdryer', 'toilet', 'bathtub']);
+const OBJ_LABEL = { bed: ['bed', 'beds'], sofa: ['sofa', 'sofas'], chair: ['chair', 'chairs'], table: ['table', 'tables'], storage: ['dresser or shelf', 'dressers and shelves'], television: ['TV', 'TVs'], tv: ['TV', 'TVs'], refrigerator: ['fridge', 'fridges'], fridge: ['fridge', 'fridges'], stove: ['stove', 'stoves'], oven: ['oven', 'ovens'], dishwasher: ['dishwasher', 'dishwashers'], sink: ['sink', 'sinks'], washer: ['washer', 'washers'], dryer: ['dryer', 'dryers'], washerdryer: ['washer or dryer', 'washers and dryers'], toilet: ['toilet', 'toilets'], bathtub: ['bathtub', 'bathtubs'], object: ['piece', 'pieces'] };
+let scanObjs = [];
+const r05 = v => Math.round(v * 2) / 2;
+function nameWords(o) { return String(o.name || '').toLowerCase().split(/[^a-z]+|\d+/).filter(Boolean); }
+// Footprint, height and turn of a group of meshes, in inches. rot follows the pieces' own convention: local x points along (cos rot, sin rot).
+function orientedBox(list) {
+  const v = new THREE.Vector3(); const pts = []; let y0 = Infinity, y1 = -Infinity, ax = null;
+  for (const o of list) {
+    const pos = o.geometry.attributes.position, mw = o.matrixWorld, step = Math.max(1, Math.floor(pos.count / 3000));
+    for (let k = 0; k < pos.count; k += step) { v.fromBufferAttribute(pos, k).applyMatrix4(mw); pts.push(v.x / IN, v.z / IN); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    if (ax === null) { const e = mw.elements; if (Math.hypot(e[0], e[2]) > 1e-6) ax = Math.atan2(e[2], e[0]); }
+  }
+  if (!pts.length) return null;
+  ax = ax || 0;
+  let best = null;
+  for (let s = 0; s <= 90; s++) {
+    const k = (s % 2 ? 1 : -1) * Math.ceil(s / 2); const th = ax + k * Math.PI / 180, c = Math.cos(th), sn = Math.sin(th);
+    let u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 2) { const u = pts[i] * c + pts[i + 1] * sn, w = -pts[i] * sn + pts[i + 1] * c; if (u < u0) u0 = u; if (u > u1) u1 = u; if (w < w0) w0 = w; if (w > w1) w1 = w; }
+    const area = (u1 - u0) * (w1 - w0);
+    if (!best || area < best.area * 0.995) best = { area, th, u0, u1, w0, w1 };
+  }
+  const { th, u0, u1, w0, w1 } = best, uc = (u0 + u1) / 2, wc = (w0 + w1) / 2;
+  const floorY = Math.max(roomBounds.min.y, 0);
+  return { x: uc * Math.cos(th) - wc * Math.sin(th), z: uc * Math.sin(th) + wc * Math.cos(th), w: u1 - u0, d: w1 - w0, h: (y1 - y0) / IN, elev: (y0 - floorY) / IN, rot: ((th * 180 / Math.PI) % 360 + 360) % 360 };
+}
+function tagScanObjects() {
+  scanObjs = []; if (!scanRoot) return;
+  scanRoot.updateMatrixWorld(true);
+  const groups = new Map(); let named = false;
+  const roomH = (roomBounds.max.y - roomBounds.min.y) / IN;
+  scanRoot.traverse(o => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    delete o.userData.rpObj;
+    const chain = []; for (let p = o; p && p !== scanGroup; p = p.parent) chain.push(p);
+    const words = chain.map(nameWords);
+    if (words.flat().some(w => w === 'floor' || w === 'floors' || w === 'ceiling' || w === 'wall' || w === 'walls' || w === 'door' || w === 'window' || w === 'opening')) return;
+    let cat = null, at = -1;
+    for (let i = 0; i < words.length && !cat; i++) for (const w of words[i]) if (OBJ_WORDS.has(w)) { cat = w; at = i; break; }
+    if (!cat) return;
+    named = true;
+    const flat = words.flat();
+    const variant = flat.includes('parametric') ? 'p' : flat.includes('mesh') ? 'm' : flat.includes('model') ? 'o' : '-';
+    const owner = chain[at], key = variant + '|' + (/\d/.test(owner.name || '') ? owner.uuid : o.uuid);
+    if (!groups.has(key)) groups.set(key, { cat, variant, meshes: [] });
+    groups.get(key).meshes.push(o); o.userData.rpObj = true;
+  });
+  if (!named) {
+    // Unnamed scans: small, simple boxes standing on the floor are probably furniture. One big fused mesh is not split.
+    scanRoot.traverse(o => {
+      if (!o.isMesh || !o.geometry?.attributes?.position || o.geometry.attributes.position.count > 400) return;
+      const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+      const h = sz.y / IN, fx = sz.x / IN, fz = sz.z / IN, bottom = (b.min.y - roomBounds.min.y) / IN;
+      if (h < 4 || h > roomH * 0.8 || bottom > 30 || Math.max(fx, fz) < 8 || Math.min(fx, fz) < 3 || Math.max(fx, fz) > 160) return;
+      groups.set('-|' + o.uuid, { cat: 'object', variant: '-', meshes: [o] }); o.userData.rpObj = true;
+    });
+  }
+  // A scan can hold the same room more than once (outline boxes, raw mesh, models). Use one copy, outline boxes first.
+  const all = [...groups.values()]; const pick = ['p', '-', 'm', 'o'].find(k => all.some(g => g.variant === k));
+  scanObjs = all.filter(g => g.variant === pick).map(g => ({ ...g, box: orientedBox(g.meshes) })).filter(g => g.box && g.box.w >= 3 && g.box.d >= 1 && g.box.h >= 1);
+  scanObjs.allMeshes = all.flatMap(g => g.meshes);
+}
+function applyObjVis() {
+  const hide = !!(S.scan?.converted && !S.scan?.showShapes);
+  for (const o of scanObjs.allMeshes || []) o.visible = !hide;
+}
+// Which catalog piece a scanned box looks like. W is the long side, D the short side.
+function pieceFor(cat, b) {
+  const W = Math.max(b.w, b.d), D = Math.min(b.w, b.d), H = b.h;
+  const T = (type, name, color) => ({ type, name: name || byType[type].name, color });
+  switch (cat) {
+    case 'bed': return T(D < 48 ? 'twin' : D < 60 ? 'full' : D < 72 ? 'queen' : 'king', 'Bed');
+    case 'sofa': return W < 45 ? T('armchair') : (D > 50 && W > 75) ? T('sectional') : W < 70 ? T('loveseat') : T('sofa');
+    case 'chair': return W >= 28 ? T('armchair') : (H >= 37 && D >= 22) ? T('ochair', 'Chair') : T('dchair', 'Chair');
+    case 'table': return H < 22 ? (W < 28 ? T('side') : T('coffee')) : T('dining', 'Table');
+    case 'storage': return H >= 58 ? (D >= 19 ? T('wardrobe') : T('shelf', 'Shelf')) : (W <= 30 && H <= 32) ? T('night', 'Cabinet') : T('dresser');
+    case 'television': case 'tv': return T('tv', 'TV');
+    case 'refrigerator': case 'fridge': return T('box', 'Fridge', '#d9d4cb');
+    case 'stove': return T('box', 'Stove', '#d9d4cb');
+    case 'oven': return T('box', 'Oven', '#d9d4cb');
+    case 'dishwasher': return T('box', 'Dishwasher', '#d9d4cb');
+    case 'sink': return T('box', 'Sink', '#d9d4cb');
+    case 'washer': case 'dryer': case 'washerdryer': return T('box', 'Washer or dryer', '#d9d4cb');
+    case 'toilet': return T('box', 'Toilet', '#f2f0eb');
+    case 'bathtub': return T('box', 'Bathtub', '#f2f0eb');
+    default: return T('box', 'Scanned piece');
+  }
+}
+// Pieces whose back belongs against a wall: the back is the piece's -z side.
+const BACK_TO_WALL = new Set(['twin', 'full', 'queen', 'king', 'sofa', 'loveseat', 'sectional', 'tv', 'dresser', 'night', 'wardrobe', 'shelf']);
+function wallDist(x, z, dx, dz) {
+  const G = wallGrid(); if (!G) return Infinity;
+  for (let t = 0; t <= 200; t += G.cell) { const i = Math.floor((x + dx * t - G.x0) / G.cell), j = Math.floor((z + dz * t - G.z0) / G.cell); if (i < 0 || j < 0 || i >= G.nx || j >= G.nz || G.blk[j * G.nx + i]) return t; }
+  return Infinity;
+}
+function makeScanMovable() {
+  if (!scanObjs.length || !S.scan) return;
+  snap();
+  S.scan.converted = true; S.scan.showShapes = false; applyObjVis(); wallsInvalidate();
+  const add = [];
+  for (const g of scanObjs) {
+    const b = g.box, p = pieceFor(g.cat, b);
+    const it = newItem(p.type, Math.round(b.x), Math.round(b.z));
+    let w = b.w, d = b.d, rot = b.rot;
+    const bed = /^(twin|full|queen|king)$/.test(p.type);
+    if (BACK_TO_WALL.has(p.type) && (bed ? w > d : d > w)) { [w, d] = [d, w]; rot += 90; }
+    if (BACK_TO_WALL.has(p.type)) {
+      const r = rot * Math.PI / 180, bx = Math.sin(r), bz = -Math.cos(r); // the back's direction
+      if (wallDist(b.x, b.z, -bx, -bz) + 2 < wallDist(b.x, b.z, bx, bz)) rot += 180;
+    }
+    Object.assign(it, { name: p.name, w: r05(w), d: r05(Math.max(d, 1)), h: r05(b.h), rot: Math.round(((rot % 360) + 360) % 360), elev: b.elev > 3 ? r05(b.elev) : 0, fromScan: true });
+    if (p.color) it.color = p.color;
+    add.push(it);
+  }
+  for (const it of add) { if (!itemFits(it)) { const f = nearestFit(it, it.x, it.z, it.rot, it.w, it.d, 10); if (f) [it.x, it.z] = f; } }
+  S.items.push(...add); afterItemsChange(); renderScanObjs();
+  toast(`${add.length} ${add.length === 1 ? 'piece' : 'pieces'} from your scan can now be moved`, 3200);
+}
+function scanObjSummary() {
+  const n = {}; for (const g of scanObjs) { const k = g.cat === 'tv' ? 'television' : g.cat === 'fridge' ? 'refrigerator' : g.cat; n[k] = (n[k] || 0) + 1; }
+  const parts = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, c]) => { const l = OBJ_LABEL[k] || OBJ_LABEL.object; return c === 1 ? `${/^[aeiou]/.test(l[0]) ? 'an' : 'a'} ${l[0]}` : `${c} ${l[1]}`; });
+  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0];
+}
+function renderScanObjs() {
+  const box = $('scanObjs'); if (!box) return;
+  if (!scanRoot || !S.scan || (!scanObjs.length && !S.scan.converted)) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  if (!S.scan.converted) {
+    const named = scanObjs.some(g => g.cat !== 'object');
+    box.innerHTML = `<div class="note"><b>Found ${named ? '' : 'what looks like '}${esc(scanObjSummary())} in your scan.</b> Each one can become a piece you drag, turn and resize, sized like the real thing.</div>
+      <div class="btns"><button id="scanMove" class="pri">Make the furniture movable</button></div>`;
+    $('scanMove').onclick = makeScanMovable;
+  } else {
+    box.innerHTML = `<div class="note">Your scanned furniture is now pieces you can move. Their scanned shapes are ${S.scan.showShapes ? 'showing too' : 'hidden'}.</div>
+      <div class="btns"><button id="scanShapes">${S.scan.showShapes ? 'Hide the scanned shapes' : 'Show the scanned shapes'}</button></div>`;
+    $('scanShapes').onclick = () => { S.scan.showShapes = !S.scan.showShapes; applyObjVis(); renderScanObjs(); persist(); };
+  }
+}
+
+/* ---------- Your own pieces: from a photo or a 3D scan of one piece ---------- */
+byType.custom = { type: 'custom', name: 'My piece', cat: 'Other', w: 24, d: 24, h: 24, color: '#9aa3ad', build: 'model' };
+const MODELS = new Map(), modelLoads = new Map(), modelFailed = new Set();
+const modelKey = it => it.model ? it.model + '|' + (it.flip ? 1 : 0) : null;
+function loadModel(mid, flip) {
+  const key = mid + '|' + (flip ? 1 : 0);
+  if (!modelLoads.has(key)) modelLoads.set(key, (async () => {
+    const rec = await idb.get('model:' + mid); if (!rec) throw new Error('missing');
+    const root = await parseFile(rec.name, rec.buf);
+    const holder = new THREE.Group(); holder.add(root);
+    if (flip) root.rotation.x = -Math.PI / 2;
+    holder.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(holder), c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
+    if (!(size.x > 0 && size.y > 0 && size.z > 0)) throw new Error('empty');
+    root.position.set(-c.x, -b.min.y, -c.z);
+    holder.traverse(o => { o.userData.shared = true; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    const m = { holder, size }; MODELS.set(key, m); return m;
+  })());
+  return modelLoads.get(key);
+}
+// A small copy of the photo for the Edit tab, and the main color from its middle.
+function readPhoto(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      try {
+        const sc = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * sc)); cv.height = Math.max(1, Math.round(img.naturalHeight * sc));
+        const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, cv.width, cv.height);
+        const thumb = cv.toDataURL('image/jpeg', 0.72);
+        const x0 = Math.floor(cv.width * 0.3), y0 = Math.floor(cv.height * 0.3), w = Math.max(1, Math.floor(cv.width * 0.4)), h = Math.max(1, Math.floor(cv.height * 0.4));
+        const px = cx.getImageData(x0, y0, w, h).data; const ch = [[], [], []];
+        for (let k = 0; k < px.length; k += 4) for (let q = 0; q < 3; q++) ch[q].push(px[k + q]);
+        const med = a => { a.sort((p, q) => p - q); return a[a.length >> 1] || 0; };
+        const color = '#' + ch.map(a => med(a).toString(16).padStart(2, '0')).join('');
+        res({ thumb, color });
+      } catch (e) { rej(e); } finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('photo')); };
+    img.src = url;
+  });
+}
+let own = null; // the piece being set up: {kind:'photo', photo, color} or {kind:'model', mid, ratio:{d,h}}
+function ownFill(w, d, h) { $('ownW').value = r05(w); $('ownD').value = r05(d); $('ownH').value = r05(h); }
+function openOwn(msg) {
+  $('ownForm').hidden = false; $('ownMsg').textContent = msg;
+  $('ownKindRow').hidden = own.kind !== 'photo';
+  const th = $('ownThumb'); if (own.photo) { th.src = own.photo; th.hidden = false; } else { th.hidden = true; th.removeAttribute('src'); }
+  $('ownForm').scrollIntoView?.({ block: 'nearest' });
+}
+function closeOwn(drop) {
+  if (drop && own?.kind === 'model') { idb.del('model:' + own.mid).catch(() => {}); }
+  own = null; $('ownForm').hidden = true;
+}
+$('ownKind').innerHTML = CATALOG.map(c => `<option value="${c.type}">${esc(c.name)}</option>`).join('');
+$('ownKind').onchange = () => { const d = byType[$('ownKind').value]; $('ownName').value = d.name; ownFill(d.w, d.d, d.h); };
+$('ownPhoto').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (own) closeOwn(true);
+  try {
+    const p = await readPhoto(f); own = { kind: 'photo', ...p };
+    $('ownKind').value = 'sofa'; $('ownKind').onchange();
+    openOwn('Pick what it is and type its real size from a tape measure. Its color comes from the middle of your photo, and you can change it later in Edit.');
+  } catch { toast('That photo did not open. Try a JPEG or PNG.', 3600); }
+});
+$('ownModel').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 150 * 1024 * 1024) { toast('That file is over 150 MB. Export a lighter version from the app.', 4200); return; }
+  if (own) closeOwn(true);
+  toast('Opening your 3D piece…');
+  const mid = uid();
+  try {
+    await idb.put('model:' + mid, { name: f.name, buf: await f.arrayBuffer() });
+    const m = await loadModel(mid, false);
+    const mx = Math.max(m.size.x, m.size.y, m.size.z), unit = mx > 2500 ? 0.001 : mx > 60 ? 0.01 : 1;
+    let w = m.size.x * unit / IN; const real = w >= 6 && w <= 200;
+    if (!real) w = 36;
+    own = { kind: 'model', mid, ratio: { d: m.size.z / m.size.x, h: m.size.y / m.size.x } };
+    $('ownName').value = f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').slice(0, 40) || 'My piece';
+    ownFill(w, w * own.ratio.d, w * own.ratio.h);
+    openOwn(real ? 'The file says it is about this big. Check the width against the real piece with a tape measure; depth and height follow its shape.'
+                 : "The file doesn't say how big the piece really is. Type its real width from a tape measure; depth and height follow its shape.");
+  } catch (err) {
+    console.error(err); idb.del('model:' + mid).catch(() => {}); modelLoads.delete(mid + '|0');
+    toast(err.message && err.message.length < 120 && err.message !== 'empty' ? err.message : 'That file did not open as a 3D piece. Try exporting it as GLB.', 4200);
+  }
+});
+$('ownW').addEventListener('input', () => { if (own?.kind !== 'model') return; const w = parseFloat($('ownW').value); if (w > 0) { $('ownD').value = r05(w * own.ratio.d); $('ownH').value = r05(w * own.ratio.h); } });
+$('ownCancel').onclick = () => closeOwn(true);
+$('ownAdd').onclick = () => {
+  if (!own) return;
+  const w = num($('ownW').value, 1, 400), d = num($('ownD').value, 0.5, 400), h = num($('ownH').value, 0.2, 200);
+  if (!w || !d || !h) { toast('Type the width, depth and height in inches.'); return; }
+  let it;
+  if (own.kind === 'photo') { it = newItem($('ownKind').value); Object.assign(it, { color: own.color, photo: own.photo }); }
+  else { it = newItem('custom'); Object.assign(it, { model: own.mid, flip: false }); }
+  Object.assign(it, { name: $('ownName').value.trim() || it.name, w, d, h });
+  own = null; $('ownForm').hidden = true;
+  placeNew(it);
+};
+
+/* ---------- Theme ---------- */
+function applyTheme() { scene.background = new THREE.Color(getComputedStyle($('sceneColor')).backgroundColor); }
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+/* ---------- Loop ---------- */
+let lastT = performance.now();
+function frame() {
+  const now = performance.now(); const dt = Math.min((now - lastT) / 1000, 0.1); lastT = now;
+  if (S.view === 'walk') {
+    const k = walk.keys, sp = 1.5 * dt;
+    if (k.tl) walk.yaw += 1.6 * dt; if (k.tr) walk.yaw -= 1.6 * dt;
+    const fx = -Math.sin(walk.yaw), fz = -Math.cos(walk.yaw);
+    if (k.f) walk.pos.add(new THREE.Vector3(fx * sp, 0, fz * sp));
+    if (k.b) walk.pos.add(new THREE.Vector3(-fx * sp, 0, -fz * sp));
+    if (k.sl) walk.pos.add(new THREE.Vector3(fz * sp, 0, -fx * sp));
+    if (k.sr) walk.pos.add(new THREE.Vector3(-fz * sp, 0, fx * sp));
+    walk.pos.x = clamp(walk.pos.x, roomBounds.min.x - 1, roomBounds.max.x + 1); walk.pos.z = clamp(walk.pos.z, roomBounds.min.z - 1, roomBounds.max.z + 1);
+    persp.position.copy(walk.pos); persp.rotation.set(walk.pitch, walk.yaw, 0, 'YXZ');
+  } else controls.update();
+  renderer.render(scene, cam);
+  if (S.view === 'top') labelR.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Start ---------- */
+async function start() {
+  const had = load();
+  renderCats(); renderOps(); renderSaved(); applyTheme(); syncCut(); $('wallsBlock').checked = S.wallsBlock;
+  if (S.room.kind === 'scan') {
+    const rec = await idb.get('scan').catch(() => null);
+    if (rec && rec.buf) await useScan(rec.name, rec.buf, false);
+    else { S.scan = null; S.room = SAMPLE; buildWalls(SAMPLE); }
+  } else buildWalls(S.room);
+  if (!had) S.items = SAMPLE_ITEMS.map(s => ({ ...newItem(s.type, s.x, s.z), rot: s.rot }));
+  rebuildAll();
+  new ResizeObserver(() => resize()).observe(stage);
+  setView(S.view || 'top');
+  syncEdit();
+  boot.remove();
+  requestAnimationFrame(frame);
+}
+start();
+}
+</script>
+<script defer src="/projects.js" data-project="Rp"></script>
+</body>
+</html>
