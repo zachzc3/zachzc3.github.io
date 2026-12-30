@@ -489,9 +489,14 @@ function endRunup(news = [], label = "") {
   }
   render();
   window.scrollTo(0, 0);
-  // A skip shows its own summary in the brief.
-  if (r.quiet) return;
-  openingBrief(news.length ? `<h3>${label}</h3>${runupNews(news)}` : "");
+  if (!news.length) return openingBrief();
+  modal(label, `${runupNews(news)}<div class=launch><button class=gold onclick="dialog.close()">On to the primaries →</button></div>`);
+  dialog.onclose = () => {
+    // The debate window's own close event can arrive late, while this summary is open.
+    if (dialog.open) return;
+    dialog.onclose = null;
+    if (g.opening) openingBrief();
+  };
 }
 // Skipping from April leaves everything as it was. Later on, your staff runs the remaining months:
 // one round of donor calls a month, the safe answer at any debate you qualify for, and rest when you're tired.
@@ -502,7 +507,6 @@ function skipRunup() {
   if (!g.runup.month && !runupIn() && g.ap === runupRules.moves) return endRunup();
   const before = { cash: g.cash, m: g.m, donors: g.runup.donors },
     log = [];
-  g.runup.quiet = true;
   let guard = 0;
   while (runupOpen() && guard++ < 10) {
     const r = g.runup,
@@ -530,10 +534,12 @@ function skipRunup() {
     }
     finishRunupMonth(false);
   }
-  g.runup.quiet = false;
-  if (runupOpen() || !runupIn()) return;
+  if (!dialog.open || runupOpen()) return;
   const change = (a, b, f) => `${f(a)} → ${f(b)}`;
-  openingBrief(`<h3>While you were away</h3><p>Your staff kept calling donors each month${log.length ? " and handled the debates" : ""}. Momentum fades a little every month, whether you play the months or skip them.</p><div class="recapNote">Cash ${change(before.cash, g.cash, money)} · Donors ${before.donors}K → ${g.runup.donors}K · Momentum ${before.m} → ${g.m}</div>${runupNews(log)}`);
+  modal(
+    "While you were away",
+    `<p>Your staff kept calling donors each month${log.length ? " and handled the debates" : ""}.</p><div class="recapNote">Cash ${change(before.cash, g.cash, money)} · Donors ${before.donors}K → ${g.runup.donors}K · Momentum ${before.m} → ${g.m}</div>${runupNews(log)}<p>Momentum fades a little every month, whether you play the months or skip them.</p><div class=launch><button class=gold onclick="dialog.close()">On to the primaries →</button></div>`,
+  );
 }
 function askSkipRunup() {
   confirmAction("Skip ahead?", `<p>${g.runup.month || runupIn() ? "Your staff runs the months left: one round of donor calls a month, and the safe answer at any debate you qualify for. You still pay the bills, and you miss any debate you don’t qualify for." : `Go straight to launch day. You start the primaries as you are now, without the gains or risks of ${g.year - 1}.`}</p>`, "Skip ahead", skipRunup, "Keep playing");

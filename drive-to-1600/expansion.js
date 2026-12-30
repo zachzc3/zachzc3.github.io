@@ -2190,7 +2190,8 @@ function firstRace() {
   const first = nextRaces()[0];
   return first ? codes.indexOf(first.s.code) : 38;
 }
-function openingBrief() {
+// extra: news to show above the steps, so the run-up year ends in one window instead of two.
+function openingBrief(extra = "") {
   const first = nextRaces()[0],
     step1 = first
       ? `<b>Win ${fmt(majority())} delegates.</b> States vote in rounds. ${first.s.name} is first, on ${dates[first.t]}.`
@@ -2199,7 +2200,7 @@ function openingBrief() {
         : `<b>Win 270 electoral votes</b> on November 7 across all 50 states and D.C.`;
   modal(
     "Campaign launched",
-    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p>${company(g.person, g.year) ? `<p>On stage with ${company(g.person, g.year)}.</p>` : ""}${launchNote()}</div>
+    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p>${company(g.person, g.year) ? `<p>On stage with ${company(g.person, g.year)}.</p>` : ""}${launchNote()}</div>${extra}
 <ol class=briefSteps><li>${step1}</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li>${g.mood ? `<li><b>Read the national mood.</b> The president is at ${Math.round(g.mood.approval)}% approval. Choose how close you’ll stand, free until this turn ends.</li>` : ""}</ol>
 <div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
   );

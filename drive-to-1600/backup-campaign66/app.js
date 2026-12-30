@@ -482,13 +482,7 @@ function clearToast(dropUndo = false) {
   toastTimer = null;
   if (dropUndo) lastActionUndo = null;
   const el = document.querySelector("#toast");
-  if (el && el.classList) {
-    el.classList.remove("show");
-    // Empty it once it has faded, so screen readers don't keep reading an old action.
-    setTimeout(() => {
-      if (!el.classList.contains("show")) el.innerHTML = "";
-    }, 600);
-  }
+  if (el && el.classList) el.classList.remove("show");
 }
 function showToast(msg, canUndo = false) {
   if (!document.body?.appendChild) return;
@@ -643,8 +637,7 @@ function render() {
     a = c && !r.used ? r.rows[county] : r,
     gen = general(),
     locked = (gen ? g.final : g.primary)[s.code],
-    counted = gen && g.done && states.every((x) => g.final?.[x.code]),
-    national = counted ? sum(states, (x) => g.final[x.code].y) / sum(states, (x) => g.final[x.code].n) : nationwide()?.q ?? sum(ps, (r) => r.y) / sum(ps, (r) => r.n);
+    national = nationwide()?.q ?? sum(ps, (r) => r.y) / sum(ps, (r) => r.n);
   let projected = sum(ps, (r) => r.won);
   const rivalsHere =
     !gen && !locked
@@ -652,7 +645,7 @@ function render() {
       : [];
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? "Launch" : dates[g.t]}, ${g.year}</b><p>${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
-${g.done ? allyLink() : ""}${recapCard()}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${surpriseAlert()}${shadyAlert()}${fallAlert()}${springAlert()}${rivalAlert()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+${g.done ? allyLink() : ""}${challengeBar()}${dealAlert()}${signatureAlert()}${typeof familyAlert === "function" ? familyAlert() : ""}${coach()}${surpriseAlert()}${shadyAlert()}${fallAlert()}${springAlert()}${rivalAlert()}${moodBar()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "World party vote", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article><div class=underMap>${briefing(ps)}${campaignDesk()}</div></div>
@@ -3065,23 +3058,15 @@ function settle() {
   recap.moneyNote = moneyNote();
   recap.ticket = ticketNews();
   recap.message = messageNews();
-  // Each kind of story has a few versions, and the wire avoids the ones it ran lately.
-  const wireStories = [
-    ["Union endorsement", "Newspaper endorsement", "Big crowd goes viral", "Local leaders rally to you"],
-    ["Strong interview", "Town hall hit", "Viral clip", "Sharp op-ed"],
-    ["Campaign leak", "Hot-mic gaffe", "Staff shake-up", "Rough news cycle"],
-    ["Finance scandal"],
+  const eventLabels = [
+    "Union endorsement",
+    "Strong interview",
+    "Campaign leak",
+    "Finance scandal",
   ];
   let event =
     (Math.random() < clamp(newsRisk(careerTraits(g.launchPlan?.career)) + teamBonus("news") + bookRisk() + launchRisk() + ownNews(), 0.15, 0.9) ? 2 : 0) +
     Math.floor(Math.random() * 2);
-  const recent = Array.isArray(g.wireRecent) ? g.wireRecent : [];
-  // A mild bad story right after another one is half as likely.
-  if (event === 2 && recent[0] && wireStories[2].includes(recent[0]) && Math.random() < 0.5) event = Math.floor(Math.random() * 2);
-  const fresh = wireStories[event].filter((x) => !recent.includes(x)),
-    pool = fresh.length ? fresh : wireStories[event];
-  const eventLabels = wireStories.map((list, i) => (i === event ? pool[Math.floor(Math.random() * pool.length)] : list[0]));
-  g.wireRecent = [eventLabels[event], ...recent].slice(0, 4);
   const softened = event > 1 && g.staff.includes(2);
   const rawDelta = [2, 3, -2, -3][event] + (softened ? 2 : 0);
   recap.eventLabel = eventLabels[event];
@@ -3116,9 +3101,7 @@ function settle() {
     g.clips.unshift([turnDate, "Decision desk", headline]);
   }
   g.ap = g.staff.includes(0) ? 5 : 4;
-  recap.mDelta = g.m - (g.turnStartM ?? startMomentum);
-  // The next turn counts its momentum from here, debates and moves included.
-  g.turnStartM = g.m;
+  recap.mDelta = g.m - startMomentum;
   recap.mEnd = g.m;
   recap.cashDelta = g.cash - startCash;
   g.lastRecap = recap;
@@ -3197,7 +3180,7 @@ function showTurnRecap() {
   ].join("");
   modal(
     heading,
-    `${photoBanner("night", bannerTitle === r.title ? r.date : r.title, bannerTitle, bannerSub)}
+    `${photoBanner("night", r.title, bannerTitle, bannerSub)}
     ${contestRows}${notes}
     <div class=tools>
       ${r.surprise && surpriseOpen() ? button("Respond to the October surprise →", "surpriseDesk()") : ""}${r.shady && scandalOpen() ? button("Respond to the scandal →", "shadyDesk()") : ""}<button class=gold onclick="dialog.close()">Continue to ${r.nextLabel || dates[g.t]} →</button>
@@ -3246,36 +3229,6 @@ function debateTopic(t) {
     pool[i % pool.length]
   );
 }
-// What the rival says back. kind 0: you kept your platform, 1: you changed position, 2: you pivoted to money.
-// Picked once per debate, and never the same line as the debate before.
-const rebuttalLines = [
-  [
-    "Your plan sounds good on stage. How would you get it through Congress?",
-    "We’ve heard that speech before. What have you actually delivered?",
-    "Who pays for it? Families can’t afford another promise.",
-    "That’s a talking point, not a plan.",
-    "Name one vote from the other side you’d win for it.",
-    "You’ve had years to do this. Why should anyone believe you now?",
-  ],
-  [
-    "That isn’t what you promised voters last week. Which position should they believe?",
-    "You’ve changed your answer since the primaries. What changed, the facts or the polls?",
-    "Voters deserve to know where you’ll stand next month, not just tonight.",
-  ],
-  [
-    "Can you answer the question without asking for money?",
-    "This is a debate, not a fundraiser.",
-  ],
-];
-function rebuttalLine(kind) {
-  const key = g.t + "-" + kind,
-    last = g.rebuttal?.line;
-  if (g.rebuttal?.key !== key) {
-    const list = rebuttalLines[kind].filter((x) => x !== last);
-    g.rebuttal = { key, line: list[Math.floor(Math.random() * list.length)] };
-  }
-  return g.rebuttal.line;
-}
 function debateDesk() {
   const next = debateSlots.find((t) => t >= g.t && g.debated !== t);
   modal(
@@ -3316,7 +3269,7 @@ function openDebate() {
     );
   modal(
     "Rebuttal · " + rival,
-    `${photoBanner("debate", rival + " responds", "“" + rebuttalLine(choice === 3 ? 2 : choice !== g.platform[k] + 1 ? 1 : 0) + "”", `You chose “${options[choice]}”.`)}
+    `${photoBanner("debate", rival + " responds", choice === 3 ? "“Can you answer the question without asking for money?”" : choice !== g.platform[k] + 1 ? "“That isn’t what you promised voters last week. Which position should they believe?”" : "“Your plan sounds good on stage. How would you get it through Congress?”", `You chose “${options[choice]}”.`)}
  <p>Rehearsal adds two points. High fatigue hurts delivery.${edge ? ` ${rival} is a ${edge < 0 ? "strong" : "weak"} debater: ${plusMinus(edge, 0)} to your score.` : ""} A strong performance boosts momentum and helps win endorsements.</p><div class=debateOpts>${join(
    [
      ["Explain the details", "+2 if prepared, otherwise +0"],
@@ -3672,26 +3625,8 @@ function advance() {
     skipDebate();
   }
   settle();
-  const quiet = !g.watch && !g.convention && !g.done && g.lastRecap && general() && !recapNeedsAnswer(g.lastRecap);
-  g.recapInline = !!quiet;
   render();
-  if (!quiet && !g.watch && !g.convention && !g.done && g.lastRecap) showTurnRecap();
-}
-// A recap only needs its own window when something in it asks for a response.
-const recapNeedsAnswer = (r) => !!((r.surprise && surpriseOpen()) || (r.shady && scandalOpen()) || r.crisis);
-// The fall recap as a card on HQ: the main numbers, the stories, and the full recap one click away.
-function recapCard() {
-  const r = g.lastRecap;
-  if (!g.recapInline || !r || g.done || g.watch || !general()) return "";
-  const mEnd = r.mEnd ?? g.m,
-    signed = (n) => (n >= 0 ? "+" : "") + n,
-    lines = [
-      r.debateLine && "Debate: " + r.debateLine,
-      r.eventLabel && `${r.eventLabel}: ${signed(r.eventDelta)} momentum`,
-      r.rivalAd,
-      r.fall && "Fall budget: " + r.fall,
-    ].filter(Boolean);
-  return `<section class="coach recapCard"><div><small>Last turn · ${r.date}</small><h2>Momentum ${signed(mEnd)} (${signed(r.mDelta)} this turn) · Cash ${money(g.cash)}</h2>${lines.map((x) => `<p>${x}</p>`).join("")}</div><div class=coachActs>${button("Full recap", "showTurnRecap()")}<button class=link onclick="g.recapInline=false;render()">Hide</button></div></section>`;
+  if (!g.watch && !g.convention && !g.done && g.lastRecap) showTurnRecap();
 }
 function convention() {
   let a = totals(),
@@ -3993,11 +3928,11 @@ function night() {
   let needed = Math.ceil((r.left - margin(r) + 1) / 2);
   $("main").innerHTML =
     `<div class="hero row"><div><div class=label>${g.year} · Election desk · ET</div><h1>${(18 + Math.floor(g.night / 2)) % 24}:${g.night % 2 ? "30" : "00"} · ${pct(total / (total + left))} counted</h1></div><div class=tools>${finished ? button("Certify results", "certify()") : button(timer ? "Pause" : "Play", "toggleNight()") + button("+30 min", "tick()") + button("Path to 270", "pathDesk()") + button("Finish count", "g.night=20;render()")}</div></div>
- ${liveBoard(ps,totals)}${deskReport(ps)}<article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>Popular vote · ${names()
-   .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])) + (total ? " (" + pct(sum(ps, (r) => r.v[i]) / total) + ")" : ""))
+ ${liveBoard(ps,totals)}${deskReport(ps)}<article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>${names()
+   .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])))
    .join(
      " · ",
-   )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed ? `${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed` : "All states called"}</span></div><progress max=538 value=${totals[0]}></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Calls wait until a lead exceeds remaining ballots. Ranked races wait for all returns.</p></article>
+   )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed</span></div><progress max=538 value=${totals[0]}></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Calls wait until a lead exceeds remaining ballots. Ranked races wait for all returns.</p></article>
  <section class=grid><article class=map><svg id=atlas viewBox="-12 -5 1018 632"></svg>${button("← National map", "home()")}</article>
  <article class=pad><h2>${s.name} · ${s.ev} EV</h2><p>${r.called ? "Called for " + names()[leaderIndex(r.a)] : "Counting"} · ${fmt(r.left)} outstanding</p><select onchange="choose(stateIndex,+this.value)"><option value=-1>Statewide</option>${join(s.cs.map((c, i) => `<option value=${i} ${county === i ? "selected" : ""}>${c.name}</option>`))}</select>${shares(a)}<p>${fmt(a.n)} votes counted · ${fmt((county < 0 ? g.final[s.code] : g.final[s.code].rows[county]).n - a.n)} left</p>${r.left && !g.third ? "<p>To win this state you need " + (needed <= 0 ? "no more votes" : needed > r.left ? "more votes than remain" : pct(needed / r.left) + " of outstanding ballots") + ".</p>" : ""}<hr><h3>Closest reporting states</h3>${join(
    states

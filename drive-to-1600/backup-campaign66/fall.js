@@ -10,7 +10,7 @@ const fallPrograms = {
     note: "TV in the closest states, wherever they are that turn.",
     cost: [190, 360, 560],
     states: [3, 6, 10],
-    points: 0.5,
+    points: 0.4,
     text: (k) => `+${fallPrograms.air.points} points a turn in the ${fallPrograms.air.states[k]} closest states`,
   },
   turnout: {
@@ -24,15 +24,15 @@ const fallPrograms = {
     name: "Online ads",
     note: "Reaches everyone a little, everywhere.",
     cost: [100, 200, 330],
-    points: [0.1, 0.18, 0.26],
+    points: [0.08, 0.15, 0.22],
     text: (k) => `+${fallPrograms.online.points[k]} points a turn nationally`,
   },
   answer: {
     name: "Answer their ads",
-    note: "Your reply airs right after theirs, against their blitzes and their steady ads.",
+    note: "Your reply airs right after theirs.",
     cost: [130, 260, 420],
     cut: [0.2, 0.35, 0.5],
-    text: (k) => `Their blitzes hurt ${Math.round(fallPrograms.answer.cut[k] * 100)}% less, their steady ads ${Math.round(fallPrograms.answer.cut[k] * 50)}% less`,
+    text: (k) => `Their ad blitzes hurt ${Math.round(fallPrograms.answer.cut[k] * 100)}% less`,
   },
 };
 const fallOpen = () => !!g?.fall && general() && !g.done && !g.watch && g.t < 18;
@@ -87,9 +87,7 @@ function runFall() {
     lines.push(`Budget ads run in ${list.map((s) => s.code).join(", ")}.`);
   }
   if (paid.turnout) for (const s of closestStates(10)) f.votes[s.code] = (f.votes[s.code] || 0) + fallPrograms.turnout.votes[paid.turnout - 1] / 100;
-  // Answering their ads also blunts the steady spending, at the level you paid for this turn.
-  const shield = paid.answer ? 1 - fallPrograms.answer.cut[paid.answer - 1] / 2 : 1;
-  f.national += (paid.online ? fallPrograms.online.points[paid.online - 1] : 0) - theirSpending() * shield;
+  f.national += (paid.online ? fallPrograms.online.points[paid.online - 1] : 0) - theirSpending();
   if (cost) lines.unshift(`You spend ${money(cost)}.`);
   return lines.join(" ");
 }
@@ -101,7 +99,7 @@ function fallDesk() {
   modal(
     "Fall budget",
     `<div class=invitation><small>${money(g.cash)} in the bank · ${left} turn${left === 1 ? "" : "s"} left</small><h2>${cost ? `${money(cost)} a turn` : "Put your money to work"}</h2><p>${cost ? (lasts >= left ? "You can pay for this through Election Day with what you have now." : `With no new money, this lasts ${lasts} turn${lasts === 1 ? "" : "s"}.`) : "These cost money each turn, but no actions."}</p></div>
- <p>${g.rival}’s campaign is spending too. It costs you ${(theirSpending() * (1 - (1 - fallShield()) / 2)).toFixed(2).replace(/0$/, "")} points a turn everywhere${fallLevel("answer") ? " after your answer ads" : ", less if you answer their ads"}. Online ads win some of it back. Change your budget any time. You pay when the turn ends.</p>
+ <p>${g.rival}’s campaign is spending too. It costs you ${theirSpending()} points a turn everywhere, whether or not you answer. Change your budget any time. You pay when the turn ends.</p>
  ${Object.entries(fallPrograms)
    .map(([key, x]) => {
      const now = fallLevel(key);

@@ -15,8 +15,7 @@ function turnNote() {
   if (launchWindow()) return "Ending the turn brings the first state polls";
   if (g.t === 18) return "Election Day · Returns come next";
   const tired = fatigueNote(weekFatigue());
-  const left = 18 - g.t,
-    label = general() ? (left === 1 ? "Last turn before Election Day" : `${left} turns to Election Day`) : roundTitle(g.t);
+  const label = general() ? "Election Day" : roundTitle(g.t);
   return label + (!g.watch && debateSlots.includes(g.t) && g.debated !== g.t ? " · Debate first" : "") + (tired ? ` · <b class=tiredNote>Tired: ${tired}</b>` : "");
 }
 const turnLabel = () => (g.done ? "Next chapter" : "End turn");
