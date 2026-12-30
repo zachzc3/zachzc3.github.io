@@ -145,6 +145,19 @@ footer{color:var(--mute);font-size:14px}
 .gc.win{border-color:#2d7a4a}.gc.lose{border-color:#b3261e}
 .gc .gh{font:700 30px/1 "Barlow Condensed",sans-serif;color:var(--acc);min-height:30px}
 .score{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:14px;font-weight:600}
+#gmode{flex-wrap:wrap;border-radius:22px}
+.gc .meta{color:var(--mute)}
+.gc .gd{font-size:15px;color:var(--mute);min-height:1.3em}
+.game.gm{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:start}
+.game.gm .gc{cursor:default}
+.gmap{background:var(--sea);border-radius:14px;overflow:hidden;border:1px solid var(--line);position:relative}
+.gmap svg{display:block;width:100%;aspect-ratio:350/152;cursor:crosshair;touch-action:manipulation}
+.gmap .land{fill:var(--land)}
+.gmap .gu{fill:var(--ink);stroke:var(--sea)}
+.gmap .tr{fill:var(--acc);stroke:var(--sea)}
+.gmap .gl{stroke:var(--ink);fill:none;stroke-dasharray:1.5 1.2;opacity:.7}
+.gmap .tip{position:absolute;left:10px;bottom:8px;font-size:14px;color:var(--mute);pointer-events:none}
+@media (max-width:720px){.game.gm{grid-template-columns:1fr}}
 .pbtn{background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:0 20px;min-height:44px;font-weight:600}
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -226,10 +239,11 @@ footer{color:var(--mute);font-size:14px}
   </div></div>
 
   <div class="band alt"><div class="wrap">
-    <h2>Which is taller?</h2>
-    <p class="sub">Two structures from anywhere in history. Pick the taller one and build a streak.</p>
+    <h2>Test yourself</h2>
+    <p class="sub" id="gsub"></p>
+    <div class="ctl"><div class="seg lightseg" role="group" aria-label="Game" id="gmode"><button data-m="t">Which is taller?</button><button data-m="o">Which is older?</button><button data-m="m">Place it on the map</button></div></div>
     <div class="game" id="game"></div>
-    <div class="score"><span id="gres" aria-live="polite"></span><span>Streak <b id="gst">0</b></span><span>Best <b id="gbe">0</b></span><button class="pbtn" id="gnext">Next pair</button></div>
+    <div class="score"><span id="gres" aria-live="polite"></span><span id="gsc1">Streak <b id="gst">0</b></span><span id="gsc2">Best <b id="gbe">0</b></span><button class="pbtn" id="gnext">Next pair</button></div>
   </div></div>
 </section>
 
@@ -747,23 +761,64 @@ function loop3(){
  g3.raf=requestAnimationFrame(fr);
 }
 
-/* ---------- which is taller ---------- */
-const GP=Object.keys(T).filter(k=>T[k].kd!=="x");let gpair=null,gdone=false,gst=0,gbe=store.get("gbest",0);
+/* ---------- quiz: taller, older, map ---------- */
+const GP=Object.keys(T).filter(k=>T[k].kd!=="x");
+// build years [start,end]; cathedral dates use when the building was begun, not a late spire
+const YO={stpeters:[1506,1626],rouen:[1202,1876],vienna:[1137,1433],beauvais:[1225,1569],lincoln:[1072,1311]};
+function yrs(k){if(YO[k])return YO[k];const b=T[k].b,ns=(b.match(/\d+/g)||[]).map(Number),bc=/BC/.test(b);if(!ns.length)return null;const f=n=>bc?-n:n;const a=f(ns[0]),z=f(ns[ns.length-1]);return [Math.min(a,z),Math.max(a,z)]}
+const GSUB={t:"Two structures from anywhere in history. Pick the taller one and build a streak.",o:"Two structures from anywhere in history. Pick the one that was built first.",m:"You get the name and a photo. Tap the map where you think it stands. Five rounds, up to 1,000 points each."};
+let gm=store.get("gmode","t");if(!GSUB[gm])gm="t";
+let gpair=null,gdone=false,gst=0,gbe=0,mr=null;
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+function gscores(){gbe=store.get(gm==="t"?"gbest":gm==="o"?"gbest_o":"gbest_m",0);if(gm!=="m")gst=0}
+function card(k,i){const t=T[k];return `<button class="gc" data-g="${i}"><figure class="ph" id="gph${i}"></figure><span class="gh" id="gh${i}"></span><h3>${esc(t.n)}</h3><span class="gd" id="gd${i}"></span></button>`}
+function reveal(k,i){const t=T[k],h=`${t.ab?"about ":""}${num(t.h)} m`;$("gd"+i).textContent=[`${t.c}, ${t.k}`,gm==="o"?"":t.b,gm==="t"?"":h].filter(Boolean).join(" · ")}
+function gsetMode(m){gm=m;store.set("gmode",m);gscores();
+ $("gmode").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===m));
+ $("gsub").textContent=GSUB[m];mr=null;gnew()}
 function gnew(){
- let a,b;do{a=GP[Math.floor(Math.random()*GP.length)];b=GP[Math.floor(Math.random()*GP.length)]}while(a===b||Math.abs(T[a].h-T[b].h)/Math.max(T[a].h,T[b].h)<.04);
- gpair=[a,b];gdone=false;$("gres").textContent="";
- $("game").innerHTML=gpair.map((k,i)=>{const t=T[k];return `<button class="gc" data-g="${i}"><figure class="ph" id="gph${i}"></figure><span class="gh" id="gh${i}"></span><h3>${esc(t.n)}</h3><span class="meta" style="color:var(--mute)">${esc(t.c)}, ${esc(t.k)} · ${esc(t.b)}</span></button>`}).join("");
- gpair.forEach((k,i)=>{const t=T[k];fillPhoto($("gph"+i),t.wp,silSVG(t),t.n)});
- $("gst").textContent=gst;$("gbe").textContent=gbe;
+ $("gres").textContent="";gdone=false;const g=$("game");
+ if(gm==="m"){
+  if(!mr||mr.n>=5)mr={n:0,tot:0,used:[]};
+  let k;do{k=rnd(GP)}while(mr.used.includes(k)||T[k].lat==null);mr.used.push(k);mr.k=k;mr.n++;
+  g.className="game gm";
+  g.innerHTML=`<div class="gc" data-g="0"><figure class="ph" id="gph0"></figure><h3>${esc(T[k].n)}</h3><span class="gd" id="gd0"></span></div><div class="gmap"><svg id="gsvg" viewBox="${REG.World.join(" ")}" role="img" aria-label="World map. Tap where you think it stands."><path class="land" d="${LAND}"/></svg><span class="tip" id="gtip">Tap the map</span></div>`;
+  fillPhoto($("gph0"),T[k].wp,silSVG(T[k]),T[k].n);
+  $("gsc1").innerHTML=`Round <b>${mr.n}</b> of 5`;$("gsc2").innerHTML=`Score <b id="gst">${num(mr.tot)}</b> · Best <b id="gbe">${num(gbe)}</b>`;
+  $("gnext").textContent=mr.n>=5?"New game":"Next";$("gnext").hidden=true;
+  $("gsvg").addEventListener("click",gmapClick);return}
+ g.className="game";$("gnext").hidden=false;$("gnext").textContent="Next pair";
+ let a,b,n=0;
+ if(gm==="t")do{a=rnd(GP);b=rnd(GP)}while(a===b||Math.abs(T[a].h-T[b].h)/Math.max(T[a].h,T[b].h)<.04);
+ else do{a=rnd(GP);b=rnd(GP);n++}while(a===b||!yrs(a)||!yrs(b)||!(yrs(a)[1]<yrs(b)[0]||yrs(b)[1]<yrs(a)[0])||(n<400&&Math.random()<.5&&Math.abs(yrs(a)[0]-yrs(b)[0])>600));
+ gpair=[a,b];
+ g.innerHTML=gpair.map(card).join("");
+ gpair.forEach((k,i)=>fillPhoto($("gph"+i),T[k].wp,silSVG(T[k]),T[k].n));
+ $("gsc1").innerHTML=`Streak <b id="gst">${gst}</b>`;$("gsc2").innerHTML=`Best <b id="gbe">${gbe}</b>`;
 }
-$("game").addEventListener("click",e=>{const c=e.target.closest("[data-g]");if(!c||gdone)return;gdone=true;
- const i=+c.dataset.g,j=1-i,win=T[gpair[i]].h>T[gpair[j]].h;
- gpair.forEach((k,n)=>{$("gh"+n).textContent=`${T[k].ab?"about ":""}${num(T[k].h)} m`});
+function hav(a1,o1,a2,o2){const r=Math.PI/180,dl=(a2-a1)*r,dn=(o2-o1)*r,x=Math.sin(dl/2)**2+Math.cos(a1*r)*Math.cos(a2*r)*Math.sin(dn/2)**2;return 12742*Math.asin(Math.min(1,Math.sqrt(x)))}
+function gmapClick(e){
+ if(gdone)return;const svg=$("gsvg"),pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+ const q=pt.matrixTransform(svg.getScreenCTM().inverse()),lon=q.x,lat=-q.y,t=T[mr.k];
+ gdone=true;const d=hav(lat,lon,t.lat,t.lon),pts=Math.round(1000*Math.exp(-d/1500));mr.tot+=pts;
+ const r=2.2;
+ svg.insertAdjacentHTML("beforeend",`<line class="gl" x1="${lon}" y1="${-lat}" x2="${t.lon}" y2="${-t.lat}" stroke-width=".6"/><circle class="gu" cx="${lon}" cy="${-lat}" r="${r}" stroke-width=".7"><title>Your guess</title></circle><circle class="tr" cx="${t.lon}" cy="${-t.lat}" r="${r*1.3}" stroke-width=".8"><title>${esc(t.n)}, ${esc(t.c)}</title></circle>`);
+ $("gtip").textContent="Black dot: your guess. Orange: where it is.";
+ reveal(mr.k,0);
+ $("gres").textContent=d<50?`Spot on. ${num(pts)} point${pts===1?"":"s"}.`:`${num(Math.round(d))} km away. ${num(pts)} point${pts===1?"":"s"}.`;
+ $("gst").textContent=num(mr.tot);
+ if(mr.n>=5){if(mr.tot>gbe){gbe=mr.tot;store.set("gbest_m",gbe)}$("gbe").textContent=num(gbe);$("gres").textContent+=` Game over: ${num(mr.tot)} of 5,000.`}
+ $("gnext").hidden=false;
+}
+$("game").addEventListener("click",e=>{if(gm==="m"||e.target.closest("a"))return;const c=e.target.closest("[data-g]");if(!c||gdone)return;gdone=true;
+ const i=+c.dataset.g,j=1-i,A=T[gpair[i]],B=T[gpair[j]];
+ const win=gm==="t"?A.h>B.h:yrs(gpair[i])[0]<yrs(gpair[j])[0];
+ gpair.forEach((k,n)=>{$("gh"+n).textContent=gm==="t"?`${T[k].ab?"about ":""}${num(T[k].h)} m`:T[k].b;reveal(k,n)});
  c.classList.add(win?"win":"lose");document.querySelectorAll(".gc")[j].classList.add(win?"lose":"win");
- if(win){gst++;if(gst>gbe){gbe=gst;store.set("gbest",gbe)}$("gres").textContent="Right."}else{$("gres").textContent=`Not quite. ${T[gpair[j]].n} is taller.`;gst=0}
+ if(win){gst++;if(gst>gbe){gbe=gst;store.set(gm==="t"?"gbest":"gbest_o",gbe)}$("gres").textContent="Right."}else{$("gres").textContent=`Not quite. ${B.n} is ${gm==="t"?"taller":"older"}.`;gst=0}
  $("gst").textContent=gst;$("gbe").textContent=gbe;});
 $("gnext").onclick=gnew;
-
+$("gmode").addEventListener("click",e=>{const b=e.target.closest("button");if(b&&b.dataset.m!==gm)gsetMode(b.dataset.m)});
 /* ---------- marvels ---------- */
 const MG=["All",...new Set(M.map(m=>m.g))];let mg=store.get("mg","All"),msel=null,msort="old";
 M.forEach((m,i)=>m.id="m"+i);
@@ -891,7 +946,7 @@ function route(){
  for(const k in views){$(views[k]).hidden=k!==v;$("n-"+k).toggleAttribute("aria-current",k===v);if(k===v)$("n-"+k).setAttribute("aria-current","page")}
  if(v!=="tallest")stop();
  if(v!=="tallest"){t5stop();cancelAnimationFrame(g3.raf)}
- if(v==="tallest"){if(!drawn.t){drawn.t=1;cmpChips();setMode(mode);t5set(t5m);gnew();if(store.get("v3",false))seg3(true)}else{drawStage();t5draw();if(g3.on)loop3()}drawCmp()}
+ if(v==="tallest"){if(!drawn.t){drawn.t=1;cmpChips();setMode(mode);t5set(t5m);gsetMode(gm);if(store.get("v3",false))seg3(true)}else{drawStage();t5draw();if(g3.on)loop3()}drawCmp()}
  if(v==="marvels"&&!drawn.m){drawn.m=1;mRender()}
  if(v==="unbuilt"&&!drawn.u){drawn.u=1;uBars();uRender()}
  if(v!=="records")rStop();
