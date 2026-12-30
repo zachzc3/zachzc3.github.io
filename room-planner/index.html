@@ -51,6 +51,9 @@ h1 small{display:block;font:400 13px/1.3 Inter,sans-serif;color:var(--soft);lett
 #labels{position:absolute;inset:0;pointer-events:none}
 .tag{font:600 11px/1.2 Inter,sans-serif;color:#15171a;background:rgba(255,255,255,.86);padding:2px 6px;border-radius:6px;white-space:nowrap;transform:translateY(-2px)}
 .tag.sel{background:var(--acc);color:#fff}
+.tag.bad{background:var(--bad);color:#fff}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);margin:4px 0 0;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--acc)}
 #boot{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);font-size:15px;text-align:center;padding:20px}
 #selbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 6px 24px rgba(0,0,0,.15);max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:center}
 #selbar b{padding:0 8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}
@@ -176,6 +179,10 @@ h1{font-size:17px}
     <h2>See inside</h2>
     <p class="muted">In Plan and 3D, walls and the ceiling are cut off at this height so you can see in. Walk always shows full walls.</p>
     <div class="row"><div><label for="cut">Cut at <b id="cutVal"></b></label><input type="range" id="cut" min="24" max="132" step="1"></div></div>
+
+    <h2>Walls</h2>
+    <label class="chk"><input type="checkbox" id="wallsBlock" checked> Walls stop furniture</label>
+    <p class="muted">Pieces stop at the wall instead of passing through, and stay inside the room. Doorways let a piece through if it fits. A piece already stuck in a wall shows a red label: drag it back in.</p>
 
     <h2>Or type your room</h2>
     <div class="row four">
@@ -351,6 +358,7 @@ const S = {
   sel: null, cat: 'Living',
   ops: [{ t: 'door', wall: 'front', at: 24, w: 36 }],
   saved: [],
+  wallsBlock: true,
 };
 let past = [], future = [];
 
@@ -358,11 +366,11 @@ function load() {
   try { const raw = localStorage.getItem(KEY); if (!raw) return false; const d = JSON.parse(raw);
     if (d.room) S.room = d.room; if (Array.isArray(d.items)) S.items = d.items; if (d.view) S.view = d.view;
     if (typeof d.cut === 'number') S.cut = d.cut; if (d.scan) S.scan = d.scan; if (Array.isArray(d.saved)) S.saved = d.saved;
-    if (Array.isArray(d.ops)) S.ops = d.ops; return true;
+    if (Array.isArray(d.ops)) S.ops = d.ops; if (typeof d.wallsBlock === 'boolean') S.wallsBlock = d.wallsBlock; return true;
   } catch { return false; }
 }
 let saveT;
-function writeNow() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify({ room: S.room, items: S.items, view: S.view, cut: S.cut, scan: S.scan, saved: S.saved, ops: S.ops })); } catch {} }
+function writeNow() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify({ room: S.room, items: S.items, view: S.view, cut: S.cut, scan: S.scan, saved: S.saved, ops: S.ops, wallsBlock: S.wallsBlock })); } catch {} }
 function persist(now) { clearTimeout(saveT); if (now) writeNow(); else saveT = setTimeout(writeNow, 250); }
 addEventListener('pagehide', writeNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) writeNow(); });
@@ -426,7 +434,7 @@ function pickItem(e) {
   const hits = ray.intersectObjects(itemsGroup.children, true);
   // Prefer non-rug items when a rug and something on it both hit
   let best = null;
-  for (const h of hits) { let o = h.object; while (o && !o.userData.id) o = o.parent; if (!o) continue; const it = S.items.find(i => i.id === o.userData.id); if (!it) continue; if (!best) best = it; if (byType[it.type]?.build !== 'rug') { best = it; break; } }
+  for (const h of hits) { if (h.object.isLine) continue; let o = h.object; while (o && !o.userData.id) o = o.parent; if (!o) continue; const it = S.items.find(i => i.id === o.userData.id); if (!it) continue; if (!best) best = it; if (byType[it.type]?.build !== 'rug') { best = it; break; } }
   return best;
 }
 function onDown(e) {
@@ -447,8 +455,8 @@ canvas.addEventListener('pointermove', e => {
   if (drag && e.pointerId === drag.pid) {
     const p = floorHit(e); if (!p) return;
     const it = S.items.find(i => i.id === drag.id); if (!it) return;
-    it.x = Math.round((p.x + drag.dx) / IN); it.z = Math.round((p.z + drag.dz) / IN);
-    drag.moved = true; placeMesh(it);
+    const [nx, nz] = moveWithin(it, (p.x + drag.dx) / IN, (p.z + drag.dz) / IN);
+    if (nx !== it.x || nz !== it.z) { it.x = nx; it.z = nz; drag.moved = true; placeMesh(it); }
   } else if (look && e.pointerId === look.pid) {
     walk.yaw -= (e.clientX - look.x) * 0.005; walk.pitch = clamp(walk.pitch - (e.clientY - look.y) * 0.004, -1.1, 1.1);
     look.x = e.clientX; look.y = e.clientY;
@@ -456,6 +464,8 @@ canvas.addEventListener('pointermove', e => {
 });
 function endPointer(e) {
   if (drag && e.pointerId === drag.pid) {
+    const dit = S.items.find(i => i.id === drag.id);
+    if (drag.moved && dit && !itemFits(dit)) { const f = nearestFit(dit, dit.x, dit.z); if (f) { [dit.x, dit.z] = f; placeMesh(dit); } }
     if (drag.moved) { past.push(drag.before); if (past.length > 80) past.shift(); future = []; persist(); syncEdit(); }
     drag = null; controls.enabled = S.view !== 'walk';
   }
@@ -509,7 +519,205 @@ function buildWalls(room) {
   const grid = new THREE.GridHelper(Math.max(W, L) + 1, Math.round((Math.max(W, L) + 1) / (12 * IN)), 0x000000, 0x000000);
   grid.material.opacity = 0.08; grid.material.transparent = true; grid.position.y = 0.002; roomGroup.add(grid);
   roomBounds = new THREE.Box3(new THREE.Vector3(-W / 2, 0, -L / 2), new THREE.Vector3(W / 2, H, L / 2));
+  wallsInvalidate(); refreshTags();
 }
+
+
+/* ---------- Walls stop furniture ----------
+   A 2D grid over the floor plan in inches, in the same frame as item x/z (room center = 0).
+   blocked = wall (doorways left open) or outside the room. Built lazily; rebuilt when the room changes. */
+const COL = { grid: null, dirty: true };
+const FIT_EPS = 0.3; // inches of slack so pieces can sit flush against a wall
+const PASS_NAMES = new Set(['door', 'doors', 'opening', 'openings', 'doorway']);
+const SKIP_NAMES = new Set(['floor', 'floors', 'ceiling', 'ceilings', 'object', 'objects', 'storage', 'refrigerator', 'fridge', 'stove', 'bed', 'sink', 'washer', 'dryer', 'washerdryer', 'toilet', 'bathtub', 'oven', 'dishwasher', 'table', 'sofa', 'chair', 'fireplace', 'television', 'tv', 'stairs']);
+function wallsInvalidate() { COL.dirty = true; COL.grid = null; }
+function makeGrid(minX, maxX, minZ, maxZ) {
+  const pad = 30; minX -= pad; minZ -= pad; maxX += pad; maxZ += pad;
+  const cell = Math.max(1, Math.max(maxX - minX, maxZ - minZ) / 900);
+  const nx = Math.max(1, Math.ceil((maxX - minX) / cell)), nz = Math.max(1, Math.ceil((maxZ - minZ) / cell));
+  return { x0: minX, z0: minZ, cell, nx, nz, solid: new Uint8Array(nx * nz), bar: new Uint8Array(nx * nz) };
+}
+// Fill cells whose centers fall in the rectangle around segment a-b (half thickness t, ends extended by ea/eb, plus tolerance h).
+function rastSeg(G, arr, ax, az, bx, bz, t, ea, eb, h) {
+  const len = Math.hypot(bx - ax, bz - az);
+  const ux = len > 1e-9 ? (bx - ax) / len : 1, uz = len > 1e-9 ? (bz - az) / len : 0;
+  const s0 = -ea - h, s1 = len + eb + h, tt = t + h;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [s, n] of [[s0, -tt], [s0, tt], [s1, -tt], [s1, tt]]) { const x = ax + ux * s - uz * n, z = az + uz * s + ux * n; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const i0 = Math.max(0, Math.floor((x0 - G.x0) / G.cell)), i1 = Math.min(G.nx - 1, Math.floor((x1 - G.x0) / G.cell));
+  const j0 = Math.max(0, Math.floor((z0 - G.z0) / G.cell)), j1 = Math.min(G.nz - 1, Math.floor((z1 - G.z0) / G.cell));
+  for (let j = j0; j <= j1; j++) {
+    const dz = G.z0 + (j + 0.5) * G.cell - az;
+    for (let i = i0; i <= i1; i++) {
+      const dx = G.x0 + (i + 0.5) * G.cell - ax;
+      const s = dx * ux + dz * uz, n = -dx * uz + dz * ux;
+      if (s >= s0 && s <= s1 && Math.abs(n) <= tt) arr[j * G.nx + i] = 1;
+    }
+  }
+}
+function gridFromWalls(room) {
+  if (!room?.walls?.length) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const w of room.walls) for (const p of [w.a, w.b]) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); }
+  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  const G = makeGrid(minX - cx, maxX - cx, minZ - cz, maxZ - cz);
+  const t = WALL_T / IN / 2;
+  for (const w of room.walls) {
+    const ax = w.a[0] - cx, az = w.a[1] - cz, bx = w.b[0] - cx, bz = w.b[1] - cz;
+    const len = Math.hypot(bx - ax, bz - az); if (len < 0.4) continue;
+    const ux = (bx - ax) / len, uz = (bz - az) / len;
+    rastSeg(G, G.bar, ax, az, bx, bz, t, t, t, G.cell * 0.5); // closed outline, doors shut: tells inside from outside
+    const doors = (w.ops || []).filter(o => o.t === 'door').map(o => [clamp(o.at, 0, len), clamp(o.at + o.w, 0, len)]).filter(d => d[1] > d[0]).sort((p, q) => p[0] - q[0]);
+    const piece = (s, e) => { if (e - s > 0.01) rastSeg(G, G.solid, ax + ux * s, az + uz * s, ax + ux * e, az + uz * e, t, s <= 0.01 ? t : 0, e >= len - 0.01 ? t : 0, 0); };
+    let at = 0; for (const [s, e] of doors) { piece(at, s); at = Math.max(at, e); } piece(at, len);
+  }
+  return G;
+}
+// Scans: walls are whatever geometry crosses the furniture-height band. Doors and openings (by name, as iPhone scans label them) stay passable.
+function gridFromScan() {
+  if (!scanRoot) return null;
+  const b = roomBounds;
+  const G = makeGrid(b.min.x / IN, b.max.x / IN, b.min.z / IN, b.max.z / IN);
+  const clear = new Uint8Array(G.nx * G.nz);
+  const lo = b.min.y / IN + 6, hi = b.min.y / IN + 40;
+  const mark = (arr, x, z) => { const i = Math.floor((x - G.x0) / G.cell), j = Math.floor((z - G.z0) / G.cell); if (i >= 0 && j >= 0 && i < G.nx && j < G.nz) arr[j * G.nx + i] = 1; };
+  const edge = (arrs, ax, az, bx, bz) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (G.cell * 0.5))); for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; for (const a of arrs) mark(a, x, z); } };
+  const clipY = (poly, y, keepAbove) => { const out = []; for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; const pin = keepAbove ? p[1] >= y : p[1] <= y, qin = keepAbove ? q[1] >= y : q[1] <= y; if (pin) out.push(p); if (pin !== qin) { const f = (y - p[1]) / (q[1] - p[1]); out.push([p[0] + (q[0] - p[0]) * f, y, p[2] + (q[2] - p[2]) * f]); } } return out; };
+  const fill = (arrs, poly) => {
+    let area = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length]; area += p[0] * q[2] - q[0] * p[2]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+    if (Math.abs(area) / 2 < G.cell * G.cell) return;
+    const i0 = Math.max(0, Math.floor((x0 - G.x0) / G.cell)), i1 = Math.min(G.nx - 1, Math.floor((x1 - G.x0) / G.cell));
+    const j0 = Math.max(0, Math.floor((z0 - G.z0) / G.cell)), j1 = Math.min(G.nz - 1, Math.floor((z1 - G.z0) / G.cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = G.x0 + (i + 0.5) * G.cell, z = G.z0 + (j + 0.5) * G.cell; let inside = false;
+      for (let k = 0, m = poly.length - 1; k < poly.length; m = k++) { const p = poly[k], q = poly[m]; if ((p[2] > z) !== (q[2] > z) && x < (q[0] - p[0]) * (z - p[2]) / (q[2] - p[2]) + p[0]) inside = !inside; }
+      if (inside) for (const a of arrs) a[j * G.nx + i] = 1;
+    }
+  };
+  scanRoot.updateMatrixWorld(true);
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  scanRoot.traverse(o => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    const words = []; for (let p = o; p && p !== scanGroup; p = p.parent) for (const w of String(p.name || '').toLowerCase().split(/[^a-z]+|\d+/)) if (w) words.push(w);
+    if (words.some(w => SKIP_NAMES.has(w))) return;
+    const pass = words.some(w => PASS_NAMES.has(w));
+    const arrs = pass ? [G.bar, clear] : [G.bar, G.solid];
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, mw = o.matrixWorld;
+    const n = idx ? idx.count : pos.count;
+    for (let k = 0; k + 2 < n; k += 3) {
+      for (let q = 0; q < 3; q++) { v[q].fromBufferAttribute(pos, idx ? idx.getX(k + q) : k + q).applyMatrix4(mw); }
+      const ys = [v[0].y / IN, v[1].y / IN, v[2].y / IN];
+      if (Math.max(...ys) < lo || Math.min(...ys) > hi) continue;
+      let poly = v.map((p, q) => [p.x / IN, ys[q], p.z / IN]);
+      poly = clipY(poly, lo, true); if (poly.length < 2) continue;
+      poly = clipY(poly, hi, false); if (poly.length < 2) continue;
+      for (let e = 0; e < poly.length; e++) { const p = poly[e], q = poly[(e + 1) % poly.length]; edge(arrs, p[0], p[2], q[0], q[2]); }
+      if (poly.length >= 3) fill(arrs, poly);
+    }
+  });
+  // Walls are usually solid across a door; carve the doorway (and a few inches either side of it) back out.
+  const near = distFrom(G, clear, Math.ceil(5 / G.cell));
+  for (let k = 0; k < near.length; k++) if (near[k] <= Math.ceil(5 / G.cell)) G.solid[k] = 0;
+  return G;
+}
+// Chessboard distance (in cells) from cells set in src, up to max; farther cells get max + 1.
+function distFrom(G, src, max) {
+  const d = new Uint16Array(G.nx * G.nz).fill(max + 1); const q = new Int32Array(G.nx * G.nz); let h = 0, t = 0;
+  for (let k = 0; k < src.length; k++) if (src[k]) { d[k] = 0; q[t++] = k; }
+  while (h < t) {
+    const k = q[h++], dk = d[k]; if (dk >= max) continue; const i = k % G.nx, j = (k - i) / G.nx;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= G.nx || jj >= G.nz) continue; const kk = jj * G.nx + ii; if (d[kk] > dk + 1) { d[kk] = dk + 1; q[t++] = kk; } }
+  }
+  return d;
+}
+// Flood from the grid's edge through cells not in wall; returns 1 for every cell reached (outside the room).
+function floodOutside(G, wall) {
+  const out = new Uint8Array(G.nx * G.nz); const q = new Int32Array(G.nx * G.nz); let h = 0, t = 0;
+  const push = k => { if (!wall[k] && !out[k]) { out[k] = 1; q[t++] = k; } };
+  for (let i = 0; i < G.nx; i++) { push(i); push((G.nz - 1) * G.nx + i); }
+  for (let j = 0; j < G.nz; j++) { push(j * G.nx); push(j * G.nx + G.nx - 1); }
+  while (h < t) { const k = q[h++], i = k % G.nx; if (i > 0) push(k - 1); if (i < G.nx - 1) push(k + 1); if (k >= G.nx) push(k - G.nx); if (k < (G.nz - 1) * G.nx) push(k + G.nx); }
+  return out;
+}
+function finishGrid(G, isScan) {
+  const N = G.nx * G.nz, minInside = 1500 / (G.cell * G.cell); // a room needs at least ~10 sq ft of floor
+  const insideCount = out => { let c = 0; for (let k = 0; k < N; k++) if (!out[k] && !G.bar[k]) c++; return c; };
+  let out = floodOutside(G, G.bar);
+  if (isScan) {
+    // A scan can leave a doorway open with nothing in it, which lets "outside" leak into a room. Close gaps up to about 3 ft,
+    // find outside again, then grow it back to the walls. Use that if it keeps noticeably more floor inside.
+    const r = Math.ceil(18 / G.cell); const d = distFrom(G, G.bar, r); const closed = new Uint8Array(N);
+    for (let k = 0; k < N; k++) closed[k] = d[k] <= r ? 1 : 0;
+    const o2 = floodOutside(G, closed); const d2 = distFrom(G, o2, r);
+    const out2 = new Uint8Array(N); for (let k = 0; k < N; k++) out2[k] = d2[k] <= r && !G.solid[k] ? 1 : 0;
+    if (insideCount(out2) > insideCount(out) * 1.25 + minInside) out = out2;
+  }
+  if (insideCount(out) < minInside) out = new Uint8Array(N); // no room found: walls only
+  const blk = new Uint8Array(N); for (let k = 0; k < N; k++) blk[k] = G.solid[k] || out[k] ? 1 : 0;
+  const W = G.nx + 1, sat = new Int32Array(W * (G.nz + 1));
+  for (let j = 0; j < G.nz; j++) { let row = 0; for (let i = 0; i < G.nx; i++) { row += blk[j * G.nx + i]; sat[(j + 1) * W + i + 1] = sat[j * W + i + 1] + row; } }
+  G.blk = blk; G.sat = sat; delete G.bar;
+  return G;
+}
+function wallGrid() {
+  if (!COL.dirty) return COL.grid;
+  COL.dirty = false; COL.grid = null;
+  try { const G = S.room?.kind === 'scan' ? gridFromScan() : gridFromWalls(S.room); if (G) COL.grid = finishGrid(G, S.room?.kind === 'scan'); } catch (e) { console.error('wall grid', e); }
+  return COL.grid;
+}
+// Does the piece's footprint (rotated box) stay clear of walls and inside the room at this spot?
+function itemFits(it, x = it.x, z = it.z, rot = it.rot || 0, w = it.w, d = it.d) {
+  if (!S.wallsBlock) return true;
+  const G = wallGrid(); if (!G) return true;
+  const r = rot * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  const hw = w / 2 - FIT_EPS, hd = d / 2 - FIT_EPS; if (hw <= 0 || hd <= 0) return true;
+  const ex = Math.abs(c) * hw + Math.abs(s) * hd, ez = Math.abs(s) * hw + Math.abs(c) * hd;
+  const i0 = Math.floor((x - ex - G.x0) / G.cell - 0.5) + 1, i1 = Math.ceil((x + ex - G.x0) / G.cell - 0.5) - 1;
+  const j0 = Math.floor((z - ez - G.z0) / G.cell - 0.5) + 1, j1 = Math.ceil((z + ez - G.z0) / G.cell - 0.5) - 1;
+  if (i1 < i0 || j1 < j0) return true;
+  if (i0 < 0 || j0 < 0 || i1 >= G.nx || j1 >= G.nz) return false;
+  const W = G.nx + 1;
+  if (G.sat[(j1 + 1) * W + i1 + 1] - G.sat[j0 * W + i1 + 1] - G.sat[(j1 + 1) * W + i0] + G.sat[j0 * W + i0] === 0) return true;
+  if (Math.abs(s) < 1e-6 || Math.abs(c) < 1e-6) return false; // square to the grid: the box is the footprint
+  for (let j = j0; j <= j1; j++) {
+    const dz = G.z0 + (j + 0.5) * G.cell - z;
+    for (let i = i0; i <= i1; i++) {
+      if (!G.blk[j * G.nx + i]) continue;
+      const dx = G.x0 + (i + 0.5) * G.cell - x;
+      if (Math.abs(dx * c + dz * s) < hw && Math.abs(-dx * s + dz * c) < hd) return false;
+    }
+  }
+  return true;
+}
+// Walk from (x0,z0) toward (x1,z1) an inch at a time and stop at the last spot that fits.
+function sweepTo(it, x0, z0, x1, z1) {
+  const step = Math.max(1, COL.grid?.cell || 1);
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0)) / step));
+  let bx = x0, bz = z0;
+  for (let k = 1; k <= n; k++) { const x = Math.round(x0 + (x1 - x0) * k / n), z = Math.round(z0 + (z1 - z0) * k / n); if (x === bx && z === bz) continue; if (!itemFits(it, x, z)) break; bx = x; bz = z; }
+  return [bx, bz];
+}
+// Where a move toward (tx,tz) ends up: stops at walls and slides along them. A piece already stuck in a wall moves freely until it is clear.
+function moveWithin(it, tx, tz) {
+  tx = Math.round(tx); tz = Math.round(tz);
+  if (!S.wallsBlock || !wallGrid() || !itemFits(it)) return [tx, tz];
+  let [x, z] = sweepTo(it, it.x, it.z, tx, tz);
+  if (x !== tx || z !== tz) { [x, z] = sweepTo(it, x, z, tx, z); [x, z] = sweepTo(it, x, z, x, tz); }
+  return [x, z];
+}
+// Closest spot to (x,z) where the piece fits, searching out to R inches. null if none.
+function nearestFit(it, x, z, rot = it.rot || 0, w = it.w, d = it.d, R = 48) {
+  x = Math.round(x); z = Math.round(z);
+  if (itemFits(it, x, z, rot, w, d)) return [x, z];
+  for (let r = 2; r <= R; r += 2) {
+    const m = Math.max(8, Math.ceil(2 * Math.PI * r / 2));
+    for (let k = 0; k < m; k++) { const a = k / m * 2 * Math.PI; const px = Math.round(x + r * Math.cos(a)), pz = Math.round(z + r * Math.sin(a)); if (itemFits(it, px, pz, rot, w, d)) return [px, pz]; }
+  }
+  return null;
+}
+function refreshTags() { for (const it of S.items) markFit(it); }
+function markFit(it) { const m = meshes.get(it.id); if (!m) return; const bad = !itemFits(it); m.tag.element.classList.toggle('bad', bad); m.tag.element.title = bad ? 'Stuck in a wall or outside the room' : ''; }
 
 /* ---------- Scan loading ---------- */
 let scanRoot = null, scanBuf = null;
@@ -570,6 +778,7 @@ function placeScan() {
   box = new THREE.Box3().setFromObject(scanRoot);
   size = box.getSize(new THREE.Vector3());
   roomBounds = box;
+  wallsInvalidate(); refreshTags();
   $('scanInfo').hidden = false;
   $('scanInfo').textContent = `${S.scan.name}: about ${fmt(size.x / IN)} by ${fmt(size.z / IN)}, ${fmt(size.y / IN)} tall. If that looks wrong, change Scan units or stand it upright.`;
   $('scanTools').hidden = false;
@@ -607,7 +816,7 @@ $('scanFlip').onclick = () => { if (!S.scan) return; S.scan.flipX = !S.scan.flip
 $('scanUnits').onchange = e => { if (!S.scan) return; S.scan.units = e.target.value; placeScan(); fitView(); persist(); };
 
 function useWalls(room) {
-  clearGroup(scanGroup); scanRoot = null; scanBuf = null; S.scan = null;
+  clearGroup(scanGroup); scanRoot = null; scanBuf = null; S.scan = null; wallsInvalidate();
   $('scanInfo').hidden = true; $('scanTools').hidden = true;
   S.room = room; buildWalls(room); fitView(); persist();
 }
@@ -760,6 +969,7 @@ function placeMesh(it) {
   m.g.position.set(it.x * IN, (it.elev || 0) * IN, it.z * IN);
   m.g.rotation.y = -(it.rot || 0) * Math.PI / 180;
   m.tag.position.set(0, it.h * IN + 0.05, 0);
+  markFit(it);
 }
 let selBox = null;
 function markSel() {
@@ -788,16 +998,28 @@ function addItem(type) {
   const t = cam === ortho ? controls.target : controls.target;
   const it = newItem(type, Math.round(t.x / IN), Math.round(t.z / IN));
   let tries = 0; while (tries < 6 && S.items.some(o => Math.abs(o.x - it.x) < 6 && Math.abs(o.z - it.z) < 6)) { it.x += 12; it.z += 12; tries++; }
+  const f = nearestFit(it, it.x, it.z, 0, it.w, it.d, 240); if (f) [it.x, it.z] = f;
   S.items.push(it); buildMesh(it); select(it.id); persist();
-  toast(`${it.name} added. Drag it into place.`);
+  toast(f || !S.wallsBlock ? `${it.name} added. Drag it into place.` : `${it.name} added, but it's too big to fit between these walls.`, f || !S.wallsBlock ? 2400 : 4200);
 }
 function select(id) {
   S.sel = id; markSel(); syncEdit();
 }
 function selItem() { return S.items.find(i => i.id === S.sel); }
-function rotateSel(deg) { const it = selItem(); if (!it) return; snap(); it.rot = (((it.rot || 0) + deg) % 360 + 360) % 360; placeMesh(it); syncEdit(); persist(); }
+function turnTo(it, rot) {
+  if (!itemFits(it)) { it.rot = rot; return true; }
+  const f = nearestFit(it, it.x, it.z, rot, it.w, it.d, 36);
+  if (!f) { toast(`There isn't room to turn the ${it.name.toLowerCase()} here. Move it away from the wall first.`, 3600); return false; }
+  [it.x, it.z] = f; it.rot = rot; return true;
+}
+function resizeTo(it, key, val) {
+  const w = key === 'w' ? val : it.w, d = key === 'd' ? val : it.d;
+  if (itemFits(it)) { const f = nearestFit(it, it.x, it.z, it.rot || 0, w, d, 48); if (f) [it.x, it.z] = f; else toast(`At that size the ${it.name.toLowerCase()} won't fit between the walls here.`, 3600); }
+  it[key] = val;
+}
+function rotateSel(deg) { const it = selItem(); if (!it) return; snap(); if (!turnTo(it, (((it.rot || 0) + deg) % 360 + 360) % 360)) { past.pop(); return; } placeMesh(it); syncEdit(); persist(); }
 function deleteSel() { const it = selItem(); if (!it) return; snap(); S.items = S.items.filter(i => i !== it); S.sel = null; afterItemsChange(); toast(`${it.name} removed. Undo brings it back.`); }
-function dupSel() { const it = selItem(); if (!it) return; snap(); const c = { ...it, id: uid(), x: it.x + 18, z: it.z + 18 }; S.items.push(c); buildMesh(c); select(c.id); persist(); }
+function dupSel() { const it = selItem(); if (!it) return; snap(); const c = { ...it, id: uid(), x: it.x + 18, z: it.z + 18 }; const f = nearestFit(c, c.x, c.z, c.rot || 0, c.w, c.d, 160); if (f) [c.x, c.z] = f; S.items.push(c); buildMesh(c); select(c.id); persist(); }
 
 /* ---------- Views ---------- */
 const walk = { yaw: 0, pitch: 0, pos: new THREE.Vector3(), keys: {} };
@@ -860,7 +1082,7 @@ addEventListener('keydown', e => {
   if (S.view === 'walk' && keyMap[e.code]) { walk.keys[keyMap[e.code]] = true; e.preventDefault(); return; }
   const it = selItem(); if (!it) return;
   const step = e.shiftKey ? 6 : 1;
-  const nudge = (dx, dz) => { snap(); it.x += dx; it.z += dz; placeMesh(it); persist(); syncEdit(); e.preventDefault(); };
+  const nudge = (dx, dz) => { e.preventDefault(); const [nx, nz] = moveWithin(it, it.x + dx, it.z + dz); if (nx === it.x && nz === it.z) return; snap(); it.x = nx; it.z = nz; placeMesh(it); persist(); syncEdit(); };
   if (e.key === 'ArrowLeft') nudge(-step, 0); else if (e.key === 'ArrowRight') nudge(step, 0);
   else if (e.key === 'ArrowUp') nudge(0, -step); else if (e.key === 'ArrowDown') nudge(0, step);
   else if (e.key === 'r' || e.key === 'R') rotateSel(e.shiftKey ? -15 : 15);
@@ -905,10 +1127,10 @@ function editField(id, fn) {
 }
 const num = (v, lo, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? clamp(n, lo, hi) : null; };
 editField('eName', (it, v) => { it.name = v.trim() || byType[it.type].name; meshes.get(it.id).tag.element.textContent = it.name; });
-editField('eW', (it, v) => { const n = num(v, 1, 400); if (n) { it.w = n; buildMesh(it); } });
-editField('eD', (it, v) => { const n = num(v, 0.5, 400); if (n) { it.d = n; buildMesh(it); } });
+editField('eW', (it, v) => { const n = num(v, 1, 400); if (n) { resizeTo(it, 'w', n); buildMesh(it); } });
+editField('eD', (it, v) => { const n = num(v, 0.5, 400); if (n) { resizeTo(it, 'd', n); buildMesh(it); } });
 editField('eH', (it, v) => { const n = num(v, 0.2, 200); if (n) { it.h = n; buildMesh(it); } });
-editField('eRot', (it, v) => { const n = num(v, -720, 720); if (n !== null) { it.rot = ((n % 360) + 360) % 360; placeMesh(it); } });
+editField('eRot', (it, v) => { const n = num(v, -720, 720); if (n !== null && turnTo(it, ((n % 360) + 360) % 360)) placeMesh(it); });
 editField('eEl', (it, v) => { const n = num(v, 0, 120); if (n !== null) { it.elev = n; placeMesh(it); } });
 $('swatches').onclick = e => { const b = e.target.closest('button'); const it = selItem(); if (!b || !it) return; snap(); it.color = b.dataset.c; buildMesh(it); syncEdit(); persist(); };
 $('eRotL').onclick = () => rotateSel(-15); $('eRotR').onclick = () => rotateSel(15); $('eRot90').onclick = () => rotateSel(90);
@@ -943,6 +1165,7 @@ $('sampleRoom').onclick = () => {
 };
 function syncCut() { $('cut').value = S.cut; $('cutVal').textContent = S.cut >= 132 ? 'full height' : fmt(S.cut); cutPlane.constant = (S.cut >= 132 || S.view === 'walk') ? 1000 : S.cut * IN; }
 $('cut').addEventListener('input', e => { S.cut = +e.target.value; syncCut(); persist(); });
+$('wallsBlock').addEventListener('change', e => { S.wallsBlock = e.target.checked; refreshTags(); persist(); toast(S.wallsBlock ? 'Walls stop furniture' : 'Furniture can pass through walls'); });
 
 /* Saved layouts */
 function renderSaved() {
@@ -995,7 +1218,7 @@ function frame() {
 /* ---------- Start ---------- */
 async function start() {
   const had = load();
-  renderCats(); renderOps(); renderSaved(); applyTheme(); syncCut();
+  renderCats(); renderOps(); renderSaved(); applyTheme(); syncCut(); $('wallsBlock').checked = S.wallsBlock;
   if (S.room.kind === 'scan') {
     const rec = await idb.get('scan').catch(() => null);
     if (rec && rec.buf) await useScan(rec.name, rec.buf, false);
