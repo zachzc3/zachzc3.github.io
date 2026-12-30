@@ -116,6 +116,7 @@ aside{display:flex;flex-direction:column;gap:12px}
 .spot{display:flex;gap:16px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
 .spot h3{font-size:28px;color:var(--brass)}.spot .ind{font-size:12px;color:var(--brass);font-weight:800}.spot p{margin:6px 0 0;max-width:70ch}.spot .perk{color:var(--mute)}
 @media (min-width:640px){.stage{flex-wrap:wrap;justify-content:center;overflow:visible;row-gap:58px;gap:58px 0;background:repeating-linear-gradient(90deg,transparent 0 60px,#0002 60px 61px)}.fig{background:linear-gradient(to top,#4a2e1a 0 30px,transparent 30px);flex:0 0 20%;max-width:none}.fig .figsvg{max-width:100%;height:auto}}
+.menubtn{margin-left:14px;align-self:center;background:transparent;border:1px solid var(--brass);color:var(--brass);border-radius:8px;padding:6px 12px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap}.menubtn:hover{background:#c9a13a22}
 .mute{position:absolute;top:8px;right:44px;z-index:5;background:#2a1a10cc;color:#f3e6c4;border:1px solid #a77e22;border-radius:14px;font-size:12px;font-weight:700;padding:3px 10px;cursor:pointer}.mute:hover{background:#3a2414}
 .fig svg g,.fig svg .fx{transform-box:fill-box}
 .fhead{transform-origin:50% 92%}.fhat{transform-origin:15% 100%}.fprop,.fhand{transform-origin:50% 100%}.fbody{transform-origin:50% 100%}
@@ -743,7 +744,7 @@ function render(){
  const me=P();
  const yrs=[];for(let y=START;y<=END;y+=STEP)yrs.push(`<span class="${y===S.year?"now":""} ${FIXED[y]?"ev":""}" title="${FIXED[y]?esc(FIXED[y].map(e=>e.h).join("; ")):""}">${y}</span>`);
  app.innerHTML=`
- <header><div class="mat">${portrait(me.ty,48,me.color)}<div><h1>Gilded Trust</h1><div class="tag">Build a monopoly of your own · ${esc(me.name)}, ${IND[me.ind].name}</div></div></div>
+ <header><div class="mat">${portrait(me.ty,48,me.color)}<div><h1>Gilded Trust</h1><div class="tag">Build a monopoly of your own · ${esc(me.name)}, ${IND[me.ind].name}</div></div><button class="menubtn" data-act="menu" aria-haspopup="dialog">☰ Menu</button></div>
  <div class="stats">
   <div class="stat"><b>${S.year}–${String(S.year+1).slice(2)}</b><span>Turn ${S.turn+1} of 16</span></div>
   <div class="stat"><div class="ap">${[0,1,2].map(k=>`<i class="${k<S.ap?"f":""}"></i>`).join("")}</div><span>Actions left</span></div>
@@ -844,7 +845,7 @@ function globalPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>
  ${btn("phil","Fund a library (+8 rep, legacy)",money(COSTS.phil),noAp||me.cash<COSTS.phil)}
  ${btn("uni","Found a university (+15 rep, big legacy)",money(COSTS.uni),noAp||me.cash<COSTS.uni)}
  <button class="btn primary" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>
- </div><div class="row" style="margin-top:8px"><button class="btn" data-act="notes" style="width:auto">Design notes</button><button class="btn" data-act="newgame" style="width:auto">New game</button></div></div>`}
+ </div><div class="row" style="margin-top:8px"><button class="btn" data-act="notes" style="width:auto">Design notes</button><button class="btn" data-act="menu" style="width:auto">Menu</button></div></div>`}
 function moneyPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>q.id!==me.id);
  const lender=me.debt>0?me.lender:lenderFor(me);const lname=lender!=null?S.players[lender].name:"Wall Street";
  let h=`<div class="card"><h3>Bank & credit</h3><p class="muted">${me.debt?`You owe ${money(me.debt)} to ${esc(lname)} at ${Math.round(rate(me.lender)*100)}% a turn. In a panic, half is called in, and shares cover what you can't pay.`:`Borrow ${money(COSTS.loan)} from ${esc(lname)} at ${Math.round(rate(lender)*100)}% a turn.`}</p><div class="acts">`;
@@ -871,13 +872,16 @@ function finalTable(){const ranked=[...S.players].sort((a,b)=>(b.alive-a.alive)|
 function movesHTML(){const m=S.moves||{};const ids=Object.keys(m).filter(k=>m[k].length);if(!ids.length||S.turn===0)return"";return`<h3>What your rivals did</h3><div class="moves">${ids.map(k=>{const p=S.players[+k];const l=m[k];return`<div class="who">${portrait(p.ty,44,p.color)}<div><b>${esc(p.name)}</b><ul>${l.slice(0,4).map(t=>`<li>${esc(t)}</li>`).join("")}${l.length>4?`<li>…and ${l.length-4} more in the Ledger</li>`:""}</ul></div></div>`}).join("")}</div>`}
 function modalHTML(){
  if(S.over){const w=S.players[S.over.who];const human=!w.ai;
-  const head=S.over.kind==="trust"?`${esc(w.name)} forms the ${IND[w.ind].name} Trust`:S.over.kind==="takeover"?`${esc(w.name)} swallows the last rival`:`${esc(w.name)} ends the century on top`;
-  const body=S.over.kind==="trust"?`With ${Math.round(w.share*100)}% of the ${IND[w.ind].name.toLowerCase()} business under one board, the competition is over.`:S.over.kind==="takeover"?"A hostile takeover ends the game for the last player at the table.":"No one managed a full trust, so history's verdict decides it.";
+  const head=S.over.kind==="called"?`${esc(w.name)} leads when the books close`:S.over.kind==="trust"?`${esc(w.name)} forms the ${IND[w.ind].name} Trust`:S.over.kind==="takeover"?`${esc(w.name)} swallows the last rival`:`${esc(w.name)} ends the century on top`;
+  const body=S.over.kind==="called"?`The game was ended early in ${S.year}, so the standings as they are right now decide it.`:S.over.kind==="trust"?`With ${Math.round(w.share*100)}% of the ${IND[w.ind].name.toLowerCase()} business under one board, the competition is over.`:S.over.kind==="takeover"?"A hostile takeover ends the game for the last player at the table.":"No one managed a full trust, so history's verdict decides it.";
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">Final edition · ${S.year}</div><div style="display:grid;place-items:center">${figure(w.ty,190)}</div><h3>${head}</h3><p>${human?(multi()?"A player wins. ":"Your empire stands. "):"A rival's empire stands. "}${body}</p>${finalTable()}<button class="btn" data-act="newgame">Play again on a new map</button></div></div>`}
  if(S.pendingStrike){const o=S.pendingStrike[0].o,p=S.players[o];const mine=S.pendingStrike.filter(s=>s.o===o);const names=[...new Set(mine.map(s=>S.cities[s.ci].name))].join(", ");const n=mine.length;
   return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>Strike!</h2><div class="date">${S.year}${multi()?" · "+esc(p.name)+" decides":""}</div><div style="display:grid;place-items:center">${portrait(p.ty,70,p.color)}</div><p>Workers at ${multi()?esc(short(p))+"'s":"your"} ${n>1?n+" works":"works"} in ${esc(names)} have walked out over wages and hours.</p><button class="btn" data-act="strike" data-c="pay">Meet their terms<small>${money(40*n)}</small></button><button class="btn" data-act="strike" data-c="break">Hire guards to break it<small>${p.ty==="frick"?"+heat":"-"+8*n+" rep, +heat"}</small></button><button class="btn" data-act="strike" data-c="wait">Wait it out<small>no output there this year</small></button></div></div>`}
  if(ui.modal&&ui.modal.kind==="news")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true"><h2>The Ledger</h2><div class="date">${S.year}–${S.year+1}</div>${ui.modal.items.map(it=>`<h3>${esc(it.h)}</h3><p>${esc(it.t)}</p>`).join("")}${ui.modal.summary?`<p style="border-top:1px solid #1d1a12;padding-top:8px">${esc(ui.modal.summary)}</p>`:""}${movesHTML()}<button class="btn" data-act="closeModal">To business</button></div></div>`;
  if(S.pass){const p=P();return`<div class="modal solid"><div class="paper" role="dialog" aria-modal="true" style="text-align:center"><h2>Pass the device</h2><div class="date">${S.year}–${S.year+1}</div><div style="display:grid;place-items:center;margin:8px 0">${figure(p.ty,210)}</div><p style="font-size:18px">Hand it to <b>${esc(p.name)}</b>.</p><p>${IND[p.ind].name} · ${money(p.cash)} cash · ${Math.round(p.share*100)}% share</p><button class="btn" data-act="unpass">I'm ${esc(short(p))}. Start my turn</button></div></div>`}
+ if(ui.modal&&ui.modal.kind==="menu")return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Menu" style="max-width:440px"><h2>Menu</h2><div class="date">${S.year}–${S.year+1} · Turn ${S.turn+1} of 16</div><button class="btn primary" data-act="closeModal">Back to the game</button><button class="btn" data-act="askIntro">Back to the intro<small>Your game is saved</small></button><button class="btn" data-act="askEnd">End the game now<small>Final scoreboard</small></button><button class="btn" data-act="askNew">Start a new game<small>Clears the save</small></button><button class="btn" data-act="notes">Design notes</button></div></div>`;
+ if(ui.modal&&ui.modal.kind==="confirm"){const w=ui.modal.what;const C={intro:["You'll go back to the intro stage. This game stays saved in this browser, and Resume on the intro picks it up where you left off. Starting a new game from the intro replaces that save.","Yes, go to the intro","toIntro"],end:[`This ends the game in ${S.year} and shows the final scoreboard with the standings as they are now. You can't resume this game afterward.`,"Yes, end the game","endNow"],new:["This deletes the saved game and takes you to the intro to pick tycoons for a new map.","Yes, start over","newgame"]}[w];
+  return`<div class="modal"><div class="paper" role="dialog" aria-modal="true" aria-label="Are you sure?" style="max-width:440px"><h2>Are you sure?</h2><p>${C[0]}</p><button class="btn primary" data-act="${C[2]}">${C[1]}</button><button class="btn" data-act="closeModal">Stay in the game</button></div></div>`}
  if(ui.modal&&ui.modal.kind==="notes")return`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 3</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`;
  return""}
 
@@ -912,6 +916,12 @@ function act(a,d){const me=S?P():null;
   case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
   case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
   case"notes":ui.modal={kind:"notes"};return render();
+  case"menu":ui.modal={kind:"menu"};return render();
+  case"askIntro":ui.modal={kind:"confirm",what:"intro"};return render();
+  case"askEnd":ui.modal={kind:"confirm",what:"end"};return render();
+  case"askNew":ui.modal={kind:"confirm",what:"new"};return render();
+  case"toIntro":save();S=null;ui={...ui,screen:"setup",modal:null,picks:[],focus:null};try{scrollTo(0,0)}catch(e){}return render();
+  case"endNow":{const ranked=alive().sort((a,b)=>finalScore(b)-finalScore(a));S.over={kind:"called",who:ranked[0].id};S.mode=null;ui.modal=null;break}
   case"closeModal":ui.modal=null;return render();
   case"unpass":S.pass=false;return render();
   case"newgame":S=null;ui={...ui,screen:"setup",modal:null,seed:Math.floor(Math.random()*1e6)};try{localStorage.removeItem(KEY)}catch(e){}return render();
