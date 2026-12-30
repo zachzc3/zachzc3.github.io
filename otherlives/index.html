@@ -7834,7 +7834,7 @@ GEN.push(...LATE);
 
 // ===== Money =====
 const PAY_CAP=2,POOR=0.15,BANKRUPT_YRS=7;
-function payCap(L){const j=W(L).jobs.find(x=>x[0]===L.job.t);return j?j[1]*PAY_CAP:L.job.pay;}
+function payCap(L){const j=W(L).jobs.find(x=>x[0]===L.job.t);return j?j[1]*PAY_CAP:L.job.cap||L.job.pay;}
 function raisePay(L,m){L.job.pay=Math.max(L.job.pay,Math.min(payCap(L),Math.round(L.job.pay*m)));}
 function bankruptLeft(L){return L.bankruptY==null?0:Math.max(0,L.bankruptY+BANKRUPT_YRS-L.year);}
 const NEST=8;// savings beyond this many years of living costs start to leak away
@@ -10845,38 +10845,286 @@ function portrait(age,g,happy,skin,hair){
  <path d="M20 23l-1 2h2${old?' M10 22l2 1M30 22l-2 1M16 17h8':''}" stroke="#572c28" opacity=".35" fill="none"/>
  <path d="M16 28q4 ${happy>55?4:happy<32?-4:0} 8 0" stroke="#502628" stroke-width="1.3" stroke-linecap="round" fill="none"/></svg>`;
 }
+// ===== Growing up on Earth Prime =====
+// One scene each at 2, 5, 8 and 15, and what you chose comes back years later. Some cities have a scene of their own.
+// [name, from year, scene, choice, choice]. A choice is [button, stat, what happens, what comes back later, stat, extra].
+// extra: "friend" makes {kid} a friend, "family" brings your parents closer, and [place, job, pay] leads to a job at 20.
+const ROOTS={
+2:[
+["drum",0,"A spoon and a pot make a fine drum. Someone starts tapping back.",
+ ["Play louder","hap","You keep the whole kitchen in time.","You lead a parade of saucepan drummers.","hap"],
+ ["Listen for the pattern","sma","You remember the rhythm long after the pot is put away.","You tap out the kitchen rhythm before you can spell your name.","sma"]],
+["puddle",0,"There's a puddle outside, and it's exactly as deep as your boots. It may be a bit deeper.",
+ ["Jump in","hap","It was a bit deeper. You did it again.","It's rained all week. You've had your boots on by breakfast every day.","hap"],
+ ["Poke it with a stick","sma","You found the bottom, a leaf and a coin. You kept the leaf.","You tell everybody which puddles on the street are deep. You're right about all of them.","sma"]],
+["cat",0,"There's a cat asleep in your chair. It opens one eye.",
+ ["Share the chair","hap","You both fitted, as long as you didn't breathe out.","The cat waits at the door for you every day. It isn't even your cat.","hap"],
+ ["Stare until it moves","sma","It didn't move. You learned a lot about patience.","You won a staring contest against a grown-up. You'd trained with a cat.","rep"]],
+["box",0,"Something big's been delivered, and everybody's looking at it. You've got the box.",
+ ["Make it a boat","hap","You sailed to the kitchen and back. The crossing was rough.","The box is mostly tape now. You're still its captain.","hap"],
+ ["Make it a house","sma","You cut one window, and made everybody knock.","You've drawn a plan for a bigger box. It has stairs.","sma"]],
+["moon",0,"The moon's followed you all the way home. It's outside the window now.",
+ ["Wave to it","hap","You waved until you fell asleep. It stayed where it was.","You introduced a friend to the moon. They were very polite to each other.","hap"],
+ ["Ask what it wants","sma","Nobody had a good answer. You asked all week.","You can explain why the moon changes shape. You use a biscuit.","sma"]],
+["phone",1955,"The phone's ringing and nobody's near it. You are.",
+ ["Answer it","rep","You talked for nine minutes. It was a wrong number, and they rang back the next day.","The wrong number still rings on your birthday.","hap"],
+ ["Hide it under a cushion","hap","It kept ringing, but politely.","Whenever something's missing, they look under your cushion first. They're usually right.","sma"]]
+],
+5:[
+["chalk",0,"{street}, you find a box of chalk. The pavement is yours.",
+ ["Draw a giant town","sma","Your streets curl around every crack.","Your chalk town washed away years ago. The kids on your street still use its street names.","rep"],
+ ["Invite the neighbors","hap","By supper the whole block is covered in handprints.","There's one small handprint left, under the step, where the rain can't reach. You put your hand on it. It's tiny.","hap"]],
+["tooth",0,"Your front tooth's been hanging by a thread since Monday. Everybody's got a plan for it.",
+ ["Pull it yourself","hap","One tug, and a very good story.","A small kid's scared about a wobbly tooth. You're the expert they sent for.","rep"],
+ ["Leave it alone","sma","It came out in a peach on Thursday. You'd been right to wait.","You still won't be rushed. It's starting to look like wisdom.","sma"]],
+["bean",0,"Everybody in class has got one bean, one cup and some damp cotton. Yours hasn't done anything.",
+ ["Talk to it","hap","It came up on the ninth day, leaning towards you.","Your bean's great-grandchildren have taken over the windowsill.","hap"],
+ ["Dig it up to check","sma","It had been busy after all. You put it back, and drew what you'd seen.","You keep a notebook of everything that grows on your street. It's on volume two.","sma"]],
+["bike",1950,"The training wheels are off. The hill looked smaller yesterday.",
+ ["Go down it","hap","You stopped at the bottom, with help from a hedge.","There's a gap in the hedge that used to be exactly your shape. You've outgrown it.","hap"],
+ ["Start on the flat","hea","By the evening you'd gone all the way round the block, and nobody was holding on.","You taught the smallest kid on the street to ride. You ran beside them the whole way.","rep"]],
+["lost",0,"You turn round in the market, and every coat belongs to somebody else.",
+ ["Stay where you are","sma","You stood by the scales until you were found. The stallholder gave you a plum.","The stallholder still keeps a plum back for you.","hap"],
+ ["Ask the tallest person","rep","He put you on his shoulders. You saw your family first.","You spotted a lost kid at the market before anybody else did. You know the look.","rep"]],
+["song",0,"The whole family's in one room, and somebody's said, 'Sing us something.'",
+ ["Sing","rep","You sang all four verses. You'd invented two of them.","The two verses you made up are in the family version now. Nobody remembers that they weren't always.","hap"],
+ ["Sing from behind the curtain","hap","It got the biggest clap of the night. The curtain took a bow.","You're in charge of the curtain at the school play. You know how it feels back there.","sma"]]
+],
+8:[
+["lunch",0,"A new kid sits alone at lunch, drawing {drawing}",
+ ["Pull up a chair","hap","You share lunch and make a friend.","{kid} saved you a seat at lunch. Four years ago you did the same.","hap","friend"],
+ ["Leave a friendly note","rep","The next morning there's a drawing on your desk.","The drawing that was left on your desk is still on your wall. You've found out that {kid} kept the note.","hap"]],
+["raft",0,"A kid called {kid} has found four planks and a rope. 'It's nearly a raft,' says {kid}.",
+ ["Help build it","hap","It floated for eleven seconds. You and {kid} have been friends ever since.","You and {kid} tried the raft again. Nineteen seconds.","hap","friend"],
+ ["Say that it'll sink","sma","It sank. {kid} asked what you'd do differently, and wrote it down.","{kid}'s new raft went all the way across. Your name was painted on the side.","rep"]],
+["page",0,"There's a note in your library book. It says, 'Page 41.'",
+ ["Turn to page 41","hap","It said, 'Look behind you.' {kid} was at the next shelf, trying not to laugh.","{kid} still leaves you notes on page 41 of everything.","hap","friend"],
+ ["Leave a note of your own","sma","You wrote, 'Page 12.' On page 12 you wrote, 'Nice try.'","The library book's full of notes now, in nine kinds of handwriting. You were the second.","rep"]],
+["window",0,"The ball's gone through a window. Everybody else has gone home very quickly.",
+ ["Knock and own up","rep","The old woman gave you the ball back, and a broom.","The old woman with the window came to your school show. She clapped the loudest.","hap"],
+ ["Run","hea","You've never run so fast. You felt it in your stomach all evening.","You posted your savings through the door of the house with the new window. You didn't sign it.","rep"]],
+["team",0,"There's one place left on the team, and {kid} wants it too. The teacher tosses a coin and loses it.",
+ ["Share the place","hap","You played half each. Together you were nearly one good player.","You and {kid} both made the team this year. You still swap at half time, out of habit.","hap","friend"],
+ ["Race for it","hea","You won by a shoelace.","You were picked first for the relay. It all started with a lost coin.","rep"]],
+["stand",0,"You've got a table, a jug of lemonade and a sign. Nobody's come for an hour.",
+ ["Drop the price","sma","You sold out by three, at a loss, and had worked out why by bedtime.","You run the busiest table at the school fair. The sums are on the back of the sign.","sma"],
+ ["Give it away","hap","The whole street came. Somebody left more than you'd have charged.","Your street has a lemonade day now. It's the day that you had the table.","hap"]]
+],
+15:[
+["flyer",0,"{flyer}There's a weekend placement at {place} in {city}.",
+ ["Apply for the placement","sma","You learn the ropes, and {boss} keeps your number.","","",["local"]],
+ ["Spend weekends with family","hap","You start a Sunday breakfast tradition.","You still ring home on Sundays. They always tell you what they're having for breakfast.","hap","family"]],
+["radio",1950,"The local radio station's read out your letter. They'd like to know if you want to come and see how it works.",
+ ["Go and see","sma","You pressed one button, and it was the right one. {boss} asked you back every Saturday.","","",["the radio station","Radio producer",39000]],
+ ["Write another letter","rep","They read that one out as well. You've got listeners.","Somebody at a party quoted your old letter to the radio station. They didn't know that it was yours.","hap"]],
+["chain",0,"Your bike's chain snaps outside a repair shop. The owner, {boss}, hands you the tools instead of a bill.",
+ ["Fix it yourself","sma","It took two hours. {boss} said to come back on Saturday.","","",["the repair shop","Bicycle mechanic",36000]],
+ ["Push it home","hea","It's four miles. You thought about everything that there is to think about.","You still walk when you need to think. You've got a route for it, and a bench.","hea"]],
+["apron",0,"There are ninety guests at the wedding, and the kitchen's one person short. You only came to drop off the chairs.",
+ ["Put on an apron","hea","You chopped onions for five hours, and cried at speeches that you couldn't hear. {boss} kept your number.","","",["the wedding kitchen","Cook",35000]],
+ ["Carry on with the chairs","rep","You found ninety-one chairs. One guest still talks about it.","The guest you once found a chair for got you into a sold-out show. 'We're even,' they said.","hap"]],
+["pool",1930,"There's a small kid frozen at the top of the diving board. The lifeguard's busy, and you're next in line.",
+ ["Count the steps down with them","rep","You got to the bottom together. {boss}, who runs the pool, offered you Saturday mornings.","","",["the swimming pool","Pool supervisor",34000]],
+ ["Show them how to jump","hap","You hit the water flat. The kid laughed, and then jumped perfectly.","A stranger stopped you in the street. You'd once shown them how not to jump off a diving board. They teach it now.","hap"]],
+["camera",1935,"There's an old camera at the back of the cupboard, and there's one picture left on the film.",
+ ["Take it to the photo studio","sma","{boss} developed the whole roll, and showed you how. You stayed until closing.","","",["the photo studio","Photographer",37000]],
+ ["Save the last picture","hap","You carried it round for a month, waiting for something good enough.","You finally used the last picture on the old camera. It's breakfast, with everybody you like.","hap"]]
+]};
+// {city: [age, from year, scene, choice, choice, years it doesn't happen]}
+const CITY_ROOTS={
+"Lagos":[8,1975,"The yellow bus is full, and the conductor's hanging out of the door, shouting every stop in one breath. You know them all.",
+ ["Shout the next one first","rep","The whole bus laughed. He let you do the rest, all the way home.","A conductor let you on for free. 'Small conductor,' he said. They've been telling each other.","hap"],
+ ["Count the change for him","sma","You were right, and he was four coins out.","You're trusted with everybody's bus fare now. You've never been a coin out.","sma"]],
+"London":[8,1950,"The front seats on the top deck are free. From up there, you're driving.",
+ ["Drive the bus","hap","You took every corner perfectly. A man behind you said thanks when he got off.","You still like the front seat on the top deck. Today you let a smaller kid drive.","rep"],
+ ["Read out the street names","sma","You got to forty-one before your stop.","A tourist asked you the way. You gave them three, and the best one was the bus.","sma"]],
+"Edinburgh":[5,1900,"It's nearly one o'clock. Any second now there'll be a bang from the castle, and every tourist on the street will jump.",
+ ["Jump too, to be kind","hap","A lady held on to your arm, and you both felt better.","You still jump at the one o'clock gun. You've decided that it's good manners.","hap"],
+ ["Count down out loud","sma","You were two seconds out. You blamed the castle.","You warned a visitor about the gun with ten seconds to spare. They think that you're a wizard.","rep"]],
+"New York":[5,1950,"It's ninety-five degrees, and somebody's opened the fire hydrant. The whole block's in the street.",
+ ["Run through it","hap","You came home soaked, and nobody minded.","It's the first hot day of the year. You're the one who knocks on everybody's door.","rep"],
+ ["Float a paper boat","sma","It made it past four parked cars and a hot dog cart.","Your paper boats have got numbers now. The record's two blocks.","sma"]],
+"Los Angeles":[8,1925,"They're making a film on your street. A man with a clipboard has asked you to stop being in the shot.",
+ ["Ask what everybody does","sma","There were sixty people. One of them only looked after the sandwiches.","You watched the film all the way to the end, to find out the sandwich person's name.","sma"],
+ ["Wave anyway","hap","You were in it for a second and a half, waving.","Your second and a half was on TV. The whole class has seen it twice.","rep"]],
+"Chicago":[8,1968,"It's snowed all night. There's one clear parking space on the block, and there's a kitchen chair standing in it.",
+ ["Leave the chair alone","rep","You know the rules. The man who'd dug it out gave you a nod.","You dug out a space for the old lady downstairs. You used your own chair.","rep"],
+ ["Sit in it","hap","You had the best seat on the block for an hour, until the car came back.","Somebody's painted your name on a chair. It comes out every time it snows.","hap"]],
+"San Francisco":[5,1974,"There are two concrete slides on the side of the hill. They're steep, and fast, and you need a piece of cardboard.",
+ ["Go down","hap","You left your stomach at the top, and went back up for it.","You took a scared kid down the concrete slides. You went together, on one box.","rep"],
+ ["Find better cardboard","sma","Cereal box: slow. Fridge box: very, very fast.","You've got a system for cardboard. Big kids ask you about it.","sma"]],
+"New Orleans":[5,1965,"There's a seat fixed to the top of a ladder, and you're in it. The parade's coming.",
+ ["Shout for beads","hap","You caught so many that you couldn't turn your head.","You've got a whole drawer of beads. You give them out on ordinary Tuesdays.","hap"],
+ ["Watch the trombones","sma","You kept time on the ladder all the way down the street.","You picked up a trombone at school. It's taller than you. It's going fine, considering.","sma"]],
+"Toronto":[8,1950,"A raccoon's got the lid off the bin. It's looking at you as if you're the one who should explain.",
+ ["Build a better lid","sma","It took the raccoon four minutes.","You're on your ninth lid. The raccoon's brought its children to watch.","sma"],
+ ["Back away politely","hap","It nodded. You're fairly sure that it nodded.","The raccoon still comes past on collection night. You both pretend not to know each other.","hap"]],
+"Montreal":[5,1975,"It's the first of July, and it looks as if everybody's moving house at once. There's a whole living room on the pavement.",
+ ["Rescue something","hap","You carried home a lamp shaped like a duck.","The duck lamp's been in three different rooms. It's never once worked.","hap"],
+ ["Help carry the boxes","rep","You carried one box, marked 'Spoons', up four floors.","It's moving day again, and they've sent for you. You're known for stairs.","rep"]],
+"Paris":[5,1930,"There's a little wooden boat for you at the pond in the Luxembourg Garden, and a stick to push it off with.",
+ ["Give it a big push","hap","It went straight across, and came back with a duck behind it.","You know every boat on that pond. You always ask for the slow one.","hap"],
+ ["Wait for the wind","sma","You waited, and it sailed the whole pond by itself.","You can tell where the wind's coming from by the flags. You hardly need the stick.","sma"]],
+"Rome":[5,1900,"If you block the spout of the street fountain, the water jumps out of a hole on top. There's a thirsty visitor who doesn't know that.",
+ ["Show him properly","rep","He drank, and bowed to the fountain, and then to you.","You can cross the whole city without being thirsty once. You know every fountain.","sma"],
+ ["Let him find out","hap","He got it right in the glasses. Then he fetched his wife, and did it to her.","You've soaked eleven people at that fountain. They've all thanked you, eventually.","hap"]],
+"Venice":[8,1950,"The siren's gone for high water, and the raised walkways are out. School's on the other side.",
+ ["Take the walkways","sma","You got there on time, with dry feet, and told everybody the way.","You can draw the dry way to school from memory. The teacher's made copies.","rep"],
+ ["Go in your boots","hap","The water went over the top. You squelched all the way through maths.","You've got taller boots now. The water's got ideas of its own.","hap"]],
+"Naples":[8,1900,"A basket's come down on a rope from the fourth floor. There's money in it, and a list.",
+ ["Do the shopping","rep","You got everything, and the right change. The basket came back down with a biscuit in it.","Six baskets came down when you walked past today. You've had to start a notebook.","sma"],
+ ["Send up a note","hap","You wrote, 'Hello.' It came back with, 'Hello. Where's my bread?'","You and the fourth floor still write to each other. You've never met.","hap"]],
+"Amsterdam":[5,1950,"Once a year, the whole city sells its old things on the street. You've got a blanket, four toys and a recorder.",
+ ["Play the recorder","hap","You made more by stopping than you did by playing.","You've got a regular spot on the big day. People ask if you've still got the recorder.","hap"],
+ ["Sell the toys","sma","You sold three, and bought two of them back.","You bought a box of junk at nine and had sold it by noon. You've still got the blanket.","sma"]],
+"Barcelona":[8,1985,"The human tower needs somebody small and brave for the very top. Everybody's looking at you.",
+ ["Climb","hea","You put up one hand, six people high. Then you climbed down, and your legs started shaking.","You're too tall for the top of the tower now. You're lower down, holding somebody else up.","rep"],
+ ["Join the crowd at the bottom","rep","You leaned in with a hundred other people. It held.","Your shoulder's got a regular place in the tower. People would notice if it wasn't there.","hap"]],
+"Athens":[5,1920,"The orange trees on your street are full, and nobody's picking them. There's a reason.",
+ ["Bite one","hap","That was the reason. Your face did something new.","You've introduced six friends to the street oranges. They've all pulled the same face.","hap"],
+ ["Ask why","sma","They're bitter. A neighbor showed you what a lot of sugar can do.","Your orange marmalade's on half the shelves in the building.","rep"]],
+"Istanbul":[5,1920,"The ferry's pulled out, and the gulls have seen your bread ring.",
+ ["Throw them a piece","hap","One caught it in the air. You clapped, and forty more turned up.","You can hold out a piece of bread and a gull will take it as it goes past. You don't even blink.","hap"],
+ ["Eat it quickly","hea","You'd finished it by the first pier. A gull sat beside you anyway.","You've had breakfast on two continents in one morning. You do it most Saturdays.","sma"]],
+"Moscow":[5,1945,"There's a bronze dog in the metro, and its nose is shiny, because everybody rubs it for luck.",
+ ["Rub its nose","hap","Nothing happened until the afternoon, when everything did.","You went out of your way to see the bronze dog before a test. It's worked twice.","sma"],
+ ["Ask who started it","sma","Students, probably, a long time ago. They'd had exams.","You took a visitor round the statues in the metro. You only made up two facts.","rep"]],
+"Saint Petersburg":[8,1920,"It's past midnight in June, and it isn't dark. They're about to lift the bridges.",
+ ["Stay up and watch","hap","The road stood straight up in the air, lamp posts and all.","You know what time every bridge goes up. Your family's only been stuck on the wrong side once.","sma"],
+ ["Draw it","sma","You got the whole bridge on two sheets of paper, taped in the middle, where it opens.","Your drawing of the bridge is up at school. It still opens.","rep"]],
+"Cairo":[5,1920,"It's Ramadan, and the whole street's hung with lanterns. Yours is the smallest.",
+ ["Swing it and sing","hap","You went to every door. You came home with more sweets than pockets.","You carried a little kid's lantern for them when their arms got tired.","rep"],
+ ["Look at how it's made","sma","It was tin and colored glass. The lantern maker let you fit the last piece.","You mend the lanterns for the whole stairway now.","sma"]],
+"Nairobi":[8,1990,"A matatu's pulled up with a whole portrait painted on the side, and the music's shaking the windows.",
+ ["Ask who paints them","sma","The painter let you fill in one star. It goes past your school every day.","You saw your star go past again. It's faded, but it's still on time.","hap"],
+ ["Dance","hap","The whole bus stop danced. The bus waited.","The conductor still turns the music up when he sees you.","rep"],[2002,2015]],
+"Cape Town":[5,1920,"The wind's so strong today that people are holding on to lamp posts. It's taken your hat.",
+ ["Chase it","hea","You got it back from a dog, two streets away.","You tie your hat on now. You've lent string to half the street.","rep"],
+ ["Lean on the wind","hap","You leaned right over, and it held you up.","You can tell when the wind's coming by the cloud on the mountain. It lies there like a tablecloth.","sma"]],
+"Tokyo":[5,1970,"It's five o'clock. The loudspeaker's playing its tune, and every kid in the park's started going home.",
+ ["Go home","rep","You were home before the last note. Nobody'd had to call you.","A little kid at the park didn't know what the five o'clock tune was for. You walked them home.","rep"],
+ ["Have one more turn","hap","It was the best turn of the day. You ran the whole way back.","You can get home from the park in exactly one tune.","hea"]],
+"Beijing":[8,1920,"There's a humming over the rooftops. An old man's tied tiny whistles to his pigeons.",
+ ["Ask to let one go","hap","You opened your hands. It went round and round the lane, singing.","The old man's named a pigeon after you. It's always the last one home.","hap"],
+ ["Follow the sound","sma","You learned the whole neighborhood by ear.","You can tell whose pigeons they are with your eyes shut.","sma"]],
+"Hong Kong":[5,1930,"The seat backs on the ferry flip over, so that you can face either way. Nobody's watching you.",
+ ["Flip them all","hap","You did a whole row before a sailor coughed.","The sailor let you flip the last row yourself. You've earned it.","rep"],
+ ["Face backwards","sma","You watched one side get smaller, and then turned round and watched the other get bigger.","You know the skyline well enough to spot a new building. There's always one.","sma"]],
+"Seoul":[8,1965,"The sugar candy's got a star pressed into it. Get the star out in one piece, and you win another.",
+ ["Go slowly","sma","It took twenty minutes. Nobody round the cart breathed.","The candy seller's made the shapes harder. He says that it's because of you.","rep"],
+ ["Just eat it","hap","It was delicious, and you'd lost.","You've never won the candy game. You've never been sorry, either.","hap"]],
+"Taipei":[5,1975,"There's a tune coming down the street. It's the garbage truck, and everybody's running out to meet it.",
+ ["Carry the bag","rep","You threw it in yourself. The whole lane saw.","You're the lane's lookout. You hear the garbage truck before anybody.","rep"],
+ ["Learn the tune","sma","You'd picked it out on a toy piano by supper.","A teacher played the garbage truck's tune on a real piano. You were the only one who stood up to get the bags.","hap"]],
+"Singapore":[8,1975,"There's one free table at the hawker center, and there's a packet of tissues sitting on it.",
+ ["Leave it alone","rep","Somebody came back with five plates, and moved up to make room for you.","You held a table for eight with one packet of tissues. It's a gift.","rep"],
+ ["Ask why that works","sma","'Because everybody agrees that it does,' said the auntie. You thought about that for days.","You won a class debate about rules. You opened with the tissues.","sma"]],
+"Bangkok":[5,1950,"It's new year, it's the hottest time of the year, and everybody on the street's got a bucket of water.",
+ ["Fill yours","hap","You got a policeman. He'd been hoping that somebody would.","You've got a place by the tap, and a plan. The policeman's on your team now.","hap"],
+ ["Pour a little for the old people","rep","You poured it over their hands, the way you're meant to. They wished you a long life.","The oldest lady on the street asked for you by name at new year.","rep"]],
+"Manila":[5,1950,"It's September, so the Christmas songs have started.",
+ ["Sing along","hap","Four months is a long time to sing one song. You managed.","You lead the carols on your street. You start rehearsing in August.","rep"],
+ ["Make a star lantern","sma","It took bamboo, paper and most of the glue.","Your star lantern's in the front window again. It's leaned to the left every year.","hap"]],
+"Hanoi":[8,1950,"The street's a river of wheels, and it never stops. You've got to cross it.",
+ ["Walk slowly, and don't stop","sma","It went round you like water round a stone.","You walked a visitor across the road. They didn't open their eyes until the other side.","rep"],
+ ["Take an old lady's hand","rep","You each thought that you were helping the other.","The old lady still waits for you before she crosses. Neither of you's said why.","hap"]],
+"Delhi":[8,1948,"It's Independence Day, and the sky's full of kites. Somebody three roofs away has just cut yours loose.",
+ ["Chase it","hea","You lost the kite, and found two others.","There's a pile of other people's kites at your house. You give them back, mostly.","rep"],
+ ["Put up another one","sma","You let the string out slowly this time, and lasted until dark.","You're the one they send for when a kite won't fly.","sma"]],
+"Mumbai":[5,1920,"The sky's gone black in the middle of the afternoon. Then the first rain of the year comes down all at once.",
+ ["Run out into it","hap","The whole building was already down there.","You can smell the first rain an hour before it comes. Nobody believes you until they're wet.","sma"],
+ ["Save the washing","rep","You got every sheet in. Three families owe you.","When the sky goes dark, people shout your name from the balconies.","rep"]],
+"Dhaka":[8,1960,"There's a tiger, a film star and a sunset on the back of one rickshaw. The painter's working on another.",
+ ["Hold the brushes","sma","He let you do the tiger's whiskers.","A rickshaw went past with a tiger on it. You'd know those whiskers anywhere.","hap"],
+ ["Ask for a ride","hap","You went round the block like royalty.","The driver still rings his bell twice when he passes you.","rep"]],
+"Mexico City":[5,1950,"There's a whistle in the street like a small steam train. It's the sweet potato cart.",
+ ["Run out to it","hap","You got the biggest one, with milk on top.","You can hear the sweet potato cart from four streets away. You've never been wrong, or late.","hap"],
+ ["Ask how the whistle works","sma","It's only steam. He let you do it once, and the whole street looked out.","You explained steam to your class. You did the noise.","sma"]],
+"Rio de Janeiro":[5,1930,"There's a game on the beach, and the only rule is that the ball can't touch the ground. It's coming to you.",
+ ["Head it","hap","It went sideways into the sea. Everybody cheered anyway.","You all kept the ball up for a hundred touches. Somebody's grandmother did the last one.","hea"],
+ ["Count for them","sma","You got to sixty-three. They asked you to come back tomorrow and count again.","You're the official counter on the beach. Nobody argues with your number.","rep"]],
+"Bogota":[5,1982,"It's Sunday, and they've closed some of the big roads to cars. They're full of bikes, and dogs, and you.",
+ ["Race somebody","hea","You beat a man in a chicken costume. He wanted a rematch.","You rode further than you've ever been on a Sunday. You slept through Monday's first lesson.","hea"],
+ ["Wave at everybody","hap","You got two hundred and six waves back.","The man at the juice stand waves first now.","hap"]],
+"Lima":[8,1920,"There's water falling out of the sky. It isn't mist, it's real drops. Everybody's come out to look.",
+ ["Stand in it","hap","It lasted four minutes. People clapped.","You told the little kids about the day that it properly rained. They don't believe you.","hap"],
+ ["Catch some in a cup","sma","You labelled it, with the date.","You've still got the rain cup. It's empty now, but it's a very good label.","sma"]],
+"Reykjavik":[5,1960,"It's snowing, and you're in the outdoor pool with half the people you know. It's as warm as a bath.",
+ ["Float and watch","hap","Snow landed on your nose and gave up.","You've heard all the news in the city from people sitting in hot water.","sma"],
+ ["Swim across","hea","You got to the other side with ice in your hair.","You swim before school, in the dark. Your hair freezes into shapes.","hea"]],
+"Sydney":[8,1920,"It's spring, and the magpie on the corner's got a nest. It doesn't like bikes, or hats, or you.",
+ ["Go the long way","sma","You drew a map of every angry bird in the suburb.","The school's made copies of your magpie map.","rep"],
+ ["Say hello to it every day","hap","It swooped at you on Monday. By Friday it only stared.","The magpie's got chicks again. It lets you past, and nobody else.","hap"]],
+"Buenos Aires":[8,1960,"There's one sticker missing from your football album. Everybody at the kiosk's missing the same one.",
+ ["Swap for it","rep","You got it, for eleven stickers and your dessert.","You finished another album. You gave your spares to a kid who was just starting.","rep"],
+ ["Draw him yourself","sma","You stuck your own drawing in the gap. It looks better than he does.","Somebody offered you real money for the album with the drawing in it. You said no.","hap"]]
+};
+const ROOTS_BACK={2:4,5:9,8:12,15:24};// when a choice comes back
+const LOCAL_WORK={"Los Angeles":["a movie set","Film set assistant",36000],Detroit:["an auto shop","Auto mechanic",42000],London:["a theatre","Stagehand",36000],Tokyo:["a rail station","Station assistant",38000],Lagos:["a market stall","Market trader",32000],Pyongyang:["a public library","Library assistant",33000],"New York":["a newsroom","News assistant",38000],Paris:["a fashion studio","Dressmaker",37000],Seattle:["a ferry terminal","Ferry deckhand",39000]};
+const TOWN_WORK=[["a bakery","Baker",33000],["a print shop","Printer",36000],["a radio station","Radio producer",39000],["a bicycle shop","Bicycle mechanic",36000]];
+const localWork=city=>LOCAL_WORK[city]||TOWN_WORK[city.length%4];
+// The scene for this age: your city's own if it has one, or one you haven't had in your last few lives.
+function rootsPick(L,a){
+ const g=L.album,all=g.sc??={};if(all[a])return all[a];
+ const seen=S.roots??=[],c=CITY_ROOTS[L.city],off=c?.[5];
+ let k;
+ if(c&&c[0]===a&&L.year>=c[1]&&!(off&&L.year>=off[0]&&L.year<=off[1])&&!seen.includes("@"+L.city))k="@"+L.city;
+ else{
+  const ok=ROOTS[a].filter(x=>L.year>=x[1]),left=ok.filter(x=>!seen.includes(a+x[0]));
+  k=pick(left.length?left:ok.filter(x=>a+x[0]!==seen.filter(s=>s.startsWith(a)).at(-1)))[0];
+ }
+ // Remember up to four general scenes for each age, and the last dozen cities.
+ const tag=k[0]==="@"?k:a+k,same=x=>k[0]==="@"?x[0]==="@":x[0]!=="@"&&parseInt(x)===a,kept=seen.filter(x=>x!==tag&&same(x)).slice(k[0]==="@"?-11:-3);
+ S.roots=seen.filter(x=>!same(x)).concat(kept,tag);
+ const sex=ch(.5)?"m":"f";
+ return all[a]={k,city:L.city,kid:newName(L,sex),sex,boss:newName(L)};
+}
+const rootsScene=(a,s)=>s.k[0]==="@"?CITY_ROOTS[s.k.slice(1)].slice(2,5):ROOTS[a].find(x=>x[0]===s.k).slice(2,5);
+// Lives from before there was more than one scene for each age kept their choices in other places.
+function rootsPast(g,a){
+ if(g.sc?.[a])return g.sc[a];
+ if(a===2&&g.music!=null)return {k:"drum",i:g.music?0:1};
+ if(a===5&&g.town!=null)return {k:"chalk",i:g.town?0:1};
+ if(a===8&&g.ally)return {k:"lunch",i:0};
+}
+function rootsText(L,t,s){
+ const g=L.album,ally=L.rel.find(r=>r.id===g.ally&&r.alive&&!r.gone),town=rootsPast(g,5);
+ return t.replace("{street}",g.street).replace("{place}",localWork(L.city)[0]).replace(/\{kid\}/g,first(s.kid||ally?.name||"Somebody")).replace(/\{boss\}/g,s.boss||"the owner")
+  .replace("{flyer}",ally?first(ally.name)+" brings you a flyer. ":"").replace("{drawing}",town?.k==="chalk"&&town.i===0?"a map of an imaginary town.":"tiny faces on a paper bag.");
+}
 function rootsEvent(L,id){
  const a=+id.split(":")[1],g=L.album;
- const ally=L.rel.find(r=>r.id===g.ally&&r.alive&&!r.gone);
- const local=({"Los Angeles":"a movie set",Detroit:"an auto shop",London:"a theatre",Tokyo:"a rail station",Lagos:"a market stall",Pyongyang:"a public library","New York":"a newsroom",Paris:"a fashion studio",Seattle:"a ferry terminal"})[L.city]||pickLocal(L.city);
- function pickLocal(city){return ["a bakery","a print shop","a radio station","a bicycle shop"][city.length%4]}
- const choice=(l,k,txt,run)=>({l,f:()=>{add(L,k,3);run?.();return txt}});
- const scene=(t,...c)=>({id,t,c});
- if(a===2)return scene("A spoon and a pot make a fine drum. Someone starts tapping back.",
- choice("Play louder","hap","You keep the whole kitchen in time.",()=>g.music=true),
- choice("Listen for the pattern","sma","You remember the rhythm long after the pot is put away.",()=>g.music=false));
- if(a===5)return scene(g.street+", you find a box of chalk. The pavement is yours.",
- choice("Draw a giant town","sma","Your streets curl around every crack.",()=>g.town=true),
- choice("Invite the neighbors","hap","By supper the whole block is covered in handprints.",()=>g.town=false));
- if(a===8)return scene("A new kid sits alone at lunch, drawing "+(g.town?"a map of an imaginary town.":"tiny faces on a paper bag."),
- choice("Pull up a chair","hap","You share lunch and make a friend.",()=>{g.ally=mkRel(L,"Friend",{age:a,close:77}).id}),
- choice("Leave a friendly note","rep","The next morning there’s a drawing on your desk."));
- if(a===15)return scene((ally?first(ally.name)+" brings you a flyer. ":"")+"There’s a weekend placement at "+local+" in "+L.city+".",
- choice("Apply for the placement","sma","You learn the ropes and keep the supervisor’s number.",()=>{g.trade=local;g.city=L.city;g.supervisorYear=L.year}),
- choice("Spend weekends with family","hap","You start a Sunday breakfast tradition.",()=>{for(const r of parents(L))r.close=clamp(r.close+8)}));
- const fee=Math.round(W(L).cost*.055*realEconomy(L).pay);
- return scene("Your old supervisor at "+g.trade+" in "+g.city+" needs help with the books."+(ally?" "+first(ally.name)+" could use work too.":""),
- choice("Take the job for "+fmt(L,fee),"sma","You balance the accounts and earn "+fmt(L,fee)+".",()=>L.cash+=fee),
- choice(ally?"Recommend "+first(ally.name):"Recommend a classmate","rep","Your recommendation lands them the job.",()=>{if(ally)ally.close=clamp(ally.close+15)}));
+ if(a===20)return rootsJob(L,id);
+ const s=rootsPick(L,a),[t,...choices]=rootsScene(a,s);
+ return {id,t:rootsText(L,t,s),c:choices.map(([l,k,said,,,extra],i)=>({l,f:()=>{
+  const line=rootsText(L,said,s);
+  s.i=i;add(L,k,3);
+  if(extra==="friend")g.ally=mkRel(L,"Friend",{name:s.kid,sex:s.sex,age:a,close:77}).id;
+  if(extra==="family")for(const r of parents(L))r.close=clamp(r.close+8);
+  if(Array.isArray(extra)){g.work=extra[0]==="local"?localWork(L.city):extra;g.trade=g.work[0];g.city=L.city;g.boss=s.boss}
+  return line;
+ }}))};
+}
+// The place you helped out at when you were 15 has a real job for you.
+function rootsJob(L,id){
+ const g=L.album,ally=L.rel.find(r=>r.id===g.ally&&r.alive&&!r.gone),[place,t,pay]=g.work||[...Object.values(LOCAL_WORK),...TOWN_WORK].find(x=>x[0]===g.trade)||TOWN_WORK[0],who=g.boss||"Your old supervisor",A=ally&&first(ally.name);
+ return {id,t:who+", from "+place.replace(/^an? /,"the ")+", has a job going: "+t.toLowerCase()+", at "+fmt(L,pay)+" a year."+(L.job?" You'd have to leave the one you've got.":"")+(ally?" "+A+" could use the work too.":""),c:[
+  {l:"Take the job",f:()=>{if(L.job)L.jobsHeld.push(L.job.t);L.job={t,pay,perf:70,yrs:0,dg:1,cap:pay*PAY_CAP};L.retired=false;add(L,"hap",6);return "You're "+an(t)+" now. There was still a mug there with your name on it."}},
+  ally?{l:"Recommend "+A,f:()=>{ally.close=clamp(ally.close+15);add(L,"rep",3);return A+" got the job, and bought you lunch with the first week's pay."}}:{l:"Recommend a classmate",f:()=>{add(L,"rep",4);return "They got the job. They tell everybody that it was you."}},
+  {l:"Say thanks, but no",f:()=>{add(L,"sma",2);return "You said no, very politely. The door's open, they said. It really was: it was a warm day."}}]};
 }
 function rootsYear(L,q){
  const g=L.album,a=L.age;
  if(!g||L.jail||L.day)return;
- if([2,5,8,15].includes(a)||(a===20&&g.trade))q.unshift(rootsEvent(L,"roots:"+a));
- if(a===4&&g.music!=null){add(L,g.music?"hap":"sma",3);lg(L,g.music?"You lead a parade of saucepan drummers.":"You tap out the kitchen rhythm before you can spell your name.")}
- if(a===12){
-  const r=L.rel.find(r=>r.id===g.ally&&r.alive&&!r.gone);
-  if(r){r.close=clamp(r.close+7);add(L,"hap",4);lg(L,first(r.name)+" saved you a seat at lunch. Four years ago you did the same.")}
+ if([2,5,8,15].includes(a))q.unshift(rootsEvent(L,"roots:"+a));
+ if(a>=20&&a<=26&&g.trade&&!g.offered&&L.city===g.city&&!L.ed.in&&!L.retired&&!L.service?.active&&!L.job?.sp){g.offered=1;q.unshift(rootsEvent(L,"roots:20"))}
+ for(const from of [2,5,8,15]){
+  const s=rootsPast(g,from);
+  if(a!==ROOTS_BACK[from]||s?.i==null||s.city&&s.k[0]==="@"&&s.city!==L.city)continue;
+  const [,,,later,k,extra]=rootsScene(from,s)[1+s.i],r=extra==="friend"&&L.rel.find(r=>r.id===g.ally&&r.alive&&!r.gone);
+  if(!later||extra==="friend"&&!r||extra==="family"&&(!parents(L).length||L.rel.some(x=>isPar(x)&&x.gone)))continue;
+  if(r)r.close=clamp(r.close+7);
+  add(L,k,4);lg(L,rootsText(L,later,s));
  }
  if(a===18){
   const n=Math.round(({Modest:.015,Comfortable:.09,Wealthy:.3}[g.level]||0)*W(L).cost*realEconomy(L).pay);
