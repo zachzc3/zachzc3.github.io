@@ -529,6 +529,9 @@ header .hb{padding:6px;font-size:12px}
 @media(prefers-reduced-motion:reduce){.llHero progress{animation:none}}
 .llMap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#458da2;padding:10px;gap:6px;border-radius:14px}
 .llMap .btn{background:#dfeaca;color:#173c39;min-height:65px;text-align:center;border-radius:16px 6px}
+#llSearch{width:100%;box-sizing:border-box;margin-bottom:10px}
+.moreB{position:relative}.moreB[hidden]{display:none}.moreB em:after{content:"▾";margin-left:8px}.moreB[aria-expanded=true] em:after{content:"▴"}
+.moreB.nd:after{content:"";position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#ffb400}
 .llAction:not([hidden]){display:flex;gap:5px;align-items:center}
 .llAction>.row{flex:1;min-width:0}.llAction>.fc{font-size:20px}
 /* Multiverse Departure Lounge Home Screen */
@@ -7943,7 +7946,7 @@ function lineageYear(L,q){
  }
  if(b.rival&&L.age>=18)q.unshift(disputeEvent(L));
  if(b.phase!==c[0]){
-  if(b.phase&&L.age>=16)lg(L,c[0]+" · The economic cycle now adjusts wages by "+c[1]+"% and basic costs by "+c[2]+"%.");
+  if(b.phase&&c[0]==="Recession"&&L.job&&L.world!=="prime")lg(L,"There's a recession. Your pay is down by about "+-c[1]+"% until it passes.");
   b.phase=c[0];
  }
  if(L.jail)for(const child of young(L))kd(L,child).separation=Math.min(25,(kd(L,child).separation||0)+3);
@@ -11553,11 +11556,21 @@ function checkAch(){
   if(first&&got.length>1)achPop(["You've already earned "+got.length+" achievements"],"See them under Records");
   else achPop(got);
 }
+// One pop-up at a time: achievements wait until you've finished with a choice, and until any other message has gone.
 function achPop(names,note){
+  if(!names.length)return;
+  note=note||"Achievement earned";const q=achPop.q=achPop.q||[],same=q.find(x=>x.note===note);
+  if(same)same.names.push(...names);else q.push({note,names:[...names]});
+  if(!achPop.on)achStep();
+}
+function achStep(){
+  const el=$("achp"),q=achPop.q||[];clearTimeout(achPop.t);el.hidden=true;achPop.now=null;achPop.on=q.length?1:0;
+  if(!q.length)return;
+  if(!$("toast").hidden||!$("ev").hidden){achPop.t=setTimeout(achStep,400);return;}
+  const x=achPop.now=q.shift(),n=x.names.length;
   jing("win");
-  achPop.q=(achPop.q||[]).concat(names.map(n=>[n,note||"Achievement earned"]));if(achPop.on)return;
-  const next=()=>{const x=achPop.q.shift(),el=$("achp");if(!x){achPop.on=0;el.hidden=true;return;}achPop.on=1;el.innerHTML=ico("medal")+'<span><small>'+esc(x[1])+'</small><b>'+esc(x[0])+'</b></span>';el.hidden=false;setTimeout(next,achPop.q.length?2200:3600);};
-  next();
+  el.innerHTML=ico("medal")+'<span><small>'+esc(n>1&&x.note==="Achievement earned"?n+" achievements earned":x.note)+'</small><b>'+esc(n>2?x.names.slice(0,2).join(", ")+" and "+(n-2)+" more":x.names.join(" and "))+'</b></span>';
+  el.hidden=false;achPop.t=setTimeout(achStep,3400);
 }
 function openAch(){
   const m=mem(),done=S.ach||{};
@@ -11870,7 +11883,7 @@ function logLine(t){
   if(t[0]==="\u0002"){const [q,a]=t.slice(1).split("\u0001");return '<p class="ask">'+esc(q)+' <b>You chose: '+esc(a)+'</b></p>';}
   const [x,...c]=t.split("\u0001");return '<p'+(x.startsWith("News:")?' class="news"':x.startsWith("History:")?' class="hist"':'')+'>'+esc(x)+chips(c)+'</p>';
 }
-function toast(t,ch_){if(!t)return;if((prefs().silent===true||prefs().silent==="true")&&toast.last===t)return;toast.last=t;const el=$("toast");el.innerHTML=esc(t)+chips(ch_||[]);el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3800);}
+function toast(t,ch_){if(!t)return;if((prefs().silent===true||prefs().silent==="true")&&toast.last===t)return;toast.last=t;const el=$("toast");el.innerHTML=esc(t)+chips(ch_||[]);el.hidden=false;if(achPop.now){achPop.q.unshift(achPop.now);achStep();}clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,3800);}
 function after(t,reopen){if(t===null){toast("You've already done that this year.");return;}t=tok(S.cur,t);toast(t,CHANGES);save();render();checkRift();if(reopen)reopen();}
 function row(o){return '<button class="row'+(o.off?' off':'')+'" data-a="'+o.a+'"'+(o.off?' aria-disabled="true"':'')+'><span><b>'+esc(o.t)+'</b>'+(o.d?'<small>'+esc(o.d)+'</small>':'')+'</span>'+(o.r?'<em>'+esc(o.r)+'</em>':'')+'</button>';}
 function bind(map){$("shB").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(b.getAttribute("aria-disabled"))return;const f=map[b.dataset.a];if(f)f();});}
@@ -11912,7 +11925,11 @@ function tipNow(L){// one at a time, and only in your very first life
   return TIPS.find(t=>!S.tips[t[0]]&&L.age>=t[1])||null;
 }
 const tipHtml=L=>{const t=tipNow(L);return t?'<div class="tip"><p>'+(t[0]==="work"&&!schoolStatus(L)?t[2].replace("School","Career"):t[2])+'</p><button id="tipX">No more tips</button></div>':"";};
-function openPage(k,f){const t=tipDone(k);f();if(t){save();render();}}
+// Long menus fold away behind a More button, which stays open until you leave the page.
+const MORE={};
+const moreHtml=(k,t,n,html)=>'<button class="row moreB" data-more="'+k+'" aria-expanded="'+!!MORE[k]+'"><span><b>'+esc(t)+'</b></span><em>'+(n||"")+'</em></button><div data-fold="'+k+'"'+(MORE[k]?"":" hidden")+'>'+html+'</div>';
+function bindMore(then){$("shB").querySelectorAll("[data-more]").forEach(b=>b.onclick=()=>{const k=b.dataset.more,on=MORE[k]=!MORE[k];b.setAttribute("aria-expanded",on);$("shB").querySelector('[data-fold="'+k+'"]').hidden=!on;if(on)b.scrollIntoView({block:"start"});if(then)then(on);});}
+function openPage(k,f){for(const x in MORE)delete MORE[x];const t=tipDone(k);f();if(t){save();render();}}
 
 function openActs(){
   const L=S.cur;if(!L.alive)return;
@@ -11933,7 +11950,7 @@ function openActs(){
     if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);if(a.k==="pet"||a.k==="crime"&&Q.length){closeSheet();save();render();if(a.k==="crime")toast(t,CHANGES);nextEv();return;}after(t,openActs);});bind(mm);return;}
     after(doAct(L,a),openActs);});
   m.trip=openTrip;if(!grounded(L))m.drive=openDrive;m.make=openMake;m.hob=openHobs;m.move=openMove;m.sport=openSport;if(L.il)m.ill=openIll;if(!grounded(L))m.days=openFun;
-  m.project=projectPage;m.yearbook=worldDesk;sheet("Activities",row({a:"project",t:tradition(W(L))[0]+" · "+project(L).score+"/100",d:"Build "+tradition(W(L))[1],r:"Passport"})+row({a:"yearbook",t:"Yearbook",d:"News, diary, life paths & seasons",r:"Explore"})+h);bind(m);bindTabs(L,"acts");activitiesLL();
+  m.project=projectPage;m.yearbook=worldDesk;sheet("Activities",row({a:"project",t:tradition(W(L))[0]+" · "+project(L).score+"/100",d:"Build "+tradition(W(L))[1],r:"Passport"})+row({a:"yearbook",t:"Yearbook",d:"News, diary, life paths & seasons",r:"Explore"})+h);bind(m);activitiesLL(L);
 }
 function checkRift(){
   const L=S.cur;if(!L)return;
@@ -11962,9 +11979,9 @@ function openCareer(){
     m.quit=()=>{const t=quit(L);lg(L,t);after(t,openCareer);};m.retire=()=>{const t=retire(L);lg(L,t);after(t,openCareer);};}
   h+=shopHtml(L,m)+starRow(L,m)+postRow(L,m);
   if(L.age>=16&&!(sc==="uni"||L.ed.in==="uni"||L.ed.in==="trade")){
-    h+='<h4>Jobs in '+esc(landOf(L))+'</h4>';
+    h+='<h4>Jobs in '+esc(landOf(L))+'</h4>';const open=[],shut=[];
     w.jobs.forEach((j,i)=>{if(L.job&&L.job.t===j[0])return;if(!jobOk(L,j))return;const can=canApply(L,j);const need=["","Needs "+w.sch[1]+" diploma","Needs "+w.sch[3]+" certificate","Needs a degree"][j[2]];const tried=L.done.includes("apply:"+j[0]);
-      h+=row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":subOdds(L,j)>0?"Your degree helps":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:lacksSub(L,j)?"Needs a degree in "+DEGREES[needSub(j)][0]:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried});
+      const long=j[1]>=150000&&j[3]<=20;(can?open:shut).push([long?-j[1]:j[1],row({a:"j"+i,t:j[0],d:can?(j[1]>=150000&&j[3]<=20?"Hard to break into":(j[4]>1.5?"Dangerous work":subOdds(L,j)>0?"Your degree helps":"")):(L.age<18?"18+":L.ed.lvl>=j[2]&&favor(L)<favorNeed(L,j)?"Needs "+favorNeed(L,j)+"% "+w.rule.word:lacksSub(L,j)?"Needs a degree in "+DEGREES[needSub(j)][0]:need),r:tried?"Applied":fmt(L,j[1]),off:!can||tried})]);
       m["j"+i]=()=>{
         const finish=force=>{L.done.push("apply:"+j[0]);const t=applyJob(L,j,force);lg(L,t);after(t,openCareer);};
         const big=j[2]>=3||j[1]>=w.cost*4;
@@ -11972,8 +11989,12 @@ function openCareer(){
         let p=j[3]<=20&&j[1]>=150000?0.12+L.s.loo/600+L.s.rep/800:0.35+(L.s.sma-j[3])/120+L.s.loo/500+subOdds(L,j);
         offerStake({key:"apply:"+j[0],title:"Interview: "+j[0],desc:"Don't let them see you sweat.",odds:clamp(p*100,15,85)/100,btn:"Do it yourself",back:openCareer,onAuto:()=>finish(),onDone:won=>finish(won)});
       };});
+    open.sort((a,b)=>b[0]-a[0]);// long shots go last
+    const rest=open.slice(8).concat(shut),html=l=>l.map(x=>x[1]).join("");
+    if(!open.length)h+='<p class="note">Nobody\'s hiring you yet.</p>';
+    h+=html(open.slice(0,8));if(rest.length)h+=moreHtml("jobs",open.length>8?"More jobs":"Jobs you can't get yet",rest.length,html(rest));
   }else if(!L.job&&!sc)h+='<p class="note">You can start applying for jobs at 16.</p>';
-  m.serviceDesk=serviceDesk;m.campus=campus;h=row({a:"serviceDesk",t:"Military & world affairs",d:localFront(L).war?(localFront(L).war.mission?"Troops abroad · ":"At war · ")+warName(L,localFront(L).war.enemy):"Branches, training and world news"})+row({a:"campus",t:sc?"Campus life":"Yearbook",d:"Classmates and school memories"})+h;sheet(sc?"School":"Career",h);bind(m);showNew(L,"work","");
+  m.serviceDesk=serviceDesk;m.campus=campus;h+=(sc?"":"<h4>Also here</h4>")+row({a:"serviceDesk",t:"Military & world affairs",d:localFront(L).war?(localFront(L).war.mission?"Troops abroad · ":"At war · ")+warName(L,localFront(L).war.enemy):"Branches, training and world news"})+row({a:"campus",t:sc?"Campus life":"Yearbook",d:"Classmates and school memories"});sheet(sc?"School":"Career",h);bind(m);bindMore();showNew(L,"work","");
 }
 
 function classicAssets(){
@@ -14013,7 +14034,7 @@ function livingYear(L, events) {
   if (d.years > 0 && d.years % 15 === 0 && d.years <= 60) {
     headlines.push(
       eras[e.era] +
-        " begin. " +
+        (e.era ? " begins. " : " begin. ") +
         [
           "",
           "New water systems",
@@ -14023,7 +14044,7 @@ function livingYear(L, events) {
         ][e.era] +
         " lower household costs.",
     );
-    lg(L, headlines.at(-1));
+    if (L.world !== "prime") lg(L, headlines.at(-1));
   }
   if (d.path && ch(0.36)) {
     const i = paths.findIndex((p) => p[0] === d.path);
@@ -16348,9 +16369,10 @@ function region(L){return realCountries[L.country]||realCountries["United States
 function realJobPool(L){
  return L.world==="prime"?W(L).jobs.filter(j=>jobOk(L,j)):W(L).jobs;
 }
+const slumpYear=y=>(y>=1929&&y<=1934)||[1973,2000,2008,2009,2020].includes(y);
 function realEconomy(L){
  const d=realState(L),r=region(L),y=L.year;
- const slump=(y>=1929&&y<=1934)||[1973,2000,2008,2009,2020].includes(y);
+ const slump=slumpYear(y);
  const inflation=slump?7:2+(y%3);
  const home=primeWorld.countries.find(c=>c[0]===L.country),fame=home?.[7][home[1].indexOf(L.city)]||0;// famous cities cost more
  return {slump,inflation,pay:r[1]/100*(slump?.8:1)*(d.policy==="Tax relief"?1.08:1),cost:(r[2]+Math.min(16,fame*1.5)+inflation-7)/100*(d.mode===7?1.35:1)};
@@ -16426,7 +16448,7 @@ function realYear(L){
   }
  }
  if(realNow(L)[0]===y){d.events++;lg(L,"History: "+realNow(L)[1]);if(y===1918||y===2020)add(L,"hea",-6)}
- if(e.slump)lg(L,"News: Recession reduces salaries and property values.");
+ if(e.slump&&!slumpYear(y-1)&&L.job&&!L.jail)lg(L,"There's a recession. Your pay is down by a fifth until it passes.");
  if(d.mode===1&&a===18){L.cash=0;if(hm(L).in)leaveHome(L,"good");lg(L,"You left home with no savings. Your challenge begins.")}
  if(d.mode===7&&L.job)L.job.perf=clamp(L.job.perf-6);
  const dwelling=L.assets.find(x=>x.k==="home"&&x.grade);
@@ -17116,18 +17138,42 @@ function styleLL(L){
  const hair={Long:"M7 30V15Q19 -4 33 15V30H30V17L12 15V30Z",Curls:"M7 18Q3 9 11 9Q11 2 19 6Q28 2 30 9Q38 11 32 18L21 14Z"}[x.style];
  svg.insertAdjacentHTML("beforeend",(hair?'<path d="'+hair+'" fill="#533322"/>':"")+(color?'<path d="M7 35Q20 29 33 35Q20 45 7 35" fill="'+color+'"/>':"")+(marks[x.accessory]||""));
 }
-function activitiesLL(){
- const body=$("shB"),pins=S.llPins??=[],counts=S.llCounts??={};
- body.insertAdjacentHTML("afterbegin",'<button id="llOpen" class="llHero"><small>NEW · LIVING LEGACIES</small><b>Company, league, family & more →</b></button><input id="llSearch" type="search" placeholder="Search all activities" aria-label="Search all activities"><div id="llQuick" class="ol-tools"></div>');
+// The eight things most worth doing at your age. Everything else is under More.
+let ACTPICK={};
+function actPicks(L,keys){
+ const id=L.id+":"+L.age,a=L.age,pins=S.llPins,counts=S.llCounts;
+ if(ACTPICK.id!==id){
+  const news=fresh(L).filter(x=>x[0]==="acts").map(x=>x[2]),own=keys.filter(k=>/^w\d+$/.test(k)&&!(L.world==="prime"&&L.year<2008&&/phone/i.test(W(L).acts[k.slice(1)].n))),one=own.length?[own[a%own.length]]:[];
+  const often=Object.keys(counts).filter(k=>counts[k]>=4&&!/^w\d|^more/.test(k)).sort((x,y)=>counts[y]-counts[x]).slice(0,2);
+  const base=a<5?["legacy","friend","read","hob","days"]:a<13?["friend","days","sport","hob","read","arcade","campus","gym"]:a<18?["friend","tsneak","hob","sport","days","drive","read","gym","make"]:
+   a<30?[partner(L)?"days":"love","friend","trip","hob",L.dv?.ok?"make":"drive","gym","days","move"]:a<60?["days","trip","hob","gym",partner(L)?"pet":"love","friend","legacy","doc"]:["doc","days","hob","trip","friend","legacy","read","spa"];
+  const first=["ill"].concat(L.s.hea<45?["doc"]:[],news.slice(0,3),often);
+  const l=[...new Set(first.concat(base,["gym","read","make","legacy"]))].filter(k=>keys.includes(k));l.splice(7,0,...one);
+  ACTPICK={id,l};
+ }
+ return [...new Set(pins.concat(ACTPICK.l))].filter(k=>keys.includes(k)).slice(0,Math.max(8,Math.min(12,pins.length)));
+}
+function activitiesLL(L){
+ const body=$("shB"),pins=S.llPins??=[],counts=S.llCounts??={},all=document.createElement("div");
+ all.dataset.fold="acts";all.append(...body.childNodes);
+ all.insertAdjacentHTML("beforeend",'<button id="llOpen" class="llHero"><small>LIVING LEGACIES</small><b>Company, league, family & more →</b></button>');
+ body.innerHTML='<input id="llSearch" type="search" placeholder="Search all activities" aria-label="Search all activities"><div id="llQuick"></div>'+moreHtml("acts","More activities","","");
+ body.querySelector("[data-fold]").replaceWith(all);
  $("llOpen").onclick=()=>legacyDesk();
- const buttons=[...body.querySelectorAll("button.row[data-a]")];
+ const seen=new Set,buttons=[...all.querySelectorAll("button.row[data-a]")];
+ const more=body.querySelector("[data-more]"),keys=buttons.map(b=>b.dataset.a);
  const quick=()=>{
-  const box=$("llQuick");box.replaceChildren();
-  for(const b of buttons.slice().sort((a,b)=>(counts[b.dataset.a]||0)-(counts[a.dataset.a]||0))){
-   const k=b.dataset.a;
-   if(!pins.includes(k)&&(!counts[k]||box.childElementCount>=3))continue;
-   const el=document.createElement("button");el.className="fc";el.textContent=(pins.includes(k)?"★ ":"")+b.querySelector("b").textContent;el.onclick=()=>b.click();box.append(el);
+  const box=$("llQuick"),picks=actPicks(L,keys),news=fresh(L).filter(x=>x[0]==="acts");let found=0;box.replaceChildren();
+  for(const k of picks){
+   const b=buttons.find(b=>b.dataset.a===k),el=b.cloneNode(true),n=news.find(x=>x[2]===k);
+   el.removeAttribute("data-a");el.dataset.q=k;if(n){seen.add(k);L.saw[n[3]]=1;found=1}
+   if(seen.has(k)&&!el.querySelector(".nw"))el.querySelector("b").insertAdjacentHTML("beforeend",' <i class="nw">New</i>');
+   if(pins.includes(k))el.querySelector("b").prepend("★ ");
+   el.onclick=()=>b.click();box.append(el);
   }
+  more.querySelector("em").textContent=new Set(keys.filter(k=>!picks.includes(k))).size;
+  if(found){save();navDots(L)}
+  more.classList.toggle("nd",fresh(L).some(x=>x[0]==="acts"));
  };
  for(const b of buttons){
   const k=b.dataset.a;
@@ -17138,8 +17184,11 @@ function activitiesLL(){
   star.onclick=()=>{if(pins.includes(k))pins.splice(pins.indexOf(k),1);else pins.push(k);star.textContent=pins.includes(k)?"★":"☆";save();quick()};
  }
  quick();
+ const show=()=>{all.hidden=!MORE.acts;if(MORE.acts)bindTabs(L,"acts");more.classList.toggle("nd",fresh(L).some(x=>x[0]==="acts"))};
+ bindMore(show);show();
  $("llSearch").oninput=()=>{
   const q=$("llSearch").value.trim().toLowerCase();
+  $("llQuick").hidden=more.hidden=!!q;all.hidden=!q&&!MORE.acts;
   for(const b of buttons)b.parentElement.hidden=!!q&&!b.textContent.toLowerCase().includes(q);
   body.querySelectorAll("[data-part]").forEach(el=>el.hidden=!q&&el.dataset.part!==TAB.acts);
   body.querySelectorAll(".tabs,h4").forEach(el=>el.hidden=!!q);
@@ -17205,9 +17254,10 @@ function awardEarth(L){
  const book=S.medals??={};
  if((book[L.world]||0)>=rank)return;
  book[L.world]=rank;
+ if(rank<2)return;// everybody turns 18, so that one just goes in your passport
  toast(["","🥉 Bronze","🥈 Silver","🥇 Gold"][rank]+" · "+W(L).name);
  jing("win");
- if(!prefs().quiet&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+ if(rank===3&&!prefs().quiet&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
   for(let i=0;i<28;i++){
    const dot=document.createElement("i");
    dot.style.cssText="position:fixed;z-index:9999;pointer-events:none;top:-12px;width:7px;height:11px;left:"+((i*37)%100)+"%;background:"+["#ff6168","#ffbe42","#28cdb3"][i%3];
