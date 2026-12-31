@@ -1818,6 +1818,7 @@ function poll(s, resolve = false) {
   const effects = campaignEffects(),
     st = stateEffects(s, effects),
     gen = effects.gen,
+    laneFit = gen || g.scenario ? null : laneFactors(st.idx),
     reach = st.isOrigin ? 1 : effects.reach,
     isCaucus = !gen && st.caucusMult === 2,
     roundIdx = !gen && g.rules === 4 ? rounds.findIndex((l) => l.includes(s.code)) : -1,
@@ -1857,7 +1858,7 @@ function poll(s, resolve = false) {
     } else {
       let weights = g.people.map((p, k) =>
         p.active
-          ? p.power *
+          ? p.power * (laneFit?.[k+1] ?? 1) *
             (1 +
               (p.home === s.code ? 0.85 : 0) +
               0.32 * noise(k * 73 + i + s.ev) +
@@ -1866,7 +1867,7 @@ function poll(s, resolve = false) {
           : 0,
       );
       let total = sum(weights, (x) => x),
-        base = 1 / (1 + total);
+        base = (laneFit?.[0] ?? 1) / ((laneFit?.[0] ?? 1) + total);
       // Apply field-office extra votes strictly to the player rather than leaking them to rivals.
       let bn = Math.max(1, Math.round(raw.baseN)),
         ex = Math.round(raw.extra),
@@ -1917,7 +1918,7 @@ function shares(r, live = false) {
         const share = pct(r.v[i] / r.n);
         const rival = live && !general() && i && g.people[i-1];
         const face = rival ? `<button class=pollFace onclick="field()" aria-label="View rivals including ${n}">${portrait(n,rival.age)}</button>` : "";
-        return `<div class="row line${i === 0 ? " selfPoll" : ""}"><span><i class=dot style="background:${palette[i]}"></i>${face}${n}${i === 0 ? ' <small class=youTag>(You)</small>' : ""}</span><b>${share}</b></div>`;
+        return `<div class="row line${i === 0 ? " selfPoll" : ""}"><span><i class=dot style="background:${palette[i]}"></i>${face}${n}${rival && !g.scenario ? `<small class=trailName>${pressName(rival)}</small>` : ""}${i === 0 ? ' <small class=youTag>(You)</small>' : ""}</span><b>${share}</b></div>`;
       }),
     )
   );
@@ -4277,6 +4278,7 @@ function cycle(bonus = 0, skipArchive = false) {
   delete g.insider;
   delete g.sweepTurn;
   g.surveyBook = {};
+  g.analysisLevel = 0;
   g.firstReleases = false;
   g.delegateCounts = null;
   g.season=true

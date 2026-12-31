@@ -12,6 +12,7 @@ const scripts = [
   "cities.js",
   "officials.js",
   "snapshot.js",
+  "intelligence.js",
   "expansion.js",
   "season.js",
   "issues.js",
@@ -189,7 +190,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 36, "Expected 36 versioned assets in index.html");
+  assert.equal(matches.length, 37, "Expected 37 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -2880,6 +2881,35 @@ test("The starter menu offers the same choices as the main menu", () => {
   }
   const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   for (const [, pick] of page.matchAll(/\["(quick|create|settings|help|saves|resume)",/g)) assert.ok(app.includes(`pick === "${pick}"`), pick);
+});
+
+test("Research desk keeps public forecasts separate and samples coherent", () => {
+  const c=loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false,{seed:43}); g.firstReleases=true; g.t=16");
+  assert.equal(c.eval("pollHouses.length"),32);
+  assert.equal(c.eval("localHouse.size"),20);
+  assert.ok(c.eval(`[...localHouse].every(([code,id])=>surveyWave(states[codes.indexOf(code)]).reports[0].firm===id)`));
+  c.eval("var survey=surveyWave(states[codes.indexOf('IA')]).reports[0], cells=crossRows(survey)");
+  assert.ok(c.eval("survey.v.every((x,i)=>x===sum(cells,r=>r.v[i]))"));
+  assert.ok(c.eval("Math.abs(sum(adjustedShares(survey),x=>x)-1)<1e-8"));
+  assert.ok(c.eval("pollCard(survey,true).includes('Adjusted')"));
+  assert.ok(c.eval("houseModel(0,0).estimate!==houseModel(1,0).estimate"));
+  assert.ok(c.eval("var dem=houseModel(0,0).estimate; g.p=1; var rep=houseModel(0,0).estimate; g.p=0; dem===-rep"));
+  assert.ok(c.eval("var u=publicBlend(nationwide().reports), w=colbaltForecast(u); surveyWave(states[0]).internal=survey; g.surveyMode=2; JSON.stringify(w)===JSON.stringify(colbaltForecast(u))"));
+  assert.equal(c.eval("sum(w,x=>x)"),200);
+  c.eval("firmGuide()");
+  assert.ok(c.eval('["AJC","Texas Tribune"].every(x=>dialog.innerHTML.includes(x))'));
+});
+
+test("Research desk upgrades tighten estimates without changing voters", () => {
+  const c=loadGame();
+  c.eval("start(1,0,0,15,0,0,1,1,false,{seed:10}); g.cash=20000; var before=poll(states[0]).q, actual=laneBook().national, err=()=>sum(laneEstimate().map((x,i)=>Math.abs(actual[i]-x)),x=>x)");
+  for(let j=1;j<=4;j++) {
+    assert.ok(c.eval(`var prior=err(); buyAnalyst(${j},-1); err()<prior && Math.abs(sum(laneEstimate(),x=>x)-1)<1e-9`));
+  }
+  assert.equal(c.eval("poll(states[0]).q"),c.eval("before"));
+  assert.equal(c.eval("g.cash"),12250);
+  assert.ok(c.eval("var oldAP=g.ap; pushNickname(0); pushNickname(0); g.ap===oldAP-1 && g.people[0].triedTag"));
 });
 
 if (process.exitCode) {

@@ -606,7 +606,7 @@ function forecasts(i = stateIndex) {
   }
   modal(
     "Polling desk",
-    `${pollingChart()}${matchupPanel()}<hr><h2>State polling</h2><select onchange="forecasts(this.selectedIndex)">${options(
+    `<div class=tools><button onclick="firmGuide()">Pollster report card</button><button onclick="colbaltList()">The Colbalt List</button></div>${pollingChart()}${matchupPanel()}<hr><h2>State polling</h2><select onchange="forecasts(this.selectedIndex)">${options(
       states.map((s) => s.name),
       i,
     )}</select>
@@ -637,7 +637,7 @@ function profiles(tab = 0) {
   const a = totals();
   const fieldHtml = `${general() ? "" : `<p>When rivals quit, they back whoever is winning delegates, shares their politics and has built rapport with them. Their delegates follow at a contested convention.${splitsDelegates() ? ` Statewide delegates, about ${Math.round(fieldRules.statewide * 100)}%, are divided again right away among candidates still running with 15% there. From Super Tuesday on, rivals under ${Math.round(fieldRules.behind * 100)}% of the leader’s delegates quit. Win the most delegates on a night and each rival’s support drops ${Math.round(fieldRules.rally * 100)}%.` : ""}</p>`}
  <div class=options>${join(skillsList.map((n, i) => '<div class="row line">' + n + "<b>" + [40, 60, 80, 95][skill(i)] + "</b></div>"))}</div>
- ${join(g.people.map((p, i) => `<hr>${portrait(p.name,p.age)}<h3>${p.name} · ${p.home}${general() ? "" : " · " + fmt(a[i + 1]) + " delegates"}</h3>${dossier(p)}<p>${p.character} · ${p.job} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}${p.record.length ? " · " + p.record.join(" · ") : ""}</p>${button("Joint appearance · +1 rapport, +" + (p.charm > 70 ? 2 : 1) + " mom · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`;
+ ${join(g.people.map((p, i) => `<hr>${portrait(p.name,p.age)}<h3>${p.name} · ${p.home}${general() ? "" : " · " + fmt(a[i + 1]) + " delegates"}</h3><small>On the trail · ${pressName(p)}</small>${dossier(p)}<p>${p.character} · ${p.job} · Age ${p.age} · ${ideologies[g.p][p.ideology]} · ${issues[p.signature][0]}</p><p>Charisma ${p.charm} · Trust ${p.trust} · Ambition ${p.ambition}/10 · Rapport ${p.relation}</p><p>${p.active ? "Campaigning in " + (p.target || p.home) : p.endorse != null ? "Backs " + (p.endorse ? g.people[p.endorse - 1].name : g.name) : "Undeclared"}${p.record.length ? " · " + p.record.join(" · ") : ""}</p>${button("Joint appearance · +1 rapport, +" + (p.charm > 70 ? 2 : 1) + " mom · 1 action", "networkMove(" + i + ",1)", g.done || g.watch || !g.ap)} ${button("Challenge record · 1 action", "networkMove(" + i + ",-1)", g.done || g.watch || !g.ap || general() || !p.active)}`))}`;
   const wireHtml =
     join(
       g.news
@@ -778,6 +778,9 @@ function moreTools() {
       : "",
   ].join("");
   const pollsItems = [
+    !general() && !g.scenario ? hqItem("Race overview","Party lanes & internal analytics","raceDesk()") : "",
+    hqItem("The Colbalt List","Ian’s public forecast","colbaltList()"),
+    hqItem("Pollster report card","32 simulated grades & house leans","firmGuide()"),
     hqItem(
       general() ? "Polls & forecast" : "Polls & electability",
       "State surveys, trend lines & November matchups",
@@ -1270,14 +1273,6 @@ function campaignCalendar() {
   };
 }
 
-const surveyFirms = [
-  "NYT/Siena",
-  "Quinnipiac",
-  "Emerson College",
-  "Marist",
-  "CNN/SSRS",
-  "YouGov",
-];
 function launchWindow() {
   return g.t === 0 && !g.firstReleases;
 }
@@ -1305,7 +1300,7 @@ function nationwide() {
       sampleSurvey(
         { v, n, q: v[0] / n },
         launchWindow() ? 53 : 52,
-        (g.t + j) % 6,
+        (g.t * 3 + j + (launchWindow() ? 9 : 0)) % 12,
         1200 + j * 300,
       ),
     );
@@ -1347,32 +1342,32 @@ function surveyWave(s, baseline) {
     const raw = baseline || poll(s),
       i = codes.indexOf(s.code);
     wave.reports = Array.from({ length: count }, (_, j) => {
-      const firm = (i + g.t * 3 + j) % surveyFirms.length;
-      return sampleSurvey(raw, i, firm, Math.round([805, 967, 720, 1040, 850, 1200][firm] * (fall?.size ?? 1)));
+      const firm = j===0 && localHouse.has(s.code) ? localHouse.get(s.code) : (i + g.t * 3 + j) % 12;
+      const size = 720 + (firm * 137 + g.t * 37 + i * 19) % 490;
+      return sampleSurvey(raw, i, firm, Math.round(size * (fall?.size ?? 1)));
     });
   }
   return wave;
 }
 function sampleSurvey(raw, i, firm, n) {
   const seed = 100003 * i + g.t * 9173 + firm * 1949;
-  const bias =
-    firm < 0 ? 0 : [-0.006, 0.005, 0.009, -0.004, -0.002, 0.003][firm];
+  const model = firm < 0 ? null : houseModel(i, firm);
+  const shares = raw.v.map(x=>x/raw.n);
+  const target = model ? shiftSurvey(shares,model.a,model.b,model.actual,!general()) : shares;
   const v = raw.v.map(() => 0);
   for (let k = 0; k < n; k++) {
-    let u = noise(seed + k) + 0.5;
-    const target = clamp(raw.q + bias, 0.001, 0.999);
-    let draw =
-      (u < target
-        ? (u * raw.q) / target
-        : raw.q + ((u - target) * (1 - raw.q)) / (1 - target)) * raw.n;
-    let j = 0;
-    while (j < v.length - 1 && draw >= raw.v[j]) draw -= raw.v[j++];
+    let draw = noise(seed+k)+0.5, j = 0;
+    while (j < v.length - 1 && draw >= target[j]) draw -= target[j++];
     v[j]++;
   }
   return {
     v,
     n,
     firm,
+    side: model?.a ?? (general() && g.role===3 ? 2 : 0),
+    effect: model?.estimate,
+    primary: !general(),
+    cellSeed: seed + 701923,
     date: launchWindow() ? "Launch" : dates[g.t],
     q: v[0] / n,
   };
@@ -1463,11 +1458,9 @@ function pollOrder(i) {
 }
 function surveyList(i, r) {
   const us = nationwide();
-  function line(a) {
-    return `<div class="row line"><div><b>${a.firm < 0 ? "Private · Campaign research" : surveyFirms[a.firm]}</b><p>${a.date} · n=${fmt(a.n)} · ±${(98 / Math.sqrt(a.n)).toFixed(1)} pts${r.used?.includes(a) ? " · In map" : ""}</p></div><b>${pct(a.q)}</b></div>`;
-  }
+  const line = a => pollCard(a,r.used?.includes(a));
   const national = us
-    ? `<h3>National polling · ${pct(us.q)}</h3><p>Simulated surveys of voters in remaining contests. All releases are fictional.</p>${us.reports.map(line).join("")}<hr>`
+    ? `<h3>National polling · ${pct(us.q)}</h3><p>Simulated releases, grades and biases. Map uses raw samples. Expand for adjusted results and crosstabs.</p>${us.reports.map(line).join("")}<hr>`
     : "";
   if (!r.used)
     return (
@@ -2211,7 +2204,7 @@ function openingBrief(extra = "") {
   modal(
     "You’re running for president.",
     `<div class=invitation><small>${g.announcement}</small>${launchNote()}</div>${extra}
-    <p>${goal} You have <b>${money(g.cash)}</b> and <b>${g.ap} moves</b> this turn.</p>
+    ${laneSummary()}<p>${goal} You have <b>${money(g.cash)}</b> and <b>${g.ap} moves</b> this turn.</p>
     <button class=gold onclick="dialog.close()">Enter Campaign HQ →</button>`,
   );
   dialog.onclose = () => {
