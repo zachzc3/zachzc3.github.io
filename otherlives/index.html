@@ -2384,6 +2384,8 @@ function pickFresh(L,list,key){// one of the list, leaning well away from what's
   meet(L,key(list[i]));return list[i];
 }
 const pickStory=(L,o)=>pickFresh(L,o,e=>"st:"+(Array.isArray(e)?e[0]:e));// the next scene of a longer story: [id, ...] or just the id
+// Small sets of scenes get used up over a long life, however far the picking leans. So each one is settled once: it's in this life, or it's sitting this one out.
+const inLife=(L,e)=>(L.inn??={})[e]??=ch(freshW(L,"st:"+e))?1:0;
 const nOf=(n,one,many)=>n+" "+(n===1?one:many||one+"s");
 const ch=p=>Math.random()<p;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,Math.round(v)));
@@ -6789,6 +6791,7 @@ function nbHome(L){// make sure that the right people are next door, and say so 
 }
 const nbFeud=L=>{const f=nbO(L).fe;return f&&nbs(L).find(r=>r.id===f.id)||null;},lowNow=L=>L.s.hap<36||L.grief>0;
 const calm=L=>nbs(L).filter(r=>r!==nbFeud(L)),byHab=(L,re)=>calm(L).find(r=>re.test(r.nk));
+const NB_OWED=/^nb_(curt|peace|line|new)$/;// these answer something that's already happened, so they always come
 const NBEV={// once a life: who it's about, if it can happen
   nb_ball:L=>L.age>=6&&L.age<=12&&nbs(L).sort((a,b)=>b.age-a.age)[0],
   nb_new:L=>L.age>=18&&nbO(L).nw>=L.age-1&&nbs(L).find(r=>r.nba>=L.age-1),
@@ -6869,7 +6872,7 @@ function nbStory(L,q){
   nbHome(L);if(L.jail||L.age<6)return;const O=nbO(L),f=O.fe;
   if(f&&!nbFeud(L)){const d=L.rel.find(r=>r.id===f.id&&!r.alive);O.fe=null;if(d)lg(L,"The "+hedge(L)+"'s all yours now. You cut it back, in the spring, and then you did "+first(d.name)+"'s side as well.");}
   nbs(L).forEach(r=>{if(r===nbFeud(L)){add(L,"hap",-1);return;}if(r.close<48)r.close=clamp(r.close+rr(0,4));if(L.age-r.nba>=20&&r.close>=50)prize(L,"s_nbtwenty");});
-  if(q.length)return;const o=Object.keys(NBEV).filter(e=>!L.seen[e]).map(e=>[e,NBEV[e](L)]).filter(x=>x[1]);
+  if(q.length)return;const o=Object.keys(NBEV).filter(e=>!L.seen[e]&&(NB_OWED.test(e)||inLife(L,e))).map(e=>[e,NBEV[e](L)]).filter(x=>x[1]);
   const now=["nb_curt","nb_peace","nb_line","nb_new"].map(e=>o.find(x=>x[0]===e)).find(Boolean);if(o.length&&ch(now?0.45:0.2)){const [e,r]=now||pickStory(L,o);L.seen[e]=1;O.who=r.id;q.push(nbEv(L,e));}
 }
 function nbHtml(L,r,m){
