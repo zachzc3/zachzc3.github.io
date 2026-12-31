@@ -215,7 +215,7 @@ addEventListener('error', e => { const t = document.getElementById('lt'); if (t 
 addEventListener('unhandledrejection', e => { const t = document.getElementById('lt'); if (t && document.getElementById('load')) t.textContent = 'This browser could not draw the 3D map (' + ((e.reason && e.reason.message) || e.reason || 'unknown error') + '). Try Chrome, Edge or Safari with hardware acceleration on.'; });
 </script>
 <script src="google-key.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/examples/jsm/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","postprocessing":"./vendor/postprocessing-stub.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
@@ -225,10 +225,12 @@ import { EffectComposer } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examp
 import { RenderPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/SMAAPass.js';
+import { N8AOPass } from './vendor/N8AO.js';
 import {
   makeGrassTextures, makeConcreteTextures, makeAsphaltTextures, makeBarkTextures,
   makeGoldDomeTextures, makeSlateRoofTextures, makeWoodSlatTexture,
-  makeCloudDome, makeTreeGeometries, applyTreeSeasonColors, makeFallenLeaves
+  makeCloudDome, makeTreeGeometries, applyTreeSeasonColors, makeFallenLeaves, makeLeafTexture
 } from './textures.js';
 import { buildLandmarksAndProps } from './landmarks.js';
 import { createExplorer } from './explore.js';
@@ -258,7 +260,9 @@ async function load() {
   return JSON.parse(new TextDecoder().decode(buf));
 }
 
+const roofsP = fetch('roofs.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}));
 const D = await load();
+const ROOFS = await roofsP; // hipped roofs from footprint straight skeletons (scripts/build-roofs.mjs)
 
 // ---------- renderer / scene / subtle golden-hour bloom composer
 const stage = $('stage');
@@ -276,18 +280,36 @@ controls.maxPolarAngle = Math.PI * 0.485; controls.minDistance = 12; controls.ma
 controls.screenSpacePanning = false;
 const W = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
 
-let composer = null, bloomPass = null;
+let composer = null, bloomPass = null, aoPass = null, smaaPass = null;
+const lowPower = matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4;
 try {
-  const rt = new THREE.WebGLRenderTarget(1, 1, {
-    type: THREE.HalfFloatType,
-    samples: renderer.capabilities.isWebGL2 ? 4 : 0,
-  });
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
+  // Ambient occlusion: soft contact shadows where walls meet the ground, under eaves and trees
+  aoPass = new N8AOPass(scene, camera, 1, 1);
+  Object.assign(aoPass.configuration, {
+    logarithmicDepthBuffer: true, gammaCorrection: false, // OutputPass does the sRGB encode
+    aoRadius: 4.0, distanceFalloff: 1.2, intensity: 2.6,
+    aoSamples: lowPower ? 8 : 16, denoiseSamples: lowPower ? 4 : 8, halfRes: lowPower,
+  });
+  composer.addPass(aoPass);
   bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.55, 0.88);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
-} catch (e) { composer = null; bloomPass = null; }
+  smaaPass = new SMAAPass(1, 1);
+  composer.addPass(smaaPass);
+} catch (e) {
+  console.warn('Ambient occlusion unavailable, using the plain renderer', e);
+  aoPass = smaaPass = null;
+  try {
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+    composer = new EffectComposer(renderer, rt);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.55, 0.88);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+  } catch (e2) { composer = null; bloomPass = null; }
+}
 
 const hemi = new THREE.HemisphereLight(0xdfeaff, 0x5d6746, 1.15); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2.6); scene.add(sun); scene.add(sun.target);
@@ -448,6 +470,40 @@ if (STAD && STAD.hl && STAD.hl[0]) {
   STAD.o = out; STAD.hl = [wallIn]; STAD.h = 21; STAD.s = 'est';
   stadRings = { out: wallIn, inner, cx, cy };
 }
+// Hipped roof from a precomputed straight skeleton: t (inset distance) becomes height via the pitch.
+// Wide buildings get a gentler pitch so roofs never tower; houses sit a little flatter than halls.
+const NEAR_WALLS = [0xebe7dd, 0xdcd4c4, 0xcfc8b8, 0xbfc4c6, 0xe0d5bc, 0xa9826b, 0xd6cfc0, 0x9fa9ad];
+const HOUSE_ROOFS = [0x55514d, 0x675b52, 0x4b5056, 0x6f6558, 0x3c4045, 0x5f5a55];
+const hashI = i => ((i * 2654435761) >>> 0) / 4294967296;
+const triPts = [];
+function roofGeometry(b, r, color) {
+  const v = r.v; let maxT = 0;
+  for (let k = 2; k < v.length; k += 3) if (v[k] > maxT) maxT = v[k];
+  if (maxT < 0.3) return null;
+  const tanP = Math.min(b.c === 'near' ? 0.78 : 1.0, Math.max(0.38, 6.5 / maxT));
+  const pos = [];
+  const P = k => [v[k * 3], b.h + v[k * 3 + 2] * tanP, -v[k * 3 + 1]];
+  for (const f of r.f) {
+    if (f.length < 3) continue;
+    triPts.length = 0; for (const k of f) triPts.push(new THREE.Vector2(v[k * 3], v[k * 3 + 1]));
+    let tris; try { tris = THREE.ShapeUtils.triangulateShape(triPts, []); } catch (e) { continue; }
+    for (const [a, bb, c] of tris) {
+      let A = P(f[a]), Bv = P(f[bb]), Cv = P(f[c]);
+      // keep every triangle facing up
+      const ux = Bv[0] - A[0], uz = Bv[2] - A[2], wx = Cv[0] - A[0], wz = Cv[2] - A[2];
+      if (uz * wx - ux * wz < 0) [Bv, Cv] = [Cv, Bv];
+      pos.push(...A, ...Bv, ...Cv);
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  const col = new Float32Array(pos.length);
+  for (let k = 0; k < col.length; k += 3) { col[k] = color.r; col[k + 1] = color.g; col[k + 2] = color.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
 const bGeoms = [], ranges = [];
 let vcount = 0;
 for (let i = 0; i < B.length; i++) {
@@ -462,8 +518,21 @@ for (let i = 0; i < B.length; i++) {
     g = g.index ? g.toNonIndexed() : g;
     g.deleteAttribute('uv');
     const [wc, rc] = PAL[b.c] || PAL.other;
-    wallC.set(b.con ? 0xb7b1a5 : wc); roofC.set(b.con ? 0x9d978b : rc);
+    const yr = b.yr || 0, jit = hashI(i + 7);
+    if (b.c === 'near') wallC.set(NEAR_WALLS[Math.floor(hashI(i) * NEAR_WALLS.length)]);
+    else if (yr && yr < 1925 && b.c !== 'fut') wallC.set(0xe8d29c); // cream-yellow "Notre Dame brick"
+    else if (yr >= 1955 && yr <= 1992) wallC.set(0xd3c8b2); // mid-century tan brick and precast
+    else wallC.set(wc);
+    if (b.c !== 'fut') wallC.multiplyScalar(0.95 + jit * 0.1);
+    roofC.set(rc);
+    if (b.con) { wallC.set(0xb7b1a5); roofC.set(0x9d978b); }
     colorize(g, wallC, roofC, b.m, b.m + body);
+    const rf = !dome && !b.con && ROOFS[b.id];
+    if (rf) {
+      roofC.set(b.c === 'near' ? HOUSE_ROOFS[Math.floor(hashI(i + 3) * HOUSE_ROOFS.length)] : 0x5a636c).multiplyScalar(0.92 + jit * 0.16);
+      const rg = roofGeometry(b, rf, roofC);
+      if (rg) { g = mergeGeometries([g, rg]); b._roof = true; }
+    }
     if (dome) {
       const xs = b.o.map(p => p[0]), ys = b.o.map(p => p[1]);
       const rx = (Math.max(...xs) - Math.min(...xs)) / 2, ry = (Math.max(...ys) - Math.min(...ys)) / 2;
@@ -516,6 +585,13 @@ function patchBuild(mat, full) {
       float brick = vn(vec2(uu * 4.2, vWP.y * 9.5)) * 0.55 + vn(vec2(uu * 0.65, vWP.y * 0.85)) * 0.45;
       diffuseColor.rgb *= mix(1.0, 0.89 + brick * 0.2, wall) * groundAO;
       diffuseColor.rgb *= mix(1.0, 0.92 + 0.14 * vn(vWP.xz * 0.7), 1.0 - wall);
+      // Pitched roofs: staggered slate courses with per-tile tone, fading out where they'd alias
+      float slope = step(0.3, nn.y) * (1.0 - step(0.97, nn.y));
+      float row = vWP.y / 0.30; float rowI = floor(row);
+      float tileT = h21(vec2(floor(uu / 0.5 + rowI * 0.5), rowI) + vInfo.w * 31.0);
+      float aaR = clamp(1.6 - fwidth(row) * 2.2, 0.0, 1.0);
+      float course = mix(0.93, 0.80 + 0.2 * smoothstep(0.0, 0.16, fract(row)), aaR);
+      diffuseColor.rgb *= mix(1.0, course * (0.9 + 0.2 * mix(0.5, tileT, aaR)), slope);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.91, 0.83), clamp(sill * 0.65 + cornice * 0.5, 0.0, 0.75));
       vec3 glass = fl > 1.5 && fl < 2.5 ? vec3(0.42, 0.58, 0.72) : vec3(0.11, 0.16, 0.22);
       diffuseColor.rgb = mix(diffuseColor.rgb, glass, (win - mullion * 0.7) * 0.92);
@@ -661,9 +737,14 @@ const treePts = D.trees.map(t => [t[0], t[1], 1, 0]);
 const { trunkGeo, decidGeo, conifGeo } = makeTreeGeometries();
 const decid = treePts.filter(t => !t[3]), conif = treePts.filter(t => t[3]);
 const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, flatShading: true });
+const leafTex = makeLeafTexture();
+const cardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, map: leafTex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.82 });
+cardMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/normal \*= faceDirection;/g, '')); };
+const cardDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: 0.42, side: THREE.DoubleSide });
 const barkMat = new THREE.MeshStandardMaterial({ color: 0x735c48, map: barkTex.map, bumpMap: barkTex.bumpMap, bumpScale: 0.12, roughness: 0.96 });
 const trunks = new THREE.InstancedMesh(trunkGeo, barkMat, treePts.length);
-const crowns = new THREE.InstancedMesh(decidGeo, leafMat, decid.length);
+const crowns = new THREE.InstancedMesh(decidGeo, cardMat, decid.length);
+crowns.customDepthMaterial = cardDepth;
 const cones = new THREE.InstancedMesh(conifGeo, leafMat, conif.length);
 {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -1433,6 +1514,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 const hot = window.claude?.hot;
+if (new URLSearchParams(location.search).has('debug')) window.__nd = { camera, controls, scene, aoPass, look(c, t) { camera.position.fromArray(c); controls.target.fromArray(t); controls.update(); dirty = true; } };
 if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 $('load').remove();
 requestAnimationFrame(frame);

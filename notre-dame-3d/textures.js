@@ -345,6 +345,32 @@ function addVertexColorAO(geo, yMin, yMax) {
   return geo;
 }
 
+// Leaf cluster with transparent gaps: light grey leaves so each tree's season colour tints them.
+// The centre is solid on purpose (crown cores sample it).
+export function makeLeafTexture() {
+  const rnd = seeded(5150);
+  const tex = makeCanvasTex(256, 256, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.2);
+    g.addColorStop(0, '#c9c9c9'); g.addColorStop(1, 'rgba(190,190,190,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(w / 2, h / 2, w * 0.2, 0, Math.PI * 2); c.fill();
+    for (let i = 0; i < 520; i++) {
+      const a = rnd() * Math.PI * 2, rr = Math.pow(rnd(), 0.62) * w * 0.47;
+      const x = w / 2 + Math.cos(a) * rr, y = h / 2 + Math.sin(a) * rr;
+      const L = 7 + rnd() * 7, W = L * (0.42 + rnd() * 0.2);
+      const v = Math.round(168 + rnd() * 87);
+      c.save(); c.translate(x, y); c.rotate(rnd() * Math.PI * 2);
+      c.fillStyle = `rgb(${v},${v},${Math.round(v * 0.94)})`;
+      c.beginPath(); c.ellipse(0, 0, L, W, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = `rgba(90,90,80,0.35)`; c.lineWidth = 0.8;
+      c.beginPath(); c.moveTo(-L, 0); c.lineTo(L, 0); c.stroke();
+      c.restore();
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
 export function makeTreeGeometries() {
   // Branching trunk with 4 upward limbs
   const tParts = [];
@@ -367,7 +393,9 @@ export function makeTreeGeometries() {
   }
   const trunkGeo = mergeGeometries(tParts);
 
-  // Rich organic multi-cluster deciduous crown
+  // Deciduous crown: each lobe is a small dark core (so you can't see through the middle)
+  // wrapped in leaf cards cut out by the leaf texture. Normals point away from the crown centre,
+  // so the whole crown lights like one soft volume instead of flat cards.
   const lobes = [
     [0.0, 9.2, 0.0, 4.0, 1.05],
     [2.3, 7.6, 1.2, 3.0, 0.92],
@@ -378,14 +406,38 @@ export function makeTreeGeometries() {
     [2.6, 9.5, -0.5, 2.1, 0.88],
     [-2.4, 9.7, 0.7, 2.2, 0.9],
   ];
-  const dParts = lobes.map(([x, y, z, r, sy]) => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
-    g.scale(1.06, sy, 0.98);
-    g.translate(x, y, z);
-    const ni = g.toNonIndexed();
-    if (ni.attributes.uv) ni.deleteAttribute('uv');
-    return ni;
-  });
+  const rnd = seeded(7717);
+  const C = new THREE.Vector3(0, 9.0, 0);
+  const sphereNormals = (g, k) => {
+    const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(), fn = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.set(p.getX(i), p.getY(i), p.getZ(i)).sub(C).normalize();
+      fn.set(n.getX(i), n.getY(i), n.getZ(i));
+      v.lerp(fn, 1 - k).normalize();
+      n.setXYZ(i, v.x, v.y, v.z);
+    }
+  };
+  const dParts = [];
+  for (const [x, y, z, r, sy] of lobes) {
+    const core = new THREE.IcosahedronGeometry(r * 0.66, 0);
+    core.scale(1.0, sy, 1.0); core.translate(x, y, z);
+    const ci = core.toNonIndexed();
+    const cuv = new Float32Array(ci.attributes.position.count * 2).fill(0.5); // centre of the leaf texture is solid
+    ci.setAttribute('uv', new THREE.BufferAttribute(cuv, 2));
+    sphereNormals(ci, 0.6);
+    dParts.push(ci);
+    for (let k = 0; k < 7; k++) {
+      const s = r * (1.55 + rnd() * 0.5);
+      const card = new THREE.PlaneGeometry(s, s * sy);
+      card.rotateX((rnd() - 0.5) * 1.4);
+      card.rotateY(rnd() * Math.PI);
+      card.rotateZ((rnd() - 0.5) * 0.6);
+      card.translate(x + (rnd() - 0.5) * r * 0.9, y + (rnd() - 0.5) * r * 0.7, z + (rnd() - 0.5) * r * 0.9);
+      const ni = card.toNonIndexed();
+      sphereNormals(ni, 0.85);
+      dParts.push(ni);
+    }
+  }
   const decidGeo = addVertexColorAO(mergeGeometries(dParts), 4.8, 14.0);
 
   // 4-tier evergreen pine/spruce
