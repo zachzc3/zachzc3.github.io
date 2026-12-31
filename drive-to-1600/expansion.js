@@ -2717,24 +2717,26 @@ function careerBox() {
     });
   return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][1]}). You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), careerPath, moneyChoice, launchPlan().savings))}${presidentPaths()}`;
 }
-// Real careers before each president's first win: [job, years, first year].
+// Real careers before a run for president: [job, years, first year]. Eight candidates who never won, then presidents.
+// Only people who have died, and never a made-up face for them. Selected roles, not full résumés.
 const presidents = [
-  [null, "Mitt Romney", 2012, [[9,15,1984],[0,4,2003]]],
-  [null, "Bernie Sanders", 2016, [[5,8,1981],[4,16,1991],[1,9,2007]]],
   [null, "John McCain", 2008, [[4,4,1983],[1,21,1987]]],
-  [null, "Al Gore", 2000, [[4,8,1977],[1,8,1985],[7,7,1993]]],
-  [null, "Nikki Haley", 2024, [[8,6,2005],[0,6,2011],[6,2,2017]]],
-  [null, "Pete Buttigieg", 2020, [[5,8,2012]]],
-  ["senator", "Hillary Clinton", 2016, [[1,8,2001],[6,4,2009]]],
-  ["business", "Ross Perot", 1992, [[9,30,1962]]],
-  ["legislator", "Abraham Lincoln", 1860, [[8, 8, 1834], [4, 2, 1847]]],
-  ["john-f-kennedy", "John F. Kennedy", 1960, [[4, 6, 1947], [1, 7, 1953]]],
-  ["vice-president", "Richard Nixon", 1968, [[4, 3, 1947], [1, 3, 1950], [7, 8, 1953]]],
-  ["jimmy-carter", "Jimmy Carter", 1976, [[8, 4, 1963], [0, 4, 1971]]],
-  ["governor", "George W. Bush", 2000, [[9, 17, 1977], [0, 5, 1995]]],
-  ["new-hope", "Barack Obama", 2008, [[3, 3, 1985], [8, 7, 1997], [1, 3, 2005]]],
-  ["outsider", "Donald Trump", 2016, [[9, 45, 1971]]],
-  ["old-guard", "Joe Biden", 2020, [[1, 36, 1973], [7, 8, 2009]]],
+  [null, "Hubert Humphrey", 1968, [[5,3,1945],[1,16,1949],[7,3,1965]]],
+  [null, "Bob Dole", 1996, [[8,2,1951],[4,8,1961],[1,27,1969]]],
+  [null, "Shirley Chisholm", 1972, [[8,4,1965],[4,3,1969]]],
+  [null, "Nelson Rockefeller", 1968, [[0,9,1959]]],
+  [null, "George McGovern", 1972, [[4,4,1957],[1,9,1963]]],
+  [null, "Barry Goldwater", 1964, [[1,11,1953]]],
+  [null, "Ross Perot", 1992, [[9,30,1962]]],
+  [null, "Abraham Lincoln", 1860, [[8,8,1834],[4,2,1847]]],
+  [null, "Herbert Hoover", 1928, [[6,7,1921]]],
+  [null, "Franklin D. Roosevelt", 1932, [[8,2,1911],[0,3,1929]]],
+  [null, "Dwight D. Eisenhower", 1952, [[2,11,1941]]],
+  [null, "John F. Kennedy", 1960, [[4,6,1947],[1,7,1953]]],
+  [null, "Richard Nixon", 1968, [[4,3,1947],[1,3,1950],[7,8,1953]]],
+  [null, "Jimmy Carter", 1976, [[8,4,1963],[0,4,1971]]],
+  [null, "Ronald Reagan", 1980, [[0,8,1967]]],
+  [null, "George H. W. Bush", 1988, [[4,4,1967],[7,7,1981]]],
 ];
 // Closed until the player opens it.
 let pathsOpen = null;
@@ -2746,14 +2748,27 @@ function pathGroup(from, to = presidents.length) {
     presidents.slice(from, to).map(([photo, name, won, path], k) => {
       const i = from + k;
       const range = careerRange(path, won);
-      return `<div class=president>${portrait(name)}<div><b>${name}</b></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
+      return `<div class=president><div style="grid-column:1/-1"><b>${name}</b><small>${won} run</small></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
     }),
   )}</div>`;
 }
 function borrowPath(i) {
   const [, name, won, path] = presidents[i],
     move = runYear() - won;
-  careerPath = path.map(([job, years, start]) => [job, years, start + move]);
+  // Real careers rarely start on the game's election years, so move each job to the nearest term, keeping the gaps.
+  let next = runYear();
+  careerPath = path
+    .slice()
+    .reverse()
+    .map(([job, years, start]) => {
+      const term = termYears(job), step = job === 7 ? 4 : term && job !== 5 ? 2 : 1;
+      if (term) years = Math.min(careerJobs[job][4], Math.max(1, Math.round(years / term)) * term);
+      let from = Math.min(start + move, next - years);
+      from -= from % step;
+      next = from;
+      return [job, years, from];
+    })
+    .reverse();
   pathsOpen = null;
   previewCandidate();
   $("#careerNote").textContent =
@@ -3155,12 +3170,12 @@ function chosenCity() {
 }
 function pathHistory() {
   return `<aside class=pathHistory><b>How presidents got there</b>
-    <p>Of the 21 people who first became U.S. president from 1901 through 2025, <b>8 had been state governors</b> and <b>7 had served in the U.S. Senate</b>.</p>
+    <p>Of the 16 people who first became U.S. president from 1901 through 1989, <b>6 had been state governors</b> and <b>5 had served in the U.S. Senate</b>.</p>
     <p>Calvin Coolidge started in local politics. After serving as mayor of Northampton, he went on to the Massachusetts Senate, lieutenant governor, governor and vice president.</p>
     <details><summary>Who’s counted? See sources</summary>
     <p>Each person counts once, including presidents who took office by succession. Only earlier service counts.</p>
-    <p><b>State governors</b> · Theodore Roosevelt, Woodrow Wilson, Calvin Coolidge, Franklin Roosevelt, Jimmy Carter, Ronald Reagan, Bill Clinton and George W. Bush.</p>
-    <p><b>U.S. senators</b> · Warren Harding, Harry Truman, John Kennedy, Lyndon Johnson, Richard Nixon, Barack Obama and Joe Biden.</p>
+    <p><b>State governors</b> · Theodore Roosevelt, Woodrow Wilson, Calvin Coolidge, Franklin Roosevelt, Jimmy Carter and Ronald Reagan.</p>
+    <p><b>U.S. senators</b> · Warren Harding, Harry Truman, John Kennedy, Lyndon Johnson and Richard Nixon.</p>
     <a href="https://www.senate.gov/senators/SenatorsWhoBecamePresident.htm" target="_blank" rel="noopener">U.S. Senate</a> ·
     <a href="https://millercenter.org/president" target="_blank" rel="noopener">Miller Center presidential biographies</a> ·
     <a href="https://millercenter.org/president/coolidge/life-before-the-presidency" target="_blank" rel="noopener">Coolidge’s career</a></details></aside>`;

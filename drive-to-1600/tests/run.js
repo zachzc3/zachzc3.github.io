@@ -3153,6 +3153,25 @@ test("Officeholders, candidates and polling firms are all made up", () => {
   assert.ok(!c.eval("dialog.innerHTML").includes("wikipedia"));
 });
 
+test("Menu photos and career examples show no living politicians, and the desktop build leaves out retired photos", () => {
+  const c = loadGame(), living = /Obama|Clinton|Trump|Biden|George W\. Bush|Yang|Tim Scott|Buttigieg|Hurd|Ernst|Romney|Sanders|Gore|Haley/;
+  const shown = JSON.parse(c.eval("JSON.stringify(catalog)")), paths = JSON.parse(c.eval("JSON.stringify(presidents)"));
+  assert.equal(shown.length, 38);
+  assert.equal(new Set(shown.map((x) => x[0])).size, 38);
+  for (const x of shown) {
+    assert.ok(!living.test(x[2]) && fs.existsSync(path.join(root, x[0])), x[2]);
+    assert.ok(/^https:/.test(x[6]) && !/undefined/.test(c.eval(`photoByline(catalog.find((a) => a[0] === "${x[0]}"))`)));
+  }
+  assert.ok(!living.test(paths.map((x) => x[1]).join()) && !living.test(c.eval("pathHistory()")));
+  for (const [, name, year, jobs] of paths) for (const [, years, start] of jobs) assert.ok(start + years <= year, name);
+  const filter = require("../desktop-app/package.json").build.extraResources[0].filter;
+  const used = shown.map((x) => x[0]).concat(["bain12.webp", "bain1.webp", "bain8.webp", "og.jpg"]);
+  for (const f of fs.readdirSync(root).filter((x) => /\.(webp|jpg)$/.test(x))) {
+    const left = filter.includes("!" + f) || (f.startsWith("card-") && filter.includes("!card-*.webp"));
+    assert.equal(left, !used.includes(f), f);
+  }
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {

@@ -4414,42 +4414,6 @@ const lines = [
 ];
 const archives = [
   [
-    "barack-obama.webp",
-    "2012",
-    "Barack Obama delivers the State of the Union",
-    "Washington, D.C.",
-    50,
-    34,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p012412ps-0716.jpg",
-  ],
-  [
-    "bill-clinton.webp",
-    "1993\u20132001",
-    "Bill Clinton",
-    "42nd president",
-    49,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Bill_Clinton.jpg",
-  ],
-  [
-    "donald-trump.webp",
-    "2017\u201321 & 2025\u2013",
-    "Donald Trump",
-    "45th & 47th president",
-    50,
-    9,
-    "https://commons.wikimedia.org/wiki/File:Official_Presidential_Portrait_of_President_Donald_J._Trump_%282025%29.jpg",
-  ],
-  [
-    "joe-biden.webp",
-    "2021\u201325",
-    "Joe Biden speaks at the White House",
-    "46th president",
-    52,
-    30,
-    "https://bidenwhitehouse.archives.gov/wp-content/uploads/2025/01/Hero-Photo-30001.jpg",
-  ],
-  [
     "john-f-kennedy.webp",
     "1961\u201363",
     "John F. Kennedy",
@@ -4484,15 +4448,6 @@ const archives = [
     54,
     9,
     "https://commons.wikimedia.org/wiki/File:FDR-1944-Campaign-Portrait_%283x4_retouched%2C_cropped%29.jpg",
-  ],
-  [
-    "george-w-bush.webp",
-    "2001\u201309",
-    "George W. Bush",
-    "43rd president",
-    50,
-    9,
-    "https://commons.wikimedia.org/wiki/File:George-W-Bush.jpeg",
   ],
   [
     "jimmy-carter.webp",
@@ -4576,22 +4531,13 @@ const archives = [
     "https://commons.wikimedia.org/wiki/File:President_Calvin_Coolidge%2C_1924_portrait_photograph_%283x4_cropped_2%29.jpeg",
   ],
 ];
+// Menu photos. Nobody living is pictured by name: only past campaigns, crowds and people who have died.
 const trailScenes = [
   ["bain1.webp", "1912", "Speaker's stand, Convention Hall, Baltimore", "Baltimore, Maryland", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690524/", "Bain News Service \u00b7 Library of Congress"],
   ["bain7.webp", "1912", "Chicago police at convention", "Chicago, Illinois", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690543/", "Bain News Service \u00b7 Library of Congress"],
   ["bain8.webp", "1912", "Convention in session, Chicago", "Chicago, Illinois", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690544/", "Bain News Service \u00b7 Library of Congress"],
   ["bain12.webp", "1912", "Crowd in front of Convention Hall, Baltimore, Md.", "Baltimore, Maryland", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690555/", "Bain News Service \u00b7 Library of Congress"],
   ["bain16.webp", "1912", "Entrance Dem. Convention - Baltimore, Md.", "Baltimore, Maryland", 50, 48, "https://www.loc.gov/pictures/collection/ggbain/item/2014690564/", "Bain News Service \u00b7 Library of Congress"],
-  [
-    "turkey-leg.webp",
-    "2019",
-    "Andrew Yang takes on a turkey leg at the Iowa State Fair",
-    "Des Moines, Iowa",
-    44,
-    22,
-    "https://www.flickr.com/photos/gageskidmore/48540358281/",
-    "Gage Skidmore",
-  ],
   [
     "pierce.webp",
     "1984",
@@ -4601,26 +4547,6 @@ const trailScenes = [
     40,
     "https://www.reaganlibrary.gov/sites/default/files/2025-09/40-whpo-c25845-22.jpg",
     "Ronald Reagan Presidential Library \u00b7 C25845-22",
-  ],
-  [
-    "football.webp",
-    "2023",
-    "Tim Scott plays catch with fairgoers",
-    "Des Moines, Iowa",
-    62,
-    43,
-    "https://www.flickr.com/photos/gageskidmore/53130758194/",
-    "Gage Skidmore",
-  ],
-  [
-    "hot-dog.webp",
-    "2011",
-    "Barack Obama joins Mayor Michael Bell for lunch at Rudy\u2019s Hot Dog",
-    "Toledo, Ohio",
-    56,
-    45,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p060311ps-0331a.jpg",
-    "Pete Souza \u00b7 Official White House photo",
   ],
   [
     "lincoln.webp",
@@ -4633,16 +4559,6 @@ const trailScenes = [
     "Ronald Reagan Presidential Library \u00b7 C25710-09A",
   ],
   [
-    "scrum.webp",
-    "2019",
-    "Joe Biden fields questions as cameras close in at the state fair",
-    "Des Moines, Iowa",
-    50,
-    38,
-    "https://www.flickr.com/photos/gageskidmore/48537984072/",
-    "Gage Skidmore",
-  ],
-  [
     "skydiver.webp",
     "1984",
     "A skydiver descends over the Reagan\u2013Bush campaign kickoff on Labor Day",
@@ -4651,26 +4567,6 @@ const trailScenes = [
     21,
     "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c24014-11a.jpg",
     "Ronald Reagan Presidential Library \u00b7 C24014-11A",
-  ],
-  [
-    "soapbox.webp",
-    "2023",
-    "Will Hurd takes the Des Moines Register\u2019s Political Soapbox",
-    "Des Moines, Iowa",
-    31,
-    31,
-    "https://www.flickr.com/photos/gageskidmore/53133034063/",
-    "Gage Skidmore",
-  ],
-  [
-    "ice-cream.webp",
-    "2012",
-    "Barack Obama greets the crowd outside Deb\u2019s Ice Cream & Deli",
-    "Cedar Rapids, Iowa",
-    40,
-    35,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p071012ps-0848.jpg",
-    "Pete Souza \u00b7 Official White House photo",
   ],
   [
     "chicago.webp",
@@ -4683,26 +4579,6 @@ const trailScenes = [
     "Ronald Reagan Presidential Library \u00b7 C25790-16A",
   ],
   [
-    "cattle.webp",
-    "2023",
-    "Joni Ernst and Tim Scott meet a cow at the Iowa State Fair",
-    "Des Moines, Iowa",
-    47,
-    39,
-    "https://www.flickr.com/photos/gageskidmore/53130964110/",
-    "Gage Skidmore",
-  ],
-  [
-    "buttigieg.webp",
-    "2019",
-    "Pete Buttigieg speaks from the Political Soapbox at the Iowa State Fair",
-    "Des Moines, Iowa",
-    45,
-    25,
-    "https://www.flickr.com/photos/gageskidmore/48546131031/",
-    "Gage Skidmore",
-  ],
-  [
     "heartland.webp",
     "1984",
     "Ronald Reagan stops for a meal aboard the Heartland Special on his whistle-stop tour",
@@ -4711,16 +4587,6 @@ const trailScenes = [
     43,
     "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c25106-31.jpg",
     "Ronald Reagan Presidential Library \u00b7 C25106-31",
-  ],
-  [
-    "pizza.webp",
-    "2011",
-    "Barack and Michelle Obama order pizza on a three-day jobs bus tour",
-    "Hampton, Virginia",
-    45,
-    42,
-    "https://obamawhitehouse.archives.gov/sites/default/files/image/image_file/p101911ps-0624.jpg",
-    "Pete Souza \u00b7 Official White House photo",
   ],
   [
     "airport.webp",
@@ -4732,12 +4598,27 @@ const trailScenes = [
     "https://www.reaganlibrary.gov/sites/default/files/2025-08/40-whpo-c24442-25.jpg",
     "Ronald Reagan Presidential Library \u00b7 C24442-25",
   ],
+  ["bryan-1908.webp", "1908", "William Jennings Bryan gives a campaign speech", "On the campaign trail", 45, 20, "https://www.loc.gov/item/2001697075/", "Library of Congress"],
+  ["taft-1908.webp", "1908", "William Howard Taft faces a crowd", "Beatrice, Nebraska", 50, 25, "https://www.loc.gov/item/2018645317/", "Bain News Service \u00b7 Library of Congress"],
+  ["wilson-1912.webp", "1912", "Woodrow Wilson campaigns by train", "Bradford, Ohio", 55, 25, "https://www.loc.gov/item/2016652167/", "Underwood & Underwood \u00b7 Library of Congress"],
+  ["suffrage-horses.webp", "1913", "Riders lead the march for women\u2019s right to vote", "Washington, D.C.", 60, 35, "https://www.loc.gov/item/2014691441/", "Bain News Service \u00b7 Library of Congress"],
+  ["suffrage-band.webp", "1913", "A women\u2019s band plays in the suffrage parade", "Washington, D.C.", 50, 50, "https://www.loc.gov/item/2014691491/", "Bain News Service \u00b7 Library of Congress"],
+  ["suffrage-float.webp", "1913", "A float in the suffrage parade", "Washington, D.C.", 55, 40, "https://www.loc.gov/item/2014691443/", "Bain News Service \u00b7 Library of Congress"],
+  ["suffrage-march.webp", "1913", "Marchers in the suffrage parade", "Washington, D.C.", 60, 50, "https://www.loc.gov/item/2014691447/", "Bain News Service \u00b7 Library of Congress"],
+  ["convention-1916.webp", "1916", "Cars line the street outside the Republican convention", "Chicago, Illinois", 50, 50, "https://www.loc.gov/item/2014701875/", "Bain News Service \u00b7 Library of Congress"],
+  ["boosters-1916.webp", "1916", "Supporters parade for Lawrence Sherman\u2019s run for president", "On the campaign trail", 50, 55, "https://www.loc.gov/item/2014701876/", "Bain News Service \u00b7 Library of Congress"],
+  ["truman-1948.webp", "1948", "Harry S. Truman on the back platform of a train", "On the campaign trail", 50, 25, "https://www.loc.gov/item/2002705637/", "Library of Congress"],
+  ["convention-1960.webp", "1960", "Spotlights over the Democratic convention", "Los Angeles, California", 50, 50, "https://www.loc.gov/item/2007663366/", "Irv Brent \u00b7 Library of Congress"],
+  ["johnson-1964.webp", "1964", "Lyndon B. Johnson reaches into a crowd of supporters", "Bergen Mall, New Jersey", 45, 25, "https://www.loc.gov/item/98504614/", "Dick DeMarsico, New York World-Telegram & Sun \u00b7 Library of Congress"],
+  ["convention-1972.webp", "1972", "Delegates fill the Democratic convention", "Miami Beach, Florida", 50, 50, "https://www.loc.gov/item/2018650322/", "Warren K. Leffler \u00b7 Library of Congress"],
+  ["carter-1976.webp", "1976", "Jimmy Carter waves to the Democratic convention", "New York City", 55, 35, "https://www.loc.gov/item/2005696376/", "Warren K. Leffler \u00b7 Library of Congress"],
 ];
 const catalog = [...trailScenes, ...archives];
-const portraits = archives.filter((_, i) => ![0, 3, 5].includes(i));
+// Official portraits have their term as the place. The rest are scenes.
+const portraits = archives.filter((x) => x[3].endsWith(" president"));
 let reelPhotos = [];
 function newReel() {
-  const scenes = [...trailScenes, archives[0], archives[3], archives[5]];
+  const scenes = catalog.filter((x) => !portraits.includes(x));
   const last = localStorage.driveLastPhoto;
   for (let i = scenes.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -4863,19 +4744,13 @@ function mainMenu() {
 function photoByline(a) {
   const credit =
     a[7] ||
-    (a === archives[0]
-      ? "Pete Souza · Official White House photo"
-      : a === archives[3]
-        ? "Biden White House archive"
-        : a === archives[5]
-          ? "National Archives · 198555"
-          : a[0] === "franklin-d-roosevelt.webp"
-            ? "FDR Presidential Library & Museum"
-            : "Wikimedia Commons");
-  const license =
-    credit === "Gage Skidmore"
-      ? ' · <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a> · WebP copy under the same license'
+    (a[0] === "dallas.jpg"
+      ? "National Archives · 198555"
       : a[0] === "franklin-d-roosevelt.webp"
+        ? "FDR Presidential Library & Museum"
+        : "Wikimedia Commons");
+  const license =
+    a[0] === "franklin-d-roosevelt.webp"
         ? ' · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a> · WebP copy of cropped portrait'
         : "";
   return (
@@ -4896,7 +4771,7 @@ function viewArchive(i) {
 function photoCredits() {
   modal(
     "Campaign archive",
-    `<p>Browse all ${catalog.length} photographs. Each opening shuffles the full collection of public appearances and portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
+    `<p>Browse all ${catalog.length} photographs from past campaigns. Each opening shuffles the full collection of public appearances and portraits. Dates on portraits indicate terms in office.</p>${catalog.map((a, i) => `<hr><button class=link style="text-align:left" onclick="viewArchive(${i})">${a[1]} · ${a[2]}</button><p>${photoByline(a)}</p>`).join("")}<p><a href="https://www.historynewsnetwork.org/article/not-worth-a-bucket-of-warm-spit" target="_blank" rel="noopener">John Nance Garner and the disputed quotation</a></p>`,
   );
 }
 let setupStep = 0, settingsReturn = 0, visitedSteps = new Set([0]);
