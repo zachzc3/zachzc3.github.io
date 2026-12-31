@@ -57,6 +57,8 @@ table.stats td:last-child{text-align:right;font-weight:800;color:var(--honey)}
 .spec .acts{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .spec .acts button{text-align:left;padding:8px 10px}
 .acts button.point,.go.point{outline:3px solid var(--honey);outline-offset:2px}
+.spec.card{margin:8px 0 2px}.spec.card i{color:#9fd46a;font-style:normal}
+.item small.log{color:var(--ink);opacity:.8}
 .item.hero.away .ic{filter:grayscale(1)}
 .item.hero .acts{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .shake{animation:shk .45s}
@@ -808,7 +810,7 @@ function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S))
 /* time away adds up while the tab is hidden, then shows once */
 let AWAY={s:0,g:0,l:[]},hidAt=0;
 function awayShow(){const a=AWAY;AWAY={s:0,g:0,l:[]};
- if(a.s>60&&(a.g>0||a.l.length))modal('<h2>Welcome back, your majesty</h2><p>You were gone '+dur(a.s)+'. The colony kept busy and gathered <b>'+fmt(a.g)+' crumbs</b>.</p>'+a.l.map(x=>'<p>'+x+'</p>').join('')+(a.cap?'<p class="note">The colony only works '+(a.cap/3600)+' hours without you.</p>':''),[{label:'Nice',cls:'pri'}],true);
+ if(a.s>60&&(a.g>0||a.l.length))modal('<h2>Welcome back, your majesty</h2><p>You were gone '+dur(a.s)+'. The colony kept busy and gathered <b>'+fmt(a.g)+' crumbs</b>.</p>'+a.l.map(x=>'<p>'+x+'</p>').join('')+(a.cap?'<p class="note">The colony only works '+(a.cap/3600)+' hours without you.</p>':''),cardsWaiting()?[{label:'Answer postcards',cls:'pri',fn:()=>{setTimeout(openCards,0);}},{label:'Later'}]:[{label:'Nice',cls:'pri'}],true);
  else a.l.forEach(x=>toast(x));}
 function onVis(){if(document.hidden){hidAt=now();save();return;}
  if(hidAt){const d=now()-hidAt;hidAt=0;if(OB&&!OB.done){OB.until+=d;OB.start+=d;if(OB.auto)OB.auto+=d;}S.nextOb=Math.max(S.nextOb,now()+8000);}
@@ -848,7 +850,7 @@ function tabSig(){
  if(t==='recruit')return t+S.stage+S.mode+R.filter(unlocked).length;
  if(t==='upgrades')return t+SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).map(u=>u.id).join()+Object.keys(S.ups).length+'|'+comingUp().map(u=>u.id).join()+'|'+Object.keys(S.ms||{}).length;
  if(t==='conquer')return t+S.stage+JSON.stringify(S.held)+Object.keys(S.court).length+(pop(S)>=5);
- if(t==='rooms')return t+ROOMS.filter(roomOn).length+JSON.stringify(S.spec||{})+JSON.stringify(S.rooms||{})+JSON.stringify(S.heroes||[]);
+ if(t==='rooms')return t+ROOMS.filter(roomOn).length+JSON.stringify(S.spec||{})+JSON.stringify(S.rooms||{})+JSON.stringify(S.heroes||[])+cardsWaiting();
  if(t==='science')return t+S.qc+S.qcSpent+S.stage+sciOwned()+canRespec()+S.universe+(S.chal||'')+JSON.stringify(S.chalDone||{})+seats()+(S.seatsFree||0)+JSON.stringify(S.cperks||{})+councilOpen()+(qcGain()>=1);
  return t+Object.keys(S.feats).length+albItems()+(S.daily?S.daily.id+S.daily.done+S.daily.date:'')+(S.trophies||0);
 }
@@ -858,6 +860,12 @@ function render(){
  if(sig!==lastRender){lastRender=sig;build();}
  update();
 }
+function tripHtml(h,i){const t=TRIPS.find(x=>x.id===h.trip.id),w=waiting(h),c=w&&CARDS.find(x=>x.id===w.c);
+ let o='<small>Exploring: '+esc(t.n)+'. <b class="cost" data-left="'+i+'"></b></small>';
+ if(h.trip.steps){o+='<small>Haul so far: '+Math.round(Math.max(.25,h.trip.m)*100)+'% of the usual. Souvenir chance: '+Math.min(100,Math.round((t.find+h.trip.f)*100))+'%'+(t.find+h.trip.f>1?', and '+Math.round((t.find+h.trip.f-1)*100)+'% for a second':'')+'.</small>';
+  for(const x of h.trip.steps)if(x.r)o+='<small class="log">'+(x.w?'✓':'✗')+' '+esc(x.r)+'</small>';}
+ if(c){const od=Math.round(cardOdds(h,c)*100);o+='<div class="spec pick card" data-card><b>Postcard from '+esc(h.n)+'</b><small>'+esc(c.t)+'</small><div class="acts"><button data-ans="1" data-h="'+i+'"><b>'+esc(c.risk[0])+'</b><small>'+od+'% chance: '+gets(c.risk[2],c.risk[3])+'. If it fails: -25% crumbs.'+(h.q===c.q?' <i>'+esc(h.n)+' is great at this.</i>':'')+'</small></button><button data-ans="0" data-h="'+i+'"><b>'+esc(c.safe[0])+'</b><small>Safe: '+gets(c.safe[1],c.safe[2])+'.</small></button></div></div>';}
+ return o;}
 function build(){
  const L=$('list'),t=S.tab;let h='';
  if(t==='recruit'){
@@ -905,8 +913,8 @@ function build(){
   h+='<div class="sec">Heroes</div>';
   const hs=S.heroes||[];
   if(!hs.length)h+='<p class="note">Now and then a special ant hatches with a name and a quirk. Your first hero shows up once you have 15 recruits.</p>';
-  else h+='<div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They bring back crumbs, and sometimes a souvenir for your album: '+TRIPS.map(t=>Math.round(t.find*100)+'% on the '+dur(t.s).replace(/ 0 min$/,'')+' trip').join(', ')+'. Their bonus and their room wait until they are back.</div>';
-  for(let i=0;i<hs.length;i++){const hr=hs[i];h+='<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+'.</small><label class="note">Runs: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No room</option>'+ROOMS.filter(roomOn).map(rm=>'<option value="'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</select></label>'+(hr.trip?'<small>Exploring: '+esc(TRIPS.find(x=>x.id===hr.trip.id).n)+'. <b class="cost" data-left="'+i+'"></b></small>':'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>';}
+  else h+='<div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They send postcards with choices to make, and the postcards wait until you answer. Longer trips have more postcards, bigger hauls and a better chance of a souvenir. Every trip also earns ranks, which make a hero\'s bonus stronger. Their bonus and their room wait until they are back.</div>';
+  for(let i=0;i<hs.length;i++){const hr=hs[i];h+='<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+(rankOf(hr)?' · '+RANKS[rankOf(hr)][1]:'')+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+(rankOf(hr)?', '+25*rankOf(hr)+'% stronger':'')+'.</small><label class="note">Runs: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No room</option>'+ROOMS.filter(roomOn).map(rm=>'<option value="'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</select></label>'+(hr.trip?tripHtml(hr,i):'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>';}
  }else if(t==='science'){
   const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
   h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p>'+(rules().length?'<p><b>Rules here'+(rules().length>1?' ('+rules().length+', each one +15% quantum crumbs)':' (+15% quantum crumbs)')+':</b></p><ul class="rules">'+rules().map(r=>'<li><b>'+esc(r.n)+':</b> '+esc(r.d)+'</li>').join('')+'</ul>':'')+'<p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+qcPct()+'% to everything.</p>'+(S.universe>1?'<p class="note">Every universe is harder than the last. Places here cost '+(uniD()<10?uniD().toFixed(1):fmt(uniD()))+' times as much as in the first one.</p>':'');
@@ -956,9 +964,9 @@ function update(){
  }
  for(const el of L.querySelectorAll('[data-up]')){const u=UP[el.dataset.up];const ok=S.crumbs>=ucost(u);el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=fmt(ucost(u))+' crumbs'+eta(ucost(u),r);ce.classList.toggle('no',!ok);}
  const dp=L.querySelector('[data-dp]');if(dp&&S.daily){const dc=DAILY.find(x=>x.id===S.daily.id);const pr=Math.min(dc.n,dc.src(S)-S.daily.base);dp.style.width=clamp(pr/dc.n*100,0,100)+'%';L.querySelector('[data-dt]').textContent=fmt(Math.max(0,pr))+' of '+fmt(dc.n);}
- const sb=L.querySelector('[data-stats]');if(sb){const st=S.st||{};const rows=[['Crumbs gathered, all time',fmt(S.life)],['Taps',fmt(S.taps)],['Recruits hired',fmt(st.bought||0)],['Places taken over',fmt(st.conq||0)],['Universes visited',S.universe],['Quantum crumbs earned',fmt(S.qcEver||S.qc||0)],['Council seats',seats()],['Challenges won',Object.keys(S.chalDone||{}).length+' of '+CHALS.length],['Album items',albItems()],['Golden crumbs grabbed',fmt(S.seeds)],['Obstacles beaten',fmt(S.wins)],['Obstacles lost to',fmt(S.losses)],['Raids won',fmt(st.raidW||0)],['Raids flopped',fmt(st.raidL||0)],['Gifts sent',fmt(st.gifts||0)],['Insults yelled',fmt(st.insults||0)],['Spies sent',fmt(st.spies||0)],['Truces signed',fmt(st.truces||0)],['Trade deals',fmt(st.trades||0)],['Rival armies marched into puddles',fmt(st.puddles||0)],['Heroes hatched',fmt(st.heroes||0)],['Surprise events',fmt(st.events||0)],['Expeditions sent',fmt(st.trips||0)],['Room level-ups',fmt(st.roomUps||0)],['Golden trophies',fmt(S.trophies||0)],['Time played',dur(S.clock||0)]];const hh=rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(String(r[1]))+'</td></tr>').join('');if(sb.innerHTML!==hh)sb.innerHTML=hh;}
+ const sb=L.querySelector('[data-stats]');if(sb){const st=S.st||{};const rows=[['Crumbs gathered, all time',fmt(S.life)],['Taps',fmt(S.taps)],['Recruits hired',fmt(st.bought||0)],['Places taken over',fmt(st.conq||0)],['Universes visited',S.universe],['Quantum crumbs earned',fmt(S.qcEver||S.qc||0)],['Council seats',seats()],['Challenges won',Object.keys(S.chalDone||{}).length+' of '+CHALS.length],['Album items',albItems()],['Golden crumbs grabbed',fmt(S.seeds)],['Obstacles beaten',fmt(S.wins)],['Obstacles lost to',fmt(S.losses)],['Raids won',fmt(st.raidW||0)],['Raids flopped',fmt(st.raidL||0)],['Gifts sent',fmt(st.gifts||0)],['Insults yelled',fmt(st.insults||0)],['Spies sent',fmt(st.spies||0)],['Truces signed',fmt(st.truces||0)],['Trade deals',fmt(st.trades||0)],['Rival armies marched into puddles',fmt(st.puddles||0)],['Heroes hatched',fmt(st.heroes||0)],['Surprise events',fmt(st.events||0)],['Expeditions sent',fmt(st.trips||0)],['Postcards answered',fmt(st.cards||0)],['Room level-ups',fmt(st.roomUps||0)],['Golden trophies',fmt(S.trophies||0)],['Time played',dur(S.clock||0)]];const hh=rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(String(r[1]))+'</td></tr>').join('');if(sb.innerHTML!==hh)sb.innerHTML=hh;}
  for(const el of L.querySelectorAll('[data-spc]')){const c=specCost(el.dataset.spc),ok=S.crumbs>=c;el.textContent=fmt(c)+' crumbs'+eta(c,r);el.classList.toggle('no',!ok);for(const b of el.parentNode.querySelectorAll('[data-spec]'))b.disabled=!ok;}
- for(const el of L.querySelectorAll('[data-left]')){const h=(S.heroes||[])[+el.dataset.left];if(h&&h.trip)el.textContent='Back in '+dur(Math.max(0,(h.trip.until-now())/1000));}
+ for(const el of L.querySelectorAll('[data-left]')){const h=(S.heroes||[])[+el.dataset.left];if(h&&h.trip)el.textContent=h.trip.until>now()?'Back in '+dur((h.trip.until-now())/1000):'Waiting for your answer';}
  for(const el of L.querySelectorAll('[data-cp]')){const f=clamp(UP[el.dataset.cp].pr(S),0,1);el.style.width=f*100+'%';}
  for(const el of L.querySelectorAll('[data-cpt]')){el.textContent=Math.floor(clamp(UP[el.dataset.cpt].pr(S),0,1)*100)+'%';}
  for(const el of L.querySelectorAll('[data-room]')){const id=el.dataset.room,l=rbase(id),c=roomCost(id),ok=l<RMAX&&S.crumbs>=c;el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=l>=RMAX?'Max level':'Level up for '+fmt(c)+' crumbs'+eta(c,r);ce.classList.toggle('no',l<RMAX&&!ok);}
@@ -985,13 +993,13 @@ function update(){
  const nxt=SPECIAL.some(u=>!S.ups[u.id]&&u.req(S)&&S.crumbs>=ucost(u));
  const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight();const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
- const rb=document.querySelector('#tabs [data-tab=rooms]'),rh='Rooms'+(ROOMS.some(rm=>canSpec(rm.id)&&S.crumbs>=specCost(rm.id))?'<span class="dot"></span>':'');if(rb.innerHTML!==rh)rb.innerHTML=rh;
+ const rb=document.querySelector('#tabs [data-tab=rooms]'),rh='Rooms'+(cardsWaiting()||ROOMS.some(rm=>canSpec(rm.id)&&S.crumbs>=specCost(rm.id))?'<span class="dot"></span>':'');if(rb.innerHTML!==rh)rb.innerHTML=rh;
  // hud
  const tags=['<div class="tag">'+esc(STAGES[S.stage].name)+' · '+fmt(pop(S))+' recruits · '+esc(hillName())+'</div>'];
  if(S.taps<8)tags.push('<div class="tag good">Tap the hill to gather crumbs</div>');
  else if(S.own.worker<1&&S.crumbs>=15)tags.push('<div class="tag good">Recruit your first worker ant</div>');
  for(const[k,l]of[['rush','Sugar rush x7'],['frenzy','Tap frenzy x15'],['sugar','Sugar crate: crumbs x2'],['hot','Hot sauce: taps x3'],['dizzy','Dizzy ants: crumbs halved']])if(fxOn(k))tags.push('<div class="tag '+(k==='dizzy'?'warn':'good')+'">'+l+' · '+secs(S.fx[k]-now())+'</div>');
- for(const h of S.heroes||[])if(h.trip)tags.push('<div class="tag">'+esc(h.n)+' is exploring · '+dur(Math.max(0,(h.trip.until-now())/1000))+'</div>');
+ for(const h of S.heroes||[])if(h.trip)tags.push(waiting(h)?'<div class="tag good">Postcard from '+esc(h.n)+' · Rooms tab</div>':'<div class="tag">'+esc(h.n)+' is exploring · '+dur(Math.max(0,(h.trip.until-now())/1000))+'</div>');
  tags.push('<div class="tag">'+SEASONS[season()].n+(isNight()?' night':'')+(rules().length?' · '+esc(rules().length>2?rules().length+' weird rules':rulesTxt()):'')+'</div>');
  const hd=S.held[S.stage+1];if(hd)tags.push('<div class="tag warn">'+esc(RV(hd).q)+' holds '+esc(STAGES[S.stage+1].name)+' · crumbs -10%</div>');
  else if(S.stage<STAGES.length-1){const lead=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0];const lp=S.rv[lead.id].p;if(lp>=.5)tags.push('<div class="tag warn">'+esc(lead.q)+' is '+Math.floor(lp*100)+'% of the way to '+esc(STAGES[S.stage+1].name)+'</div>');}
@@ -1016,6 +1024,7 @@ $('list').addEventListener('click',e=>{
  else if(b.dataset.spy)spy(b.dataset.spy);
  else if(b.dataset.spec)pickSpec(b.dataset.r,b.dataset.spec);
  else if(b.dataset.room)upRoom(b.dataset.room);
+ else if(b.dataset.ans)answerCard(+b.dataset.h,b.dataset.ans==='1');
  else if(b.dataset.trip)sendTrip(+b.dataset.h,b.dataset.trip);
  else if(b.dataset.dip)diplo(b.dataset.dip,b.dataset.r);
  render();
@@ -1087,26 +1096,57 @@ const QUIRKS={
  charm:{t:'is weirdly charming',fx:'gifts to rival queens work 50% better'},
  nerd:{t:'reads way too many books',fx:'+5% crumbs and +5% quantum crumbs'}
 };
-const hq=k=>(S.heroes||[]).filter(h=>h.q===k&&!h.trip).length;
+const hq=k=>(S.heroes||[]).reduce((a,h)=>a+(h.q===k&&!h.trip?1+.25*rankOf(h):0),0);
 function hatchHero(silent){S.heroes=S.heroes||[];if(S.heroes.length>=6)return null;const used=S.heroes.map(h=>h.n);const names=HNAMES.filter(n=>!used.includes(n));const n=names[Math.floor(Math.random()*names.length)]||('Ant #'+Math.floor(rnd(100,999)));const ks=Object.keys(QUIRKS),q=ks[Math.floor(Math.random()*ks.length)];const h={n,q,room:''};S.heroes.push(h);inc('heroes');albAdd('h',n);lastRender='';play('fanfare');
  if(!silent)modal('<h2>A hero hatched!</h2><p><b>'+esc(n)+'</b> '+esc(QUIRKS[q].t)+'.</p><p>Bonus: '+esc(QUIRKS[q].fx)+'. You can also put '+esc(n)+' in charge of a room in the Rooms tab for +2 levels.</p>',[{label:'Welcome, '+n+'!',cls:'pri'}],true);return h;}
 /* expeditions: a hero leaves (no bonus, no room) and comes back with crumbs and maybe a souvenir. pay is seconds of income, find is the souvenir chance. */
 const TRIPS=[
- {id:'yard',n:'The next yard',s:600,pay:90,find:.1},
- {id:'road',n:'Across the highway',s:3600,pay:480,find:.4},
- {id:'edge',n:'The edge of the map',s:28800,pay:2700,find:1}];
+ {id:'yard',n:'The next yard',s:600,pay:120,find:.1,cards:1,xp:1},
+ {id:'road',n:'Across the highway',s:3600,pay:720,find:.4,cards:2,xp:2},
+ {id:'edge',n:'The edge of the map',s:28800,pay:5400,find:1,cards:3,xp:4}];
 const TRIPMAX=2;
+/* postcards: choices on the way. risk = [label, chance, haul, souvenir chance, win, lose], safe = [label, haul, souvenir chance, result].
+   A hero whose quirk is q gets +25% chance. A failed risk costs a quarter of the usual haul. */
+const CARDS=[
+ {id:'dog',q:'charm',t:'A very large dog is asleep on a very large sandwich.',risk:['Sweet-talk the dog',.5,.7,0,'The dog rolled over. The sandwich is ours.','The dog licked everyone. It took an hour to dry off.'],safe:['Take the crusts',.15,0,'Crusts are still bread.']},
+ {id:'jar',q:'brute',t:'There is a jam jar here. The lid is stuck.',risk:['Twist it off',.5,.7,0,'POP! Jam for everyone.','The lid won. It also looked smug.'],safe:['Lick the outside',.15,0,'Sticky, but worth it.']},
+ {id:'garage',q:'luck',t:'A garage sale! There is a mystery box with no returns.',risk:['Buy the mystery box',.5,0,.35,'There is something shiny at the bottom!','The box had a smaller box in it. That one was empty.'],safe:['Browse the table',0,.08,'Found a few things worth a second look.']},
+ {id:'maze',q:'nerd',t:'A corn maze stands between us and a popcorn stand.',risk:['Solve the maze',.5,.6,.05,'Left, left, right, popcorn.','We have passed this scarecrow four times.'],safe:['Walk around it',.15,0,'Slow, but nobody cried.']},
+ {id:'vending',q:'tap',t:'A vending machine has one bag of chips hanging by a corner.',risk:['Tap the glass really hard',.5,.7,0,'It fell! And then nine more fell!','The machine beeped at us in a mean way.'],safe:['Check the coin slot',.1,.04,'Somebody left a cracker in there. No idea why.']},
+ {id:'hammock',q:'nap',t:'A picnic is happening right under a hammock.',risk:['Nap in it until they leave',.5,.6,.05,'They left the whole potato salad!','Overslept. The picnic went home, and so did the salad.'],safe:['Grab a chip and run',.15,0,'One chip is a lot of chip for an ant.']},
+ {id:'magpie',q:'charm',t:'A magpie is showing off her collection of shiny things.',risk:['Offer her a trade',.5,0,.35,'She took a bottle cap and gave us something better.','She took a bottle cap. That was the whole trade.'],safe:['Say nice things about it',.05,.06,'She let us keep a feather and a few crumbs.']},
+ {id:'storm',q:'brute',t:'Rain is coming, and the best crumbs are at the top of the hill.',risk:['Climb through the storm',.45,.9,0,'Soaking wet and very, very rich.','We slid back down on a leaf. Twice.'],safe:['Wait under a mushroom',.15,0,'Dry feet, small snack.']},
+ {id:'museum',q:'nerd',t:'We found a museum. The gift shop is open late.',risk:['Sneak into the gift shop',.5,.1,.3,'The guard was reading a book. A good one, too.','The alarm went off. It was a very loud alarm.'],safe:['Look for dropped snacks',.15,0,'Museum crumbs taste like history.']},
+ {id:'fountain',q:'luck',t:'A wishing fountain, full of coins and one soggy pretzel.',risk:['Make a big wish',.4,1,0,'A whole pretzel cart rolled around the corner!','The fountain gave us nothing but wet socks.'],safe:['Fish out the pretzel',.15,0,'Soggy pretzel is still pretzel.']},
+ {id:'skate',q:'tap',t:'Some kid left a remote control car with the keys in it.',risk:['Mash all the buttons',.5,.7,0,'We drove it through a bakery. On purpose!','We drove it into a pond. Not on purpose.'],safe:['Ride in the back',.1,.04,'Bumpy, but we saw a lot of good spots.']},
+ {id:'bench',q:'nap',t:'A grandpa on a bench drops a crumb every time he snores.',risk:['Stay for the whole nap',.55,.6,0,'He snored for three hours. It was beautiful.','He woke up and thought we were raisins.'],safe:['Grab a few and go',.15,0,'Thank you, grandpa.']}];
+const RANKS=[[0,''],[2,'Scout'],[6,'Trailblazer'],[12,'Legend']];
+const rankOf=h=>RANKS.filter(x=>(h.xp||0)>=x[0]).length-1;
+const cardOdds=(h,c)=>Math.min(.95,c.risk[1]+(h.q===c.q?.25:0));
+const waiting=h=>h.trip&&h.trip.steps?h.trip.steps.find(x=>!x.r&&x.at<=now()):null;
+const cardsWaiting=()=>(S.heroes||[]).filter(waiting).length;
+const pct=x=>(x<0?'-':'+')+Math.round(Math.abs(x)*100)+'%';
+const gets=(m,f)=>[m?pct(m)+' crumbs':'',f?pct(f)+' souvenir chance':''].filter(Boolean).join(', ');
+function answerCard(i,risky){const h=(S.heroes||[])[i],st=h&&waiting(h);if(!st)return;const c=CARDS.find(x=>x.id===st.c),t=h.trip;let m,f=0,txt,win=true;
+ if(risky){win=Math.random()<cardOdds(h,c);m=win?c.risk[2]:-.25;f=win?c.risk[3]:0;txt=win?c.risk[4]:c.risk[5];}else{m=c.safe[1];f=c.safe[2];txt=c.safe[3];}
+ t.m+=m;t.f+=f;st.r=txt+' ('+gets(m,f)+')';st.w=win?1:0;inc('cards');play(win?'gold':'bad');save();toast('<b>'+esc(h.n)+':</b> “'+esc(txt)+'” '+gets(m,f)+'.',!win);}
+function openCards(){S.tab='rooms';render();const b=$('list').querySelector('[data-card]');if(b)b.scrollIntoView({block:'center'});}
 const SOUV=[
  {id:'button',n:'a coat button',e:'🔘'},{id:'key',n:'the key to something',e:'🔑'},{id:'sock',n:'one single sock',e:'🧦'},{id:'dice',n:'a lucky die',e:'🎲'},
  {id:'shell',n:'a seashell, miles from any sea',e:'🐚'},{id:'spoon',n:'a very normal spoon',e:'🥄'},{id:'magnet',n:'a fridge magnet',e:'🧲'},{id:'ticket',n:'a used movie ticket',e:'🎟️'},
  {id:'duck',n:'a rubber duck the size of a house',e:'🦆'},{id:'tooth',n:"somebody's baby tooth",e:'🦷'},{id:'crayon',n:'a red crayon, slightly chewed',e:'🖍️'},{id:'ring',n:'a real diamond ring (oh no)',e:'💍'}];
 const TALES=['got lost twice','made friends with a snail','rode home on a skateboard','refuses to talk about the sprinkler','has 400 photos to show you','swears the squirrel started it'];
 const tripsOut=()=>(S.heroes||[]).filter(h=>h.trip).length;
-function sendTrip(i,id){const h=(S.heroes||[])[i],t=TRIPS.find(x=>x.id===id);if(!h||!t||h.trip||tripsOut()>=TRIPMAX)return;h.trip={id,until:now()+t.s*1000};inc('trips');buildBg();save();toast('<b>'+esc(h.n)+'</b> packed a tiny suitcase and set off for '+esc(t.n.replace(/^The/,'the').replace(/^Across/,'across'))+'.');}
-function tripTick(){const out=[];for(const h of S.heroes||[]){if(!h.trip||h.trip.until>now())continue;
-  const t=TRIPS.find(x=>x.id===h.trip.id)||TRIPS[0];delete h.trip;const g=Math.max(rates(S,true).cps*t.pay,50);earn(g);
-  const left=SOUV.filter(x=>!albHas('s',x.id));let f=null;if(left.length&&Math.random()<t.find){f=left[Math.floor(Math.random()*left.length)];albAdd('s',f.id);}
-  out.push('<b>'+esc(h.n)+'</b> is back and '+TALES[Math.floor(Math.random()*TALES.length)]+'. +'+fmt(g)+' crumbs'+(f?', and a souvenir: <b>'+esc(f.n)+'</b> '+f.e:'')+'.');}
+function sendTrip(i,id){const h=(S.heroes||[])[i],t=TRIPS.find(x=>x.id===id);if(!h||!t||h.trip||tripsOut()>=TRIPMAX)return;{const pool=CARDS.slice(),steps=[];for(let k=1;k<=t.cards;k++)steps.push({c:pool.splice(Math.floor(Math.random()*pool.length),1)[0].id,at:now()+t.s*1000*k/(t.cards+1)});h.trip={id,until:now()+t.s*1000,m:1,f:0,steps};}inc('trips');buildBg();save();toast('<b>'+esc(h.n)+'</b> packed a tiny suitcase and set off for '+esc(t.n.replace(/^The/,'the').replace(/^Across/,'across'))+'.');}
+function tripTick(){const out=[];for(const h of S.heroes||[]){if(!h.trip)continue;
+  for(const st of h.trip.steps||[])if(!st.n&&st.at<=now()){st.n=1;out.push('A postcard from <b>'+esc(h.n)+'</b>! Answer it in the Rooms tab.');}
+  if(h.trip.until>now()||waiting(h))continue;
+  const t=TRIPS.find(x=>x.id===h.trip.id)||TRIPS[0],haul=Math.max(.25,h.trip.m||1),r0=rankOf(h);let find=t.find+(h.trip.f||0),extra='';delete h.trip;const g=Math.max(rates(S,true).cps*t.pay*haul,50);earn(g);
+  for(;find>0;find--){if(Math.random()>=find)continue;const left=SOUV.filter(x=>!albHas('s',x.id));
+   if(left.length){const f=left[Math.floor(Math.random()*left.length)];albAdd('s',f.id);extra+=' Souvenir: <b>'+esc(f.n)+'</b> '+f.e+'.';}
+   else{setFx('rush',60000);extra+=' The album has every souvenir, so they brought candy: crumbs x7 for 60 seconds!';}}
+  h.xp=(h.xp||0)+t.xp;if(rankOf(h)>r0)extra+=' Promoted to <b>'+RANKS[rankOf(h)][1]+'</b>: their bonus is now '+25*rankOf(h)+'% stronger.';
+  out.push('<b>'+esc(h.n)+'</b> is back and '+TALES[Math.floor(Math.random()*TALES.length)]+'. +'+fmt(g)+' crumbs.'+extra);}
  if(out.length){lastRender='';buildBg();play('gold');}return out;}
 /* choice events */
 const EVENTS=[
