@@ -180,6 +180,11 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 }
 @media(prefers-reduced-motion:reduce){.toast,.shake,#tick{animation:none}#tick{padding-left:8px}}
 /* Expedition board */
+.item small.boss{color:var(--honey);font-weight:700}
+#mbody .can{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;min-height:44px;color:inherit}
+#mbody .can b{color:var(--honey);white-space:nowrap}
+#mbody .haul{font:700 34px/1.1 Fredoka,sans-serif;color:var(--honey);display:block;font-variant-numeric:tabular-nums}
+#mbody ul.away{margin:8px 0;padding-left:18px}
 .gd{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .gd .ic{height:36px;display:grid;place-items:center;font-size:24px}.gd .ic svg,.gd .ic img{width:36px;height:36px}
 #list>.hb{margin-bottom:8px}
@@ -341,7 +346,7 @@ const TREE=[
  ['T5c','T',5,'Robo army','15 more robot taps a second','robo',15],
  ['I1a','I',1,'Clone vats','Start every universe with 25 worker ants','clone',25],
  ['I1b','I',1,'Night shift','All crumbs +10%','cps',.1],
- ['I1c','I',1,'Long naps','The colony works 8 more hours while you are away','nap',8],
+ ['I1c','I',1,'Long naps','The colony works at full speed for 8 more hours while you are away','nap',8],
  ['I2a','I',2,'Bulk discount','Every recruit costs 5% less','cheap',.05],
  ['I2b','I',2,'Cozy rooms','Rooms cost half as much to level up','roomCheap',.5],
  ['I2c','I',2,'Pocket crumbs','Start every universe with 50K crumbs','seed',5e4],
@@ -350,7 +355,7 @@ const TREE=[
  ['I3c','I',3,'Snow boots','Winter no longer slows your workers','winter',1],
  ['I4a','I',4,'Wholesale','Every recruit costs another 10% less','cheap',.1],
  ['I4b','I',4,'Upgrade coupons','Upgrades cost 40% less','upCheap',.4],
- ['I4c','I',4,'Hibernation','The colony works 16 more hours while you are away','nap',16],
+ ['I4c','I',4,'Hibernation','The colony works at full speed for 16 more hours while you are away','nap',16],
  ['I5a','I',5,'Clone city','Start every universe with 300 workers and 100 soldiers','clone',300],
  ['I5b','I',5,'Hive mind','All crumbs doubled','cps',1],
  ['I5c','I',5,'Parade season','Every 100-recruit parade gives 7% instead of 5%','parade',.02],
@@ -609,7 +614,7 @@ function modal(html,btns,auto){
  if(auto&&!$('modal').hidden){MQ.push([html,btns]);return;}
  $('mbody').innerHTML=html;$('mbtns').innerHTML='';
  for(const b of btns){const e=document.createElement('button');e.textContent=b.label;if(b.cls)e.className=b.cls;e.onclick=()=>{if(b.fn&&b.fn()===false)return;$('modal').hidden=true;if(MQ.length){const q=MQ.shift();modal(q[0],q[1],true);}};$('mbtns').append(e);}
- $('modal').hidden=false;
+ $('modal').hidden=false;countUp();
  if(auto){const bs=[...$('mbtns').children];bs.forEach(e=>e.disabled=true);setTimeout(()=>bs.forEach(e=>e.disabled=false),600);$('modal').firstChild.focus();}
  else $('mbtns').firstChild?.focus();
 }
@@ -631,10 +636,30 @@ function buy(id){
  const r=RI[id];if(!unlocked(r))return;if(id==='soldier'&&ch('nosol'))return;
  const n=buyN(r);if(n<1)return;
  const c=costOf(r,n);if(c>S.crumbs)return;
- S.crumbs-=c;S.own[id]+=n;inc('bought',n);if(!albHas('g',id)&&Math.random()<1-Math.pow(1-1/250,n)){albAdd('g',id);toast('A <b>golden '+esc(r.name.toLowerCase())+'</b> joined the colony! It shines a little.');}play('buy',R.indexOf(r));if(r.e)setTimeout(()=>play('squeak',R.indexOf(r)),90);
- if(S.own[id]===n)toast('<b>'+esc(r.name)+'</b> joined the colony! '+esc(r.d));
+ hire(r,n,c);play('buy',R.indexOf(r));if(r.e)setTimeout(()=>play('squeak',R.indexOf(r)),90);
  syncSprites();
 }
+function hire(r,n,c){const id=r.id;
+ S.crumbs-=c;S.own[id]+=n;inc('bought',n);if(!albHas('g',id)&&Math.random()<1-Math.pow(1-1/250,n)){albAdd('g',id);toast('A <b>golden '+esc(r.name.toLowerCase())+'</b> joined the colony! It shines a little.');}
+ if(S.own[id]===n)toast('<b>'+esc(r.name)+'</b> joined the colony! '+esc(r.d));
+}
+/* managers: a hero with h.run hires that recruit by itself. A hire that pays for itself within 15 minutes, or adds
+   might you still need, may cost up to a minute of income (more with rank). Anything weaker must be nearly free, so old
+   recruits never drain the savings. */
+const boss=id=>(S.heroes||[]).find(h=>h.run===id);
+const allowance=h=>60+30*rankOf(h);
+function manage(max,log){if(S.mgrOff)return;let any=0;
+ for(const h of S.heroes||[]){const r=!h.trip&&RI[h.run];if(!r||!unlocked(r)||(r.id==='soldier'&&ch('nosol')))continue;
+  const q=rates(S,true),u=q.per[r.id],lim=q.cps*allowance(h),good=Math.max(u.c*q.g*900,u.m&&q.might<needMight()&&u.m*q.mg*200>=needMight()?lim:0,q.cps*2);let n=0;
+  while(n<max&&!(ch('small')&&S.own[r.id]>=60)){const c=costOf(r,1);if(c>Math.min(lim,good)||c>S.crumbs)break;hire(r,1,c);n++;}
+  if(n){any=1;if(log){const k=log[h.n]=log[h.n]||{r:r.id,n:0};k.n+=n;}}}
+ if(any)syncSprites();}
+let lastHire=0;
+function setJob(h,v){const [k,id]=(v||'').split(':');
+ for(const o of S.heroes)if(o!==h){if(k==='room'&&o.room===id)o.room='';if(k==='run'&&o.run===id)o.run='';}
+ h.room=k==='room'?id:'';h.run=k==='run'?id:'';buildBg();lastRender='';render();
+ if(k==='room')toast('<b>'+esc(h.n)+'</b> now runs the '+esc(ROOMS.find(r=>r.id===id).name)+'. +2 levels!');
+ if(k==='run')toast('<b>'+esc(h.n)+'</b> now hires '+esc(RI[id].pl.toLowerCase())+' for you, even while you are away.');}
 function buyUp(id){const u=UP[id];if(!u||ch('broke')||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
 const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(1+.015*S.stage)*uniM()*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
 // A new territory needs a surveyed trail. Orders change future work only.
@@ -677,6 +702,7 @@ function journal(){
  '<h3>Campaign history</h3>'+log.filter(e=>e&&Number.isInteger(e.i)).map(e=>'<p>'+esc(STAGES[e.i]?.name||'Expedition')+' · '+fmt(+e.n||0)+' recruits · '+dur(+e.t||0)+'</p>').join('')+
  '<p>Colony time includes time away.</p><label>Royal crown <select id="crown">'+['Honey','Rose','Glacier','Mint'].map((x,i)=>'<option value="'+i+'" '+(S.crown===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label>',[{label:'Save empire card',fn:campaignCard},{label:'Close'}],true);
 }
+$('mbody').addEventListener('click',e=>{const b=e.target.closest('[data-goto]'),x=$('mbtns').lastChild;if(!b||!x||x.disabled)return;S.tab=b.dataset.goto;x.click();render();});
 $('mbody').addEventListener('change',e=>{if(e.target.id==='crown')S.crown=+e.target.value;});
 function conquer(){
  const nx=STAGES[S.stage+1];if(!nx)return;const r=rates(S);
@@ -749,9 +775,9 @@ function qcGain(){return S.stage<6?0:qcFor(S.total);}
 function jump(cid){
  const g=qcGain();if(S.stage<6||g<1)return;S.chalNext=cid||null;const cc=cid?CHALS.find(c=>c.id===cid):null;
  const next=uni(S.universe+1);
- modal('<h2>'+(cc?'Take on a challenge?':'Open the portal?')+'</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p>'+(cc?'<p><b>Challenge: '+esc(cc.n)+'.</b> '+esc(cc.d)+' Take over the planet to win <b>'+esc(cc.r).toLowerCase()+', forever</b>. You can give up any time.</p>':'')+'<p>You start over as a lone queen there, and keep your feats, science perks and <b>'+g+' new quantum crumbs</b> (each one +'+qcPct()+'% to everything, forever).</p>'+(tripsOut()?'<p><b>Heroes still exploring will be left behind.</b></p>':''),[
+ modal('<h2>'+(cc?'Take on a challenge?':'Open the portal?')+'</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p>'+(cc?'<p><b>Challenge: '+esc(cc.n)+'.</b> '+esc(cc.d)+' Take over the planet to win <b>'+esc(cc.r).toLowerCase()+', forever</b>. You can give up any time.</p>':'')+'<p>You start over as a lone queen there, and keep your feats, science perks and <b>'+g+' new quantum crumbs</b> (each one +'+qcPct()+'% to everything, forever).</p>'+((S.heroes||[]).some(h=>h.run&&!h.trip)?'<p>Coming with you: <b>'+S.heroes.filter(h=>h.run&&!h.trip).map(h=>esc(h.n)).join(', ')+'</b>, still hiring for you. Heroes without a hiring job stay here.</p>':'')+(tripsOut()?'<p><b>Heroes still exploring will be left behind.</b></p>':''),[
   {label:'Jump!',cls:'pri',fn:()=>{
-   const keep={crown:S.crown,qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
+   const keep={heroes:(S.heroes||[]).filter(h=>h.run&&!h.trip),mgrOff:S.mgrOff,crown:S.crown,qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
    S=Object.assign(fresh(),keep);startPerks();S.crumbs=sc('seed');OB=null;flyers.length=0;
    for(let i=0;i<26;i++)flyers.push({x:.3+rnd(-.03,.03),y:GY-.08,vx:rnd(-.12,.12),vy:rnd(-.35,-.15),b:performance.now()});
    buildBg();syncSprites();save();
@@ -858,6 +884,7 @@ function tick(){
  const free=$('modal').hidden&&!document.hidden&&!fxOn('frenzy')&&!fxOn('rush');
  if(free&&(!OB||OB.done)&&t>S.nextHero&&pop(S)>=15&&(S.heroes||[]).length<6){S.nextHero=t+rnd(240,480)*1000/(1+sc('hero'));hatchHero();}
  else if(free&&t>S.nextEv&&S.taps>=30&&(!OB||OB.done)){S.nextEv=t+rnd(180,360)*1000;runEvent();}
+ if(t-lastHire>1000){lastHire=t;manage(3);}
  if(t-lastFeat>1000){lastFeat=t;checkFeats(r);}
  S.last=t;
 }
@@ -886,17 +913,37 @@ function tutCheck(){const el=$('tut');if(S.tut>=TUT.length){coachCheck();return;
 function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
  for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
 /* time away adds up while the tab is hidden, then shows once */
-let AWAY={s:0,g:0,l:[]},hidAt=0;
-function awayShow(){const a=AWAY;AWAY={s:0,g:0,l:[]};
- if(a.s>60&&(a.g>0||a.l.length))modal('<h2>The Daily Crumb</h2><p><b>Queen returns after mysterious absence</b><br>Time away · '+dur(a.s)+'. The colony kept busy and gathered <b>'+fmt(a.g)+' crumbs</b>.</p>'+a.l.map(x=>'<p>'+x+'</p>').join('')+(a.cap?'<p class="note">The colony only works '+(a.cap/3600)+' hours without you.</p>':''),cardsWaiting()?[{label:'Answer postcards',cls:'pri',fn:()=>{setTimeout(openCards,0);}},{label:'Later'}]:[{label:'Nice',cls:'pri'}],true);
+const noAway=()=>({s:0,g:0,m:0,h:{},l:[]});let AWAY=noAway(),hidAt=0;
+/* the best things the colony can pay for right now, each one tap away */
+function canAfford(){const o=[],nx=STAGES[S.stage+1],r=rates(S);
+ if(nx&&S.miles>=distance()&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight())o.push(['conquer','Take over '+nx.name,'Ready']);
+ const u=ch('broke')?[]:SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)&&ucost(u)<=S.crumbs);if(u.length)o.push(['upgrades',u.length===1?u[0].name:u.length+' upgrades',u.length===1?fmt(ucost(u[0])):'Ready']);
+ const rm=ROOMS.filter(x=>roomOn(x)&&rbase(x.id)<RMAX&&roomCost(x.id)<=S.crumbs);if(rm.length)o.push(['rooms',rm.length===1?'Level up the '+rm[0].name:'Level up '+rm.length+' rooms','Ready']);
+ const b=RI[bestBuy(r)],n=b?(ch('small')?Math.min(maxN(b),60-S.own[b.id]):maxN(b)):0;if(n>0)o.push(['recruit',n===1?'1 '+b.name:n+' '+b.pl,'Best value']);
+ return o;}
+function countUp(){const el=$('mbody').querySelector('[data-count]');if(!el)return;const n=+el.dataset.count,t0=performance.now();
+ if(S.calm||matchMedia('(prefers-reduced-motion:reduce)').matches)return;play('gold');
+ const f=t=>{if(!el.isConnected)return;const k=clamp((t-t0)/1600,0,1);el.textContent='+'+fmt(k<1?n*Math.pow(k,3):n);if(k<1)requestAnimationFrame(f);};requestAnimationFrame(f);}
+function awayShow(){const a=AWAY;AWAY=noAway();
+ if(a.s>60&&(a.g>0||a.l.length)){const nx=STAGES[S.stage+1],li=[],can=canAfford();
+  for(const n in a.h){const k=a.h[n];li.push('<b>'+esc(n)+'</b> hired '+fmt(k.n)+' '+esc((k.n===1?RI[k.r].name:RI[k.r].pl).toLowerCase())+'.');}
+  if(nx&&a.m>=1)li.push('Scouts walked '+fmt(a.m)+' m. '+(supply()?'The trail to '+esc(nx.name)+' is done!':'The trail to '+esc(nx.name)+' is '+Math.floor(100*S.miles/distance())+'% done.'));
+  li.push(...a.l);
+  modal('<h2>The Daily Crumb</h2><p><b>Queen returns after mysterious absence</b><br>Time away · '+dur(a.s)+'. The colony kept busy and gathered</p><b class="haul" data-count="'+a.g+'">+'+fmt(a.g)+'</b><p>crumbs. You have '+fmt(S.crumbs)+' to spend.</p>'+(li.length?'<ul class="away">'+li.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+
+   (can.length?'<h3>You can now afford</h3>'+can.map(c=>'<button class="can" data-goto="'+c[0]+'"><span>'+esc(c[1])+'</span><b>'+esc(c[2])+'</b></button>').join(''):'')+
+   (a.cap?'<p class="note">The colony works at full speed for '+(a.cap/3600)+' hours without you, then at a quarter of the pace.</p>':''),cardsWaiting()?[{label:'Answer postcards',cls:'pri',fn:()=>{setTimeout(openCards,0);}},{label:'Later'}]:[{label:'Nice',cls:'pri'}],true);}
  else a.l.forEach(x=>toast(x));}
 function onVis(){if(document.hidden){hidAt=now();save();return;}
  if(hidAt){const d=now()-hidAt;hidAt=0;if(OB&&!OB.done){OB.until+=d;OB.start+=d;if(OB.auto)OB.auto+=d;}S.nextOb=Math.max(S.nextOb,now()+8000);}
  tick();awayShow();}
+/* full speed for the first hours, then a quarter of the pace for up to 30 more days */
+const fullHours=()=>8+sc('nap')+rlv('vault');
 function offline(dt){
- const cap=(8+sc('nap')+rlv('vault'))*3600;const use=Math.min(dt,cap);
- const r=rates(S,true);const g=(r.cps*use+(sc('robo')?r.tap*sc('robo')*use:0))*(has('night')?1.5:1);
- scout(use);S.campaignTime=(S.campaignTime||0)+use;earn(g);S.last=now();lastTick=now();
+ const cap=fullHours()*3600,use=Math.min(dt,cap)+.25*clamp(dt-cap,0,2592000);
+ const m0=S.miles,N=(S.heroes||[]).some(h=>h.run)&&!S.mgrOff?24:1;let g=0;
+ /* in slices, so what managers hire along the way earns too */
+ for(let i=0;i<N;i++){const r=rates(S,true),x=(r.cps+r.tap*sc('robo'))*(has('night')?1.5:1)*use/N;earn(x);g+=x;scout(use/N);manage(Math.ceil(use/N),AWAY.h);}
+ S.campaignTime=(S.campaignTime||0)+use;S.last=now();lastTick=now();AWAY.m+=S.miles-m0;
  if(S.nextOb<now())S.nextOb=now()+60000;if(S.nextSeed<now())schedSeed();
  AWAY.s+=dt;AWAY.g+=g;AWAY.l.push(...tripTick());if(dt>cap)AWAY.cap=cap;
  if(!document.hidden)awayShow();
@@ -913,6 +960,7 @@ function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh()
  /* a save whose crumb count was lost to that gap: give back a fair amount */
  if(!Array.isArray(S.chronicle))S.chronicle=[];
  if(![0,1,2].includes(S.plan))S.plan=0;
+ if(Array.isArray(S.heroes)){for(const h of S.heroes)if(h&&!RI[h.run])h.run='';}
  S.ud=o.ud===1||!(S.universe>1)?1:0;
  /* trails got longer: keep the share already walked */
  if(o.trail!==3){S.trail=3;const d=(o.trail===2?[...distances.slice(0,7),6500,7000,7500]:oldDistances)[S.stage+1];if(d)S.miles=Math.min(1,S.miles/d)*distance();}
@@ -938,7 +986,7 @@ const antSvg=(c,h)=>'<svg viewBox="0 0 44 44" aria-hidden="true"><g stroke="'+c+
 const icon=r=>r.id==='worker'?antSvg('#c0602c',0):r.id==='soldier'?antSvg('#8e2e1c',2):(SPR[r.id]&&sprIcon(r.id)?'<img src="'+sprIcon(r.id)+'" alt="" width="46" height="46">':r.e);
 function tabSig(){
  const t=S.tab;
- if(t==='recruit')return t+S.stage+S.mode+R.filter(unlocked).length;
+ if(t==='recruit')return t+S.stage+S.mode+R.filter(unlocked).length+!!S.mgrOff+(S.heroes||[]).map(h=>h.n+h.run+!!h.trip).join();
  if(t==='upgrades')return t+SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).map(u=>u.id).join()+Object.keys(S.ups).length+'|'+comingUp().map(u=>u.id).join()+'|'+Object.keys(S.ms||{}).length;
  if(t==='conquer')return t+S.stage+JSON.stringify(S.held)+Object.keys(S.court).length+(pop(S)>=5);
  if(t==='rooms')return t+ROOMS.filter(roomOn).length+JSON.stringify(S.spec||{})+JSON.stringify(S.rooms||{})+JSON.stringify(S.heroes||[])+cardsWaiting();
@@ -961,9 +1009,12 @@ function build(){
  const L=$('list'),t=S.tab;let h='';
  if(t==='recruit'){
   h+='<div class="bar">Buy<button data-mode="1" class="'+(S.mode===1?'on':'')+'">x1</button><button data-mode="10" class="'+(S.mode===10?'on':'')+'">x10</button><button data-mode="goal" title="Buys up to the next upgrade" class="'+(S.mode==='goal'?'on':'')+'">To next upgrade</button><button data-mode="max" class="'+(S.mode==='max'?'on':'')+'">Max</button></div>';
+  {const hs=S.heroes||[],free=hs.find(x=>!x.run&&!x.room&&!x.trip)||hs.find(x=>!x.trip);
+   if(hs.some(x=>x.run))h+='<div class="bar">Managers<button data-mgr aria-pressed="'+!S.mgrOff+'" class="'+(S.mgrOff?'':'on')+'">'+(S.mgrOff?'Paused':'Hiring')+'</button></div>';
+   else if(free)h+='<div class="bar">'+esc(free.n)+' could hire recruits for you.<button data-job>Give '+esc(free.n)+' a job</button></div>';}
   let shown=0;
   for(const r of R){
-   if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+' <span class="best" hidden>Best value</span></b><small>'+esc(r.d)+'</small><small data-rate></small><span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
+   if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+' <span class="best" hidden>Best value</span></b><small>'+esc(r.d)+'</small><small data-rate></small>'+(boss(r.id)?'<small class="boss">'+esc(boss(r.id).n)+(boss(r.id).trip?' is exploring, hiring waits':S.mgrOff?' is on a break':' hires these for you')+'</small>':'')+'<span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
    else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Someone new</b><small>Take over '+esc(STAGES[r.st].name)+', or own 25 '+esc(prevOf(r).pl.toLowerCase())+', to recruit them.</small></span><span></span></div>';}
   }
  }else if(t==='upgrades'){
@@ -1011,8 +1062,8 @@ function build(){
   h+='<div class="sec">Heroes</div>';
   const hs=S.heroes||[];
   if(!hs.length)h+='<p class="note">Now and then a special ant hatches with a name and a quirk. Your first hero shows up once you have 15 recruits.</p>';
-  else h+='<div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They send postcards with choices to make, and the postcards wait until you answer. Longer trips have more postcards, bigger hauls and a better chance of a souvenir. Every trip also earns ranks, which make a hero\'s bonus stronger. Their bonus and their room wait until they are back.</div>';
-  for(let i=0;i<hs.length;i++){const hr=hs[i];h+='<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+(rankOf(hr)?' · '+RANKS[rankOf(hr)][1]:'')+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+(rankOf(hr)?', '+25*rankOf(hr)+'% stronger':'')+'.</small><label class="note">Runs: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No room</option>'+ROOMS.filter(roomOn).map(rm=>'<option value="'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</select></label>'+(hr.trip?tripHtml(hr,i):'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>';}
+  else h+='<div class="bar">Every hero can do one job: run a room for +2 levels, or hire one kind of recruit for you, even while you are away. They look for hires that pay off fast, so your newest recruits are usually the best job. Heroes who hire come along when you jump to a new universe.</div><div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They send postcards with choices to make, and the postcards wait until you answer. Longer trips have more postcards, bigger hauls and a better chance of a souvenir. Every trip also earns ranks, which make a hero\'s bonus stronger. Higher ranks also let them spend more on hiring. Their bonus and their job wait until they are back.</div>';
+  for(let i=0;i<hs.length;i++){const hr=hs[i];h+='<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+(rankOf(hr)?' · '+RANKS[rankOf(hr)][1]:'')+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+(rankOf(hr)?', '+25*rankOf(hr)+'% stronger':'')+'.</small><label class="note">Job: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No job yet</option><optgroup label="Hire recruits for you">'+R.filter(x=>unlocked(x)||hr.run===x.id).map(x=>'<option value="run:'+x.id+'"'+(hr.run===x.id?' selected':'')+'>'+esc(x.pl)+(boss(x.id)&&boss(x.id)!==hr?' (now '+esc(boss(x.id).n)+')':'')+'</option>').join('')+'</optgroup><optgroup label="Run a room (+2 levels)">'+ROOMS.filter(roomOn).map(rm=>'<option value="room:'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</optgroup></select></label>'+(hr.run?'<small>Spends up to '+allowance(hr)+' seconds of income on a hire that pays off fast, and very little on a weak one.</small>':'')+(hr.trip?tripHtml(hr,i):'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>';}
  }else if(t==='science'){
   const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
   h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p>'+(rules().length?'<p><b>Rules here'+(rules().length>1?' ('+rules().length+', each one +15% quantum crumbs)':' (+15% quantum crumbs)')+':</b></p><ul class="rules">'+rules().map(r=>'<li><b>'+esc(r.n)+':</b> '+esc(r.d)+'</li>').join('')+'</ul>':'')+'<p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+qcPct()+'% to everything.</p>'+(S.universe>1?'<p class="note">Every universe is harder than the last. Places here cost '+(uniD()<10?uniD().toFixed(1):fmt(uniD()))+' times as much as in the first one.</p>':'');
@@ -1113,7 +1164,7 @@ function update(){
  if(OB&&!OB.done){const left=OB.kind==='swarm'?OB.foes.filter(f=>!f.dead).length+' left':OB.hits+'/'+OB.need+' taps';tags.push('<div class="tag warn">'+esc(OB.name)+' · '+left+' · '+secs(OB.until-now())+'</div>');}
  const hh=tags.join('');if($('hud').innerHTML!==hh)$('hud').innerHTML=hh;
 }
-$('list').addEventListener('change',e=>{const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;const v=sl.value;if(v)for(const o of hs)if(o!==hr&&o.room===v)o.room='';hr.room=v;buildBg();lastRender='';render();if(v)toast('<b>'+esc(hr.n)+'</b> now runs the '+esc(ROOMS.find(r=>r.id===v).name)+'. +2 levels!');});
+$('list').addEventListener('change',e=>{const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;setJob(hr,sl.value);});
 $('list').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if('stop' in b.dataset){const x=$('list').querySelector('[data-location="'+b.dataset.stop+'"]'),d=x.closest('details');if(d)d.open=true;x.scrollIntoView({block:'center'});return;}
@@ -1121,6 +1172,8 @@ $('list').addEventListener('click',e=>{
  if('plan' in b.dataset){S.plan=+b.dataset.plan;for(const x of $('list').querySelectorAll('[data-plan]'))x.setAttribute('aria-pressed',x===b);}
  else if(b.dataset.buy)buy(b.dataset.buy);
  else if(b.dataset.up){buyUp(b.dataset.up);}
+ else if('mgr' in b.dataset){S.mgrOff=!S.mgrOff;}
+ else if('job' in b.dataset){S.tab='rooms';render();$('list').querySelector('select[data-hero]')?.scrollIntoView({block:'center'});return;}
  else if(b.dataset.mode){S.mode=+b.dataset.mode||b.dataset.mode;}
  else if('conquer' in b.dataset)conquer();
  else if('jump' in b.dataset)jump();
@@ -1171,7 +1224,7 @@ const roomOn=rm=>pop(S)>=rm.at||(rm.id==='lab'&&(S.stage>=5||S.universe>1));
 const RUSE={
  royal:{base:200,use:'The queen taps harder',fx:l=>'Taps +'+25*l+'%'},
  nursery:{base:500,use:'Raises recruits for less',fx:l=>'Recruits '+Math.min(45,3*l)+'% cheaper'},
- vault:{base:2500,use:'Keeps crumbs safe',fx:l=>Math.min(80,8*l)+'% of crumbs safe from raids and obstacles, '+l+' extra hour'+(l>1?'s':'')+' of work while you are away'},
+ vault:{base:2500,use:'Keeps crumbs safe',fx:l=>Math.min(80,8*l)+'% of crumbs safe from raids and obstacles, '+l+' extra hour'+(l>1?'s':'')+' at full speed while you are away'},
  gym:{base:10000,use:'Trains tougher recruits',fx:l=>'Might +'+15*l+'%'},
  disco:{base:60000,use:'Golden crumbs love to party',fx:l=>'Golden crumbs '+10*l+'% more often, frenzies '+10*l+'% longer'},
  spa:{base:400000,use:'Calms everyone down',fx:l=>'Floods and sprays '+Math.min(60,8*l)+'% shorter, bosses need '+Math.min(40,4*l)+'% fewer taps'},
@@ -1207,7 +1260,8 @@ const QUIRKS={
 };
 const hq=k=>(S.heroes||[]).reduce((a,h)=>a+(h.q===k&&!h.trip?1+.25*rankOf(h):0),0);
 function hatchHero(silent){S.heroes=S.heroes||[];if(S.heroes.length>=6)return null;const used=S.heroes.map(h=>h.n);const names=HNAMES.filter(n=>!used.includes(n));const n=names[Math.floor(Math.random()*names.length)]||('Ant #'+Math.floor(rnd(100,999)));const ks=Object.keys(QUIRKS),q=ks[Math.floor(Math.random()*ks.length)];const h={n,q,room:''};S.heroes.push(h);inc('heroes');albAdd('h',n);lastRender='';play('fanfare');
- if(!silent)modal('<h2>A hero hatched!</h2><p><b>'+esc(n)+'</b> '+esc(QUIRKS[q].t)+'.</p><p>Bonus: '+esc(QUIRKS[q].fx)+'. You can also put '+esc(n)+' in charge of a room in the Rooms tab for +2 levels.</p>',[{label:'Welcome, '+n+'!',cls:'pri'}],true);return h;}
+ const jb=R.filter(x=>S.own[x.id]>=5&&!boss(x.id)&&!(x.id==='soldier'&&ch('nosol'))).pop();
+ if(!silent)modal('<h2>A hero hatched!</h2><p><b>'+esc(n)+'</b> '+esc(QUIRKS[q].t)+'.</p><p>Bonus: '+esc(QUIRKS[q].fx)+'. Give '+esc(n)+' a job: '+(jb?'hire '+esc(jb.pl.toLowerCase())+' for you, even while you are away, or ':'')+'run a room for +2 levels. You can change it any time in the Rooms tab.</p>',[...(jb?[{label:'Hire '+jb.pl.toLowerCase(),cls:'pri',fn:()=>setJob(h,'run:'+jb.id)}]:[]),{label:'Decide later',cls:jb?'':'pri'}],true);return h;}
 /* expeditions: a hero leaves (no bonus, no room) and comes back with crumbs and maybe a souvenir. pay is seconds of income, find is the souvenir chance. */
 const TRIPS=[
  {id:'yard',n:'The next yard',s:600,pay:120,find:.1,cards:1,xp:1},
@@ -1309,6 +1363,7 @@ function headline(){
   ()=>'Neighbors of '+st.replace(/^The /,'the ')+' report "a lot of tiny footsteps lately"',
   ()=>nx?'Experts say '+nx.name+' "probably safe" from ants. Experts wrong':null,
   ()=>top&&top.e?'Colony now employs '+fmt(S.own[top.id])+' '+top.pl.toLowerCase()+'. HR department overwhelmed':null,
+  ()=>{const h=(S.heroes||[]).find(h=>h.run);return h?h.n+' interviews '+fmt(40+S.own[h.run])+' '+RI[h.run].pl.toLowerCase()+', hires all of them':null;},
   ()=>S.own.frog?'Honeybee union demands shorter flights and longer flower breaks':null,
   ()=>S.own.raccoon?'Stag beetles open every pickle jar in town':null,
   ()=>S.own.trex?'Cloned T-rex asks to be called "Terry"':null,
