@@ -260,6 +260,22 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 #tabs button[hidden]{display:none}
 #inherit{color:#ffda8a;background:#392313;max-width:100%}
 #stage.compact #hud .tag:nth-child(n+3){display:none}
+ .war{font-size:14px;margin:8px 0}
+.fork{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}
+.fork button{background:#261809;border:1px solid #775235;color:#fce6c5;padding:8px 1px;border-radius:10px;font-weight:800;min-height:48px;font-size:clamp(12px,3vw,14px)}
+.fork button[aria-pressed=true]{background:#57380e;color:#ffcf69;border-color:#ffc049}
+.fork small{display:block;font-weight:600}
+.fork .ours:after{content:' ✓';color:#abec93}
+.war [data-forces] b{color:#ffce72;font-size:16px}
+.war [data-stakes]{padding:10px;background:#231609;border-radius:10px}
+.war strong{color:#ade999}.war em{color:#ffa596;font-style:normal;font-weight:700}
+.war hr{border:0;border-top:1px solid #574128}
+.war .go{width:100%;margin:8px 0}
+.clash{overflow:hidden;display:flex;justify-content:space-between;padding:16px 4px;background:linear-gradient(#465a42 60%,#865634 60%);border-radius:10px;font-size:20px}
+.clash span:first-child{transform:scaleX(-1)}
+@media(prefers-reduced-motion:no-preference){.clash:not(.still) span{animation:chargeLine .6s alternate 3 forwards}}
+@keyframes chargeLine{to{translate:var(--charge,45%) -3px}}
+.clash span+span{--charge:-45%}
 </style>
 </head>
 <body>
@@ -438,7 +454,7 @@ function buySci(id){const n=TREE.find(x=>x.id===id);if(!n||sci(id)||!sciOpen(n))
 function giveUp(){if(!S.chal)return;const cc=CHALS.find(c=>c.id===S.chal);S.chal=null;toast('You gave up the <b>'+esc(cc.n)+'</b> challenge. The handicap is gone for this universe.');}
 function convene(){if(!councilOpen())return;const g=seatGain();modal('<h2>Call the Multiverse Council?</h2><p>The ant scientists of every universe meet and start the multiverse over. You go back to the first universe with no quantum crumbs and an empty science tree.</p><p>You keep feats, trophies, your album, won challenges and council seats. You earn <b>'+g+' council seat'+(g===1?'':'s')+'</b>. Each seat gives +25% crumbs, and seats buy council powers.</p>',[
  {label:'Call the council',cls:'pri',fn:()=>{const keep={queen:S.queen,paint:S.paint,genes:S.genes,fullTabs:S.fullTabs,crown:S.crown,feats:S.feats,trophies:S.trophies,album:S.album,chalDone:S.chalDone,seats:seats()+g,seatsFree:(S.seatsFree||0)+g,cperks:S.cperks,councils:(S.councils||0)+1,st:S.st,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,life:S.life,mode:S.mode,tab:S.tab};
-  streak=0;lastPress=-Infinity;S=Object.assign(fresh(),keep);startPerks();OB=null;buildBg();syncSprites();save();lastRender='';play('fanfare');toast('The Multiverse Council met. You now hold <b>'+seats()+' seats</b>. All crumbs +'+25*seats()+'%.');}},{label:'Not yet'}]);}
+  streak=0;lastPress=-Infinity;target=order=0;S=Object.assign(fresh(),keep);startPerks();OB=null;buildBg();syncSprites();save();lastRender='';play('fanfare');toast('The Multiverse Council met. You now hold <b>'+seats()+' seats</b>. All crumbs +'+25*seats()+'%.');}},{label:'Not yet'}]);}
 function buyCouncil(id){const c=COUNCIL.find(x=>x.id===id);if(!c||cp(id)||(S.seatsFree||0)<c.c)return;S.seatsFree-=c.c;S.cperks=S.cperks||{};S.cperks[id]=1;startPerks();toast('Council power: <b>'+esc(c.n)+'</b>. '+esc(c.d)+'.');}
 const canRespec=()=>S.total<1000&&sciOwned()>0;
 function respec(){if(!canRespec())return;S.sci={};S.qcSpent=0;toast('The science tree was reset. All your quantum crumbs are free to spend again.');}
@@ -625,7 +641,7 @@ const TUT=[
  {t:'Workers gather crumbs on their own. Get 5 of them.',ok:s=>s.own.worker>=5},
  {t:'Buy your first upgrade in the Upgrades tab.',ok:s=>Object.keys(s.ups).length>=1},
  {t:'Hire a soldier ant. Soldiers add might, which you need to take over new places.',ok:s=>s.own.soldier>=1},
- {t:'Open the Conquer tab. Taking over the farm is your first big goal, and rival colonies will race you there.',ok:s=>s.tab==='conquer'},
+ {t:'Open Conquer. Probe risks fewer troops. Blitz pays more if you win. Scouting improves the odds.',ok:s=>s.tab==='conquer'},
  {t:'When trouble shows up, tap it fast. Golden crumbs are the good kind of trouble, so tap those too. Have fun!',ok:s=>s.tutT&&now()-s.tutT>12000}];
 const inc=(k,n)=>{S.st=S.st||{};S.st[k]=(S.st[k]||0)+(n||1);};
 /* ---------- state ---------- */
@@ -653,9 +669,9 @@ function rates(s,offline){
  let base=0,might=0;const per={};
  const hd=hundreds(s),tinyU=rk('tiny'),win=season()===3;for(let ri=0;ri<R.length;ri++){const r=R[ri],n=s.own[r.id];const tm=tierMult(s,r.id)*(1+(.05+sc('parade'))*(hd-(n>=100?1:0)))*(tinyU?clamp(Math.pow(2,(6-ri)/4),.8,4):1)*(win&&r.id==='worker'&&!sc('winter')?.7:1)*(rk('pricey')?1.5:1);per[r.id]={c:r.cps*tm,m:r.might*tm};base+=n*r.cps*tm;might+=n*r.might*tm;}
  g*=s.own[R[R.length-1].id]>=25?1.25:1;
- const mg=trait(s,2)*(s.stage>=4?1.1:1)*(s.stage>=8?1.15:1)*(s.plan===2?1.25:1)*(has('heavy')?1.25:1)*scm('might')*(chd('nosol')?1.25:1)*(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));might*=mg;
+ const mg=(s.posts?.[2]?1.15:1)*trait(s,2)*(s.stage>=4?1.1:1)*(s.stage>=8?1.15:1)*(s.plan===2?1.25:1)*(has('heavy')?1.25:1)*scm('might')*(chd('nosol')?1.25:1)*(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));might*=mg;
  g*=(1+.02*rlv('lab'))*(1+.08*hq('nap'))*(1+.05*hq('nerd'))*(1+.02*(s.trophies||0))*([1.1,1,1.2,1][season()]);
- g*=trait(s,1);
+ g*=trait(s,1)*(s.posts?.[1]?1.15:1);
  if(s.stage>=1)g*=1.05;
  if(s.stage>=9)g*=1.2;
  if(s.plan===1)g*=1.2;
@@ -763,7 +779,7 @@ function setJob(h,v){const [k,id]=(v||'').split(':');
  if(k==='run')toast('<b>'+esc(h.n)+'</b> now hires '+esc(RI[id].pl.toLowerCase())+' for you, even while you are away.');}
 function buyUp(id){const u=UP[id];if(!u||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
 const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(1+.015*S.stage)*uniM()*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
-// A new territory needs a surveyed trail. Orders change future work only.
+// Scouting is optional. Orders change future work only.
 const distances=[0,400,1300,2700,3400,4500,6000,7000,9500,13000];
 const oldDistances=[0,100,450,960,1500,2250,3000,3600,4200,5100];
 const landmarks=['🪹','🐄','🏘️','🧺','🌲','🏛️','🌎','🌙','🔴','🪐'];
@@ -809,11 +825,95 @@ $('mbody').addEventListener('change',e=>{if(e.target.id==='crown')S.crown=+e.tar
 /* real times only: this place now, against the same place last universe */
 function raceLine(i){const e=(S.chronicle||[]).filter(x=>x&&x.i===i).pop(),t=e&&e.t,p=S.prev&&S.prev[i];if(!S.run||!t||!p)return '';const f=p/t;
  return '<p class="note">'+(f>=1.1?'<b class="fast">'+times(f)+' faster than last universe!</b><br>':'')+dur(t)+' this time, '+dur(p)+' last time.</p>';}
-function conquer(){
- const nx=STAGES[S.stage+1];if(!nx)return;const r=rates(S);
- if(S.miles<distance()||S.crumbs<stCost(S.stage+1)||r.might<needMight())return;
+/* All colonies share these stakes. Orders last for one engagement. */
+const sorties=[
+ {name:'Probe',risk:.05,loot:.1,penalty:0},
+ {name:'Assault',risk:.15,loot:.45,penalty:10},
+ {name:'Blitz',risk:.30,loot:1.15,penalty:22}
+];
+const posts=['','🌾 Granary','🛡 Watchtower'];
+let target=0,order=0;
+const readyForWar=r=>r.might>0&&S.crumbs>=Math.ceil(stCost(S.stage+1));
+function forecast(t,k){
+ const a=sorties[k],r=rates(S),enemy=needMight()*(t ? .35 : 1);
+ const budget=Math.ceil(stCost(S.stage+1)*(t ? .18 : 1));
+ const army=R.filter(x=>x.might&&S.own[x.id]>1);
+ const bonus=['spider','frog','goat','trex'].filter(id=>S.own[id]).length*2;
+ const intel=Math.floor(10*clamp(S.miles/distance(),0,1));
+ const odds=Math.round(clamp(70+45*Math.log2(Math.max(.001,r.might/enemy))+intel+bonus-a.penalty,2,98-6*k));
+ const shield=(S.own.ladybug ? .85 : 1)*(S.own.elephant ? .8 : 1);
+ const lost=army.map(x=>[x,Math.ceil((S.own[x.id]-1)*a.risk*shield)]);
+ return {t,k,odds,budget,enemy,intel,bonus,lost,might:r.might,
+  prize:Math.round(budget*a.loot),fine:Math.ceil(budget*a.risk),
+  title:posts[t]||STAGES[S.stage+1].name};
+}
+const casualties=b=>b.lost.reduce((sum,[x,n])=>sum+n,0);
+function battlePanel(){
+ return `<div class="war">
+ <div class="fork">${['🚩 Main front',...posts.slice(1)].map((n,i)=>'<button data-front="'+i+'">'+n+'</button>').join('')}</div>
+ <div data-forces></div>
+ <div class="fork">${sorties.map((a,i)=>'<button data-order="'+i+'">'+a.name+'<small>'+Math.round(100*a.risk)+'% stake</small></button>').join('')}</div>
+ <div data-stakes></div><button class="go" data-conquer></button>
+ <div class="note" data-prep></div>
+ <details><summary>Army roles & defenses</summary>
+ <p>Soldiers and other recruits with might fight. Each species keeps one survivor. Workers and other civilians stay home. Ladybugs reduce casualties by 15%, Hercules beetles by 20% before rounding. Spiders trap, honeybees flank, mantises ambush and T-rexes breach walls. Each of those four species adds 2 points to your odds.</p>
+ <p>Optional outposts stay yours across the campaign. A lost rival raid can capture one. Guard orders protect both. Retake a lost post to restore its bonus.</p></details></div>`;
+}
+function warUpdate(L){
+ const b=forecast(target,order),owned=target&&S.posts?.[target];
+ for(const el of L.querySelectorAll('[data-front]')){
+  const i=+el.dataset.front;el.setAttribute('aria-pressed',i===target);
+  el.classList.toggle('ours',!!(i&&S.posts?.[i]));
+ }
+ for(const el of L.querySelectorAll('[data-order]'))el.setAttribute('aria-pressed',+el.dataset.order===order);
+ const perk=target===1?'+15% income':target===2?'+15% might':'Advance to '+b.title+' · +25% income';
+ const write=(key,html)=>{const el=L.querySelector('[data-'+key+']');if(el.innerHTML!==html)el.innerHTML=html;};
+ write('forces','<b>'+esc(b.title)+' · '+(owned?'Secured':b.might?b.odds+'% base chance':'Recruit soldiers')+'</b><br>Your might '+fmt(b.might)+' vs '+fmt(b.enemy)+' defense<br><small>Scouting +'+b.intel+' points · Specialists +'+b.bonus+'</small>');
+ write('stakes',owned?'<strong>'+esc(perk)+' active</strong>':'<strong>Win · '+esc(perk)+'</strong><br>Spend '+fmt(b.budget)+' crumbs, bring back '+fmt(b.prize)+'.<hr><em>Defeat · lose '+fmt(b.fine)+' crumbs and '+casualties(b)+' troops</em>');
+ const btn=L.querySelector('[data-conquer]');
+ btn.disabled=!!owned||!b.might||S.crumbs<b.budget;
+ btn.textContent=owned?'Held by your colony':!b.might?'Hire a soldier first':S.crumbs<b.budget?'Need '+fmt(b.budget-S.crumbs)+' more crumbs':'Review attack · '+fmt(b.budget)+' crumbs';
+ write('prep',owned?'Guard orders prevent capture.':'Reserve '+fmt(b.budget)+' crumbs. Choose a tactic before committing. Higher risk pays more on victory.');
+}
+function review(){
+ const b=forecast(target,order);
+ if(!b.might||S.crumbs<b.budget||(target&&S.posts?.[target]))return;
+ const detail=b.lost.map(([x,n])=>esc(x.name)+' × '+n).join(', ')||'No troops at risk';
+ const defended=b.lost.reduce((sum,[x,n])=>sum+Math.floor(n/2),0);
+ const rally=Math.min(99,b.odds+5);
+ modal('<h2>'+esc(b.title)+'</h2><div class="clash '+(S.calm?'still':'')+'"><span>🐜 '+(S.own.elephant?'🪲':S.own.frog?'🐝':'🐜')+' 🐜</span><span>🐜 🕷️ 🐜</span></div><b>'+sorties[b.k].name+' · '+b.odds+'% base chance</b><p>Win costs '+fmt(b.budget)+' crumbs and returns '+fmt(b.prize)+'. No casualties.</p><p>Defeat costs '+fmt(b.fine)+' crumbs. Losses · '+detail+'.</p><p>Rally raises your odds. Fortify cuts defeat losses to '+defended+' troops. Retreat is free.</p>',[
+ {label:'Rally · '+rally+'%',cls:'pri',fn:()=>resolveFront(b,true)},
+ {label:'Fortify · '+b.odds+'%',fn:()=>resolveFront(b,false)},
+ {label:'Retreat'}]);
+}
+function resolveFront(b,rally){
+ if(S.crumbs<b.budget||b.lost.some(([x,n])=>S.own[x.id]<=n)){
+  toast('Forces or funds changed. Review your attack again.');return;
+ }
+ const odds=rally?Math.min(99,b.odds+5):b.odds;
+ const roll=1+Math.floor(Math.random()*100),win=roll<=odds;
+ let loss=0;
+ if(win){
+  if(b.t){S.posts=S.posts||{};S.posts[b.t]=true;S.crumbs-=b.budget;}
+  earn(b.prize);
+ }else{
+  S.crumbs-=b.fine;
+  for(const [x,n] of b.lost){const count=rally?n:Math.floor(n/2);loss+=count;S.own[x.id]-=count;}
+  syncSprites();buildBg();play('bad');
+ }
+ const report='<div class="clash '+(S.calm?'still':'')+'"><span>🐜 '+(S.own.elephant?'🪲':S.own.frog?'🐝':'🐜')+' 🐜</span><span>🐜 🕷️ 🐜</span></div><p>'+sorties[b.k].name+' · '+(rally?'Rally':'Fortify')+' · rolled '+roll+' against '+odds+'%</p><b>'+(win?'Spent '+fmt(b.budget)+' crumbs · recovered '+fmt(b.prize)+' · no casualties':'Lost '+fmt(b.fine)+' crumbs and '+loss+' troops. Hire reinforcements or try a smaller attack.')+'</b>';
+ target=order=0;lastRender='';
+ if(win&&!b.t){conquer(report);render();return;}
+ else{
+  save();
+  modal('<h2>'+(win?'Captured ':'Defeat at ')+esc(b.title)+'</h2>'+report,[{label:'Back to campaign',cls:'pri'}]);
+ }
+ render();return false;
+}
+function conquer(report){
+ const nx=STAGES[S.stage+1];if(!nx)return;
  const holder=S.held[S.stage+1];
- S.crumbs-=stCost(S.stage+1);S.stage++;
+ S.crumbs-=Math.ceil(stCost(S.stage+1));S.stage++;
  if(!Array.isArray(S.chronicle))S.chronicle=[];
  S.chronicle.push({i:S.stage,n:pop(S),t:S.campaignTime||0});
  S.miles=0;
@@ -822,7 +922,7 @@ function conquer(){
  let extra='';
  if(holder){const rv=RV(holder),first=!S.court[holder];S.court[holder]=1;S.rv[holder].beat++;
   extra='<p><b>Showdown won!</b> You chased '+esc(rv.q)+"'s "+esc(rv.crew)+' out. '+(first?esc(rv.join)+' All crumbs +10%.':'She swore revenge and is already racing for the next place.')+'</p>';}
- const show=()=>{play('fanfare');shake();modal('<h2>You took over '+esc(nx.name)+'!</h2>'+cwin+extra+'<p>'+esc(nx.line)+'</p><p>'+(S.stage>=7?'All crumbs +25%, and zero gravity adds another 15%.':'All crumbs +25%.')+' New recruits and new trouble are waiting.</p>'+raceLine(S.stage),[{label:'Onward',cls:'pri'}],true);};
+ const show=()=>{play('fanfare');shake();modal('<h2>You took over '+esc(nx.name)+'!</h2>'+report+cwin+extra+'<p>'+esc(nx.line)+'</p><p>'+(S.stage>=7?'All crumbs +25%, and zero gravity adds another 15%.':'All crumbs +25%.')+' New recruits and new trouble are waiting.</p>'+raceLine(S.stage),[{label:'Onward',cls:'pri'}],true);};
  save();if(S.stage>=7){ROCKET={b:performance.now()};play('alarm');toast('<b>3, 2, 1, liftoff!</b> The colony is heading for '+esc(nx.name)+'.');setTimeout(()=>{buildBg();syncSprites();show();},2600);return;}
  show();
  buildBg();syncSprites();
@@ -903,7 +1003,7 @@ function jump(cid){
    const branch=+$('inherit').value;
    S.genes=genes.map((_,i)=>Math.min(10,Math.round((trait(S,i)-1)*20)+(branch===i?1:0)));
    const keep={queen:S.queen,paint:S.paint,genes:S.genes,fullTabs:S.fullTabs,run:1,prev:runTimes(),heroes:(S.heroes||[]).filter(h=>h.run&&!h.trip),mgrOff:S.mgrOff,crown:S.crown,qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
-   streak=0;lastPress=-Infinity;S=Object.assign(fresh(),keep);startPerks();S.crumbs=sc('seed');OB=null;flyers.length=0;
+   streak=0;lastPress=-Infinity;target=order=0;S=Object.assign(fresh(),keep);startPerks();S.crumbs=sc('seed');OB=null;flyers.length=0;
    for(let i=0;i<26;i++)flyers.push({x:.3+rnd(-.03,.03),y:GY-.08,vx:rnd(-.12,.12),vy:rnd(-.35,-.15),b:performance.now()});
    buildBg();syncSprites();save();
    inc('jumps');toast('Welcome to <b>'+esc(uni(S.universe).name)+'</b>. '+esc(uni(S.universe).d)+(rules().length?' Rules here: '+esc(rules().map(r=>r.d).join(' ')):''));
@@ -934,7 +1034,12 @@ const obsGap=()=>1/(1-sc('obs'))/(has('calm')?.6:1);
 function endOb(win,msg){
  if(!OB)return;const r=rates(S,true);
  if(win){S.wins++;scout(22);const reward=Math.max(r.cps*25,r.tap*20,30)*(1+sc('spoils'))*(has('loot')?2:1)*(rk('fast')?3:1)*(chd('pests')?2:1)*(fest('spooky')?3:1);earn(reward);albAdd('p',OB.id);toast('<b>'+esc(OB.name)+'</b> beaten! You found '+fmt(reward)+' crumbs in the mess.');}
- else{S.losses++;let loss=0;const half=S.ups.o3?.5:1;
+ else{S.losses++;let loss=0;
+  if(OB.id==='raid'&&OB.rival&&S.plan!==2&&!document.hidden&&S.stage<STAGES.length-1){
+   const i=[1,2].find(x=>S.posts?.[x]);
+   if(i){delete S.posts[i];toast(posts[i]+' fell! Retake it in Conquer.',true);}
+  }
+  const half=S.ups.o3?.5:1;
   if(OB.kind==='swarm'){const left=OB.foes.filter(f=>!f.dead).length;const fire=OB.rival==='blaze'?2:1;loss=S.crumbs*Math.min(.35*fire,left*.03*fire)*half;
    if(OB.rival==='sugar'){const w=Math.floor(S.own.worker*.1*half);if(w){S.own.worker-=w;syncSprites();msg=w+' workers took the candy bribe.';}}}
   else{loss=S.crumbs*.2*half;const w=Math.floor(S.own.worker*.1*half);S.own.worker-=w;if(w)syncSprites();}
@@ -945,7 +1050,7 @@ function endOb(win,msg){
 }
 function obTick(dt){
  const t=now();
- if(!OB){if(t>S.nextOb&&pop(S)>=4)spawnOb();return;}
+ if(!OB){if(!$('modal').hidden)return;if(t>S.nextOb&&pop(S)>=4)spawnOb();return;}
  if(OB.done){if(t-OB.endAt>1200)OB=null;return;}
  if(OB.auto&&t>OB.auto){if(OB.foes)OB.foes.forEach(f=>f.dead=f.dead||t);endOb(true);return;}
  if(OB.kind==='swarm'){
@@ -1051,7 +1156,7 @@ function coachCheck(){const el=$('tut'),seen=S.coach||{};let c=null,id=null;
  if(!c){CO=null;if(!el.hidden)el.hidden=true;return;}
  CO={c,r:RV(id)};const txt=c.t(CO.r);if($('tutx').textContent!==txt)$('tutx').textContent=txt;$('tutgo').hidden=false;$('tutskip').textContent='Got it';if(el.hidden)el.hidden=false;}
 function coachDone(){if(!CO)return;S.coach=S.coach||{};S.coach[CO.c.k]=1;CO=null;$('tut').hidden=true;save();}
-function coachGo(){if(!CO)return;const q=CO.c.go(CO.r);coachDone();S.tab='conquer';render();const b=$('list').querySelector(q);if(!b)return;b.scrollIntoView({block:'center'});b.classList.add('point');setTimeout(()=>b.classList.remove('point'),4000);}
+function coachGo(){if(!CO)return;const q=CO.c.go(CO.r);coachDone();S.tab='conquer';render();const b=$('list').querySelector(q);if(!b)return;const section=b.closest('details');if(section)section.open=true;b.scrollIntoView({block:'center'});b.classList.add('point');setTimeout(()=>b.classList.remove('point'),4000);}
 function tutCheck(){const el=$('tut');if(S.tut>=TUT.length){coachCheck();return;}
  if(!$('tutgo').hidden){$('tutgo').hidden=true;$('tutskip').textContent='Skip tips';}
  const st=TUT[S.tut];if(S.tut===TUT.length-1&&!S.tutT)S.tutT=now();
@@ -1064,7 +1169,7 @@ function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S))
 const noAway=()=>({s:0,g:0,m:0,h:{},l:[]});let AWAY=noAway(),hidAt=0;
 /* the best things the colony can pay for right now, each one tap away */
 function canAfford(){const o=[],nx=STAGES[S.stage+1],r=rates(S);
- if(nx&&S.miles>=distance()&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight())o.push(['conquer','Take over '+nx.name,'Ready']);
+ if(nx&&readyForWar(r))o.push(['conquer','Take over '+nx.name,'Ready']);
  const u=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)&&ucost(u)<=S.crumbs);if(u.length)o.push(['upgrades',u.length===1?u[0].name:u.length+' upgrades',u.length===1?fmt(ucost(u[0])):'Ready']);
  const rm=ROOMS.filter(x=>roomOn(x)&&rbase(x.id)<RMAX&&roomCost(x.id)<=S.crumbs);if(rm.length)o.push(['rooms',rm.length===1?'Level up the '+rm[0].name:'Level up '+rm.length+' rooms','Ready']);
  const b=RI[bestBuy(r)],n=b?(ch('small')?Math.min(maxN(b),60-S.own[b.id]):maxN(b)):0;if(n>0)o.push(['recruit',n===1?'1 '+b.name:n+' '+b.pl,'Best value']);
@@ -1102,7 +1207,7 @@ function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' 
 function save(){if(!isFinite(S.crumbs)||!isFinite(S.total))return;S.last=now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh(),ok=x=>typeof x==='number'&&isFinite(x);
  /* saves from older versions lack recruits and fields added since, so fill every gap from a fresh game */
- streak=0;lastPress=-Infinity;S=Object.assign(fresh(),o);
+ streak=0;lastPress=-Infinity;target=order=0;S=Object.assign(fresh(),o);S.posts={1:o.posts?.[1]===true,2:o.posts?.[2]===true};
  if(typeof S.paint!=='string'||!/^#[a-f0-9]{6}$/i.test(S.paint))delete S.paint;
  S.own={};for(const x of R)S.own[x.id]=ok(o.own[x.id])?o.own[x.id]:0;
  for(const k in f)if(typeof f[k]==='number'&&!ok(S[k]))S[k]=f[k];
@@ -1202,15 +1307,15 @@ function build(){
    const cls=i<S.stage?'done':i===S.stage?'now':'';
    h+='<div data-location="'+i+'" class="stage '+cls+'"><h3>'+(i<=S.stage?'':'')+esc(st.name)+(i<S.stage?' (yours)':i===S.stage?' (you are here)':'')+'</h3><p>'+esc(st.where)+'</p><small class="cost">'+(i<=S.stage?'✓ ':'')+territory[i]+'</small>';
    if(i===S.stage+1){const hd=S.held[i]?RV(S.held[i]):null;
-    if(hd)h+='<p style="color:'+hd.col+';font-weight:800">'+esc(hd.q)+"'s "+esc(hd.crew)+' got here first. Beat them in a showdown: you need 40% more might.</p>';
-    h+='<div class="note" data-trail></div><div class="prog"><i data-road></i></div><div class="note" data-cq></div><div class="prog"><i data-pc></i></div><div class="note" data-mq></div><div class="prog m"><i data-pm></i></div><button class="go" data-conquer>'+(hd?'Showdown: win it back':'Take it over')+'</button><details class="owned"><summary>How the trail works</summary><p class="note">Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
+    if(hd)h+='<p style="color:'+hd.col+';font-weight:800">'+esc(hd.q)+"'s "+esc(hd.crew)+' got here first. Their defenses are stronger. Scouting helps.</p>';
+    h+=battlePanel()+'<div class="note" data-trail></div><div class="prog"><i data-road></i></div><details class="owned"><summary>How the trail works</summary><p class="note">Scouting is optional and adds up to 10 points to your win chance. Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
     if(pop(S)>=5){riv='<div class="sec">'+(hd?'Your rivals':'The race for '+esc(st.name))+'</div>';
      for(const r of RIVALS)riv+='<div class="rv"><div class="rvh"><span class="portrait" aria-hidden="true" style="background:'+r.col+'">'+({blaze:'🔥',sugar:'🍬'}[r.id]||'🌿')+'</span><b style="color:'+r.col+'">'+esc(r.q)+'</b> <span class="mood" data-mood="'+r.id+'"></span><small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="note">Race</div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><div class="note">Mood</div><div class="prog"><i class="mbar" data-mb="'+r.id+'"></i></div><div class="acts"><button data-dip="gift" data-r="'+r.id+'"></button><button data-dip="truce" data-r="'+r.id+'"></button><button data-dip="insult" data-r="'+r.id+'">Insult her</button><button data-dip="trade" data-r="'+r.id+'"></button><button data-dip="raid" data-r="'+r.id+'"></button><button data-spy="'+r.id+'"></button></div></div>';}
     else riv='<p class="note">Rival colonies will start racing you once you have 5 recruits.</p>';}
    h+='</div>';
    if(i<S.stage)owned.push(h);else if(i===S.stage)here=h;else if(i===S.stage+1)next=h;else later.push(h);
   });
-  h+=next+ord+top+here+riv+'<button class="hb" data-guide>Field guide & history</button>'+(later.length?'<div class="sec">Farther out</div>'+later.join(''):'')+(owned.length?'<details class="owned"><summary>Places you own ('+owned.length+')</summary>'+owned.join('')+'</details>':'');
+  h+='<p class="note">Take the main front to expand, or seize an outpost for a bonus. A bigger stake means more loot, worse odds and heavier losses.</p>'+next+top+'<div class="sec">Colony orders</div>'+ord+here+'<details><summary>Rivals & diplomacy</summary>'+riv+'</details>'+'<button class="hb" data-guide>Field guide & history</button>'+(later.length?'<div class="sec">Farther out</div>'+later.join(''):'')+(owned.length?'<details class="owned"><summary>Places you own ('+owned.length+')</summary>'+owned.join('')+'</details>':'');
   const ct=Object.keys(S.court);if(ct.length)h+='<div class="sec">Your court</div>'+ct.map(id=>'<div class="feat got"><b>'+esc(RV(id).q)+'</b>'+esc(RV(id).join.replace(RV(id).q+' joins your court as ','').replace(/\.$/,''))+'. +10% crumbs.</div>').join('');
   if(S.stage>=6)h+='<div class="stage now"><h3>The multiverse</h3><p>Your ant scientists built a portal. Jump to a new universe from the Science tab.</p></div>';
  }else if(t==='rooms'){
@@ -1308,12 +1413,7 @@ function update(){
  if(nx&&L.querySelector('[data-conquer]')){
   L.querySelector('[data-trail]').textContent='Trail · '+Math.floor(S.miles)+' / '+distance()+' m · '+(!pop(S)?'Hire a worker':S.miles>=distance()?'Done. Supply line: crumbs +50%':trailSpeed().toFixed(2)+' m/s · '+dur(Math.ceil((distance()-S.miles)/trailSpeed())));
   L.querySelector('[data-road]').style.width=100*S.miles/distance()+'%';
-  const nc=stCost(S.stage+1);L.querySelector('[data-cq]').textContent='Crumbs: '+fmt(Math.min(S.crumbs,nc))+' of '+fmt(nc)+eta(nc,r);
-  L.querySelector('[data-pc]').style.width=clamp(S.crumbs/nc*100,0,100)+'%';
-  const nm=needMight();
-  L.querySelector('[data-mq]').textContent='Might: '+fmt(Math.min(r.might,nm))+' of '+fmt(nm)+' (soldiers, spiders, stag beetles and other tough recruits)';
-  L.querySelector('[data-pm]').style.width=clamp(r.might/nm*100,0,100)+'%';
-  L.querySelector('[data-conquer]').disabled=!(S.miles>=distance()&&S.crumbs>=nc&&r.might>=nm);
+  warUpdate(L);
   for(const el of L.querySelectorAll('[data-rp]'))el.style.width=clamp(S.rv[el.dataset.rp].p*100,0,100)+'%';
   for(const el of L.querySelectorAll('[data-mood]')){const v=S.rv[el.dataset.mood],tr=v.truce-now();el.textContent=moodName(v.mood)+(tr>0?' · truce '+secs(tr):'');}
   for(const el of L.querySelectorAll('[data-mb]')){const m=S.rv[el.dataset.mb].mood;el.style.width=(m+100)/2+'%';el.style.background=m>=30?'#8cc152':m>-30?'#cdb69b':'#ff6a4d';}
@@ -1327,7 +1427,7 @@ function update(){
  const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+ruleQc()*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';const pv=L.querySelector('[data-pv]');if(g>0){const v=portalSides(g),tx='On the other side: '+(v.up>=1.05?times(v.up)+' crumbs from every recruit, and ':'')+'up to '+v.b.could+' science perks instead of '+v.a.perks+'.';if(pv.textContent!==tx)pv.textContent=tx;}}
  const nxt=SPECIAL.some(u=>!S.ups[u.id]&&u.req(S)&&S.crumbs>=ucost(u));
  const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
- const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.miles>=distance()&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight();const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
+ const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&readyForWar(r);const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
  const rb=document.querySelector('#tabs [data-tab=rooms]'),rh='Rooms'+(cardsWaiting()||ROOMS.some(rm=>canSpec(rm.id)&&S.crumbs>=specCost(rm.id))?'<span class="dot"></span>':'');if(rb.innerHTML!==rh)rb.innerHTML=rh;
  // hud
  const tags=['<div class="tag">'+esc(S.queen?'Queen '+S.queen:STAGES[S.stage].name)+' · '+fmt(pop(S))+(pop(S)===1?' recruit · ':' recruits · ')+esc(hillName())+'</div>'];
@@ -1341,8 +1441,7 @@ function update(){
    title='Build your workforce · '+S.own.worker+'/5';ratio=S.own.worker/5;reward='Five workers earn 50 crumbs';
   }else{
    const cost=stCost(S.stage+1);
-   [title,ratio]=can?['Conquer '+nx.name,1]:S.miles<distance()?['Scout '+nx.name,S.miles/distance()]:
-    r.might<needMight()?['Raise '+fmt(needMight())+' might',r.might/needMight()]:['Save '+fmt(cost)+' crumbs',S.crumbs/cost];
+   [title,ratio]=can?['Plan attack · '+nx.name,1]:!r.might?['Hire a soldier for Conquer',0]:['Reserve '+fmt(cost)+' crumbs',S.crumbs/cost];
    reward=territory[S.stage+1];
   }
   tags.push('<div class="tag goal">'+esc(title)+'<i style="--p:'+clamp(Math.floor(100*ratio),0,100)+'%"></i><small>'+esc(reward)+'</small></div>');
@@ -1369,7 +1468,9 @@ $('list').addEventListener('click',e=>{
  else if('mgr' in b.dataset){S.mgrOff=!S.mgrOff;}
  else if('job' in b.dataset){S.tab='rooms';render();$('list').querySelector('select[data-hero]')?.scrollIntoView({block:'center'});return;}
  else if(b.dataset.mode){S.mode=+b.dataset.mode||b.dataset.mode;}
- else if('conquer' in b.dataset)conquer();
+ else if('front' in b.dataset)target=+b.dataset.front;
+ else if('order' in b.dataset)order=+b.dataset.order;
+ else if('conquer' in b.dataset)review();
  else if('jump' in b.dataset)jump();
  else if(b.dataset.sci)buySci(b.dataset.sci);
  else if('respec' in b.dataset)respec();
@@ -1386,8 +1487,8 @@ $('list').addEventListener('click',e=>{
  render();
 });
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='moreTabs'){S.fullTabs=true;render();return;}
- S.tab=b.dataset.tab;render();tutCheck();
- if(matchMedia('(max-width:820px)').matches)window.scrollTo(0,0);});
+ if(b.dataset.tab!=='conquer')target=order=0;S.tab=b.dataset.tab;render();tutCheck();
+ if(matchMedia('(max-width:820px)').matches)window.scrollTo(0,S.tab==='conquer'?$('stage').offsetHeight:0);});
 $('gear').addEventListener('click',settings);
 $('tutskip').addEventListener('click',()=>{if(S.tut>=TUT.length)return coachDone();S.tut=TUT.length;S.coach={off:1};$('tut').hidden=true;});
 $('tutgo').addEventListener('click',coachGo);
