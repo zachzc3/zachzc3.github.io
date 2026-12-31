@@ -46,6 +46,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:14px;padding:14p
 svg#map{width:100%;min-width:620px;height:auto;display:block;touch-action:manipulation}
 .hex{stroke:#0b2024;stroke-width:1}
 svg#map *:not(.hex){pointer-events:none}
+/* the hexes sit in a group, so they would inherit none from it */
+svg#map .hex{pointer-events:auto}
 .hex.sel{stroke:var(--brass);stroke-width:3}
 .hex.can{stroke:#fff;stroke-width:2;stroke-dasharray:3 2}
 .lbl{font:800 9.5px "Libre Franklin",sans-serif;fill:#1d1a12;paint-order:stroke;stroke:#efe4c4;stroke-width:3px}
@@ -233,6 +235,37 @@ aside{display:flex;flex-direction:column;gap:12px}
 .notes h3{font-size:22px;margin:18px 0 6px}
 .notes li{margin-bottom:4px}
 @media (prefers-reduced-motion:no-preference){.hex{transition:fill .25s}}
+/* ---- phone and narrow tablet: action sheet over a fixed bar ---- */
+.phonebar,.sheethead,.phonetut{display:none}
+.pane{display:contents}
+.mapwrap{overflow:visible}.mapscroll{overflow-x:auto}
+@media(max-width:900px){
+ body:has(.phonebar){padding-bottom:84px}
+ body:has(aside.open){padding-bottom:calc(58vh + 84px)}
+ .phonetut{display:block}
+ main>aside{display:none}
+ main>aside.open{display:block;position:fixed;left:0;right:0;bottom:60px;z-index:8;max-width:640px;margin:auto;max-height:min(58vh,520px);overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border:2px solid var(--brass2);border-bottom:0;border-radius:16px 16px 0 0;padding:0 10px 20px;box-shadow:0 -12px 34px #000b}
+ aside .pane{display:none}
+ aside[data-sheet="hex"] .pane-hex,aside[data-sheet="moves"] .pane-moves,aside[data-sheet="money"] .pane-money,aside[data-sheet="rivals"] .pane-rivals{display:flex;flex-direction:column;gap:10px}
+ aside .tutcard{display:none}
+ .pane-moves .goalcard{order:2}
+ .pane-moves .endbtn{display:none}
+ .sheethead{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2;margin:0 -10px 8px;padding:6px 8px 6px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+ .sheethead b{margin-right:auto;color:var(--brass)}
+ .sheethead button{min-width:44px;min-height:44px;background:transparent;border:1px solid var(--line);border-radius:8px;font-size:18px}
+ .phonebar{display:flex;gap:6px;position:fixed;left:0;right:0;bottom:0;z-index:9;padding:8px;background:#0c2226;border-top:2px solid var(--brass2)}
+ .phonebar .btn{flex:1 1 0;width:auto;min-height:48px;padding:4px 6px;justify-content:center;text-align:center;font-size:14px}
+ .phonebar .endbtn{flex:1.5 1 0;flex-direction:column;gap:0;line-height:1.2;margin-left:4px}
+ .phonebar .endbtn{white-space:nowrap}
+ .phonebar .endbtn small{font-size:11px;font-weight:600}
+ .taunt,.taunt.trophy{bottom:84px}.taunt.trophy{bottom:164px}
+}
+@media(max-width:360px){.phonebar .btn{font-size:12.5px}.phonebar .endbtn{flex-grow:1.8}}
+@media(max-width:700px){
+ header .mat{width:100%;flex-wrap:nowrap}header .mat h1{white-space:nowrap}header .musbtn{order:3;margin-left:auto;white-space:nowrap}header .mat .pt{width:34px;height:auto}
+ .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+ .stats .ap i{width:15px;height:15px}
+}
 </style>
 </head>
 <body>
@@ -1020,7 +1053,7 @@ function tutStep(){if(ui.tut==null)return null;const d=ui.tutDone||{};return TUT
 function tutMark(k){if(ui.tut!=null){ui.tutDone=ui.tutDone||{};ui.tutDone[k]=true}}
 function tutCard(){const i=tutStep();if(i==null||i<0)return"";const s=TUT[i];const out=S.ap<=0&&i<4;
  return`<div class="card tutcard"><div class="tut-top"><span>Tutorial · step ${i+1} of ${TUT.length}</span><button class="linkbtn" data-act="tutSkip">Skip</button></div><h3>${esc(s.h)}</h3><p>${esc(s.d)}</p>${out?`<p><b>You're out of actions this year.</b> Press End to get three more, then pick up here.</p>`:""}${s.k==="done"?`<button class="btn primary" data-act="tutSkip">Finish the tutorial</button>`:""}</div>`}
-function tutGlow(){const i=tutStep();if(i==null||i<0)return;const k=S.ap<=0&&i<4?"end":TUT[i].k;const sel=k==="track"?'[data-act="track"],[data-act="trackDone"]':`[data-act="${k}"]`;app.querySelectorAll(sel).forEach(e=>e.classList.add("tutglow"))}
+function tutGlow(){const i=tutStep();if(i==null||i<0)return;const k=S.ap<=0&&i<4?"end":TUT[i].k;const sel=k==="track"?'[data-act="track"],[data-act="trackDone"],.phonebar [data-k="moves"]':`[data-act="${k}"]`;app.querySelectorAll(sel).forEach(e=>e.classList.add("tutglow"))}
 
 
 // ===== version 5 board pieces: rivers, ports, frontier, legend =====
@@ -1174,7 +1207,18 @@ const colorOf=o=>o==="ind"?"#8b8b86":S.players[o].color;
 const multi=()=>S.humans.length>1;
 const youTag=p=>p.ai?"":multi()?" (player)":" (you)";
 
+// The page redraws whole, so keep the map and the phone sheet scrolled where the player left them.
 function render(){
+ const top=s=>app.querySelector(s),mw=top(".mapscroll"),as=top("aside");const ml=mw?mw.scrollLeft:0,at=as&&as.dataset.sheet===(ui.sheet||"")?as.scrollTop:0;
+ draw();
+ const mw2=top(".mapscroll"),as2=top("aside");if(mw2)mw2.scrollLeft=ml;if(as2)as2.scrollTop=at;
+ if(ui.reveal){ui.reveal=false;showHex()}}
+const SHEETS={hex:"This hex",moves:"Moves",money:"Money and shares",rivals:"Standings"};
+// On a phone the sheet covers the lower half of the screen: lift the tapped hex clear of it.
+function showHex(){const as=app.querySelector("aside.open"),h=app.querySelector(".hex.sel");if(!as||!h||getComputedStyle(as).position!=="fixed")return;const over=h.getBoundingClientRect().bottom+24-as.getBoundingClientRect().top;if(over>0)scrollBy(0,over)}
+function phoneBar(){if(S.over)return"";const me=P();if(S.mode==="track")return`<nav class="phonebar" aria-label="Turn">${btn("trackDone",`Finish laying track (${S.modeLeft} left)`,null,false,"","btn primary")}</nav>`;
+ return`<nav class="phonebar" aria-label="Turn">${[["moves","Moves"],["money","Money"],["rivals","Rivals"]].map(([k,n])=>`<button class="btn ${ui.sheet===k?"on":""}" data-act="sheet" data-k="${k}" aria-pressed="${ui.sheet===k}">${n}</button>`).join("")}<button class="btn primary endbtn" data-act="end">${multi()?"End turn":`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap} action${S.ap===1?"":"s"} left</small></button></nav>`}
+function draw(){
  if(ui.screen==="setup")return renderSetup();
  if(S.cur<0||!P()){S.cur=S.humans.find(h=>S.players[h].alive)??S.humans[0]}
  const me=P();
@@ -1193,14 +1237,14 @@ function render(){
  </div></header>
  <div class="years" aria-label="Years">${yrs.join("")}</div>
  <main>
-  <section>
-   <div class="mapwrap">${S.mode==="track"?`<div class="mode">Laying track: ${S.modeLeft} hex${S.modeLeft===1?"":"es"} left. Click dashed hexes.</div>`:""}${mapSVG()}
+  <section>${ui.tut!=null?`<div class="phonetut">${tutCard()}</div>`:""}
+   <div class="mapwrap">${S.mode==="track"?`<div class="mode">Laying track: ${S.modeLeft} hex${S.modeLeft===1?"":"es"} left. Pick dashed hexes.</div>`:""}<div class="mapscroll">${mapSVG()}</div>
    <div class="legend">${Object.keys(RES).map(k=>`<span><svg viewBox="-11 -11 22 22">${token(k,0,0)}</svg>${RES[k].name}</span>`).join("")}${["oil","steel","meat","bank","rail"].map(t=>`<span><svg viewBox="-10 -12 20 20">${building(t,"#e9dcb6",0,0)}</svg>${IND[t].works}</span>`).join("")}<span><svg viewBox="0 0 16 16"><rect width="16" height="16" fill="${TER.plains.c}" opacity=".45"/><text x="8" y="12" text-anchor="middle" font-size="11" font-weight="700" fill="#10292e">?</text></svg>Not surveyed</span>${S.cols?legendExtra():""}${S.players.map(p=>`<span><i class="dot" style="background:${p.color}"></i>${esc(short(p))}${p.alive?"":" (taken over)"}</span>`).join("")}<span><i class="dot" style="background:#8b8b86"></i>Independents</span></div>
    </div>
    <div class="card" style="margin-top:12px"><h3>The Ledger</h3><div class="news">${S.news.slice(0,40).map(n=>`<p><b>${n.y}${n.h?" · "+esc(n.h):""}</b> ${esc(n.t)}</p>`).join("")}</div></div>
   </section>
-  <aside>${tutCard()}${scenCard()}${selPanel()}${goalCard()}${globalPanel()}${moneyPanel()}${stockPanel()}${rivalsPanel()}</aside>
- </main>${tauntToast()}${modalHTML()}${trophyToastOnce()}`;
+  <aside class="${ui.sheet?"open":""}" data-sheet="${ui.sheet||""}"><div class="sheethead"><b>${SHEETS[ui.sheet]||""}</b><span>${money(me.cash)} · ${S.ap} action${S.ap===1?"":"s"}</span><button data-act="sheet" data-k="" aria-label="Close">✕</button></div>${tutCard()}<div class="pane pane-rivals">${scenCard()}</div><div class="pane pane-hex">${selPanel()}</div><div class="pane pane-moves">${goalCard()}${globalPanel()}</div><div class="pane pane-money">${moneyPanel()}${stockPanel()}</div><div class="pane pane-rivals">${rivalsPanel()}</div></aside>
+ </main>${phoneBar()}${tauntToast()}${modalHTML()}${trophyToastOnce()}`;
  bind();save()}
 
 function mapSVG(){
@@ -1286,7 +1330,7 @@ function globalPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>
  ${me.papers.length?`<div class="muted">Plant a story in ${esc(me.papers[0])} (${money(COSTS.story)}): +25 heat to</div><div class="targets">${rivals.map(q=>btn("story",esc(short(q)),null,noAp||me.cash<COSTS.story,`data-t="${q.id}"`,"btn sm")).join("")}</div>`:""}
  ${btn("phil","Fund a library (+8 rep, legacy)",money(COSTS.phil),noAp||me.cash<COSTS.phil)}
  ${btn("uni","Found a university (+15 rep, big legacy)",money(COSTS.uni),noAp||me.cash<COSTS.uni)}${btn("mansions","Build or expand a mansion (legacy and a perk)","from "+money(90),noAp)}${btn("invents","Back an invention (a lasting edge)",INVENTIONS.some(invOpen)?"patents open":"none open yet",noAp||!INVENTIONS.some(invOpen))}
- <button class="btn primary" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>
+ <button class="btn primary endbtn" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>
  </div><div class="row" style="margin-top:8px"><button class="btn" data-act="notes" style="width:auto">Design notes</button><button class="btn" data-act="menu" style="width:auto">Menu</button></div></div>`}
 function moneyPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>q.id!==me.id);
  const lender=me.debt>0?me.lender:lenderFor(me);const lname=lender!=null?S.players[lender].name:"Wall Street";
@@ -1367,10 +1411,11 @@ function bind(){
  const svg=app.querySelector("#map");if(svg)svg.onclick=e=>{const t=e.target.closest("[data-i]");if(t)click(+t.dataset.i)}}
 function act(a,d){const me=S?P():null;
  switch(a){
-  case"start":S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
+  case"start":ui.sheet=null;S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
   case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
   case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
   case"notes":ui.modal={kind:"notes"};return render();
+  case"sheet":ui.sheet=d.k&&d.k!==ui.sheet?d.k:null;return render();
   case"menu":ui.modal={kind:"menu"};return render();
   case"askIntro":ui.modal={kind:"confirm",what:"intro"};return render();
   case"askEnd":ui.modal={kind:"confirm",what:"end"};return render();
@@ -1427,10 +1472,10 @@ function act(a,d){const me=S?P():null;
   case"buyS":A.buyShares(me,+d.t);break;
   case"sellS":A.sellShares(me,+d.t);break;
   case"take":A.takeover(me,+d.t);break;
-  case"track":S.mode="track";S.modeLeft=3;S.modeUsed=false;break;
+  case"track":ui.sheet=null;S.mode="track";S.modeLeft=3;S.modeUsed=false;break;
   case"trackDone":S.mode=null;break;
-  case"strike":return afterEnd(settleStrike(d.c));
-  case"end":tutMark("end");return afterEnd(humanDone())}
+  case"strike":ui.sheet=null;return afterEnd(settleStrike(d.c));
+  case"end":ui.sheet=null;tutMark("end");return afterEnd(humanDone())}
  render()}
 function afterEnd(r){if(r==="next")return beginYear(true);render()}
 function startScenario(k){const sc=SCENARIOS.find(x=>x.id===k);if(!sc)return;ui={...ui,n:1,picks:[sc.ty],focus:sc.ty,len:"full",seed:Math.floor(Math.random()*1e6),tut:null,modal:null};
@@ -1438,7 +1483,7 @@ function startScenario(k){const sc=SCENARIOS.find(x=>x.id===k);if(!sc)return;ui=
  if(sc.start>START){const me=S.players[0];me.ai=true;let g=0;while(S.year<sc.start&&g<20&&!S.over){startTurn();let r=endTurn();while(r==="strike")r=settleStrike("pay");g++}me.ai=false;S.moves={};S.jabs=[]}
  sc.setup();ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}}
 function beginYear(showSummary){const items=startTurn();let sum="";if(showSummary&&!multi()){const me=P();if(me&&me.last)sum=`Last turn you grossed ${money(me.last.gross)} and paid ${money(me.last.upkeep)} in upkeep${me.last.int?` and ${money(-me.last.int)} in interest`:""}${me.last.divIn?`, and collected ${money(me.last.divIn)} in dividends`:""}. Your share of ${IND[me.ind].name.toLowerCase()} stands at ${Math.round(me.share*100)}%.`}ui.trophyNew=trophyCheck(false);ui.modal={kind:"news",items,summary:sum,jabs:(S.jabs||[]).slice()};S.jabs=[];S.sel=-1;render()}
-function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){tutMark("track");if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0)S.mode=null}render();return}S.sel=i;render()}
+function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){tutMark("track");if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0)S.mode=null}render();return}S.sel=i;ui.sheet="hex";ui.reveal=true;render()}
 
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S,ui}));

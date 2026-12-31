@@ -1,5 +1,6 @@
 (function(){
  const data=typeof RECORDS==='undefined'?require('./records'):RECORDS;
+ const extra=typeof DIAMOND_ICE_EVENTS==='undefined'?require('./diamond-ice-events'):DIAMOND_ICE_EVENTS;
  const leagues={};
  for(const id of ['mlb','nhl']){
   const ice=id==='nhl', off=Number(ice), {real,champs}=data[id];
@@ -17,7 +18,7 @@
    [1967,'Double the league','Six new arenas want a place in the league. New clubs need players.','Hold an expansion draft','Protect existing rosters',{bal:9,sup:-3}],
    [1979,'Helmets for rookies','Players are divided over mandatory protection.','Require helmets for incoming players','Let players decide',{pop:4}],
    [1983,'Overtime returns','Fans want a winner after a tied third period.','Add five minutes','Keep regular season ties',{pop:4,tv:3}],
-   [2005,'A cap after the lockout','Smaller clubs want payroll tied to league revenue.','Set a salary cap','Allow unrestricted spending',{bal:10,sup:3},'cap'],
+   [2005,'Tie payrolls to income?','Smaller clubs want payroll tied to league revenue.','Set a salary cap','Allow unrestricted spending',{bal:10,sup:3},'cap'],
    [2015,'Open ice','Coaches want more room to create overtime chances.','Play three against three','Keep four skaters per side',{pop:5,tv:2}]
   ]:[
    [1965,'A draft for amateur players','The richest clubs can sign entire classes of prospects.','Introduce a draft','Keep open bidding',{bal:8},'draft'],
@@ -27,10 +28,10 @@
    [2002,'Unequal local TV deals','Small markets want a share of the biggest local contracts.','Expand revenue sharing','Keep the money local',{bal:8,sup:-3},'share'],
    [2023,'The pitch clock','Long pauses between pitches are driving families home early.','Put pitchers on a timer','Leave the pace to the umpire',{tv:4,pop:5}]
   ];
-  const events=votes.map(([year,title,text,yes,no,fx,flag])=>({
+  const events=extra[id].concat(votes.map(([year,title,text,yes,no,fx,flag])=>({
    s:year+off,id:'vote'+year,title,text,really:`${year} decision — ${yes}.`,
    opts:[{t:yes,say:yes+'.',fx,flag},{t:no,say:no+'.',fx:{sup:3}}]
-  }));
+  }))).sort((a,b)=>a.s-b.s);
   const names={};
   const pool=ice?['Glaciers','Wolves','Blades','Bears','Falcons','Storm','Lynx','Frost']:['Captains','Oaks','Pilots','Hawks','Comets','Foxes','Bisons','Stars'];
   for(const c of Object.keys(typeof WORLD==='undefined'?require('../world').cities:WORLD.cities).concat(Object.keys(data.extra))){
@@ -48,7 +49,12 @@
    need:[[1950,.85],[1980,1.2],[2025,1.55]],tv:[[1950,3],[1970,32],[1990,65],[2025,95]],
    two:['Chicago','Los Angeles','Bay Area','Boston','St. Louis','Philadelphia'],
    draw:ice?Object.fromEntries(['Winnipeg','Calgary','Edmonton','Quebec City','Ottawa','Buffalo'].map(c=>[c,1.3])):{},
-   start:{},stars:[],trends:[],broke:{},brokeReal:{},brokeAt:ice?{n29:1979}:{}
+   start:{},stars:[],
+   // Popularity from big decisions, as in nba.js
+   trends:ice?[['cap',2006,3,-3,0]]:[['division',1969,3,-3,0],['wild',1995,4,-4,0]],
+   // Seasons a labor fight cuts short, unless the player's settlement set this flag
+   saves:ice?{1995:'saved95',2005:'saved05',2013:'saved13'}:{1981:'saved81',1994:'saved94',1995:'saved94'},
+   ...(ice?{rival:extra.wha}:{}),broke:{},brokeReal:{},brokeAt:ice?{n29:1979}:{}
   };
  }
  if(typeof LEAGUES!=='undefined')Object.assign(LEAGUES,leagues);

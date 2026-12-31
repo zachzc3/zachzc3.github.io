@@ -5,7 +5,7 @@ function careerOptions(){
  const select=(id,label,value,options)=>`<label>${label}<select id="${id}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${String(value)===k?'selected':''}>${v}</option>`).join('')}</select></label>`;
  return `<div class="career-options">
  ${founder?'':select('opening','Opening year',opening,{1950:1950,1970:1970,1985:1985,2000:2000,2010:2010})}
- ${select('hard','Difficulty',+settings.hard,{0:'Standard',1:'Hard · $18M start, −$1M/year, support ≥22'})}
+ ${select('hard','Difficulty',+settings.hard,{0:'Standard',1:'Hard · $18M start, rising costs, tougher owner demands, support ≥22'})}
  <label><input type="checkbox" id="international" ${settings.international?'checked':''}> International bids from 1985 · London and Mexico City (inset markers, estimated populations, travel penalty)</label>
  ${select('charter' ,'Constitution',settings.charter,{open:'Open rules',cap:'Salary cap · better finances, −5 popularity',share:'Revenue sharing · smaller market gap, −6 support'})}
  ${select('challenge','Challenge',settings.challenge,{none:'Free play',home:'Keep all original clubs at home',...(!sandbox&&!founder&&G.L.rival&&G.L.rival.close>=G.L.first?{independent:'Avoid a rival merger'}:{})})}
@@ -15,6 +15,11 @@ function mission(){
  const c=S.settings?.challenge;
  if(!c||c==='none')return '';
  return (c==='home'?'Keep original clubs home':'Avoid merger')+' · '+((c==='home'?S.failedHome:S.failedMerger)?'Failed':S.phase==='end'?(S.fired?'Incomplete':'Complete'):'In progress');
+}
+function demandLine(){
+ const d=S.phase==='end'?null:G.demandText(S);
+ if(!d)return '';
+ return `<p class="demand"><b>Owners’ demand for ${d.due}:</b> ${esc(d.what)} · now ${esc(d.now)}${d.met?' ✓':''}${d.warned?` · <b>Final warning: miss it with support under ${d.floor} and you’re out</b>`:''}</p>`;
 }
 function briefing(){
  const open=S.inbox.map((it,i)=>({it,i})).filter(x=>!x.it.done);
@@ -27,6 +32,7 @@ function briefing(){
  <h2>${esc(title)}</h2>
  ${S.sup<35?`<p>Confidence vote at term end · Keep support at ${S.settings?.hard?22:12} or higher.</p>`:''}
  ${crisis?`<p>${n} ${n===1?'club needs':'clubs need'} help. A bailout buys time. Owners will review the recovery.</p>`:''}
+ ${demandLine()}
  ${mission()?`<p>${mission()}</p>`:''}
  ${S.report?.news?.length?`<button data-station="press">${esc(S.report.news[0])} →</button>`:''}
  </div><div><button class="go" ${next?'data-next="'+next.i+'"':'data-play'}>${next?(crisis?'Decide '+esc(S.teams[next.it.t].city)+'’s future':'Review decision'):'Play '+G.slab(S.season)} →</button>
