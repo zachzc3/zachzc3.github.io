@@ -211,6 +211,55 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 #stage:has(#tut:not([hidden])) #toasts{bottom:108px}
 #tabs button{padding-inline:4px}
 }
+/* Colony dashboard */
+#hud .goal{background:#231608f5;color:#fff3cf;padding:7px 10px;line-height:1.35}
+.goal i{display:block;height:5px;margin:5px 0 2px;border-radius:5px;background:linear-gradient(90deg,#ffbd45 var(--p),#654525 var(--p))}
+.goal small{color:#ffd68b}
+.item[data-buy]:disabled{opacity:1}
+.item[data-buy]:enabled{background:linear-gradient(105deg,#394422,#302513);border-color:#9bbd63}
+.item[data-buy]:enabled .cost{color:#c2ef86}
+.item small{color:#e2cbae;font-size:14px}
+.item .cost.no{color:#ffa398}
+.item[data-buy] .ic{background:radial-gradient(#835535,#482b18);box-shadow:inset 0 0 0 1px #986735}
+.item[data-buy] .ic img,.item[data-buy] .ic canvas{width:48px;height:48px}
+#tabs button:before{display:block;content:attr(data-icon);font-size:18px;line-height:1.15}
+#tabs button[hidden],.bar[hidden]{display:none}
+#tabs button[aria-selected=true]{background:#ffbd4514;border-radius:10px 10px 0 0}
+#fold{display:none}
+#profile input,#report{font:inherit;color:#fff4d7;background:#28170c;border:1px solid #ab804d;border-radius:9px;padding:8px;width:100%}
+#profile input[type=color]{width:56px;height:42px;vertical-align:middle}
+#profile label{display:block;margin:8px 0}
+#report{min-height:108px}
+.route{background:radial-gradient(ellipse at top left,#495531,#30251a 80%);padding:9px;border-radius:16px}
+.route button.done{background:#295338;color:#deffbb}
+.route .next{box-shadow:0 0 10px #ffc44866}
+.plan{flex-wrap:wrap}.plan button{flex:1 0 29%}
+.bulk{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700;color:#efdabd}
+.bulk select{color:#ffda8a;background:#392313;border:1px solid #85603d;padding:6px;border-radius:9px;font:inherit;min-height:40px}
+@media(max-width:820px){
+ main{display:block;padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+ #stage{height:42dvh;min-height:295px}
+ #stage.compact{height:200px;min-height:0}
+ #stage.compact #ticker,#stage.compact #tut{display:none}
+ #fold{display:block;position:absolute;right:6px;bottom:32px;z-index:4;background:#26180ee8;color:#ffe8b2;border:1px solid #996a38;border-radius:10px;padding:9px}
+ #stage:has(#tut:not([hidden])):not(.compact) #fold{bottom:106px}
+ #tabs{position:fixed;inset:auto 0 0;z-index:6;border-top:1px solid #765332;padding:0 0 env(safe-area-inset-bottom);box-shadow:0 -4px 16px #160c0766}
+ #tabs button{font-size:clamp(10px,3vw,13px);padding:6px 0;min-height:56px}
+ #list{padding:7px 8px 90px}
+ .item[data-buy]{padding:7px;gap:7px;margin-bottom:6px}
+ .item small{font-size:13px}
+ #tut{padding:5px 8px;bottom:32px;font-size:12px;line-height:1.3}
+ .bulk{font-size:14px}
+}
+.portrait{display:inline-grid;place-items:center;border-radius:50%;width:32px;height:32px;box-shadow:inset 0 0 0 2px #ffde9777;margin-right:5px}
+.route .next:after{content:'🐜';position:absolute;left:2%;bottom:-9px;font-size:17px;filter:drop-shadow(0 0 2px #fff2b6)}
+@media(prefers-reduced-motion:no-preference){
+ #stage:not(.calm)+#panel .next:after{animation:march 4s ease-in-out infinite alternate}
+ @keyframes march{to{left:68%}}
+}
+#tabs button[hidden]{display:none}
+#inherit{color:#ffda8a;background:#392313;max-width:100%}
+#stage.compact #hud .tag:nth-child(n+3){display:none}
 </style>
 </head>
 <body>
@@ -227,7 +276,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
  <section id="stage">
   <canvas id="cv" tabindex="0" aria-label="Your ant colony. Tap to gather crumbs."></canvas>
   <div id="rivalbar" hidden></div>
-  <div id="hud"></div>
+  <button id="fold" aria-expanded="true">Shrink view</button><div id="hud"></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="tut" hidden><span id="tutx"></span><button id="tutgo" hidden>Show me</button><button id="tutskip">Skip tips</button></div>
   <div id="ticker" aria-hidden="true"><span id="tick">Breaking: a lone ant queen moves in behind the garden shed</span></div>
@@ -240,7 +289,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
    <button data-tab="science" role="tab">Science</button>
    <button data-tab="rooms" role="tab">Rooms</button>
    <button data-tab="feats" role="tab">Feats</button>
-  </nav>
+  <button id="moreTabs" hidden>More</button></nav>
   <div id="list"></div>
  </aside>
 </main>
@@ -388,8 +437,8 @@ const sciOpen=n=>n.t===1||TREE.some(x=>x.p===n.p&&x.t===n.t-1&&sci(x.id));
 function buySci(id){const n=TREE.find(x=>x.id===id);if(!n||sci(id)||!sciOpen(n))return;const c=sciCost(n);if(S.qc-S.qcSpent<c)return;S.qcSpent+=c;S.sci=S.sci||{};S.sci[id]=1;startPerks();buildBg();syncSprites();toast('Science: <b>'+esc(n.n)+'</b>. '+esc(n.d)+'.');}
 function giveUp(){if(!S.chal)return;const cc=CHALS.find(c=>c.id===S.chal);S.chal=null;toast('You gave up the <b>'+esc(cc.n)+'</b> challenge. The handicap is gone for this universe.');}
 function convene(){if(!councilOpen())return;const g=seatGain();modal('<h2>Call the Multiverse Council?</h2><p>The ant scientists of every universe meet and start the multiverse over. You go back to the first universe with no quantum crumbs and an empty science tree.</p><p>You keep feats, trophies, your album, won challenges and council seats. You earn <b>'+g+' council seat'+(g===1?'':'s')+'</b>. Each seat gives +25% crumbs, and seats buy council powers.</p>',[
- {label:'Call the council',cls:'pri',fn:()=>{const keep={crown:S.crown,feats:S.feats,trophies:S.trophies,album:S.album,chalDone:S.chalDone,seats:seats()+g,seatsFree:(S.seatsFree||0)+g,cperks:S.cperks,councils:(S.councils||0)+1,st:S.st,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,life:S.life,mode:S.mode,tab:S.tab};
-  S=Object.assign(fresh(),keep);startPerks();OB=null;buildBg();syncSprites();save();lastRender='';play('fanfare');toast('The Multiverse Council met. You now hold <b>'+seats()+' seats</b>. All crumbs +'+25*seats()+'%.');}},{label:'Not yet'}]);}
+ {label:'Call the council',cls:'pri',fn:()=>{const keep={queen:S.queen,paint:S.paint,genes:S.genes,fullTabs:S.fullTabs,crown:S.crown,feats:S.feats,trophies:S.trophies,album:S.album,chalDone:S.chalDone,seats:seats()+g,seatsFree:(S.seatsFree||0)+g,cperks:S.cperks,councils:(S.councils||0)+1,st:S.st,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,life:S.life,mode:S.mode,tab:S.tab};
+  streak=0;lastPress=-Infinity;S=Object.assign(fresh(),keep);startPerks();OB=null;buildBg();syncSprites();save();lastRender='';play('fanfare');toast('The Multiverse Council met. You now hold <b>'+seats()+' seats</b>. All crumbs +'+25*seats()+'%.');}},{label:'Not yet'}]);}
 function buyCouncil(id){const c=COUNCIL.find(x=>x.id===id);if(!c||cp(id)||(S.seatsFree||0)<c.c)return;S.seatsFree-=c.c;S.cperks=S.cperks||{};S.cperks[id]=1;startPerks();toast('Council power: <b>'+esc(c.n)+'</b>. '+esc(c.d)+'.');}
 const canRespec=()=>S.total<1000&&sciOwned()>0;
 function respec(){if(!canRespec())return;S.sci={};S.qcSpent=0;toast('The science tree was reset. All your quantum crumbs are free to spend again.');}
@@ -604,8 +653,11 @@ function rates(s,offline){
  let base=0,might=0;const per={};
  const hd=hundreds(s),tinyU=rk('tiny'),win=season()===3;for(let ri=0;ri<R.length;ri++){const r=R[ri],n=s.own[r.id];const tm=tierMult(s,r.id)*(1+(.05+sc('parade'))*(hd-(n>=100?1:0)))*(tinyU?clamp(Math.pow(2,(6-ri)/4),.8,4):1)*(win&&r.id==='worker'&&!sc('winter')?.7:1)*(rk('pricey')?1.5:1);per[r.id]={c:r.cps*tm,m:r.might*tm};base+=n*r.cps*tm;might+=n*r.might*tm;}
  g*=s.own[R[R.length-1].id]>=25?1.25:1;
- const mg=(s.plan===2?1.25:1)*(has('heavy')?1.25:1)*scm('might')*(chd('nosol')?1.25:1)*(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));might*=mg;
+ const mg=trait(s,2)*(s.stage>=4?1.1:1)*(s.stage>=8?1.15:1)*(s.plan===2?1.25:1)*(has('heavy')?1.25:1)*scm('might')*(chd('nosol')?1.25:1)*(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));might*=mg;
  g*=(1+.02*rlv('lab'))*(1+.08*hq('nap'))*(1+.05*hq('nerd'))*(1+.02*(s.trophies||0))*([1.1,1,1.2,1][season()]);
+ g*=trait(s,1);
+ if(s.stage>=1)g*=1.05;
+ if(s.stage>=9)g*=1.2;
  if(s.plan===1)g*=1.2;
  if(fest('picnic'))g*=1.2;
  if(supply())g*=1.5;
@@ -618,6 +670,11 @@ function rates(s,offline){
  }
  let tap=(ch('notap')?0:1)*(scm('tapX')*(chd('notap')?3:1)*(s.ups.m1?2:1)*(s.ups.m2?2:1)*(s.ups.m5?10:1)*q*(um().tap||1)*(1+.25*rlv('royal'))*(1+.15*hq('tap')))+(ch('notap')?0:1)*base*g*((s.ups.m3?.03:0)+(s.ups.m4?.06:0)+sc('tapCps')+(has('thumbs')?.02:0));
  if(!offline&&fxOn('frenzy',s))tap*=15;
+ tap*=trait(s,0);
+ if(s.stage>=2)tap*=1.1;
+ if(s.stage>=7)tap*=1.15;
+ if(s.plan===4)tap*=1.4;
+ if(!offline&&fxOn('charge',s))tap*=2;
  if(!offline&&fxOn('hot',s))tap*=3;
  return {cps,tap,might,g,mg,per};
 }
@@ -657,7 +714,14 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').hidden){e.preven
 /* ---------- core actions ---------- */
 function earn(x){S.crumbs+=x;S.total+=x;S.life+=x;}
 const floaters=[],ripples=[],crumbs=[];
+let streak=0,lastPress=-Infinity;
 function tap(px,py){
+ const stamp=performance.now();
+ if(!ch('notap')&&!fxOn('charge')){
+  streak=stamp-lastPress<850?streak+1:1;
+  if(streak===15){setFx('charge',8000);streak=0;toast('Overdrive! Double taps for 8 seconds.');}
+ }
+ lastPress=stamp;
  const r=rates(S),crit=r.tap>0&&Math.random()<.04;
  if(crit){r.tap*=3;scout(1);}
  earn(r.tap);S.taps++;
@@ -675,6 +739,9 @@ function buy(id){
 }
 function hire(r,n,c){const id=r.id;
  S.crumbs-=c;S.own[id]+=n;inc('bought',n);if(!albHas('g',id)&&Math.random()<1-Math.pow(1-1/250,n)){albAdd('g',id);toast('A <b>golden '+esc(r.name.toLowerCase())+'</b> joined the colony! It shines a little.');}
+ if(id==='worker'&&S.own[id]>=5&&S.own[id]-n<5&&!S.crewBonus){
+  S.crewBonus=true;earn(50);toast('Five workers! <b>+50 crumbs</b> for the colony.');
+ }
  if(S.own[id]===n)toast('<b>'+esc(r.name)+'</b> joined the colony! '+esc(r.d));
 }
 /* managers: a hero with h.run hires that recruit by itself. A hire that pays for itself within 15 minutes, or adds
@@ -700,7 +767,8 @@ const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(1+.015*S.sta
 const distances=[0,400,1300,2700,3400,4500,6000,7000,9500,13000];
 const oldDistances=[0,100,450,960,1500,2250,3000,3600,4200,5100];
 const landmarks=['🪹','🐄','🏘️','🧺','🌲','🏛️','🌎','🌙','🔴','🪐'];
-const orders=['Survey','Harvest','Guard'];
+const orders=['Survey','Harvest','Guard','Engineer','Royal'];
+const territory=['Home','Farm · +5% income','Bakery · +10% taps','Picnics · +10% scouting','State · +10% might','Union · 10% off rooms','Earth · unlock portals','Moon · +15% taps','Mars · +15% might','Pluto · +20% income'];
 const distance=()=>distances[S.stage+1]||0;
 /* finishing the trail early pays: a supply line runs until the place is taken */
 const supply=()=>distance()>0&&S.miles>=distance();
@@ -708,7 +776,7 @@ function trailSpeed(){
  const teams=R.filter(x=>S.own[x.id]>=25).length;
  const rooms=ROOMS.filter(x=>rbase(x.id)>=3).length;
  const experience=1+Math.min(9,Math.sqrt((S.qcEver||0)/30)+seats());
- return (1+Math.min(.8,.05*teams)+Math.min(.5,.1*rooms))*(S.plan===0?2:1)*experience;
+ return (1+Math.min(.8,.05*teams)+Math.min(.5,.1*rooms))*(S.stage>=3?1.1:1)*(S.plan===0?2:1)*experience;
 }
 function scout(seconds){
  if(!pop(S)||S.miles>=distance())return;
@@ -810,7 +878,7 @@ const stCost=i=>(STAGES[i].cost*[1,1,1,1.1,1.2,1.3,1.4,0.7,0.35,0.15][i]*(has('d
 const qcFor=tot=>tot<QC0*uniD()*.5?0:Math.floor(20*Math.pow(tot/(QC0*uniD()),.1)*(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+ruleQc()*rules().length));
 function qcGain(){return S.stage<6?0:qcFor(S.total);}
 /* portal preview: the same empty colony, here and on the other side. Only exact numbers, no guesses about speed. */
-function sideOf(o){const real=S;try{S=Object.assign(fresh(),{feats:real.feats,seats:real.seats,cperks:real.cperks,album:real.album,trophies:real.trophies,chalDone:real.chalDone,clock:real.clock,sci:{...real.sci},qc:real.qc,qcSpent:real.qcSpent,universe:real.universe,ud:real.ud},o);
+function sideOf(o){const real=S;try{S=Object.assign(fresh(),{genes:real.genes,feats:real.feats,seats:real.seats,cperks:real.cperks,album:real.album,trophies:real.trophies,chalDone:real.chalDone,clock:real.clock,sci:{...real.sci},qc:real.qc,qcSpent:real.qcSpent,universe:real.universe,ud:real.ud},o);
   const x={mult:rates(S,true).g,cost:uniD(),perks:sciOwned()};
   for(let k=0;k<60;k++){const c=TREE.filter(n=>!sci(n.id)&&sciOpen(n)&&sciCost(n)<=S.qc-S.qcSpent).sort((a,b)=>sciCost(a)-sciCost(b))[0];if(!c)break;S.qcSpent+=sciCost(c);S.sci[c.id]=1;}
   x.could=sciOwned();return x;}finally{S=real;}}
@@ -830,10 +898,12 @@ function portalHtml(g,next){const v=portalSides(g),n=S.universe+1,row=(l,a,b,c)=
 function jump(cid){
  const g=qcGain();if(S.stage<6||g<1)return;S.chalNext=cid||null;const cc=cid?CHALS.find(c=>c.id===cid):null;
  const next=uni(S.universe+1);
- modal('<h2>'+(cc?'Take on a challenge?':'Open the portal?')+'</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p>'+(cc?'<p><b>Challenge: '+esc(cc.n)+'.</b> '+esc(cc.d)+' Take over the planet to win <b>'+esc(cc.r).toLowerCase()+', forever</b>. You can give up any time.</p>':'')+portalHtml(g,next)+'<p>You start over as a lone queen there. Your feats, album and science stay with you.</p>'+((S.heroes||[]).some(h=>h.run&&!h.trip)?'<p>Coming with you: <b>'+S.heroes.filter(h=>h.run&&!h.trip).map(h=>esc(h.n)).join(', ')+'</b>, still hiring for you. Heroes without a hiring job stay here.</p>':'')+(tripsOut()?'<p><b>Heroes still exploring will be left behind.</b></p>':''),[
+ modal('<h2>'+(cc?'Take on a challenge?':'Open the portal?')+'</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p>'+(cc?'<p><b>Challenge: '+esc(cc.n)+'.</b> '+esc(cc.d)+' Take over the planet to win <b>'+esc(cc.r).toLowerCase()+', forever</b>. You can give up any time.</p>':'')+portalHtml(g,next)+'<label>Inherited trait · +5% per jump, up to 50%<br><select class="hb" id="inherit">'+genes.map(([n,d],i)=>'<option value="'+i+'">'+n+' · '+d+' +'+Math.round((trait(S,i)-1)*100)+'%</option>').join('')+'</select></label><p>You start over as a lone queen there. Your feats, album and science stay with you.</p>'+((S.heroes||[]).some(h=>h.run&&!h.trip)?'<p>Coming with you: <b>'+S.heroes.filter(h=>h.run&&!h.trip).map(h=>esc(h.n)).join(', ')+'</b>, still hiring for you. Heroes without a hiring job stay here.</p>':'')+(tripsOut()?'<p><b>Heroes still exploring will be left behind.</b></p>':''),[
   {label:'Jump!',cls:'pri',fn:()=>{
-   const keep={run:1,prev:runTimes(),heroes:(S.heroes||[]).filter(h=>h.run&&!h.trip),mgrOff:S.mgrOff,crown:S.crown,qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
-   S=Object.assign(fresh(),keep);startPerks();S.crumbs=sc('seed');OB=null;flyers.length=0;
+   const branch=+$('inherit').value;
+   S.genes=genes.map((_,i)=>Math.min(10,Math.round((trait(S,i)-1)*20)+(branch===i?1:0)));
+   const keep={queen:S.queen,paint:S.paint,genes:S.genes,fullTabs:S.fullTabs,run:1,prev:runTimes(),heroes:(S.heroes||[]).filter(h=>h.run&&!h.trip),mgrOff:S.mgrOff,crown:S.crown,qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
+   streak=0;lastPress=-Infinity;S=Object.assign(fresh(),keep);startPerks();S.crumbs=sc('seed');OB=null;flyers.length=0;
    for(let i=0;i<26;i++)flyers.push({x:.3+rnd(-.03,.03),y:GY-.08,vx:rnd(-.12,.12),vy:rnd(-.35,-.15),b:performance.now()});
    buildBg();syncSprites();save();
    inc('jumps');toast('Welcome to <b>'+esc(uni(S.universe).name)+'</b>. '+esc(uni(S.universe).d)+(rules().length?' Rules here: '+esc(rules().map(r=>r.d).join(' ')):''));
@@ -985,8 +1055,9 @@ function coachGo(){if(!CO)return;const q=CO.c.go(CO.r);coachDone();S.tab='conque
 function tutCheck(){const el=$('tut');if(S.tut>=TUT.length){coachCheck();return;}
  if(!$('tutgo').hidden){$('tutgo').hidden=true;$('tutskip').textContent='Skip tips';}
  const st=TUT[S.tut];if(S.tut===TUT.length-1&&!S.tutT)S.tutT=now();
- if(st.ok(S)){S.tut++;S.tutT=S.tut===TUT.length-1?now():S.tutT;return;}
- const txt='Tip '+(S.tut+1)+' of '+TUT.length+': '+st.t;if($('tutx').textContent!==txt)$('tutx').textContent=txt;if(el.hidden)el.hidden=false;}
+ if(st.ok(S)){el.hidden=true;S.tut++;S.tutT=S.tut===TUT.length-1?now():S.tutT;return;}
+ if(S.tut===2&&S.own.worker>=2){el.hidden=true;return;}
+ const txt=st.t;if($('tutx').textContent!==txt)$('tutx').textContent=txt;if(el.hidden)el.hidden=false;}
 function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
  for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
 /* time away adds up while the tab is hidden, then shows once */
@@ -1031,12 +1102,14 @@ function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' 
 function save(){if(!isFinite(S.crumbs)||!isFinite(S.total))return;S.last=now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh(),ok=x=>typeof x==='number'&&isFinite(x);
  /* saves from older versions lack recruits and fields added since, so fill every gap from a fresh game */
- S=Object.assign(fresh(),o);S.own={};for(const x of R)S.own[x.id]=ok(o.own[x.id])?o.own[x.id]:0;
+ streak=0;lastPress=-Infinity;S=Object.assign(fresh(),o);
+ if(typeof S.paint!=='string'||!/^#[a-f0-9]{6}$/i.test(S.paint))delete S.paint;
+ S.own={};for(const x of R)S.own[x.id]=ok(o.own[x.id])?o.own[x.id]:0;
  for(const k in f)if(typeof f[k]==='number'&&!ok(S[k]))S[k]=f[k];
  S.rv={};for(const x of RIVALS){const v=S.rv[x.id]=Object.assign(rvBlank(),(o.rv||{})[x.id]);for(const k in v)if(!ok(v[k]))v[k]=0;}S.held=o.held||{};S.tut=o.tut;S.fx=o.fx&&!('kind' in o.fx)?o.fx:o.fx&&o.fx.kind?{[o.fx.kind]:o.fx.until}:{};S.court=o.court||{};if(!(o.bal>=3)){S.bal=3;const life=Math.max(o.life||0,o.total||0);const q=(o.qc||0)>0?Math.max(1,qcFor(life)):0;if((o.qc||0)>q||Object.keys(o.perks||{}).length){S.qc=Math.min(o.qc||0,q);S.qcEver=S.qc;S.qcSpent=0;S.perks={};S.sci={};S.rebal=1;}}
  /* a save whose crumb count was lost to that gap: give back a fair amount */
  if(!Array.isArray(S.chronicle))S.chronicle=[];
- if(![0,1,2].includes(S.plan))S.plan=0;
+ if(![0,1,2,3,4].includes(S.plan))S.plan=0;
  if(Array.isArray(S.heroes)){for(const h of S.heroes)if(h&&!RI[h.run])h.run='';}
  S.ud=o.ud===1||!(S.universe>1)?1:0;
  /* trails got longer: keep the share already walked */
@@ -1045,8 +1118,22 @@ function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh()
  if(!ok(o.crumbs)||!ok(o.total)){S.total=Math.max(ok(o.total)?o.total:0,S.stage?stCost(S.stage)*2:0);S.crumbs=ok(o.crumbs)?o.crumbs:Math.max(50,rates(S,true).cps*3600);S.total=Math.max(S.total,S.crumbs);S.life=Math.max(ok(o.life)?o.life:0,S.total);}
  return true;}
 function exportStr(){return btoa(unescape(encodeURIComponent(JSON.stringify(S))));}
+const paint=()=>S.paint||'#c46129';
+const genes=[['Strong jaws','tap power'],['Full pantries','income'],['Iron shells','might']];
+function trait(s,i){return 1+.05*clamp(Number(s.genes?.[i])||0,0,10);}
+function profile(){
+ const name=String(S.queen||'Amber').slice(0,24);
+ const report='Queen '+name+' · '+STAGES[S.stage].name+' · Universe '+S.universe+'\n'+fmt(pop(S))+' recruits · '+fmt(rates(S).cps)+' crumbs/sec · '+fmt(rates(S).might)+' might\nhttps://zachzc3.github.io/crumb-empire/';
+ const guide=R.filter(unlocked).map(r=>'<div class="gd"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+'</b><br>'+esc(r.d)+'</span><b>'+fmt(S.own[r.id])+'</b></div>').join('');
+ modal('<div id="profile"><h2>Colony journal</h2><label>Queen name <input id="queenName" maxlength="24" value="'+esc(name)+'"></label><label>Worker color <input type="color" id="paint" value="'+paint()+'"></label><p>Colony report</p><textarea readonly id="report">'+esc(report)+'</textarea><details><summary>Field notes · '+R.filter(unlocked).length+' species available</summary>'+guide+'</details></div>',[
+ {label:'Save style',cls:'pri',fn:()=>{S.queen=$('queenName').value.trim()||'Amber';S.paint=$('paint').value;save();}},
+ {label:'Copy report',fn:()=>{const a=$('report');a.select();navigator.clipboard?.writeText(a.value).then(()=>toast('Report copied.'),()=>a.select());return false;}},
+ {label:'Close'}]);
+ $('queenName').oninput=()=>{$('report').value=report.replace('Queen '+name,()=> 'Queen '+($('queenName').value.trim()||'Amber'));};
+}
 function settings(){
  modal('<h2>Save and settings</h2><p class="note">Your game saves in this browser by itself every few seconds. Copy the save code below to move it to another device.</p><textarea id="sv" aria-label="Save code">'+esc(exportStr())+'</textarea><p class="note" id="svmsg"></p>',[
+  {label:'Colony journal',fn:()=>{profile();return false;}},
   {label:'Copy code',cls:'pri',fn:()=>{const v=$('sv').value;navigator.clipboard?.writeText(v).then(()=>$('svmsg').textContent='Copied.',()=>{$('sv').select();$('svmsg').textContent='Select the code and copy it.';});return false;}},
   {label:'Load code',fn:()=>{try{const o=JSON.parse(decodeURIComponent(escape(atob($('sv').value.trim()))));if(!load(o))throw 0;OB=null;SEED=null;sndUI();calmUI();buildBg();syncSprites();save();lastRender='';toast('Save loaded.');}catch(e){$('svmsg').textContent="That code didn't work.";return false;}}},
   {label:$('sfxB').textContent,fn:()=>{$('sfxB').click();settings();return false;}},
@@ -1085,7 +1172,7 @@ function tripHtml(h,i){const t=TRIPS.find(x=>x.id===h.trip.id),w=waiting(h),c=w&
 function build(){
  const L=$('list'),t=S.tab;let h='';
  if(t==='recruit'){
-  h+='<div class="bar">Buy<button data-mode="1" class="'+(S.mode===1?'on':'')+'">x1</button><button data-mode="10" class="'+(S.mode===10?'on':'')+'">x10</button><button data-mode="goal" title="Buys up to the next upgrade" class="'+(S.mode==='goal'?'on':'')+'">To next upgrade</button><button data-mode="max" class="'+(S.mode==='max'?'on':'')+'">Max</button></div>';
+  h+='<div class="bar bulk" id="bulk"><label for="batch">Recruit</label><select id="batch">'+[1,10,'goal','max'].map((v,i)=>'<option value="'+v+'" '+(v===S.mode?'selected':'')+'>'+['One at a time','Ten at a time','To next upgrade','Maximum affordable'][i]+'</option>').join('')+'</select></div>';
   {const hs=S.heroes||[],free=hs.find(x=>!x.run&&!x.room&&!x.trip)||hs.find(x=>!x.trip);
    if(hs.some(x=>x.run))h+='<div class="bar">Managers<button data-mgr aria-pressed="'+!S.mgrOff+'" class="'+(S.mgrOff?'':'on')+'">'+(S.mgrOff?'Paused':'Hiring')+'</button></div>';
    else if(free)h+='<div class="bar">'+esc(free.n)+' could hire recruits for you.<button data-job>Give '+esc(free.n)+' a job</button></div>';}
@@ -1109,16 +1196,16 @@ function build(){
   let top='<div class="sec">Campaign trail · '+S.stage+'/9</div><div class="route">'+STAGES.map((st,i)=>
    '<button data-stop="'+i+'" aria-label="'+esc(st.name)+'" class="'+(i<=S.stage?'done':i===S.stage+1?'next':'')+'" '+(i>=5?'style="grid-column:'+(10-i)+'"':'')+'>'+landmarks[i]+'<small>'+(i===S.stage?'Here':i<=S.stage?'✓':i===S.stage+1?'Next':i)+'</small></button>').join('')+'</div>'+
    '';
-  const ord='<div class="plan" role="group" aria-label="Colony orders">'+orders.map((x,i)=>'<button data-plan="'+i+'" aria-pressed="'+(S.plan===i)+'">'+x+'<br>'+['x2 scouting','+20% income','+25% might'][i]+'</button>').join('')+'</div>';
+  const ord='<div class="plan" role="group" aria-label="Colony orders">'+orders.map((x,i)=>'<button data-plan="'+i+'" aria-pressed="'+(S.plan===i)+'">'+x+'<br>'+['x2 scouting','+20% income','+25% might','20% off rooms','+40% taps'][i]+'</button>').join('')+'</div>';
   const owned=[],later=[];let next='',here='',riv='';
   STAGES.forEach((st,i)=>{let h='';
    const cls=i<S.stage?'done':i===S.stage?'now':'';
-   h+='<div data-location="'+i+'" class="stage '+cls+'"><h3>'+(i<=S.stage?'':'')+esc(st.name)+(i<S.stage?' (yours)':i===S.stage?' (you are here)':'')+'</h3><p>'+esc(st.where)+'</p>';
+   h+='<div data-location="'+i+'" class="stage '+cls+'"><h3>'+(i<=S.stage?'':'')+esc(st.name)+(i<S.stage?' (yours)':i===S.stage?' (you are here)':'')+'</h3><p>'+esc(st.where)+'</p><small class="cost">'+(i<=S.stage?'✓ ':'')+territory[i]+'</small>';
    if(i===S.stage+1){const hd=S.held[i]?RV(S.held[i]):null;
     if(hd)h+='<p style="color:'+hd.col+';font-weight:800">'+esc(hd.q)+"'s "+esc(hd.crew)+' got here first. Beat them in a showdown: you need 40% more might.</p>';
     h+='<div class="note" data-trail></div><div class="prog"><i data-road></i></div><div class="note" data-cq></div><div class="prog"><i data-pc></i></div><div class="note" data-mq></div><div class="prog m"><i data-pm></i></div><button class="go" data-conquer>'+(hd?'Showdown: win it back':'Take it over')+'</button><details class="owned"><summary>How the trail works</summary><p class="note">Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
     if(pop(S)>=5){riv='<div class="sec">'+(hd?'Your rivals':'The race for '+esc(st.name))+'</div>';
-     for(const r of RIVALS)riv+='<div class="rv"><div class="rvh"><b style="color:'+r.col+'">'+esc(r.q)+'</b> <span class="mood" data-mood="'+r.id+'"></span><small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="note">Race</div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><div class="note">Mood</div><div class="prog"><i class="mbar" data-mb="'+r.id+'"></i></div><div class="acts"><button data-dip="gift" data-r="'+r.id+'"></button><button data-dip="truce" data-r="'+r.id+'"></button><button data-dip="insult" data-r="'+r.id+'">Insult her</button><button data-dip="trade" data-r="'+r.id+'"></button><button data-dip="raid" data-r="'+r.id+'"></button><button data-spy="'+r.id+'"></button></div></div>';}
+     for(const r of RIVALS)riv+='<div class="rv"><div class="rvh"><span class="portrait" aria-hidden="true" style="background:'+r.col+'">'+({blaze:'🔥',sugar:'🍬'}[r.id]||'🌿')+'</span><b style="color:'+r.col+'">'+esc(r.q)+'</b> <span class="mood" data-mood="'+r.id+'"></span><small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="note">Race</div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><div class="note">Mood</div><div class="prog"><i class="mbar" data-mb="'+r.id+'"></i></div><div class="acts"><button data-dip="gift" data-r="'+r.id+'"></button><button data-dip="truce" data-r="'+r.id+'"></button><button data-dip="insult" data-r="'+r.id+'">Insult her</button><button data-dip="trade" data-r="'+r.id+'"></button><button data-dip="raid" data-r="'+r.id+'"></button><button data-spy="'+r.id+'"></button></div></div>';}
     else riv='<p class="note">Rival colonies will start racing you once you have 5 recruits.</p>';}
    h+='</div>';
    if(i<S.stage)owned.push(h);else if(i===S.stage)here=h;else if(i===S.stage+1)next=h;else later.push(h);
@@ -1170,14 +1257,32 @@ function build(){
   h+='</div>';
  }
  L.innerHTML=h;
- for(const b of document.querySelectorAll('#tabs button'))b.setAttribute('aria-selected',b.dataset.tab===t);
+ for(const b of document.querySelectorAll('#tabs [data-tab]'))b.setAttribute('aria-selected',b.dataset.tab===t);
 }
 let rbSig='';
 function rivalBar(){const el=$('rivalbar'),on=S.stage<STAGES.length-1&&pop(S)>=5;el.hidden=!on;$('stage').classList.toggle('rb',on);if(!on)return;
  const h=RIVALS.map(r=>{const v=S.rv[r.id],own=S.held[S.stage+1]===r.id,boss=own&&S.bossDown!==S.stage+1,pc=own?(boss?'👑 holds it':'holds it'):Math.floor(v.p*100)+'%';
   return '<span class="rb"><span class="dot" style="background:'+r.col+'"></span><span class="nm">'+esc(r.q.split(' ').pop())+'</span><span class="bar"><i style="width:'+Math.round((own?1:v.p)*100)+'%;background:'+r.col+'"></i></span><span class="pc">'+pc+'</span></span>';}).join('');
  if(h!==rbSig){rbSig=h;el.innerHTML=h;el.setAttribute('aria-label','Race for '+(STAGES[S.stage+1]?STAGES[S.stage+1].name:'the next place'));}}
+$('fold').onclick=()=>{
+ const mini=$('stage').classList.toggle('compact');
+ $('fold').textContent=mini?'Expand view':'Shrink view';
+ $('fold').setAttribute('aria-expanded',!mini);
+};
+[...$('tabs').children].forEach((el,i)=>el.dataset.icon=['🐜','⚡','🚩','⚗️','🏠','🏆','•••'][i]);
+function navigation(){
+ const n=pop(S),full=S.fullTabs||S.universe>1||S.stage>0||n>=5;
+ const levels={recruit:0,upgrades:1,conquer:5,science:5,rooms:3,feats:5};
+ for(const el of $('tabs').querySelectorAll('[data-tab]')){
+  const k=el.dataset.tab;
+  el.hidden=!full&&k!==S.tab&&n<levels[k];
+ }
+ $('moreTabs').hidden=!!full;
+ const bulk=$('bulk');
+ if(bulk)bulk.hidden=!full&&S.mode===1;
+}
 function update(){
+ navigation();
  const r=rates(S);rivalBar();
  $('rC').textContent=fmt(S.crumbs);$('rCs').textContent=fmt(r.cps)+' crumbs a second';$('rM').textContent=fmt(r.might);
  $('qcChip').hidden=!S.qc;$('rQ').textContent=S.qc;
@@ -1225,16 +1330,25 @@ function update(){
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.miles>=distance()&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight();const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
  const rb=document.querySelector('#tabs [data-tab=rooms]'),rh='Rooms'+(cardsWaiting()||ROOMS.some(rm=>canSpec(rm.id)&&S.crumbs>=specCost(rm.id))?'<span class="dot"></span>':'');if(rb.innerHTML!==rh)rb.innerHTML=rh;
  // hud
- const tags=['<div class="tag">'+esc(STAGES[S.stage].name)+' · '+fmt(pop(S))+(pop(S)===1?' recruit · ':' recruits · ')+esc(hillName())+'</div>'];
- if(nx&&pop(S)){
-  const goal=S.stage===0&&S.own.worker<5?'Workers · '+S.own.worker+'/5':
-   can?'Conquer '+nx.name:S.miles<distance()?nx.name+' · trail '+Math.floor(100*S.miles/distance())+'%':
-   r.might<needMight()?'Might · '+fmt(r.might)+' / '+fmt(needMight()):'Save '+fmt(stCost(S.stage+1))+' crumbs';
-  tags.push('<div class="tag goal">'+esc(goal)+'</div>');
+ const tags=['<div class="tag">'+esc(S.queen?'Queen '+S.queen:STAGES[S.stage].name)+' · '+fmt(pop(S))+(pop(S)===1?' recruit · ':' recruits · ')+esc(hillName())+'</div>'];
+ if(nx){
+  let title,ratio,reward;
+  if(!pop(S)&&!ch('notap')){
+   const price=costOf(RI.worker,1);
+   title=S.crumbs>=price?'Hire your first worker':'Gather '+fmt(price)+' crumbs';
+   ratio=S.crumbs/price;reward='First worker · automatic income';
+  }else if(!S.stage&&S.own.worker<5&&!S.crewBonus){
+   title='Build your workforce · '+S.own.worker+'/5';ratio=S.own.worker/5;reward='Five workers earn 50 crumbs';
+  }else{
+   const cost=stCost(S.stage+1);
+   [title,ratio]=can?['Conquer '+nx.name,1]:S.miles<distance()?['Scout '+nx.name,S.miles/distance()]:
+    r.might<needMight()?['Raise '+fmt(needMight())+' might',r.might/needMight()]:['Save '+fmt(cost)+' crumbs',S.crumbs/cost];
+   reward=territory[S.stage+1];
+  }
+  tags.push('<div class="tag goal">'+esc(title)+'<i style="--p:'+clamp(Math.floor(100*ratio),0,100)+'%"></i><small>'+esc(reward)+'</small></div>');
  }
- if(S.taps<8&&!pop(S))tags.push('<div class="tag good">Tap the hill to gather crumbs</div>');
- else if(S.own.worker<1&&S.crumbs>=15)tags.push('<div class="tag good">Recruit your first worker ant</div>');
- for(const[k,l]of[['rush','Sugar rush x7'],['frenzy','Tap frenzy x15'],['sugar','Sugar crate: crumbs x2'],['hot','Hot sauce: taps x3'],['dizzy','Dizzy ants: crumbs halved']])if(fxOn(k))tags.push('<div class="tag '+(k==='dizzy'?'warn':'good')+'">'+l+' · '+secs(S.fx[k]-now())+'</div>');
+ if(streak&&performance.now()-lastPress<850)tags.push('<div class="tag goal">Overdrive · '+streak+'/15<i style="--p:'+100*streak/15+'%"></i></div>');
+ for(const[k,l]of[['charge','Overdrive ×2'],['rush','Sugar rush x7'],['frenzy','Tap frenzy x15'],['sugar','Sugar crate: crumbs x2'],['hot','Hot sauce: taps x3'],['dizzy','Dizzy ants: crumbs halved']])if(fxOn(k))tags.push('<div class="tag '+(k==='dizzy'?'warn':'good')+'">'+l+' · '+secs(S.fx[k]-now())+'</div>');
  for(const h of S.heroes||[])if(h.trip)tags.push(waiting(h)?'<div class="tag good">Postcard from '+esc(h.n)+' · Rooms tab</div>':'<div class="tag">'+esc(h.n)+' is exploring · '+dur(Math.max(0,(h.trip.until-now())/1000))+'</div>');
  {const f=festNow();if(f&&S.fest&&S.taps>=30)tags.push('<div class="tag">'+f.e+' '+esc(f.n)+(S.fest.done?'':' · '+fmt(festGot(f))+'/'+fmt(f.need))+'</div>');}
  tags.push('<div class="tag">'+SEASONS[season()].n+(isNight()?' night':'')+(rules().length?' · '+esc(rules().length>2?rules().length+' weird rules':rulesTxt()):'')+'</div>');
@@ -1244,7 +1358,7 @@ function update(){
  if(OB&&!OB.done){const left=OB.kind==='swarm'?OB.foes.filter(f=>!f.dead).length+' left':OB.hits+'/'+OB.need+' taps';tags.push('<div class="tag warn">'+esc(OB.name)+' · '+left+' · '+secs(OB.until-now())+'</div>');}
  const hh=tags.join('');if($('hud').innerHTML!==hh)$('hud').innerHTML=hh;
 }
-$('list').addEventListener('change',e=>{const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;setJob(hr,sl.value);});
+$('list').addEventListener('change',e=>{if(e.target.id==='batch'){S.mode=+e.target.value||e.target.value;render();return;}const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;setJob(hr,sl.value);});
 $('list').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  if('stop' in b.dataset){const x=$('list').querySelector('[data-location="'+b.dataset.stop+'"]'),d=x.closest('details');if(d)d.open=true;x.scrollIntoView({block:'center'});return;}
@@ -1271,7 +1385,9 @@ $('list').addEventListener('click',e=>{
  else if(b.dataset.dip)diplo(b.dataset.dip,b.dataset.r);
  render();
 });
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;render();tutCheck();});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='moreTabs'){S.fullTabs=true;render();return;}
+ S.tab=b.dataset.tab;render();tutCheck();
+ if(matchMedia('(max-width:820px)').matches)window.scrollTo(0,0);});
 $('gear').addEventListener('click',settings);
 $('tutskip').addEventListener('click',()=>{if(S.tut>=TUT.length)return coachDone();S.tut=TUT.length;S.coach={off:1};$('tut').hidden=true;});
 $('tutgo').addEventListener('click',coachGo);
@@ -1285,7 +1401,7 @@ $('tick').addEventListener('animationiteration',()=>{$('tick').textContent=headl
 /* ---------- scene ---------- */
 let W=0,H=0,DPR=1,SC=1;const GY=.49;const bg=document.createElement('canvas');
 const hillLv=()=>Math.round((S.stage*.9+Math.log10(pop(S)+1)*1.5+Object.keys(S.ups).length*.04)*10)/10;
-const hillH=()=>clamp(.03+.011*hillLv(),.03,.2),hillW=()=>clamp(.065+.011*hillLv(),.065,.22);
+const hillH=()=>clamp(.056+.011*hillLv(),.056,.2),hillW=()=>clamp(.091+.011*hillLv(),.091,.22);
 const HILLS=[[0,'Tiny hole'],[1,'Dirt pile'],[2,'Little mound'],[3,'Proper anthill'],[5,'Big mound'],[7,'Ant tower'],[9,'Dirt skyscraper'],[11,'Mount Crumb'],[13,'Mount Crumbmore']];
 const hillName=()=>{let n=HILLS[0][1];for(const[l,x]of HILLS)if(hillLv()>=l)n=x;return n;};
 let lastHill=-1,lastHillName='';
@@ -1393,6 +1509,13 @@ function tripTick(){const out=[];for(const h of S.heroes||[]){if(!h.trip)continu
  if(out.length){lastRender='';buildBg();play('gold');}return out;}
 /* choice events */
 const EVENTS=[
+ {id:'blanket',t:'A picnic blanket just landed. The sandwiches are unattended. So is the map.',yes:'Carry off lunch',no:'Read the map',
+ y:()=>{setFx('sugar',45000);return 'Double income for 45 seconds. The mustard stays.';},
+ n:()=>{scout(60);return 'Up to a minute of scouting. The map was a napkin.';}},
+ {id:'prism',t:'A raindrop splits the sunshine into a rainbow. What should the engineers build?',yes:'Solar tap engine',no:'A tiny greenhouse',
+ y:()=>{setFx('hot',20000);return 'Triple tap power for 20 seconds.';},
+ n:()=>{setFx('sugar',60000);return 'Double production for a minute. One tomato expected.';}},
+
  {id:'icecart',t:'A melting ice cream cone blocks the trail. The scouts have spoons. Orders?',yes:'Clear the trail',no:'Feed the workers',
  y:()=>{scout(45);return 'The scouts cleared up to 45 seconds of trail. Several have brain freeze.';},
  n:()=>{setFx('sugar',35000);return 'Double production for 35 seconds. Nobody is sleeping tonight.';}},
@@ -1481,7 +1604,7 @@ function shake(){if(S.calm)return;const st=$('stage');st.classList.remove('shake
 const rbase=id=>{const rm=ROOMS.find(r=>r.id===id);return rm&&roomOn(rm)?((S.rooms||{})[id]||1):0;};
 const mgr=id=>(S.heroes||[]).find(h=>h.room===id&&!h.trip);
 const rlv=id=>{const b=rbase(id);return b?b+(mgr(id)?2:0):0;};
-const roomCost=id=>(1-sc('roomCheap'))*RUSE[id].base*Math.pow(10,rbase(id)-1)*(S.twig?.5:1);
+const roomCost=id=>(S.stage>=5?.9:1)*(S.plan===3?.8:1)*(1-sc('roomCheap'))*RUSE[id].base*Math.pow(10,rbase(id)-1)*(S.twig?.5:1);
 function upRoom(id){const l=rbase(id);if(!l||l>=RMAX)return;const c=roomCost(id);if(S.crumbs<c)return;S.crumbs-=c;S.rooms=S.rooms||{};S.rooms[id]=l+1;S.twig=0;inc('roomUps');const rm=ROOMS.find(r=>r.id===id);toast('<b>'+esc(rm.name)+'</b> is now level '+(l+1)+'. '+esc(RUSE[id].fx(l+1))+'.'+(l+1>=RMAX?' You can buy it a <b>specialty</b> now.':''));buildBg();}
 function rng(seed){return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};}
 function resize(){const b=cv.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=b.width;H=b.height;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);SC=clamp(Math.min(W/720,H/520),.7,1.5);buildBg();syncSprites();}
@@ -1501,6 +1624,20 @@ function buildBg(){
  for(let i=0;i<4;i++){const y=gy+(H-gy)*(.22+i*.22);b.fillStyle='rgba(0,0,0,.08)';b.beginPath();b.moveTo(0,y);for(let x=0;x<=W+20;x+=W/10)b.lineTo(x,y+Math.sin(x*.012+i*2)*7);b.lineTo(W,y+22);b.lineTo(0,y+22);b.fill();}
  const n=Math.floor(W*(H-gy)/2600);for(let i=0;i<n;i++){const x=R1()*W,y=gy+8+R1()*(H-gy),r=1+R1()*4*SC;b.fillStyle=['#8d6a4d','#6e5038','#a48366','#4b3423'][i%4];b.beginPath();b.ellipse(x,y,r*1.3,r,R1()*3,0,7);b.fill();}
  b.strokeStyle='rgba(60,35,15,.6)';b.lineWidth=1.5;for(let i=0;i<9;i++){let x=R1()*W,y=gy;b.beginPath();b.moveTo(x,y);for(let k=0;k<6;k++){x+=(R1()-.5)*16;y+=6+R1()*10;b.lineTo(x,y);}b.stroke();}
+ // Fine roots fork below the turf.
+ if(S.stage<7){
+  b.save();b.strokeStyle='#d6925259';b.lineCap='round';
+  for(let j=0;j<12;j++){
+   let x=(j+.45)*W/12,y=gy;
+   for(let k=0;k<6;k++){
+    b.lineWidth=(6-k)*.55;
+    const dx=Math.sin(j*41+k)*12;
+    b.beginPath();b.moveTo(x,y);b.quadraticCurveTo(x+dx,y+5,x+dx,y+12);
+    b.moveTo(x+dx,y+12);b.lineTo(x+dx*1.6,y+18);b.stroke();x+=dx;y+=12;
+   }
+  }
+  b.restore();
+ }
  // tunnels
  const e=E(),tw=clamp(W*.016,7,14);
  const segs=[];let deep=1;for(const rm of ROOMS)if(roomOn(rm))deep=Math.max(deep,rm.link);
@@ -1509,13 +1646,22 @@ function buildBg(){
  for(const rm of ROOMS)if(roomOn(rm))segs.push([NODES[rm.link],[rm.x,rm.y]]);
  for(const[w,c]of[[tw+5,'#9a6a42'],[tw,'#1f120a']]){b.strokeStyle=c;b.lineWidth=w;b.lineCap='round';b.lineJoin='round';for(const[a,z]of segs){b.beginPath();b.moveTo(a[0]*W,a[1]*H);b.lineTo(z[0]*W,z[1]*H);b.stroke();}}
  for(const rm of ROOMS)if(roomOn(rm)){const[rx,ry]=roomR(rm);b.fillStyle='#9a6a42';b.beginPath();b.ellipse(rm.x*W,rm.y*H,rx+3,ry+3,0,0,7);b.fill();b.fillStyle='#24150b';b.beginPath();b.ellipse(rm.x*W,rm.y*H,rx,ry,0,0,7);b.fill();b.fillStyle='#3b2414';b.beginPath();b.ellipse(rm.x*W,rm.y*H+ry*.45,rx*.92,ry*.5,0,0,7);b.fill();
-  b.fillStyle='rgba(247,236,220,.5)';b.font='700 '+Math.round(9.5*SC)+'px Nunito,sans-serif';b.textAlign='center';b.textBaseline='alphabetic';b.fillText(rm.name,rm.x*W,rm.y*H-ry-6);}
+  b.save();b.translate(rm.x*W,rm.y*H);
+  const glow=b.createRadialGradient(0,-ry*.4,0,0,0,rx);
+  glow.addColorStop(0,rm.id==='lab'?'#60ffe578':'#ffad4259');glow.addColorStop(1,'#ff943500');
+  b.fillStyle=glow;b.fillRect(-rx,-ry,rx*2,ry*2);
+  for(const side of [-1,1]){
+   b.fillStyle='#8e562b';b.fillRect(side*rx*.66-1,-ry*.61,2,ry*.35);
+   b.fillStyle='#ffe09b';b.shadowColor='#ff9e2e';b.shadowBlur=7;b.beginPath();b.arc(side*rx*.66,-ry*.24,2*SC,0,7);b.fill();
+  }
+  b.restore();b.fillStyle='#ffe3b6';b.font='700 '+Math.max(10,Math.round(11*SC))+'px Nunito,sans-serif';b.textAlign='center';b.textBaseline='alphabetic';b.fillText(rm.name,rm.x*W,rm.y*H-ry-6);}
  // grass
  if(S.stage>=7){b.fillStyle=S.stage===7?'#b8b8be':S.stage===8?'#d0703c':'#8c7fb0';b.fillRect(0,gy-3,W,6);for(let i=0;i<W/9;i++){b.fillStyle='rgba(0,0,0,.18)';b.beginPath();b.ellipse(R1()*W,gy+R1()*3,(1+R1()*3)*SC,1.2*SC,0,0,7);b.fill();}}
  else{b.fillStyle='#5f9a34';b.fillRect(0,gy-3,W,7);b.strokeStyle='#7cb646';b.lineWidth=1.4;for(let x=0;x<W;x+=4){b.beginPath();b.moveTo(x,gy+2);b.lineTo(x+(R1()-.5)*4,gy-4-R1()*8*SC);b.stroke();}}
  // mound
  const mh=H*hillH(),mx=.3*W,mw=W*hillW(),lv=hillLv();
- b.fillStyle='#a06b3c';b.beginPath();b.moveTo(mx-mw,gy+2);b.bezierCurveTo(mx-mw*.5,gy-mh*1.35,mx+mw*.5,gy-mh*1.35,mx+mw,gy+2);b.fill();
+ const soil=b.createLinearGradient(mx-mw,gy-mh,mx+mw,gy);soil.addColorStop(0,'#f3b869');soil.addColorStop(.55,'#ac6734');soil.addColorStop(1,'#733e21');
+ b.fillStyle=soil;b.beginPath();b.moveTo(mx-mw,gy+2);b.bezierCurveTo(mx-mw*.5,gy-mh*1.35,mx+mw*.5,gy-mh*1.35,mx+mw,gy+2);b.fill();
  for(let i=0;i<40+lv*22;i++){const u=R1()*2-1,x=mx+u*mw*.9,top=gy-mh*(1-u*u)*.98;const y=top+R1()*(gy-top);b.fillStyle=['#b98150','#8a5a31','#c99566'][i%3];b.beginPath();b.arc(x,y,1+R1()*1.8*SC,0,7);b.fill();}
  b.strokeStyle='#1f120a';b.lineWidth=tw;b.lineCap='round';b.beginPath();b.moveTo(e[0]*W,e[1]*H+4);b.lineTo(.3*W,gy+6);b.stroke();
  b.fillStyle='#120a05';b.beginPath();b.ellipse(e[0]*W,e[1]*H+2,tw*.9,tw*.45,0,0,7);b.fill();
@@ -1803,12 +1949,27 @@ function frame(t){
   if(se===0){for(let i=0;i<40;i++){const x=(i*53.3)%W;ctx.fillStyle=['#ff8ac0','#ffe14a','#ffffff'][i%3];ctx.beginPath();ctx.arc(x,gy-4-(i%4),2*SC,0,7);ctx.fill();}}
   if(se===1){ctx.fillStyle='rgba(255,200,80,.06)';ctx.fillRect(0,0,W,gy);}
   if(isNight()&&!S.calm&&st<6){for(let i=0;i<18;i++){const x=(i*61.7+Math.sin(t/1300+i)*40+W)%W,y=gy-20-((i*37)%Math.max(40,gy*.5))+Math.sin(t/900+i*2)*10,g=.4+.6*Math.abs(Math.sin(t/400+i));const fg=ctx.createRadialGradient(x,y,0,x,y,7*SC);fg.addColorStop(0,'rgba(230,255,120,'+g+')');fg.addColorStop(1,'rgba(230,255,120,0)');ctx.fillStyle=fg;ctx.beginPath();ctx.arc(x,y,7*SC,0,7);ctx.fill();}}}
+ // A beacon and grain silos mark the growing workforce.
+ ctx.save();ctx.translate(W*.3,gy-H*hillH());ctx.scale(SC,SC);
+ const pulse=S.calm?0:Math.max(0,1-(t-lastPress)/280);
+ if(pulse>0){ctx.strokeStyle='rgba(255,220,130,'+pulse+')';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,16+20*(1-pulse),6+9*(1-pulse),0,0,7);ctx.stroke();}
+ if(pop(S)<1&&!S.calm){ctx.translate(0,-24+Math.sin(t/260)*3);ctx.fillStyle='#ffce50';ctx.strokeStyle='#73400e';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-10,-4);ctx.lineTo(0,6);ctx.lineTo(10,-4);ctx.closePath();ctx.fill();ctx.stroke();}
+ ctx.restore();
+ for(let j=0;j<3&&pop(S)>=[5,25,75][j];j++){
+  ctx.save();ctx.translate(W*.07+j*17*SC,gy);ctx.scale(SC,SC);
+  const h=20+j*9;
+  ctx.fillStyle='#683d24';ctx.fillRect(-8,-h,16,h);
+  ctx.fillStyle='#dca54d';ctx.fillRect(-6,-h,12,h-2);
+  ctx.fillStyle='#8c4a26';ctx.fillRect(-7,-h+4,14,h-8);
+  ctx.fillStyle='#ffcf56';ctx.fillRect(-6,-4-(h-8)*.76,12,(h-8)*.76);
+  ctx.fillStyle=S.stage>=6?'#96eaff':'#aa4523';ctx.beginPath();ctx.moveTo(-10,-h);ctx.lineTo(0,-h-8);ctx.lineTo(10,-h);ctx.fill();ctx.restore();
+ }
  drawFest(t,W,gy);
  // Trail camp grows from a flag to a depot with a loaded supply cart.
  if(pop(S)>=5){
   ctx.save();ctx.translate(W*.63,gy);ctx.scale(SC,SC);
   ctx.fillStyle='#593419';ctx.fillRect(-2,-47,4,48);
-  ctx.fillStyle=['#f8b630','#77c765','#77baff'][S.plan]||'#ffc448';
+  ctx.fillStyle=['#f8b630','#77c765','#77baff','#d691ff','#ff937c'][S.plan]||'#ffc448';
   ctx.beginPath();ctx.moveTo(1,-47);ctx.lineTo(30,-39);ctx.lineTo(1,-31);ctx.fill();
   if(pop(S)>=15){
    ctx.fillStyle='#663820';ctx.fillRect(11,-19,36,20);
@@ -1840,7 +2001,7 @@ function frame(t){
    if(s.u>=1){s.u=1;s.dir=-1;s.wait=rnd(.2,1.2);s.carry=s.type==='worker'?'#f1c46a':false;}
    if(s.u<=0){s.u=0;s.dir=1;s.wait=rnd(.2,1);s.carry=false;}}
   const p=along(s.route,s.u);
-  drawAnt(p.x,p.y,p.ang+(s.dir<0?Math.PI:0),(s.type==='soldier'?1.55:1.2)*SC,s.type==='soldier'?'#7c2617':'#a54d22',s.type==='soldier'?1.5:1,s.wait>0?0:t/70+s.ph,s.carry,false);
+  drawAnt(p.x,p.y,p.ang+(s.dir<0?Math.PI:0),(s.type==='soldier'?1.55:1.2)*SC,s.type==='soldier'?'#7c2617':paint(),s.type==='soldier'?1.5:1,s.wait>0?0:t/70+s.ph,s.carry,false);
  }
  // yard recruits: back row of big animals, front row of small bugs, fliers in sky lanes
  for(const y of yard){
