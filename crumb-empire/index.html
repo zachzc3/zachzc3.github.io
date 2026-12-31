@@ -405,14 +405,16 @@ const CHALS=[
  {id:'broke',n:'Sky-high prices',d:'Upgrades cost 100 times as much.',r:'Upgrades cost 20% less'}];
 const ch=id=>S.chal===id,chd=id=>!!(S.chalDone&&S.chalDone[id]);
 const COUNCIL=[
- {id:'senate',n:'Ant senate',d:'All crumbs tripled',c:2},
- {id:'clones',n:'Eternal clones',d:'All crumbs doubled (4 times in all with the Ant senate), and every universe starts with 500 workers, 200 soldiers and 100 ladybugs',c:2},
+ {id:'senate',n:'Ant senate',d:'All crumbs tripled. Senators get lazier each universe, down to doubled from universe 5 on',c:2},
+ {id:'clones',n:'Eternal clones',d:'All crumbs doubled (added to the Ant senate bonus, not multiplied), and every universe starts with 500 workers, 200 soldiers and 100 ladybugs',c:2},
  {id:'printer',n:'Quantum printer',d:'Jumping universes earns 50% more quantum crumbs',c:3},
  {id:'tenure',n:'Science tenure',d:'The science tree costs half as much',c:3},
  {id:'peace',n:'Peace treaty',d:'Rival colonies race half as fast',c:1},
  {id:'golden',n:'Golden council',d:'Golden crumbs show up twice as often and windfalls are twice as big',c:3},
  {id:'lawyers',n:'Rule lawyers',d:'Each weird rule gives +50% quantum crumbs instead of +15%',c:4},
  {id:'portal',n:'Universal portal',d:'Start every universe with East Antsylvania already yours, and every other place costs 80% fewer crumbs',c:5}];
+/* the senate gets lazier: 3 times the crumbs in universe 1, then .25 less each universe, never below 2 */
+const senateX=()=>Math.max(2,3-.25*(S.universe-1));
 const cp=id=>!!(S.cperks&&S.cperks[id]);
 const seats=()=>S.seats||0;
 const seatGain=()=>Math.max(0,Math.floor(Math.sqrt((S.qcEver||0)/100)));
@@ -598,7 +600,7 @@ let OB=null; /* active obstacle */
 function rates(s,offline){
  const q=1+qcPct()/100*s.qc;
  const f=1+.01*Object.keys(s.feats).length;
- let g=q*f*(has('naps')?1.1:1)*(has('reactor')?1.15:1)*(has('school')?1+.0005*s.own.worker:1)*scm('cps')*(1+.25*seats())*(1+(cp('senate')?2:0)+(cp('clones')?1:0))*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(1.15,Math.max(0,s.stage-6))*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
+ let g=q*f*(has('naps')?1.1:1)*(has('reactor')?1.15:1)*(has('school')?1+.0005*s.own.worker:1)*scm('cps')*(1+.25*seats())*(1+(cp('senate')?senateX()-1:0)+(cp('clones')?1:0))*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(1.15,Math.max(0,s.stage-6))*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
  let base=0,might=0;const per={};
  const hd=hundreds(s),tinyU=rk('tiny'),win=season()===3;for(let ri=0;ri<R.length;ri++){const r=R[ri],n=s.own[r.id];const tm=tierMult(s,r.id)*(1+(.05+sc('parade'))*(hd-(n>=100?1:0)))*(tinyU?clamp(Math.pow(2,(6-ri)/4),.8,4):1)*(win&&r.id==='worker'&&!sc('winter')?.7:1)*(rk('pricey')?1.5:1);per[r.id]={c:r.cps*tm,m:r.might*tm};base+=n*r.cps*tm;might+=n*r.might*tm;}
  g*=s.own[R[R.length-1].id]>=25?1.25:1;
@@ -814,7 +816,7 @@ function sideOf(o){const real=S;try{S=Object.assign(fresh(),{feats:real.feats,se
   x.could=sciOwned();return x;}finally{S=real;}}
 const times=n=>'x'+(n<10?String(+n.toFixed(1)):fmt(n));
 let PV={k:'',v:null};
-function portalSides(g){const k=[g,S.qc,S.qcSpent,S.universe,Object.keys(S.feats).length,albItems(),S.trophies,season(),fest('picnic')].join();if(PV.k!==k){const a=sideOf({}),b=sideOf({qc:S.qc+g,universe:S.universe+1,ud:1});PV={k,v:{a,b,up:b.mult/a.mult}};}return PV.v;}
+function portalSides(g){const k=[g,S.qc,S.qcSpent,S.universe,Object.keys(S.feats).length,albItems(),S.trophies,season(),fest('picnic'),Object.keys(S.cperks||{})].join();if(PV.k!==k){const a=sideOf({}),b=sideOf({qc:S.qc+g,universe:S.universe+1,ud:1});PV={k,v:{a,b,up:b.mult/a.mult}};}return PV.v;}
 /* what the next place would add, at the very least: its price has to be gathered first */
 function stayGain(g){const i=S.stage+1;return i<STAGES.length?qcFor(S.total+Math.max(0,stCost(i)-S.crumbs))-g:0;}
 /* minutes each place took this universe, if the clock ran from the start */
@@ -1154,7 +1156,7 @@ function build(){
   if(!councilOpen()&&!seats())h+='<p class="note">Once you have earned 600 quantum crumbs in all ('+fmt(S.qcEver||0)+' so far), the ant scientists of every universe can meet as a council. It starts the multiverse over in exchange for council seats with big powers.</p>';
   else{h+='<div class="bar">Seats: <b>'+seats()+'</b> ('+(S.seatsFree||0)+' free). Each seat gives +25% crumbs. '+(councilOpen()?'Calling the council now earns '+seatGain()+' seats.':'Earn 600 quantum crumbs in this multiverse to call the council again ('+fmt(S.qcEver||0)+' so far).')+'</div>';
    if(councilOpen())h+='<button class="go" data-convene>Call the Multiverse Council</button>';
-   for(const c of COUNCIL){const own=cp(c.id);h+='<button class="item" data-council="'+c.id+'"'+(own||(S.seatsFree||0)<c.c?' disabled':'')+'><span class="ic">🏛️</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+'.</small><span class="cost">'+(own?'Owned':c.c+(c.c===1?' seat':' seats'))+'</span></span><span class="own">'+(own?'✓':'')+'</span></button>';}}
+   for(const c of COUNCIL){const own=cp(c.id);h+='<button class="item" data-council="'+c.id+'"'+(own||(S.seatsFree||0)<c.c?' disabled':'')+'><span class="ic">🏛️</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+(c.id==='senate'?'. Here: '+senateX()+' times':'')+'.</small><span class="cost">'+(own?'Owned':c.c+(c.c===1?' seat':' seats'))+'</span></span><span class="own">'+(own?'✓':'')+'</span></button>';}}
  }else{
   const dc=S.daily?DAILY.find(x=>x.id===S.daily.id):null;
   if(dc)h+='<div class="stage now"><h3>Today\'s challenge</h3><p>'+esc(dc.t)+'. '+(S.daily.done?'Done! Come back tomorrow for a new one.':'Finish it for a golden trophy (+2% crumbs, forever).')+'</p><div class="prog"><i data-dp></i></div><div class="note" data-dt></div><p class="note">Golden trophies: <b>'+(S.trophies||0)+'</b></p></div>';
