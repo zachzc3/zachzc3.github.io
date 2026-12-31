@@ -539,6 +539,9 @@ function skipRunup() {
 function askSkipRunup() {
   confirmAction("Skip ahead?", `<p>${g.runup.month || runupIn() ? "Your staff runs the months left: one round of donor calls a month, and the safe answer at any debate you qualify for. You still pay the bills, and you miss any debate you don’t qualify for." : `Go straight to launch day. You start the primaries as you are now, without the gains or risks of ${g.year - 1}.`}</p>`, "Skip ahead", skipRunup, "Keep playing");
 }
+function askQuitRunup() {
+  confirmAction("End your campaign?", "<p>You drop out before anyone votes. You can plan a comeback for the next election.</p>", "Drop out", quitRunup, "Keep running");
+}
 function quitRunup() {
   if (!runupOpen() || !runupIn()) return;
   g.runup.done = true;

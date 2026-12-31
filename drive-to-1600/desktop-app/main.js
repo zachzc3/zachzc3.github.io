@@ -56,7 +56,7 @@ function createWindow() {
     backgroundColor: "#071a34",
     title: "The Drive to 1600",
     icon: path.join(__dirname, "icon.png"),
-    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, autoplayPolicy: "no-user-gesture-required", spellcheck: false },
   });
   if (last.maximized ?? !last.bounds) win.maximize();
   if (last.full) win.setFullScreen(true);

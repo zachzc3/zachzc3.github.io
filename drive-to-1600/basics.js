@@ -83,8 +83,9 @@ const press = (selector) => {
   return !!b;
 };
 const forwardButton = "main .gold[onclick], main #skipQuote, main .deskBar button, main button[onclick='certify()']";
+const setupButton = "main .setupScreen .launch .gold";
 const shortcuts = [
-  ["E", "End turn or continue", () => ($("main .setupScreen") ? false : press(forwardButton)), ["e"]],
+  ["E", "End turn or continue", () => press($("main .setupScreen") ? setupButton : forwardButton), ["e"]],
   ["1", "Hold a rally", () => press("main .actions button[onclick='rallyDesk()']"), ["1"]],
   ["2", "Run TV ads", () => press("main .actions button[onclick='action(1)']"), ["2"]],
   ["3", "Open a field office", () => press("main .actions button[onclick='action(2)']"), ["3"]],
@@ -114,7 +115,7 @@ function nextRoomTab(step) {
 function pressKey(e) {
   if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const at = document.activeElement;
-  if (at?.matches?.("input,select,textarea")) return;
+  if (!e.pad && at?.matches?.("input,select,textarea")) return;
   if (dialog.open) {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (step && nextRoomTab(step)) return e.preventDefault();
@@ -123,14 +124,15 @@ function pressKey(e) {
     if (e.key.toLowerCase() === "f") toggleFull();
     return;
   }
-  if (e.key === " " && at?.matches?.("button,summary,a")) return;
+  if (!e.pad && e.key === " " && at?.matches?.("button,summary,a")) return;
   const hit = shortcuts.find((x) => x[3].includes(e.key.toLowerCase()));
   if (hit?.[2]()) e.preventDefault();
 }
 document.addEventListener("keydown", pressKey);
 
 function gameOptions() {
-  const o = gameOptionsSaved;
+  const o = gameOptionsSaved,
+    padHelpPart = `<h3>Controller</h3>${pad.on ? "" : "<p>Plug one in and press any button to start.</p>"}<div class="keyList padHelp">${padHelpList()}</div>`;
   modal(
     "Settings",
     `<div class=optionCols><div><h3>Sound</h3><label class=optionRow><span>Volume</span><input type=range min=0 max=100 step=5 value=${o.volume} aria-label="Volume" oninput="setOption('volume',+this.value);$('#volumeNow').textContent=this.value==0?'Off':this.value+'%'" onchange="sound('act')"><b id=volumeNow>${o.volume ? o.volume + "%" : "Off"}</b></label>
@@ -138,7 +140,7 @@ function gameOptions() {
     ${inApp() ? `<label class=optionRow><span>Interface size</span><select onchange="setOption('scale',+this.value)">${[80, 90, 100, 110, 125, 150].map((x) => `<option value=${x} ${x === o.scale ? "selected" : ""}>${x}%</option>`).join("")}</select></label>` : "<p>To make everything larger or smaller, use your browser’s zoom.</p>"}
     <label class=optionRow><span>Less movement<small>Stops the menu slideshow and animations</small></span><input type=checkbox ${o.motion === "less" ? "checked" : ""} onchange="setOption('motion',this.checked?'less':'auto')"></label>
     <h3>Game</h3><div class=tools>${button("Campaign rules", "dialog.close();setup(true)")}${button("Saves", "savesDesk()")}</div></div>
-    <div><h3>Keyboard</h3><div class=keyList>${shortcuts.map(([key, what]) => `<kbd>${key}</kbd><span>${what}</span>`).join("")}<kbd>← →</kbd><span>Change tabs in the War Room or White House</span><kbd>Esc</kbd><span>Close a window</span></div></div></div>`,
+    <div>${pad.on ? padHelpPart : ""}<h3>Keyboard</h3><div class=keyList>${shortcuts.map(([key, what]) => `<kbd>${key}</kbd><span>${what}</span>`).join("")}<kbd>← →</kbd><span>Change tabs in the War Room or White House</span><kbd>Esc</kbd><span>Close a window</span></div>${pad.on ? "" : padHelpPart}</div></div>`,
   );
 }
 

@@ -24,4 +24,4 @@ npm run build:win
 
 The save list in `preload.js` must match `saveKeys` in `../basics.js`. A test checks this.
 
-Not done yet: code signing, an installer, controller support, Steam achievements and overlay. For Steam Cloud, sync the `Saves` folder: `%APPDATA%/The Drive to 1600/Saves` on Windows.
+Not done yet: code signing, an installer, testing with real controllers, Steam achievements and overlay. For Steam Cloud, sync the `Saves` folder: `%APPDATA%/The Drive to 1600/Saves` on Windows.

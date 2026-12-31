@@ -50,7 +50,7 @@ function layoutDesk() {
   const grid = $("main > .grid"),
     under = $("main > .grid .underMap");
   if (!grid?.style?.setProperty || !grid.getBoundingClientRect || innerWidth < deskWide) return;
-  const room = innerHeight - grid.getBoundingClientRect().top - (window.scrollY || 0) - 14,
+  const room = innerHeight - grid.getBoundingClientRect().top - (window.scrollY || 0) - 14 - (typeof pad !== "undefined" && pad.on ? 44 : 0), // the controller hints need a strip at the bottom
     strip = (under?.offsetHeight || 0) + 10,
     // From 1600px the calendar and news sit under the panel. Below that they go under the map, past the fold if it's short.
     beside = innerWidth >= 1600,

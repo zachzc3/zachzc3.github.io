@@ -50,6 +50,7 @@ const scripts = [
   "insider.js",
   "desktop.js",
   "basics.js",
+  "controller.js",
   "app.js",
 ];
 
@@ -194,7 +195,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 41, "Expected 41 versioned assets in index.html");
+  assert.equal(matches.length, 42, "Expected 42 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -3066,6 +3067,28 @@ test("The installed app keeps the same save list and survives a damaged save fil
   fs.writeFileSync(path.join(dir, "save.json"), "");
   assert.equal(saves.load(dir).keys.trail, "one", "a damaged file never replaces the good copy");
   fs.rmSync(dir, { recursive: true });
+});
+
+test("Every button calls a function that exists, and you can drop out before the primaries", () => {
+  const files = scripts.map((f) => [f, fs.readFileSync(path.join(root, f), "utf8")]);
+  const all = files.map((x) => x[1]).join("\n"),
+    known = new Set([...all.matchAll(/function\s*\*?\s*(\w+)|(?:const|let|var|,)\s*(\w+)\s*=/g)].map((m) => m[1] || m[2]));
+  for (const [file, src] of files)
+    for (const m of src.matchAll(/(?:onclick|onchange|oninput)=\\?["']([^"'`]*)/g))
+      for (const [, name] of m[1].matchAll(/(?<![\w.])([a-zA-Z_]\w+)\(/g)) assert.ok(name === "if" || name === "for" || known.has(name), `${file}: ${name}`);
+  const c = loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false,{rules:0,season:true,launchPlan:{resume:0,place:15,county:0,timing:1,money:[1,1,0,1,0],savings:170}}); g.midterm = { done: true }; g.opening = true; beginRunup(); launchRunup(); announceNow(); askQuitRunup(); runConfirm(true)");
+  assert.equal(c.eval("g.done && g.runup.done"), true);
+});
+
+test("The controller highlight moves to the closest control in line", () => {
+  const c = loadGame();
+  c.eval("var box = (n, x, y, w = 100, h = 40) => ({ n, rect: { x, y, w, h } }), grid = [box('right', 120, 0), box('far right', 400, 0), box('below', 0, 60), box('below right', 120, 50)], from = { x: 0, y: 0, w: 100, h: 40 }");
+  assert.equal(c.eval("padNearest(from, grid, 'right').n"), "right");
+  assert.equal(c.eval("padNearest(from, grid, 'down').n"), "below");
+  assert.equal(c.eval("padNearest(from, grid, 'up')"), null);
+  assert.equal(c.eval("padNearest(from, grid, 'left')"), null);
+  assert.equal(c.eval("[padKind('Xbox 360 Controller'), padKind('DualSense (Vendor: 054c)'), padKind('Pro Controller (Vendor: 057e)')].join()"), "xbox,sony,nintendo");
 });
 
 if (process.exitCode) {
