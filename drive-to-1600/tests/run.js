@@ -2824,12 +2824,17 @@ test("HQ shows one to-do item and folds the rest, and the launch turn shows its 
   const html = c.eval('document.querySelector("main").innerHTML');
   assert.ok(html.includes(c.eval("launchDate(g.launchPlan.timing)")) && !html.includes("Launch, 2028"));
   assert.match(c.eval("coach()"), /Hold a rally/);
-  c.eval("g.ap = 3");
-  assert.match(c.eval("coach()"), /Fundraise/);
-  c.eval("g.ap = 2");
+  // Advice follows what's been done and what's affordable, not the number of moves left.
+  c.eval("var i = codes.indexOf(nextRaces()[0].s.code); g.cash = 60000; g.ap = 3; g.rallied = { turn: g.t, states: [codes[i]] }");
   assert.match(c.eval("coach()"), /Run TV ads/);
-  c.eval("g.ap = 1");
+  c.eval("g.cash = 3000");
+  assert.match(c.eval("coach()"), /Raise money first/);
+  c.eval("g.cash = 60000; g.aired = {}; states[i].cs.forEach((x) => (g.aired[x.tv] = 1))");
   assert.match(c.eval("coach()"), /Explore .* counties/);
+  c.eval("g.field[states[i].cs[0].id] = 0.1");
+  assert.match(c.eval("coach()"), /Save for the next states/);
+  c.eval("openingBrief()");
+  assert.ok(c.eval("dialog.innerHTML.includes(fmt(majority()) + ' delegates')"), "The launch message says how to win");
   c.eval("g.ap = 0");
   assert.match(c.eval("coach()"), /End turn/);
   assert.match(c.eval("todoStrip()"), /todoMore.*1 more.*National mood/s);
@@ -2864,6 +2869,17 @@ test("Historical challenges stay hidden, while saved ones and won medals still w
   c.eval("challengeStart(5, 0)");
   const d = loadGame(c.eval("localStorage.trail"));
   assert.ok(d.eval("challengeBar().includes(g.scenario.title)"), "A saved challenge still loads");
+});
+
+test("The starter menu offers the same choices as the main menu", () => {
+  const page = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8"), c = loadGame();
+  c.eval("mainMenu()");
+  const main = c.eval('document.querySelector("main").innerHTML').replace(/&amp;/g, "&");
+  for (const label of ["Quick Election →", "Create a Politician →", "How to play", "Settings", "Saves & more", "Win the nomination. Take the White House."]) {
+    assert.ok(page.includes(label) && main.includes(label), label);
+  }
+  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  for (const [, pick] of page.matchAll(/\["(quick|create|settings|help|saves|resume)",/g)) assert.ok(app.includes(`pick === "${pick}"`), pick);
 });
 
 if (process.exitCode) {

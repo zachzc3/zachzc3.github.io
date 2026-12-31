@@ -4995,6 +4995,7 @@ if (window.bootPick) {
   else if (pick === "create") setup();
   else if (pick === "settings") setup(true);
   else if (pick === "help") menuHelp();
+  else if (pick === "saves") campaignLibrary();
   else if (pick === "quick") quickStart();
 }
 
