@@ -326,7 +326,7 @@ const SPECIAL=[
 ];
 for(const r of R)TIER.forEach((t,i)=>SPECIAL.push({id:r.id+i,name:r.pl+' '+TSUF[i],d:r.pl+' are twice as good.',cost:r.cost*TCOST[i],req:s=>s.own[r.id]>=t,rec:r.id,hint:'Own '+t+' '+r.pl.toLowerCase(),pr:s=>s.own[r.id]/t,show:s=>isOpen(s,r)&&(i===0||s.ups[r.id+(i-1)])}));
 const UP={};SPECIAL.forEach(u=>UP[u.id]=u);
-const ucost=u=>u.cost*(1-sc('upCheap'))*(chd('broke')?.8:1);
+const ucost=u=>u.cost*(S.chal==='broke'?100:1)*(1-sc('upCheap'))*(chd('broke')?.8:1);
 const comingUp=()=>SPECIAL.concat(MS).filter(u=>!S.ups[u.id]&&!u.req(S)&&(u.show?u.show(S):true)).sort((a,b)=>clamp(b.pr(S),0,.999)-clamp(a.pr(S),0,.999)||a.cost-b.cost).slice(0,6);
 
 const PATHS={T:'Tapping',I:'Idle',C:'Conquest'};
@@ -383,7 +383,7 @@ const sc=k=>{let a=0;for(const n of TREE)if(n.k===k&&sci(n.id))a+=n.v;return a;}
 const scm=k=>{let m=1;for(const n of TREE)if(n.k===k&&sci(n.id))m*=1+n.v;return m;};
 const scMax=k=>{let a=0;for(const n of TREE)if(n.k===k&&sci(n.id))a=Math.max(a,n.v);return a;};
 const sciOwned=()=>TREE.filter(n=>sci(n.id)).length;
-const sciCost=n=>Math.ceil(TBASE[n.t]*(1+.15*sciOwned())*(cp('tenure')?.7:1));
+const sciCost=n=>Math.ceil(TBASE[n.t]*(1+.15*sciOwned())*(cp('tenure')?.5:1));
 const sciOpen=n=>n.t===1||TREE.some(x=>x.p===n.p&&x.t===n.t-1&&sci(x.id));
 function buySci(id){const n=TREE.find(x=>x.id===id);if(!n||sci(id)||!sciOpen(n))return;const c=sciCost(n);if(S.qc-S.qcSpent<c)return;S.qcSpent+=c;S.sci=S.sci||{};S.sci[id]=1;startPerks();buildBg();syncSprites();toast('Science: <b>'+esc(n.n)+'</b>. '+esc(n.d)+'.');}
 function giveUp(){if(!S.chal)return;const cc=CHALS.find(c=>c.id===S.chal);S.chal=null;toast('You gave up the <b>'+esc(cc.n)+'</b> challenge. The handicap is gone for this universe.');}
@@ -397,22 +397,22 @@ const qcPct=()=>2;
 const CHALS=[
  {id:'nosol',n:'No soldiers',d:'Soldier ants refuse to sign up.',r:'All might +25%'},
  {id:'rush',n:'Rival rush',d:'Rival colonies race twice as fast.',r:'Rival colonies race 10% slower'},
- {id:'rot',n:'Rotten crumbs',d:'Crumbs above 2 minutes of income rot away fast, even when you save up.',r:'All crumbs +15%'},
+ {id:'rot',n:'Rotten crumbs',d:'Once you have 2 minutes of income saved, half of what you earn rots away.',r:'All crumbs +15%'},
  {id:'notap',n:'Hands off',d:'Tapping does nothing. Only recruits gather crumbs.',r:'Taps gather 3 times as much'},
  {id:'small',n:'Tiny colony',d:'You can own at most 60 of each recruit.',r:'Every recruit costs 5% less'},
- {id:'dark',n:'No golden crumbs',d:'Golden crumbs never show up.',r:'Golden crumbs show up 25% more often'},
+ {id:'dark',n:'Golden drought',d:'Golden crumbs show up 3 times less often.',r:'Golden crumbs show up 25% more often'},
  {id:'pests',n:'Pest party',d:'Obstacles show up 3 times as often, and bouncers never handle them for you.',r:'Beating an obstacle pays twice as much'},
- {id:'broke',n:'No upgrades',d:'The upgrade shop is closed.',r:'Upgrades cost 20% less'}];
+ {id:'broke',n:'Sky-high prices',d:'Upgrades cost 100 times as much.',r:'Upgrades cost 20% less'}];
 const ch=id=>S.chal===id,chd=id=>!!(S.chalDone&&S.chalDone[id]);
 const COUNCIL=[
  {id:'senate',n:'Ant senate',d:'All crumbs tripled',c:2},
- {id:'clones',n:'Eternal clones',d:'Start every universe with 500 workers, 200 soldiers and 100 ladybugs',c:2},
+ {id:'clones',n:'Eternal clones',d:'All crumbs doubled, and every universe starts with 500 workers, 200 soldiers and 100 ladybugs',c:2},
  {id:'printer',n:'Quantum printer',d:'Jumping universes earns 50% more quantum crumbs',c:3},
- {id:'tenure',n:'Science tenure',d:'The science tree costs 30% less',c:3},
- {id:'peace',n:'Peace treaty',d:'Rival colonies race half as fast',c:3},
+ {id:'tenure',n:'Science tenure',d:'The science tree costs half as much',c:3},
+ {id:'peace',n:'Peace treaty',d:'Rival colonies race half as fast',c:1},
  {id:'golden',n:'Golden council',d:'Golden crumbs show up twice as often and windfalls are twice as big',c:3},
- {id:'lawyers',n:'Rule lawyers',d:'Each weird rule gives +30% quantum crumbs instead of +15%',c:4},
- {id:'portal',n:'Universal portal',d:'Start every universe with East Antsylvania already yours',c:5}];
+ {id:'lawyers',n:'Rule lawyers',d:'Each weird rule gives +50% quantum crumbs instead of +15%',c:4},
+ {id:'portal',n:'Universal portal',d:'Start every universe with East Antsylvania already yours, and every other place costs 80% fewer crumbs',c:5}];
 const cp=id=>!!(S.cperks&&S.cperks[id]);
 const seats=()=>S.seats||0;
 const seatGain=()=>Math.max(0,Math.floor(Math.sqrt((S.qcEver||0)/100)));
@@ -437,9 +437,9 @@ function festNext(){const d=new Date(now()),md=(d.getMonth()+1)*100+d.getDate();
 const festGot=f=>clamp(f.src(S)-S.fest.base,0,f.need);
 function festTick(r){const f=festNow();if(!f)return;const k=f.id+FC.y;
  if(!S.fest||S.fest.k!==k||!isFinite(S.fest.base)){S.fest={k,base:f.src(S),done:0,hi:0};lastRender='';}
- if(!S.fest.hi&&S.taps>=30&&!document.hidden&&$('modal').hidden){S.fest.hi=1;play('fanfare');toast(f.e+' <b>'+esc(f.n)+'</b> is here! '+esc(f.bonus)+' There is a keepsake to win in the Feats tab.');}
+ if(!S.fest.hi&&S.taps>=30&&!document.hidden&&$('modal').hidden){S.fest.hi=1;play('fanfare');toast(f.e+' <b>'+esc(f.n)+'</b> is here! '+esc(f.bonus)+' There is a keepsake to win in the Feats tab.',false,true);}
  if(!S.fest.done&&f.src(S)-S.fest.base>=f.need){S.fest.done=1;const first=albAdd('c',f.id),g=Math.max(r.cps*(first?600:1200),500);earn(g);play('fanfare');lastRender='';
-  toast(f.e+' <b>'+esc(f.n)+'</b> goal done! '+(first?'You won '+f.gift+' <b>'+esc(f.gn)+'</b> and ':'You already have the keepsake, so you won ')+fmt(g)+' crumbs.');}}
+  toast(f.e+' <b>'+esc(f.n)+'</b> goal done! '+(first?'You won '+f.gift+' <b>'+esc(f.gn)+'</b> and ':'You already have the keepsake, so you won ')+fmt(g)+' crumbs.',false,true);}}
 function festHtml(){const f=festNow();if(!f||!S.fest){const x=festNext();return '<p class="note">Next calendar event: '+x.e+' <b>'+esc(x.n)+'</b>, '+festDay(x.from)+' to '+festDay(x.to)+'. Each one comes back every year.</p>';}
  return '<div class="stage now"><h3>'+f.e+' '+esc(f.n)+'</h3><p>'+esc(f.bonus)+' Until '+festDay(f.to)+'.</p><p>'+(S.fest.done?'Goal done! Your keepsake is in the album.':esc(f.goal)+' to win '+f.gift+' '+esc(f.gn)+'.')+'</p><div class="prog"><i style="width:'+100*festGot(f)/f.need+'%" data-fp></i></div><div class="note" data-ft>'+fmt(festGot(f))+' of '+fmt(f.need)+'</div><p class="note">Note from Gerald: “'+esc(f.note)+'”</p></div>';}
 const ALB={g:'Golden recruits',h:'Hero ants',e:'Odd events',p:'Pests beaten',s:'Souvenirs',c:'Calendar keepsakes'};
@@ -596,7 +596,7 @@ let OB=null; /* active obstacle */
 function rates(s,offline){
  const q=1+qcPct()/100*s.qc;
  const f=1+.01*Object.keys(s.feats).length;
- let g=q*f*(has('naps')?1.1:1)*(has('reactor')?1.15:1)*(has('school')?1+.0005*s.own.worker:1)*scm('cps')*(1+.25*seats())*(cp('senate')?3:1)*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(1.15,Math.max(0,s.stage-6))*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
+ let g=q*f*(has('naps')?1.1:1)*(has('reactor')?1.15:1)*(has('school')?1+.0005*s.own.worker:1)*scm('cps')*(1+.25*seats())*(cp('senate')?3:1)*(cp('clones')?2:1)*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(1.15,Math.max(0,s.stage-6))*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
  let base=0,might=0;const per={};
  const hd=hundreds(s),tinyU=rk('tiny'),win=season()===3;for(let ri=0;ri<R.length;ri++){const r=R[ri],n=s.own[r.id];const tm=tierMult(s,r.id)*(1+(.05+sc('parade'))*(hd-(n>=100?1:0)))*(tinyU?clamp(Math.pow(2,(6-ri)/4),.8,4):1)*(win&&r.id==='worker'&&!sc('winter')?.7:1)*(rk('pricey')?1.5:1);per[r.id]={c:r.cps*tm,m:r.might*tm};base+=n*r.cps*tm;might+=n*r.might*tm;}
  g*=s.own[R[R.length-1].id]>=25?1.25:1;
@@ -635,7 +635,9 @@ function fmt(n){if(!isFinite(n))return '∞';if(n<1000)return n<10&&n%1?n.toFixe
 const secs=ms=>Math.max(0,Math.ceil(ms/1000))+'s';
 
 /* ---------- toasts & modal ---------- */
-function toast(html,bad){const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.innerHTML=html;$('toasts').prepend(d);setTimeout(()=>d.remove(),5200);while($('toasts').children.length>4)$('toasts').lastChild.remove();}
+/* keep: a message shown only once. Phones show just the newest message, so its clock runs only while it can be seen. */
+function toast(html,bad,keep){const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.innerHTML=html;$('toasts').prepend(d);if(keep){d.dataset.keep=1;let left=5200;const iv=setInterval(()=>{if(d.offsetParent)left-=200;if(left<=0||!d.isConnected){clearInterval(iv);d.remove();}},200);}else setTimeout(()=>d.remove(),5200);
+ const T=$('toasts');while(T.children.length>4)([...T.children].reverse().find(x=>!x.dataset.keep)||T.lastChild).remove();}
 /* auto: a pop-up the player did not ask for. It waits its turn, and its buttons wake up after a moment so a stray tap can't pick an answer. */
 const MQ=[];
 function modal(html,btns,auto){
@@ -688,7 +690,7 @@ function setJob(h,v){const [k,id]=(v||'').split(':');
  h.room=k==='room'?id:'';h.run=k==='run'?id:'';buildBg();lastRender='';render();
  if(k==='room')toast('<b>'+esc(h.n)+'</b> now runs the '+esc(ROOMS.find(r=>r.id===id).name)+'. +2 levels!');
  if(k==='run')toast('<b>'+esc(h.n)+'</b> now hires '+esc(RI[id].pl.toLowerCase())+' for you, even while you are away.');}
-function buyUp(id){const u=UP[id];if(!u||ch('broke')||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
+function buyUp(id){const u=UP[id];if(!u||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
 const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(1+.015*S.stage)*uniM()*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
 // A new territory needs a surveyed trail. Orders change future work only.
 const distances=[0,400,1300,2700,3400,4500,6000,7000,9500,13000];
@@ -800,8 +802,8 @@ const QC0=STAGES[6].cost;
 const UNID=[1,4,8,30,80,200];
 const uniD=()=>{const n=S.universe,k=UNID.length;return S.ud?(n<=k?UNID[n-1]:UNID[k-1]*Math.pow(1.6,n-k)):Math.pow(1.4,Math.max(0,n-1))*Math.pow(2,Math.max(0,n-4));};
 const uniM=()=>Math.pow(uniD(),S.ud?.15:.5);
-const stCost=i=>STAGES[i].cost*[1,1,1,1.1,1.2,1.3,1.4,0.7,0.35,0.15][i]*(has('deals')?.9:1)*(1-sc('stageCheap'))*uniD();
-const qcFor=tot=>tot<QC0*uniD()*.5?0:Math.floor(20*Math.pow(tot/(QC0*uniD()),.1)*(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length));
+const stCost=i=>(STAGES[i].cost*[1,1,1,1.1,1.2,1.3,1.4,0.7,0.35,0.15][i]*(has('deals')?.9:1)*(1-sc('stageCheap'))*uniD())*(cp('portal')?.2:1);
+const qcFor=tot=>tot<QC0*uniD()*.5?0:Math.floor(20*Math.pow(tot/(QC0*uniD()),.1)*(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.5:.15)*rules().length));
 function qcGain(){return S.stage<6?0:qcFor(S.total);}
 /* portal preview: the same empty colony, here and on the other side. Only exact numbers, no guesses about speed. */
 function sideOf(o){const real=S;try{S=Object.assign(fresh(),{feats:real.feats,seats:real.seats,cperks:real.cperks,album:real.album,trophies:real.trophies,chalDone:real.chalDone,clock:real.clock,sci:{...real.sci},qc:real.qc,qcSpent:real.qcSpent,universe:real.universe,ud:real.ud},o);
@@ -900,8 +902,8 @@ let SEED=null;
 function seedTick(){
  const t=now();
  if(!SEED&&rk('pizza')&&t>(S.nextPizza||0)){S.nextPizza=t+120000;SEED={x:rnd(.48,.95),y:rnd(.1,GY-.06),b:t,until:t+15000,pizza:1};}
- if(!SEED&&t>S.nextSeed&&S.taps>=10&&!ch('dark')){SEED={x:rnd(.48,.95),y:rnd(.1,GY-.06),b:t,until:t+(rk('float')?7000:12000)};}
- if(SEED&&t>SEED.until){SEED=null;schedSeed();}
+ if(!SEED&&t>S.nextSeed&&S.taps>=10){SEED={x:rnd(.48,.95),y:rnd(.1,GY-.06),b:t,until:t+(rk('float')?7000:12000)};}
+ if(SEED&&t>SEED.until){if(!SEED.pizza)fetchSeed();SEED=null;schedSeed();}
 }
 const CONF=[];
 function confetti(x,y){if(S.calm)return;for(let i=0;i<36;i++)CONF.push({x,y,vx:rnd(-190,190),vy:rnd(-300,-60),c:['#ff5d73','#ffd34d','#5fd0ff','#8be36b','#d58bff'][i%5],b:performance.now()});if(CONF.length>150)CONF.splice(0,CONF.length-150);}
@@ -920,10 +922,15 @@ function drawFest(t,W,gy){const f=festNow();if(f){const T=S.calm?0:t;
   if(f.id==='spooky'){ctx.fillStyle='rgba(70,20,90,.22)';ctx.fillRect(0,0,W,gy);ctx.fillStyle='#000';for(const [x,z] of [[.05,24],[.44,30],[.93,26]])emo('🎃',W*x,gy+4,z*SC,false);
    for(let i=0;i<5;i++)emo('🦇',(i*171+T*.03*(1+i%2))%(W+60)-30,gy*(.16+i*.09)+Math.sin(T/420+i)*9,18*SC,false);}}
  const p=performance.now();for(let i=CONF.length-1;i>=0;i--){const c=CONF[i],a=(p-c.b)/1000;if(a>1.6){CONF.splice(i,1);continue;}ctx.globalAlpha=1-a/1.6;ctx.fillStyle=c.c;ctx.fillRect(c.x+c.vx*a,c.y+c.vy*a+260*a*a,5*SC,(3+3*Math.abs(Math.sin(a*9+i)))*SC);}ctx.globalAlpha=1;}
-function schedSeed(){const f=(S.ups.g1?2:1)*(1+sc('gold'))*(chd('dark')?1.25:1)*(cp('golden')?2:1)*(rk('night')?1.5:1)*(rk('giant')?.5:1)*(um().gold||1)*(1+.1*rlv('disco'))*(1+.15*hq('luck'))*(season()===1?1.25:1)*(fest('newyear')?1.5:1);S.nextSeed=now()+rnd(60,150)*1000/f;}
+function schedSeed(){const f=(S.ups.g1?2:1)*(1+sc('gold'))*(chd('dark')?1.25:1)*(cp('golden')?2:1)*(rk('night')?1.5:1)*(rk('giant')?.5:1)*(um().gold||1)*(1+.1*rlv('disco'))*(1+.15*hq('luck'))*(season()===1?1.25:1)*(fest('newyear')?1.5:1)/(ch('dark')?3:1);S.nextSeed=now()+rnd(60,150)*1000/f;}
+const seedDur=()=>(S.ups.g2?2:1)*(1+.1*rlv('disco'))*(1+sc('frenzy'))*(has('party')?1.5:1);
+/* a golden crumb nobody tapped: the ants carry in part of it, so playing hands-off still moves along */
+function fetchSeed(){const g=Math.max(rates(S,true).cps*70*seedDur(),20);earn(g);
+ if(!document.hidden)floaters.push({x:SEED.x*W,y:SEED.y*H,t:'Ants fetched +'+fmt(g),b:performance.now()});
+ if(!(S.st||{}).fetched)toast('You missed a golden crumb, so the ants carried in part of it. Tap the next one to get it all.',false,true);inc('fetched');}
 function hitSeed(px,py){
  if(!SEED)return false;if(Math.hypot(SEED.x*W-px,SEED.y*H-py)>Math.max(34,W*.045))return false;
- const r=rates(S,true),k=Math.random(),dur=(S.ups.g2?2:1)*(1+.1*rlv('disco'))*(1+sc('frenzy'))*(has('party')?1.5:1),big=(1+sc('goldBig'))*(has('gold')?2:1)*(rk('giant')?3:1)*(cp('golden')?2:1);
+ const r=rates(S,true),k=Math.random(),dur=seedDur(),big=(1+sc('goldBig'))*(has('gold')?2:1)*(rk('giant')?3:1)*(cp('golden')?2:1);
  if(SEED.pizza){const g=Math.max(r.cps*200,r.tap*80,80);earn(g);toast('<b>Pizza delivery!</b> The ants devour it: +'+fmt(g)+' crumbs.');play('gold');SEED=null;return true;}
  S.seeds++;if(fest('newyear'))confetti(px,py);
  if(k<.45){const g=Math.max(r.cps*120,r.tap*60,50)*big;earn(g);toast('<b>Golden crumb!</b> A crumb windfall: +'+fmt(g)+'.');}
@@ -940,7 +947,7 @@ function tick(){
  scout(dt);S.campaignTime=(S.campaignTime||0)+dt;const r=rates(S);earn(r.cps*dt);
  if(sc('robo'))earn(r.tap*sc('robo')*dt);
  const ps=season();S.clock=(S.clock||0)+dt;if(season()!==ps)toast('<b>'+SEASONS[season()].n+'</b> is here: '+SEASONS[season()].d+'.');
- if(ch('rot')){const cap=Math.max(r.cps*120,1000);if(S.crumbs>cap)S.crumbs-=(S.crumbs-cap)*.01*dt;}
+ if(ch('rot')){const cap=Math.max(r.cps*120,1000);if(S.crumbs>cap)S.crumbs-=Math.min(S.crumbs-cap,r.cps*.5*dt);}
  if(rk('melt')){const nx=STAGES[S.stage+1];const cap=Math.max(r.cps*1200,nx?stCost(S.stage+1)*1.05:0,1000);if(S.crumbs>cap)S.crumbs-=(S.crumbs-cap)*.003*dt;}
  dailyCheck(r);festTick(r);tutCheck();
  if(!document.hidden)obTick(dt);seedTick();
@@ -983,7 +990,7 @@ const noAway=()=>({s:0,g:0,m:0,h:{},l:[]});let AWAY=noAway(),hidAt=0;
 /* the best things the colony can pay for right now, each one tap away */
 function canAfford(){const o=[],nx=STAGES[S.stage+1],r=rates(S);
  if(nx&&S.miles>=distance()&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight())o.push(['conquer','Take over '+nx.name,'Ready']);
- const u=ch('broke')?[]:SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)&&ucost(u)<=S.crumbs);if(u.length)o.push(['upgrades',u.length===1?u[0].name:u.length+' upgrades',u.length===1?fmt(ucost(u[0])):'Ready']);
+ const u=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)&&ucost(u)<=S.crumbs);if(u.length)o.push(['upgrades',u.length===1?u[0].name:u.length+' upgrades',u.length===1?fmt(ucost(u[0])):'Ready']);
  const rm=ROOMS.filter(x=>roomOn(x)&&rbase(x.id)<RMAX&&roomCost(x.id)<=S.crumbs);if(rm.length)o.push(['rooms',rm.length===1?'Level up the '+rm[0].name:'Level up '+rm.length+' rooms','Ready']);
  const b=RI[bestBuy(r)],n=b?(ch('small')?Math.min(maxN(b),60-S.own[b.id]):maxN(b)):0;if(n>0)o.push(['recruit',n===1?'1 '+b.name:n+' '+b.pl,'Best value']);
  return o;}
@@ -1145,7 +1152,7 @@ function build(){
   if(!councilOpen()&&!seats())h+='<p class="note">Once you have earned 600 quantum crumbs in all ('+fmt(S.qcEver||0)+' so far), the ant scientists of every universe can meet as a council. It starts the multiverse over in exchange for council seats with big powers.</p>';
   else{h+='<div class="bar">Seats: <b>'+seats()+'</b> ('+(S.seatsFree||0)+' free). Each seat gives +25% crumbs. '+(councilOpen()?'Calling the council now earns '+seatGain()+' seats.':'Earn 600 quantum crumbs in this multiverse to call the council again ('+fmt(S.qcEver||0)+' so far).')+'</div>';
    if(councilOpen())h+='<button class="go" data-convene>Call the Multiverse Council</button>';
-   for(const c of COUNCIL){const own=cp(c.id);h+='<button class="item" data-council="'+c.id+'"'+(own||(S.seatsFree||0)<c.c?' disabled':'')+'><span class="ic">🏛️</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+'.</small><span class="cost">'+(own?'Owned':c.c+' seats')+'</span></span><span class="own">'+(own?'✓':'')+'</span></button>';}}
+   for(const c of COUNCIL){const own=cp(c.id);h+='<button class="item" data-council="'+c.id+'"'+(own||(S.seatsFree||0)<c.c?' disabled':'')+'><span class="ic">🏛️</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+'.</small><span class="cost">'+(own?'Owned':c.c+(c.c===1?' seat':' seats'))+'</span></span><span class="own">'+(own?'✓':'')+'</span></button>';}}
  }else{
   const dc=S.daily?DAILY.find(x=>x.id===S.daily.id):null;
   if(dc)h+='<div class="stage now"><h3>Today\'s challenge</h3><p>'+esc(dc.t)+'. '+(S.daily.done?'Done! Come back tomorrow for a new one.':'Finish it for a golden trophy (+2% crumbs, forever).')+'</p><div class="prog"><i data-dp></i></div><div class="note" data-dt></div><p class="note">Golden trophies: <b>'+(S.trophies||0)+'</b></p></div>';
@@ -1208,7 +1215,7 @@ function update(){
    if(k==='raid'){const cd=v.raid-t;el.textContent=S.own.soldier<1?'Raid (needs soldiers)':cd>0?'Raid again in '+secs(cd):'Raid them ('+Math.round(raidChance(id)*100)+'% win)';el.disabled=cd>0||S.own.soldier<1;}}
   for(const el of L.querySelectorAll('[data-spy]')){const v=S.rv[el.dataset.spy],c=spyCost(),cd=v.spy-now();el.textContent=cd>0?'Spies in '+secs(cd):'Send spies ('+fmt(c)+')';el.disabled=cd>0||S.crumbs<c||v.p<=0||!!S.held[S.stage+1];}
  }
- const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';const pv=L.querySelector('[data-pv]');if(g>0){const v=portalSides(g),tx='On the other side: '+(v.up>=1.05?times(v.up)+' crumbs from every recruit, and ':'')+'up to '+v.b.could+' science perks instead of '+v.a.perks+'.';if(pv.textContent!==tx)pv.textContent=tx;}}
+ const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.5:.15)*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';const pv=L.querySelector('[data-pv]');if(g>0){const v=portalSides(g),tx='On the other side: '+(v.up>=1.05?times(v.up)+' crumbs from every recruit, and ':'')+'up to '+v.b.could+' science perks instead of '+v.a.perks+'.';if(pv.textContent!==tx)pv.textContent=tx;}}
  const nxt=SPECIAL.some(u=>!S.ups[u.id]&&u.req(S)&&S.crumbs>=ucost(u));
  const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.miles>=distance()&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight();const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
