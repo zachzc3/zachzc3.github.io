@@ -240,7 +240,7 @@ import {
   makeGoldDomeTextures, makeSlateRoofTextures, makeWoodSlatTexture,
   makeCloudDome, makeTreeGeometries, applyTreeSeasonColors, makeFallenLeaves, makeLeafTexture
 } from './textures.js';
-import { buildLandmarksAndProps } from './landmarks.js';
+import { buildLandmarksAndProps } from './landmarks.js?v=octagon1';
 import { createExplorer } from './explore.js';
 {
 const $ = id => document.getElementById(id);
@@ -683,18 +683,32 @@ const landmarks = buildLandmarksAndProps({
 
 // ---------- stadium bowl, field and video board (drawn by me between the map's outlines)
 if (stadRings) {
-  const { out: ro, inner: ri } = stadRings, N = ro.length, ROWS = 26;
+  const { out: ro, inner: ri } = stadRings, N = ro.length, ROWS = 78;
   const pos = [], col = [], idx = [];
-  const cA = new THREE.Color(0xb9a98a), cB = new THREE.Color(0x9c8d72), cC = new THREE.Color(0x55606b), tc = new THREE.Color();
-  for (let r = 0; r <= ROWS; r++) {
-    const t = r / ROWS, z = 1.6 + 18.2 * Math.pow(t, 0.92);
-    for (let k = 0; k < N; k++) {
-      const x = ri[k][0] + (ro[k][0] - ri[k][0]) * t, y = ri[k][1] + (ro[k][1] - ri[k][1]) * t;
-      pos.push(x, z, -y);
-      tc.copy(Math.abs(t - 0.56) < 0.025 ? cC : (r % 2 ? cA : cB)); col.push(tc.r, tc.g, tc.b);
+  const colors = [0x939597,0xc1bfb8,0x656869,0xd6cfbb,0x262b31,0x566751].map(c=>new THREE.Color(c));
+  // Split vertices at step edges for crisp tread and riser normals.
+  function edge(k,t,z){
+    return [ri[k][0]+(ro[k][0]-ri[k][0])*t,z,-ri[k][1]-(ro[k][1]-ri[k][1])*t];
+  }
+  function quad(a,b,c,d,shade){
+    const n=pos.length/3;
+    pos.push(...a,...b,...c,...d);
+    idx.push(n,n+1,n+2,n+2,n+1,n+3);
+    for(let j=0;j<4;j++) col.push(...colors[shade].toArray());
+  }
+  const height=t=>1.6+18.6*(.72*t+.28*t*t);
+  for(let k=0;k<N;k++){
+    const l=(k+1)%N;
+    const aisle=k%6===0;
+    quad(edge(k,0,.23),edge(l,0,.23),[422.2,.23,510.8],[422.2,.23,510.8],5);
+    for(let r=0;r<ROWS;r++){
+      const t=r/ROWS,u=(r+1)/ROWS,h=height(t),v=height(u);
+      const tunnel=(k%12===0 || k%12===11) && ((r>=42 && r<48)||(r>=66 && r<71));
+      const walk=aisle || (r>=39 && r<42);
+      quad(edge(k,t,h),edge(k,u,h),edge(l,t,h),edge(l,u,h),tunnel?4:walk?3:r%2);
+      quad(edge(k,u,h),edge(k,u,v),edge(l,u,h),edge(l,u,v),tunnel?4:walk?3:2);
     }
   }
-  for (let r = 0; r < ROWS; r++) for (let k = 0; k < N; k++) { const a = r * N + k, b2 = r * N + (k + 1) % N, c2 = a + N, d2 = b2 + N; idx.push(a, c2, b2, b2, c2, d2); }
   // low wall around the field
   const base = pos.length / 3;
   for (let k = 0; k < N; k++) { const [x, y] = ri[k]; pos.push(x, 0, -y, x, 1.6, -y); col.push(0.05, 0.14, 0.25, 0.05, 0.14, 0.25); }
@@ -714,19 +728,90 @@ if (stadRings) {
   for (let i = 11; i < 110; i++) { f.beginPath(); f.moveTo(196, i * yd); f.lineTo(206, i * yd); f.moveTo(306, i * yd); f.lineTo(316, i * yd); f.stroke(); }
   f.fillStyle = '#fff'; f.font = 'bold 34px sans-serif'; f.textAlign = 'center'; f.textBaseline = 'middle';
   for (let i = 20; i <= 100; i += 10) { const n = i <= 60 ? i - 10 : 110 - i; f.save(); f.translate(70, i * yd); f.rotate(Math.PI / 2); f.fillText(String(n), 0, 0); f.restore(); f.save(); f.translate(442, i * yd); f.rotate(-Math.PI / 2); f.fillText(String(n), 0, 0); f.restore(); }
-  f.font = 'bold 60px Georgia, serif'; f.fillStyle = '#ffffff';
-  f.save(); f.translate(256, 5 * yd); f.rotate(Math.PI); f.fillText('NOTRE DAME', 0, 0); f.restore();
-  f.fillText('NOTRE DAME', 256, 115 * yd);
+  // Traditional diagonal end-zone stripes and an interlocking midfield monogram.
+  f.strokeStyle='#faf9ed'; f.lineWidth=5;
+  for(const y of [0,110*yd]){
+    f.save(); f.beginPath(); f.rect(7,y+5,498,86); f.clip();
+    for(let x=-100;x<540;x+=55){f.beginPath(); f.moveTo(x,y+96); f.lineTo(x+96,y); f.stroke();}
+    f.restore();
+  }
+  function monogram(ctx,x,y,scale){
+    ctx.save(); ctx.translate(x,y); ctx.scale(scale,scale);
+    ctx.font='900 116px Georgia,serif'; ctx.textBaseline='middle'; ctx.textAlign='center';
+    ctx.lineJoin='round';
+    for(const [glyph,dx,dy] of [['N',-17,-13],['D',17,13]]){
+      ctx.strokeStyle='#c8aa65'; ctx.lineWidth=8; ctx.strokeText(glyph,dx,dy);
+      ctx.fillStyle='#0c2340'; ctx.fillText(glyph,dx,dy);
+    }
+    ctx.restore();
+  }
+  f.save(); f.translate(256,576); f.rotate(-Math.PI/2); monogram(f,0,0,1.14); f.restore();
   const ftex = new THREE.CanvasTexture(fc); ftex.colorSpace = THREE.SRGBColorSpace; ftex.anisotropy = 8;
   const field = new THREE.Mesh(new THREE.PlaneGeometry(48.8, 109.7), new THREE.MeshStandardMaterial({ map: ftex, roughness: 0.95 }));
   field.rotation.x = -Math.PI / 2; field.position.set(422.2, 0.3, 510.7); field.receiveShadow = true; scene.add(field); field.userData.yr = 1930; extras.push(field);
 
-  // video board over the south end
+  // Campus Crossroads press and club levels facing the sidelines.
+  const suites=new THREE.Group();
+  const facade=document.createElement('canvas'); facade.width=1024; facade.height=128;
+  const face=facade.getContext('2d');
+  for(let level=0;level<3;level++){
+    const y=level*43;
+    const grad=face.createLinearGradient(0,y,0,y+43);
+    grad.addColorStop(0,'#263746'); grad.addColorStop(.65,'#7291a1'); grad.addColorStop(1,'#b7c6cb');
+    face.fillStyle=grad; face.fillRect(0,y,1024,43);
+    face.fillStyle='#b5ac96'; face.fillRect(0,y,1024,6);
+    for(let x=0;x<1024;x+=16){
+      face.fillStyle='#27333f'; face.fillRect(x,y,2,43);
+      if(x%128===0){face.fillStyle='#c5ad86';face.fillRect(x,y,9,43);}
+    }
+  }
+  const glazing=new THREE.CanvasTexture(facade); glazing.colorSpace=THREE.SRGBColorSpace;
+  const windows=new THREE.MeshStandardMaterial({map:glazing,roughness:.27,metalness:.24});
+  const limestone=new THREE.MeshStandardMaterial({color:0xe1d6ba});
+  for(const side of [-1,1]){
+    const x=side<0?333:507;
+    const club=new THREE.Mesh(new THREE.BoxGeometry(4,15,135),windows);
+    club.position.set(x,29,510.8); suites.add(club);
+    for(const h of [21.4,26.5,31.5,36.6]){
+      const band=new THREE.Mesh(new THREE.BoxGeometry(5.6,.55,136),limestone);
+      band.position.set(x,h,510.8); suites.add(band);
+    }
+    for(let j=-3;j<=3;j++){
+      const bay=new THREE.Mesh(new THREE.BoxGeometry(5.8,16,1.25),limestone);
+      bay.position.set(x,29,510.8+j*21.6); suites.add(bay);
+    }
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(32,.64,125),slate);
+    roof.position.set(x+side*18,38.34,510.8); suites.add(roof);
+  }
+  suites.userData.yr=2017; extras.push(suites); scene.add(suites);
+  const posts=new THREE.Group();
+  const yellow=new THREE.MeshStandardMaterial({color:0xffca30});
+  for(const side of [-1,1]){
+    function pipe(x,y,length,across=false){
+      const part=new THREE.Mesh(new THREE.CylinderGeometry(.105,.105,length,10),yellow);
+      if(across) part.rotation.z=Math.PI/2;
+      part.position.set(422.2+x,y,510.8+side*54.86); posts.add(part);
+    }
+    pipe(0,1.78,3.1); pipe(0,3.34,5.64,true);
+    for(const x of [-2.82,2.82]) pipe(x,8.68,10.68);
+  }
+  scene.add(posts); posts.userData.yr=1930; extras.push(posts);
   const vb = new THREE.Group();
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(30, 11, 1.2), new THREE.MeshStandardMaterial({ color: 0x0c2340, roughness: 0.35, emissive: 0x16365e, emissiveIntensity: 0.6 }));
-  screen.position.y = 30; vb.add(screen);
-  for (const sx of [-10, 10]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1.2, 24, 1.2), slate); leg.position.set(sx, 12.5, 0.8); vb.add(leg); }
-  vb.position.set(422, 0, 603); vb.traverse(o => { o.castShadow = true; }); scene.add(vb); vb.userData.yr = 2017; extras.push(vb);
+  const board=document.createElement('canvas'); board.width=1080; board.height=324;
+  const ctx=board.getContext('2d');
+  ctx.fillStyle='#102840'; ctx.fillRect(0,0,1080,324);
+  ctx.fillStyle='#c6ab71'; ctx.fillRect(0,12,1080,6); ctx.fillRect(0,306,1080,6);
+  ctx.fillStyle='#fff'; ctx.font='bold 78px Georgia'; ctx.textAlign='center';
+  ctx.fillText('NOTRE',235,191); ctx.fillText('DAME',847,191);
+  monogram(ctx,540,162,1.86);
+  const display=new THREE.CanvasTexture(board); display.colorSpace=THREE.SRGBColorSpace;
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(54,16),new THREE.MeshBasicMaterial({map:display}));
+  screen.rotation.y=Math.PI; screen.position.set(0,30,-1.08); vb.add(screen);
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(55.4,17.4,2),slate);
+  frame.position.y=30; vb.add(frame);
+  vb.position.set(422.2,0,-stadRings.out[3*N/4][1]);
+  vb.traverse(o=>{o.castShadow=true;}); scene.add(vb); vb.userData.yr=2017; extras.push(vb);
+
 }
 
 // ---------- trees: map trees, plus trees I scatter in woods and on lawns (their exact spots are made up)
@@ -942,11 +1027,11 @@ renderer.domElement.addEventListener('pointerup', e => {
 
 // ---------- camera moves
 let anim = null;
-function flyTo(x, y, dist, pitch = 0.95, yaw = null) {
+function flyTo(x, y, dist, pitch = 0.95, yaw = null, aimHeight = 0) {
   if (typeof explorer !== 'undefined' && explorer.getMode() !== 'map') explorer.setMode('map');
   if (gOn && gMap) { gFly(x, y, dist, pitch, yaw); return; }
   const t0 = controls.target.clone(), p0 = camera.position.clone();
-  const t1 = W(x, y, 0);
+  const t1 = W(x, y, aimHeight);
   const cur = p0.clone().sub(t0); const az = yaw ?? Math.atan2(cur.x, cur.z);
   const p1 = t1.clone().add(new THREE.Vector3(Math.sin(az) * Math.cos(pitch), Math.sin(pitch), Math.cos(az) * Math.cos(pitch)).multiplyScalar(dist));
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { controls.target.copy(t1); camera.position.copy(p1); dirty = true; return; }
@@ -954,7 +1039,8 @@ function flyTo(x, y, dist, pitch = 0.95, yaw = null) {
 }
 const VIEWS = [
   ['Whole campus', 80, -300, 2300, 0.9, 0.35],
-  ['Golden Dome', 2, -25, 195, 0.42, 0.14],
+  ['Golden Dome', 1.5, 4, 132, .26, .12, 35],
+  ['Stadium', 422.2, -510.8, 380, .86, -.28],
   ['God Quad', 4, -125, 310, 0.52, 0.06],
   ['South Quad', -150, -360, 520, 0.8, 0.5],
   ['North Quad', 200, 60, 520, 0.8, -0.4],
@@ -963,7 +1049,7 @@ const VIEWS = [
   ['Joyce & athletics', 760, -620, 800, 0.7, 0.8],
   ['Eddy Street', 330, -1080, 500, 0.75, 0.3],
 ];
-for (const [n, x, y, d, pt, yw] of VIEWS) { const bt = document.createElement('button'); bt.textContent = n; bt.onclick = () => flyTo(x, y, d, pt, yw); $('views').appendChild(bt); }
+for (const [n, x, y, d, pt, yw, aimHeight] of VIEWS) { const bt = document.createElement('button'); bt.textContent = n; bt.onclick = () => flyTo(x, y, d, pt, yw, aimHeight); $('views').appendChild(bt); }
 
 // ---------- search
 const idx = L.filter(l => !l.area || /Lake|Quad|Green|Stadium|Course|Fields/.test(l.t)).map(l => ({ l, s: (l.t + ' ' + (l.b?.on || '') + ' ' + (l.p?.on || '')).toLowerCase() }));
@@ -1157,19 +1243,23 @@ for (const bt of $('modes').querySelectorAll('button[data-mode]')) {
 $('tview').onclick = () => explorer.toggleThirdPerson();
 $('tspd').onclick = () => explorer.toggleSpeed();
 $('tquad').onclick = () => explorer.returnToGodQuad();
-// Follow the lakeshore to the Dome, then arc east over the stadium.
+// Each row holds map east, map north, aim height, radius, elevation and heading.
+// Convert the map coordinates to Three.js axes BEFORE interpolating.
 const shots = [
   [-315,155,12,625,.53,2.78], [-152,94,20,456,.42,2.12],
-  [-18,12,30,290,.32,1.06], [2,0,32,188,.23,.12],
-  [24,-52,23,262,.38,-.54], [360,-312,15,560,.56,-.82],
-  [560,-530,10,490,.52,.18], [95,-225,0,1170,.73,.52]
+  [-18,12,32,264,.32,1.06], [1.5,4,37,122,.28,.16],
+  [1.5,4,36,148,.28,-.24], [110,-146,24,327,.61,-.48],
+  [422.2,-510.8,8,394,.86,-1.82], [422.2,-510.8,8,350,.87,-2.94],
+  [422.2,-510.8,8,428,.7,-3.68], [95,-225,0,1060,.73,-3.97]
 ];
-const tracks = [0,3].map(i => new THREE.CatmullRomCurve3(
-  shots.map(row => new THREE.Vector3(...row.slice(i,i+3))),false,'catmullrom',.42));
+const aimTrack=new THREE.CatmullRomCurve3(shots.map(([east,north,h])=>W(east,north,h)),false,'catmullrom',.42);
+const orbitTrack=new THREE.CatmullRomCurve3(shots.map(row=>new THREE.Vector3(...row.slice(3))),false,'catmullrom',.42);
 let filmStart = null;
 function shot(progress) {
-  const [target,polar] = tracks.map(track => track.getPoint(progress));
+  const target=aimTrack.getPoint(progress), polar=orbitTrack.getPoint(progress);
+  target.y=Math.max(0,target.y);
   camera.position.setFromSphericalCoords(polar.x, Math.PI/2-polar.y, polar.z).add(target);
+  camera.position.y=Math.max(68,camera.position.y);
   controls.target.copy(target);
   dirty = true;
 }
@@ -1186,7 +1276,7 @@ function visitYear(year) {
   setYear(year);
 }
 $('history').onclick = () => { visitYear(1900); flyTo(4,-95,560,.68,.18); $('year').focus(); };
-$('present').onclick = () => { visitYear(2026); flyTo(2,-25,220,.38,.14); };
+$('present').onclick = () => { visitYear(2026); flyTo(1.5,4,158,.27,.14,35); };
 $('film').onclick = () => {
   if (gOn) return;
   explorer.setMode('map'); select(null); visitYear(2026);
@@ -1238,10 +1328,8 @@ function start(st) {
   if (st.sel) { const l = L.find(x => x.t === st.sel); if (l) select(l, false); }
   try { window.claude?.hot?.snapshot?.(snap); } catch (e) {}
   if (!st.c) {
-    flyTo(2, -14, 238, .32, -.12);
-    controls.target.y = 24;
-    if (anim) { controls.target.y = anim.t0.y; anim.t1.y = 24; anim.p1.y += 24; anim.duration = 6; }
-    else camera.position.y += 24;
+    flyTo(1.5, 4, 165, .26, -.12,35);
+    if (anim) anim.duration = 6;
   }
 }
 
@@ -1557,7 +1645,7 @@ function frame(now) {
   const exploring = explorer.getMode() !== 'map';
   if (filmStart !== null) {
     const p = Math.min(1, Math.max(0, (now - filmStart) / 42000));
-    shot(p - Math.sin(2*Math.PI*p)*.11);
+    shot(p - Math.sin(2*Math.PI*p)*.038);
     if (p === 1 || exploring || gOn) finishFilm();
   } else if (exploring && !gOn) {
     const expMoved = explorer.update(dt, U.uNight.value);
