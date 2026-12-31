@@ -180,6 +180,9 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 }
 @media(prefers-reduced-motion:reduce){.toast,.shake,#tick{animation:none}#tick{padding-left:8px}}
 /* Expedition board */
+.gd{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.gd .ic{height:36px;display:grid;place-items:center;font-size:24px}.gd .ic svg,.gd .ic img{width:36px;height:36px}
+#list>.hb{margin-bottom:8px}
 .item:disabled{opacity:.82}
 .item[data-buy]{position:relative;overflow:hidden}
 .item[data-buy]::after{content:"";position:absolute;bottom:0;left:0;width:var(--saved);height:3px;background:#ffba39}
@@ -495,7 +498,7 @@ const RIVALS=[
   t:['We chew through wood. Your walls are softer.','Knock knock. Who is there? Your new landlord.','Nailed it. This place is ours.'],
   join:'Big Timber joins your court as Royal Carpenter.'}
 ];
-const RACE=[0,9,11,13,16,20,25,30,34,40]; /* minutes a normal rival needs to take each place */
+const RACE=[0,14,24,36,42,55,70,80,90,100]; /* minutes a normal rival needs to take each place */
 const RV=id=>RIVALS.find(r=>r.id===id);
 const rvBlank=()=>({p:0,tt:0,spy:0,beat:0,mood:0,truce:0,tcd:0,gift:0,raid:0,bl:0});
 const INSULTS=['Your crown is made of a bottle cap!','Your ants walk in crooked lines!','I have seen beetles with better manners!','Your hill looks like a sneeze!','Your mother was a termite!','Your crumbs taste like cardboard!'];
@@ -541,7 +544,7 @@ const TUT=[
  {t:'When trouble shows up, tap it fast. Golden crumbs are the good kind of trouble, so tap those too. Have fun!',ok:s=>s.tutT&&now()-s.tutT>12000}];
 const inc=(k,n)=>{S.st=S.st||{};S.st[k]=(S.st[k]||0)+(n||1);};
 /* ---------- state ---------- */
-const fresh=()=>({v:1,bal:3,miles:0,plan:0,chronicle:[],sci:{},qcEver:0,chal:null,chalDone:{},seats:0,seatsFree:0,cperks:{},album:{},councils:0,crumbs:0,total:0,life:0,taps:0,own:Object.fromEntries(R.map(r=>[r.id,0])),ups:{},stage:0,best:0,qc:0,qcSpent:0,perks:{},feats:{},universe:1,last:now(),seeds:0,wins:0,losses:0,obsSeen:{},fx:{},nextSeed:now()+rnd(40,80)*1000,nextOb:now()+150000,mode:1,tab:'recruit',rv:Object.fromEntries(RIVALS.map(r=>[r.id,rvBlank()])),held:{},court:{},spec:{},st:{},trophies:0,tut:0,clock:0});
+const fresh=()=>({v:1,bal:3,trail:2,miles:0,plan:0,chronicle:[],sci:{},qcEver:0,chal:null,chalDone:{},seats:0,seatsFree:0,cperks:{},album:{},councils:0,crumbs:0,total:0,life:0,taps:0,own:Object.fromEntries(R.map(r=>[r.id,0])),ups:{},stage:0,best:0,qc:0,qcSpent:0,perks:{},feats:{},universe:1,last:now(),seeds:0,wins:0,losses:0,obsSeen:{},fx:{},nextSeed:now()+rnd(40,80)*1000,nextOb:now()+150000,mode:1,tab:'recruit',rv:Object.fromEntries(RIVALS.map(r=>[r.id,rvBlank()])),held:{},court:{},spec:{},st:{},trophies:0,tut:0,clock:0});
 let S=fresh();
 const pop=s=>R.reduce((a,r)=>a+s.own[r.id],0);
 const tierMult=(s,id)=>{let m=1;for(let i=0;i<TIER.length;i++)if(s.ups[id+i])m*=2;return m;};
@@ -568,6 +571,7 @@ function rates(s,offline){
  const mg=(s.plan===2?1.25:1)*(has('heavy')?1.25:1)*scm('might')*(chd('nosol')?1.25:1)*(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));might*=mg;
  g*=(1+.02*rlv('lab'))*(1+.08*hq('nap'))*(1+.05*hq('nerd'))*(1+.02*(s.trophies||0))*([1.1,1,1.2,1][season()]);
  if(s.plan===1)g*=1.2;
+ if(supply())g*=1.5;
  let cps=base*g;
  if(!offline){
   if(OB&&OB.kind==='blight'&&!OB.done&&!document.hidden)cps*=.5;
@@ -632,22 +636,25 @@ function buy(id){
  syncSprites();
 }
 function buyUp(id){const u=UP[id];if(!u||ch('broke')||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
-const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(1+.08*S.stage)*Math.pow(uniD(),.5)*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
+const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(1+.015*S.stage)*Math.pow(uniD(),.5)*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
 // A new territory needs a surveyed trail. Orders change future work only.
-const distances=[0,100,450,960,1500,2250,3000,3600,4200,5100];
+const distances=[0,400,1300,2700,3400,4500,6000,6500,7000,7500];
+const oldDistances=[0,100,450,960,1500,2250,3000,3600,4200,5100];
 const landmarks=['🪹','🐄','🏘️','🧺','🌲','🏛️','🌎','🌙','🔴','🪐'];
 const orders=['Survey','Harvest','Guard'];
 const distance=()=>distances[S.stage+1]||0;
+/* finishing the trail early pays: a supply line runs until the place is taken */
+const supply=()=>distance()>0&&S.miles>=distance();
 function trailSpeed(){
  const teams=R.filter(x=>S.own[x.id]>=25).length;
  const rooms=ROOMS.filter(x=>rbase(x.id)>=3).length;
  const experience=1+Math.min(9,Math.sqrt((S.qcEver||0)/30)+seats());
- return (1+Math.min(.8,.05*teams)+Math.min(.5,.1*rooms)+(S.plan===0?.5:0))*experience;
+ return (1+Math.min(.8,.05*teams)+Math.min(.5,.1*rooms))*(S.plan===0?2:1)*experience;
 }
 function scout(seconds){
  if(!pop(S)||S.miles>=distance())return;
  S.miles=Math.min(distance(),S.miles+Math.max(0,seconds)*trailSpeed());
- if(S.miles===distance())toast('<b>Trail complete!</b> Check Conquer for supplies and might.');
+ if(S.miles===distance())toast('<b>Trail complete!</b> The supply line is open: crumbs +50% until you take over '+esc(STAGES[S.stage+1].name)+'. Time for new orders?');
 }
 function campaignCard(){
  const c=document.createElement('canvas');c.width=900;c.height=500;
@@ -666,7 +673,7 @@ function journal(){
  modal('<h2>Royal field guide</h2><p>'+animals.length+' of '+R.length+' species in this colony</p>'+
  (S.own.worker?'<p>🐜 Gerald · Quartermaster<br><small>Filed '+fmt(S.taps)+' tap reports. All under G.</small></p>':'')+
  (S.own.soldier?'<p>🐜 Dot · Captain<br><small>Veteran of '+fmt(S.wins)+' victories. Terrified of raisins.</small></p>':'')+
- animals.map(x=>'<div class="note">'+icon(x)+' '+esc(x.name)+' × '+fmt(S.own[x.id])+'</div>').join('')+
+ animals.map(x=>'<div class="gd"><span class="ic">'+icon(x)+'</span><b>'+esc(x.name)+'</b><span>× '+fmt(S.own[x.id])+'</span></div>').join('')+
  '<h3>Campaign history</h3>'+log.filter(e=>e&&Number.isInteger(e.i)).map(e=>'<p>'+esc(STAGES[e.i]?.name||'Expedition')+' · '+fmt(+e.n||0)+' recruits · '+dur(+e.t||0)+'</p>').join('')+
  '<p>Colony time includes time away.</p><label>Royal crown <select id="crown">'+['Honey','Rose','Glacier','Mint'].map((x,i)=>'<option value="'+i+'" '+(S.crown===i?'selected':'')+'>'+x+'</option>').join('')+'</select></label>',[{label:'Save empire card',fn:campaignCard},{label:'Close'}],true);
 }
@@ -732,7 +739,7 @@ function diplo(kind,id){
 }
 const QC0=STAGES[6].cost;
 let DIFF=1.4;const uniD=()=>Math.pow(DIFF,Math.max(0,S.universe-1))*Math.pow(2,Math.max(0,S.universe-4));
-const stCost=i=>STAGES[i].cost*[1,1,1.25,2,3,5,8,12,18,30][i]*(has('deals')?.9:1)*(1-sc('stageCheap'))*uniD();
+const stCost=i=>STAGES[i].cost*[1,1,1,1.1,1.2,1.3,1.4,2,3,4][i]*(has('deals')?.9:1)*(1-sc('stageCheap'))*uniD();
 const qcFor=tot=>tot<QC0*uniD()*.5?0:Math.floor(20*Math.pow(tot/(QC0*uniD()),.1)*(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length));
 function qcGain(){return S.stage<6?0:qcFor(S.total);}
 function jump(cid){
@@ -902,6 +909,8 @@ function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh()
  /* a save whose crumb count was lost to that gap: give back a fair amount */
  if(!Array.isArray(S.chronicle))S.chronicle=[];
  if(![0,1,2].includes(S.plan))S.plan=0;
+ /* trails got longer: keep the share already walked */
+ if(o.trail!==2){S.trail=2;const d=oldDistances[S.stage+1];if(d)S.miles=Math.min(1,S.miles/d)*distance();}
  if(!ok(S.campaignTime))S.campaignTime=0;
  if(!ok(o.crumbs)||!ok(o.total)){S.total=Math.max(ok(o.total)?o.total:0,S.stage?stCost(S.stage)*2:0);S.crumbs=ok(o.crumbs)?o.crumbs:Math.max(50,rates(S,true).cps*3600);S.total=Math.max(S.total,S.crumbs);S.life=Math.max(ok(o.life)?o.life:0,S.total);}
  return true;}
@@ -964,20 +973,24 @@ function build(){
   h+='<details class="owned"'+(own.length&&own.length<=12?' open':'')+'><summary>Owned upgrades ('+own.length+')</summary>'+(own.length?own.map(u=>'<div class="item"><span class="ic">'+ic(u)+'</span><span><b>'+esc(u.name)+'</b><small>'+esc(u.d)+'</small></span><span class="own">✓</span></div>').join(''):'<p class="note">None yet.</p>')+'</details>';
   const msd=MS.filter(m=>S.ms&&S.ms[m.id]);if(msd.length)h+='<details class="owned"><summary>Milestones reached ('+msd.length+')</summary>'+msd.map(u=>'<div class="item"><span class="ic">'+ic(u)+'</span><span><b>'+esc(u.name)+'</b><small>'+esc(u.d)+'</small></span><span class="own">✓</span></div>').join('')+'</details>';
  }else if(t==='conquer'){
-  h+='<div class="sec">Campaign trail · '+S.stage+'/9</div><div class="route">'+STAGES.map((st,i)=>
+  let top='<div class="sec">Campaign trail · '+S.stage+'/9</div><div class="route">'+STAGES.map((st,i)=>
    '<button data-stop="'+i+'" aria-label="'+esc(st.name)+'" class="'+(i<=S.stage?'done':i===S.stage+1?'next':'')+'" '+(i>=5?'style="grid-column:'+(10-i)+'"':'')+'>'+landmarks[i]+'<small>'+(i===S.stage?'Here':i<=S.stage?'✓':i===S.stage+1?'Next':i)+'</small></button>').join('')+'</div>'+
-   '<button class="hb" data-guide>Field guide & history</button><div class="plan">'+orders.map((x,i)=>'<button data-plan="'+i+'" aria-pressed="'+(S.plan===i)+'">'+x+'<br>'+['+0.5 m/s','+20% income','+25% might'][i]+'</button>').join('')+'</div>';
-  STAGES.forEach((st,i)=>{
+   '';
+  const ord='<div class="plan" role="group" aria-label="Colony orders">'+orders.map((x,i)=>'<button data-plan="'+i+'" aria-pressed="'+(S.plan===i)+'">'+x+'<br>'+['x2 scouting','+20% income','+25% might'][i]+'</button>').join('')+'</div>';
+  const owned=[],later=[];let next='',here='',riv='';
+  STAGES.forEach((st,i)=>{let h='';
    const cls=i<S.stage?'done':i===S.stage?'now':'';
    h+='<div data-location="'+i+'" class="stage '+cls+'"><h3>'+(i<=S.stage?'':'')+esc(st.name)+(i<S.stage?' (yours)':i===S.stage?' (you are here)':'')+'</h3><p>'+esc(st.where)+'</p>';
    if(i===S.stage+1){const hd=S.held[i]?RV(S.held[i]):null;
     if(hd)h+='<p style="color:'+hd.col+';font-weight:800">'+esc(hd.q)+"'s "+esc(hd.crew)+' got here first. Beat them in a showdown: you need 40% more might.</p>';
-    h+='<div class="note" data-trail></div><div class="prog"><i data-road></i></div><p class="note">Your first hire starts scouting, even offline. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Critical taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p><div class="note" data-cq></div><div class="prog"><i data-pc></i></div><div class="note" data-mq></div><div class="prog m"><i data-pm></i></div><button class="go" data-conquer>'+(hd?'Showdown: win it back':'Take it over')+'</button>';
-    if(pop(S)>=5){h+='<div class="sec">'+(hd?'Your rivals':'The race for '+esc(st.name))+'</div>';
-     for(const r of RIVALS)h+='<div class="rv"><div class="rvh"><b style="color:'+r.col+'">'+esc(r.q)+'</b> <span class="mood" data-mood="'+r.id+'"></span><small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="note">Race</div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><div class="note">Mood</div><div class="prog"><i class="mbar" data-mb="'+r.id+'"></i></div><div class="acts"><button data-dip="gift" data-r="'+r.id+'"></button><button data-dip="truce" data-r="'+r.id+'"></button><button data-dip="insult" data-r="'+r.id+'">Insult her</button><button data-dip="trade" data-r="'+r.id+'"></button><button data-dip="raid" data-r="'+r.id+'"></button><button data-spy="'+r.id+'"></button></div></div>';}
-    else h+='<p class="note">Rival colonies will start racing you once you have 5 recruits.</p>';}
+    h+='<div class="note" data-trail></div><div class="prog"><i data-road></i></div><div class="note" data-cq></div><div class="prog"><i data-pc></i></div><div class="note" data-mq></div><div class="prog m"><i data-pm></i></div><button class="go" data-conquer>'+(hd?'Showdown: win it back':'Take it over')+'</button><details class="owned"><summary>How the trail works</summary><p class="note">Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
+    if(pop(S)>=5){riv='<div class="sec">'+(hd?'Your rivals':'The race for '+esc(st.name))+'</div>';
+     for(const r of RIVALS)riv+='<div class="rv"><div class="rvh"><b style="color:'+r.col+'">'+esc(r.q)+'</b> <span class="mood" data-mood="'+r.id+'"></span><small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="note">Race</div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><div class="note">Mood</div><div class="prog"><i class="mbar" data-mb="'+r.id+'"></i></div><div class="acts"><button data-dip="gift" data-r="'+r.id+'"></button><button data-dip="truce" data-r="'+r.id+'"></button><button data-dip="insult" data-r="'+r.id+'">Insult her</button><button data-dip="trade" data-r="'+r.id+'"></button><button data-dip="raid" data-r="'+r.id+'"></button><button data-spy="'+r.id+'"></button></div></div>';}
+    else riv='<p class="note">Rival colonies will start racing you once you have 5 recruits.</p>';}
    h+='</div>';
+   if(i<S.stage)owned.push(h);else if(i===S.stage)here=h;else if(i===S.stage+1)next=h;else later.push(h);
   });
+  h+=next+ord+top+here+riv+'<button class="hb" data-guide>Field guide & history</button>'+(later.length?'<div class="sec">Farther out</div>'+later.join(''):'')+(owned.length?'<details class="owned"><summary>Places you own ('+owned.length+')</summary>'+owned.join('')+'</details>':'');
   const ct=Object.keys(S.court);if(ct.length)h+='<div class="sec">Your court</div>'+ct.map(id=>'<div class="feat got"><b>'+esc(RV(id).q)+'</b>'+esc(RV(id).join.replace(RV(id).q+' joins your court as ','').replace(/\.$/,''))+'. +10% crumbs.</div>').join('');
   if(S.stage>=6)h+='<div class="stage now"><h3>The multiverse</h3><p>Your ant scientists built a portal. Jump to a new universe from the Science tab.</p></div>';
  }else if(t==='rooms'){
@@ -1053,7 +1066,7 @@ function update(){
  for(const el of L.querySelectorAll('[data-sci]')){const n=TREE.find(x=>x.id===el.dataset.sci),own=sci(n.id),op=sciOpen(n),c=sciCost(n),ok=!own&&op&&S.qc-S.qcSpent>=c;el.disabled=!ok;const ce=el.querySelector('[data-cost]');const tx=own?'Owned':!op?'Needs a level '+(n.t-1)+' '+PATHS[n.p].toLowerCase()+' node':c+' quantum crumbs';if(ce.textContent!==tx)ce.textContent=tx;ce.classList.toggle('no',!own&&op&&!ok);}
  const nx=STAGES[S.stage+1];
  if(nx&&L.querySelector('[data-conquer]')){
-  L.querySelector('[data-trail]').textContent='Trail · '+Math.floor(S.miles)+' / '+distance()+' m · '+(!pop(S)?'Hire a worker':S.miles>=distance()?'Ready':trailSpeed().toFixed(2)+' m/s · '+dur(Math.ceil((distance()-S.miles)/trailSpeed())));
+  L.querySelector('[data-trail]').textContent='Trail · '+Math.floor(S.miles)+' / '+distance()+' m · '+(!pop(S)?'Hire a worker':S.miles>=distance()?'Done. Supply line: crumbs +50%':trailSpeed().toFixed(2)+' m/s · '+dur(Math.ceil((distance()-S.miles)/trailSpeed())));
   L.querySelector('[data-road]').style.width=100*S.miles/distance()+'%';
   const nc=stCost(S.stage+1);L.querySelector('[data-cq]').textContent='Crumbs: '+fmt(Math.min(S.crumbs,nc))+' of '+fmt(nc)+eta(nc,r);
   L.querySelector('[data-pc]').style.width=clamp(S.crumbs/nc*100,0,100)+'%';
@@ -1098,7 +1111,7 @@ function update(){
 $('list').addEventListener('change',e=>{const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;const v=sl.value;if(v)for(const o of hs)if(o!==hr&&o.room===v)o.room='';hr.room=v;buildBg();lastRender='';render();if(v)toast('<b>'+esc(hr.n)+'</b> now runs the '+esc(ROOMS.find(r=>r.id===v).name)+'. +2 levels!');});
 $('list').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
- if('stop' in b.dataset){$('list').querySelector('[data-location="'+b.dataset.stop+'"]').scrollIntoView({block:'nearest'});return;}
+ if('stop' in b.dataset){const x=$('list').querySelector('[data-location="'+b.dataset.stop+'"]'),d=x.closest('details');if(d)d.open=true;x.scrollIntoView({block:'center'});return;}
  if('guide' in b.dataset)return journal();
  if('plan' in b.dataset){S.plan=+b.dataset.plan;for(const x of $('list').querySelectorAll('[data-plan]'))x.setAttribute('aria-pressed',x===b);}
  else if(b.dataset.buy)buy(b.dataset.buy);
