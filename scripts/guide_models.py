@@ -170,7 +170,7 @@ def report(rows):
     market=[r for r in rows if r[4]!=None]
     bins=[]
     for lo in (0,.2,.4,.6,.8):
-        sample=[r for r in rows if lo<=r[0]<lo+.2 or (lo==.8 and r[0]==1)]
+        sample=[r for r in rows if min(4,int(r[0]*5))==round(lo*5)]
         if sample: bins.append([len(sample),avg(lambda r:r[0],sample),avg(lambda r:r[1],sample)])
     return dict(n=len(rows),accuracy=avg(lambda r:(r[0]>=.5)==r[1]),brier=avg(lambda r:(r[0]-r[1])**2),
                 margin=avg(lambda r:r[2]),total=avg(lambda r:r[3]),bins=bins,
