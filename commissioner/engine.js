@@ -260,7 +260,7 @@ function make(L,W,founder=false,competition=null,opening=1950,international=fals
   s.rules=2;setDemand(s,L.first+REVIEW-1);
   s.snaps.push(snap(s,founder?L.first:L.first-1));openTerm(s);return s;
  }
- const snap=(s,y)=>({y,t:teams(s).map(t=>[t.id,t.name,t.city,t.c1]),r:s.rival?s.rival.teams.map(t=>[t.name,t.city]):[]});
+ const snap=(s,y)=>({y,support:Math.round(s.sup),t:teams(s).map(t=>[t.id,t.name,t.city,t.c1]),r:s.rival?s.rival.teams.map(t=>[t.name,t.city]):[]});
  const note=(s,kind,text,really)=>s.log.push({y:s.season,kind,text,...(really?{really}:{})});
 
  function fx(s,f={},t){

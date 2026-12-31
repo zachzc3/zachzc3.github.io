@@ -1158,10 +1158,12 @@ function renderOfficeView(ctx){
    ${end?esc(promptLine):briefing()}
   </div>
   ${end?endView():''}
-  <section class="office-stage" aria-label="Interactive ${esc(G.L.full)} Commissioner's Office">
+  <div class="office-tools"><button class="room-toggle" data-room aria-expanded="${roomOpen}">${roomOpen?'Hide':'Explore'} office</button><button data-sound aria-pressed="${soundOn}">Sound ${soundOn?'on':'off'}</button></div>
+  <section class="office-stage ${roomOpen?'show-room':''}" aria-label="Interactive ${esc(G.L.full)} Commissioner's Office">
    ${officeRoomSVG(ctx)}
    ${deskStrip(ctx)}
   </section>
+  ${careerFile()}
   ${stationDock(ctx)}
   ${!station&&!end?`<nav class="mobile-office"><button data-top>Office</button><button data-station="inbox">Inbox</button><button data-station="map">Map</button><button data-station="records">League</button><button class="go" data-play>${calls+hot+memos?'Next':'Play'}</button></nav>`:''}
   ${renderStationModal(ctx)}

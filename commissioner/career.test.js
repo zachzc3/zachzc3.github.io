@@ -39,3 +39,21 @@ const saleItem=sale.inbox.findIndex(it=>it.k==='broke');
 const option=g.describe(sale,sale.inbox[saleItem]).opts.findIndex(o=>o.sale);
 assert.ok(g.choose(sale,saleItem,option));
 assert.ok(sale.did.sale);
+
+// Historical assignments must put the actual crisis in play on day one.
+for(const [id,year,event,flag] of [['mlb',1994,'strike94','saved94'],['nhl',2004,'lock05','saved05']]){
+ for(const choice of [0,1]){
+  const g=make(sports[id],world,false,null,year);
+  const s=g.start(42,false,[],true,{});
+  const i=s.inbox.findIndex(x=>x.e===event);
+  assert.ok(i>=0);
+  assert.ok(g.choose(s,i,choice));
+  assert.equal(!!s.flags[flag],choice===1);
+  assert.equal(s.pending[event],1);
+  assert.equal(s.snaps[0].support,62);
+ }
+}
+for(const [id,year,name] of [['nba',1967,'ABA'],['nfl',1966,'AFL']]){
+ const g=make(require('./leagues/'+id),world,false,null,year);
+ assert.equal(g.start(42,false,[],true,{}).rival.name,name);
+}
