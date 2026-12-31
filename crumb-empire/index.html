@@ -49,6 +49,13 @@ table.stats td:last-child{text-align:right;font-weight:800;color:var(--honey)}
 .best[hidden]{display:none}
 #modal .box:focus{outline:none}
 .btns button:disabled{opacity:.5;cursor:default}
+.spec{background:#26170c;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:-4px 0 10px 14px}
+.spec b{font:600 15px/1.25 Fredoka,sans-serif;color:var(--honey)}
+.spec .cost{display:block;font-size:13px;font-weight:800;color:var(--honey)}.spec .cost.no{color:var(--red)}
+.spec small{display:block;color:var(--mut);font-size:13px;line-height:1.35}
+.spec.pick{border-color:var(--honey)}
+.spec .acts{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.spec .acts button{text-align:left;padding:8px 10px}
 .item.hero.away .ic{filter:grayscale(1)}
 .item.hero .acts{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .shake{animation:shk .45s}
@@ -509,7 +516,7 @@ const TUT=[
  {t:'When trouble shows up, tap it fast. Golden crumbs are the good kind of trouble, so tap those too. Have fun!',ok:s=>s.tutT&&now()-s.tutT>12000}];
 const inc=(k,n)=>{S.st=S.st||{};S.st[k]=(S.st[k]||0)+(n||1);};
 /* ---------- state ---------- */
-const fresh=()=>({v:1,bal:3,sci:{},qcEver:0,chal:null,chalDone:{},seats:0,seatsFree:0,cperks:{},album:{},councils:0,crumbs:0,total:0,life:0,taps:0,own:Object.fromEntries(R.map(r=>[r.id,0])),ups:{},stage:0,best:0,qc:0,qcSpent:0,perks:{},feats:{},universe:1,last:now(),seeds:0,wins:0,losses:0,obsSeen:{},fx:{},nextSeed:now()+rnd(40,80)*1000,nextOb:now()+150000,mode:1,tab:'recruit',rv:Object.fromEntries(RIVALS.map(r=>[r.id,rvBlank()])),held:{},court:{},st:{},trophies:0,tut:0,clock:0});
+const fresh=()=>({v:1,bal:3,sci:{},qcEver:0,chal:null,chalDone:{},seats:0,seatsFree:0,cperks:{},album:{},councils:0,crumbs:0,total:0,life:0,taps:0,own:Object.fromEntries(R.map(r=>[r.id,0])),ups:{},stage:0,best:0,qc:0,qcSpent:0,perks:{},feats:{},universe:1,last:now(),seeds:0,wins:0,losses:0,obsSeen:{},fx:{},nextSeed:now()+rnd(40,80)*1000,nextOb:now()+150000,mode:1,tab:'recruit',rv:Object.fromEntries(RIVALS.map(r=>[r.id,rvBlank()])),held:{},court:{},spec:{},st:{},trophies:0,tut:0,clock:0});
 let S=fresh();
 const pop=s=>R.reduce((a,r)=>a+s.own[r.id],0);
 const tierMult=(s,id)=>{let m=1;for(let i=0;i<TIER.length;i++)if(s.ups[id+i])m*=2;return m;};
@@ -529,11 +536,11 @@ let OB=null; /* active obstacle */
 function rates(s,offline){
  const q=1+qcPct()/100*s.qc;
  const f=1+.01*Object.keys(s.feats).length;
- let g=q*f*scm('cps')*(1+.25*seats())*(cp('senate')?3:1)*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(2,Math.max(0,s.stage-6))*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
+ let g=q*f*(has('naps')?1.1:1)*(has('reactor')?1.15:1)*(has('school')?1+.0005*s.own.worker:1)*scm('cps')*(1+.25*seats())*(cp('senate')?3:1)*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(2,Math.max(0,s.stage-6))*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
  let base=0,might=0;const per={};
  const hd=hundreds(s),tinyU=rk('tiny'),win=season()===3;for(let ri=0;ri<R.length;ri++){const r=R[ri],n=s.own[r.id];const tm=tierMult(s,r.id)*(1+(.05+sc('parade'))*(hd-(n>=100?1:0)))*(tinyU?clamp(Math.pow(2,(6-ri)/4),.8,4):1)*(win&&r.id==='worker'&&!sc('winter')?.7:1)*(rk('pricey')?1.5:1);per[r.id]={c:r.cps*tm,m:r.might*tm};base+=n*r.cps*tm;might+=n*r.might*tm;}
  g*=s.own[R[R.length-1].id]>=25?1.25:1;
- const mg=scm('might')*(chd('nosol')?1.25:1)*(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));might*=mg;
+ const mg=(has('heavy')?1.25:1)*scm('might')*(chd('nosol')?1.25:1)*(s.ups.o2?2:1)*(s.ups.o4?2:1)*(1+.15*rlv('gym'))*(1+.12*hq('brute'));might*=mg;
  g*=(1+.02*rlv('lab'))*(1+.08*hq('nap'))*(1+.05*hq('nerd'))*(1+.02*(s.trophies||0))*([1.1,1,1.2,1][season()]);
  let cps=base*g;
  if(!offline){
@@ -542,12 +549,12 @@ function rates(s,offline){
   if(fxOn('dizzy',s))cps*=.5;
   if(fxOn('sugar',s))cps*=2;
  }
- let tap=(ch('notap')?0:1)*(scm('tapX')*(chd('notap')?3:1)*(s.ups.m1?2:1)*(s.ups.m2?2:1)*(s.ups.m5?10:1)*q*(um().tap||1)*(1+.25*rlv('royal'))*(1+.15*hq('tap')))+base*g*((s.ups.m3?.03:0)+(s.ups.m4?.06:0)+sc('tapCps'));
+ let tap=(ch('notap')?0:1)*(scm('tapX')*(chd('notap')?3:1)*(s.ups.m1?2:1)*(s.ups.m2?2:1)*(s.ups.m5?10:1)*q*(um().tap||1)*(1+.25*rlv('royal'))*(1+.15*hq('tap')))+(ch('notap')?0:1)*base*g*((s.ups.m3?.03:0)+(s.ups.m4?.06:0)+sc('tapCps')+(has('thumbs')?.02:0));
  if(!offline&&fxOn('frenzy',s))tap*=15;
  if(!offline&&fxOn('hot',s))tap*=3;
  return {cps,tap,might,g,mg,per};
 }
-const cheap=()=>(1-sc('cheap'))*(chd('small')?.95:1)*(rk('pricey')?1.25:1)*(um().cheap||1)*(1-Math.min(.45,.03*rlv('nursery')));
+const cheap=()=>(has('bulk')?.9:1)*(1-sc('cheap'))*(chd('small')?.95:1)*(rk('pricey')?1.25:1)*(um().cheap||1)*(1-Math.min(.45,.03*rlv('nursery')));
 const disc=r=>prevOf(r)&&S.own[prevOf(r).id]>=25?.75:1;
 function costOf(r,n){const o=S.own[r.id];return r.cost*disc(r)*cheap()*Math.pow(1.15,o)*(Math.pow(1.15,n)-1)/.15;}
 function maxN(r){let n=0,c=0;const o=S.own[r.id];while(n<1000){const x=r.cost*disc(r)*cheap()*Math.pow(1.15,o+n);if(c+x>S.crumbs)break;c+=x;n++;}return n;}
@@ -616,7 +623,7 @@ function rivalTick(dt){
  const t=now();for(const r of RIVALS){const v=S.rv[r.id];v.mood-=Math.sign(v.mood)*Math.min(Math.abs(v.mood),dt*.1);}
  const nx=S.stage+1;if(nx>=STAGES.length||pop(S)<5||S.held[nx])return;
  for(const r of RIVALS){const v=S.rv[r.id];if(t<v.truce)continue;const angry=v.mood<=-30;
-  v.p+=dt/(RACE[nx]*60*r.sp)*(angry?1.6:1)*(rk('fast')?2:1)*(1-sc('rival'))*(ch('rush')?2:1)*(chd('rush')?.9:1)*(cp('peace')?.5:1);
+  v.p+=dt/(RACE[nx]*60*r.sp)*(angry?1.6:1)*(rk('fast')?2:1)*(1-sc('rival'))*(has('queens')?.75:1)*(ch('rush')?2:1)*(chd('rush')?.9:1)*(cp('peace')?.5:1);
   if(angry&&t>v.bl){v.bl=t+20000;if(Math.random()<.4){inc('puddles');v.p=Math.max(0,v.p-.3);v.tt=v.p>=.66?2:v.p>=.33?1:0;toast('<b style="color:'+r.col+'">'+esc(r.q)+'</b> was so angry she marched her whole army into a puddle. She lost ground!');}}
   const lv=v.p>=.66?2:v.p>=.33?1:0;if(lv>v.tt){v.tt=lv;taunt(r,r.t[lv-1]);}
   if(v.p>=1){v.p=1;S.held[nx]=r.id;taunt(r,r.t[2]);toast('<b>'+esc(r.q)+'</b> took '+esc(STAGES[nx].name)+' first! Crumbs are down 10% until you win it back in the Conquer tab.',true);lastRender='';break;}
@@ -644,7 +651,7 @@ function diplo(kind,id){
   else if(id==='sugar'){setFx('sugar',60000);toast('You bought a crate of '+esc(r.q)+"'s sugar. Crumbs x2 for 60 seconds!");}
   else{S.twig=1;toast('You bought a bundle of '+esc(r.q)+"'s twigs. Your next room level-up is half price.");}}
  if(kind==='raid'){if(t<v.raid||S.own.soldier<1)return;v.raid=t+60000;const ch=raidChance(id),rr=rates(S);
-  if(Math.random()<ch){inc('raidW');const loot=Math.max(rr.cps*60,rr.tap*40,100);earn(loot);v.p=Math.max(0,v.p-.15);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.mood=Math.max(-100,v.mood-30);
+  if(Math.random()<ch){inc('raidW');const loot=Math.max(rr.cps*60,rr.tap*40,100)*(has('loot')?2:1);earn(loot);v.p=Math.max(0,v.p-.15);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.mood=Math.max(-100,v.mood-30);
    toast('Your soldiers raided the '+esc(r.crew)+' and came back with <b>'+fmt(loot)+' crumbs</b>! '+esc(r.q)+' lost ground and is fuming.');}
   else{inc('raidL');const lost=Math.max(1,Math.floor(S.own.soldier*.1));S.own.soldier-=lost;v.mood=Math.max(-100,v.mood-10);syncSprites();
    toast('The raid on the '+esc(r.crew)+' flopped. '+lost+' soldier'+(lost>1?'s':'')+' '+INJURY[Math.floor(Math.random()*INJURY.length)]+'.',true);}}
@@ -652,8 +659,8 @@ function diplo(kind,id){
 }
 const QC0=STAGES[6].cost;
 let DIFF=1.4;const uniD=()=>Math.pow(DIFF,Math.max(0,S.universe-1))*Math.pow(2,Math.max(0,S.universe-4));
-const stCost=i=>STAGES[i].cost*(1-sc('stageCheap'))*uniD();
-const qcFor=tot=>tot<QC0*uniD()*.5?0:Math.floor(20*Math.pow(tot/(QC0*uniD()),.1)*(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length));
+const stCost=i=>STAGES[i].cost*(has('deals')?.9:1)*(1-sc('stageCheap'))*uniD();
+const qcFor=tot=>tot<QC0*uniD()*.5?0:Math.floor(20*Math.pow(tot/(QC0*uniD()),.1)*(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length));
 function qcGain(){return S.stage<6?0:qcFor(S.total);}
 function jump(cid){
  const g=qcGain();if(S.stage<6||g<1)return;S.chalNext=cid||null;const cc=cid?CHALS.find(c=>c.id===cid):null;
@@ -688,16 +695,17 @@ function spawnOb(){
  else if(o.kind!=='blight'&&r.might>=OB.power*1.6&&!ch('pests')){OB.auto=t+2500;toast('<b>'+esc(OB.name)+'!</b> Your bouncers have it handled.');}
  else{toast('<b>'+esc(OB.name)+'!</b> '+esc(OB.txt),true);play('alarm');}
 }
+const obsGap=()=>1/(1-sc('obs'))/(has('calm')?.6:1);
 function endOb(win,msg){
  if(!OB)return;const r=rates(S,true);
- if(win){S.wins++;const reward=Math.max(r.cps*25,rates(S).tap*20,30)*(1+sc('spoils'))*(rk('fast')?3:1)*(chd('pests')?2:1);earn(reward);albAdd('p',OB.id);toast('<b>'+esc(OB.name)+'</b> beaten! You found '+fmt(reward)+' crumbs in the mess.');}
+ if(win){S.wins++;const reward=Math.max(r.cps*25,rates(S).tap*20,30)*(1+sc('spoils'))*(has('loot')?2:1)*(rk('fast')?3:1)*(chd('pests')?2:1);earn(reward);albAdd('p',OB.id);toast('<b>'+esc(OB.name)+'</b> beaten! You found '+fmt(reward)+' crumbs in the mess.');}
  else{S.losses++;let loss=0;const half=S.ups.o3?.5:1;
   if(OB.kind==='swarm'){const left=OB.foes.filter(f=>!f.dead).length;const fire=OB.rival==='blaze'?2:1;loss=S.crumbs*Math.min(.35*fire,left*.03*fire)*half;
    if(OB.rival==='sugar'){const w=Math.floor(S.own.worker*.1*half);if(w){S.own.worker-=w;syncSprites();msg=w+' workers took the candy bribe.';}}}
   else{loss=S.crumbs*.2*half;const w=Math.floor(S.own.worker*.1*half);S.own.worker-=w;if(w)syncSprites();}
   loss*=1-Math.min(.8,.08*rlv('vault'));S.crumbs-=loss;play('bad');shake();toast('<b>'+esc(OB.name)+'</b> got away with '+fmt(loss)+' crumbs. '+esc(msg||'Ouch.'),true);}
  OB.done=true;OB.endAt=now();
- const f=(1/(1-sc('obs')))/(um().obs||1)/(rk('humans')?1.5:1)/(ch('pests')?3:1);
+ const f=obsGap()/(um().obs||1)/(rk('humans')?1.5:1)/(ch('pests')?3:1);
  S.nextOb=now()+rnd(70,150)*1000*f;
 }
 function obTick(dt){
@@ -714,7 +722,7 @@ function obTick(dt){
   if(!remain.length)endOb(true);
   else if(remain.every(f=>f.x<=.36)||t>OB.until)endOb(false,'They hauled it off over the hill.');
  }else if(OB.kind==='boss'){if(t>OB.until)endOb(false,OB.id==='hedgehog'?'It also ate some workers.':'Some workers got squished.');}
- else if(t>OB.until){OB.done=true;OB.endAt=t;S.nextOb=t+rnd(70,150)*1000*((1/(1-sc('obs')))/(um().obs||1));toast('The '+esc(OB.name.toLowerCase())+' wore off.');}
+ else if(t>OB.until){OB.done=true;OB.endAt=t;S.nextOb=t+rnd(70,150)*1000*(obsGap()/(um().obs||1));toast('The '+esc(OB.name.toLowerCase())+' wore off.');}
 }
 function bossFell(){S.bossDown=S.stage+1;const rv=RV(OB.rival);earn(Math.max(rates(S,true).cps*90,200));play('fanfare');toast('You toppled <b>Mega '+esc(rv.q)+'</b>! Her guards scatter. The showdown now needs only 15% more might.');lastRender='';}
 function hitOb(px,py){
@@ -723,7 +731,7 @@ function hitOb(px,py){
   if(best&&bd<Math.max(best.boss?50:30,W*(best.boss?.07:.04))){if(best.boss){best.hp--;play('bonk');floaters.push({x:px,y:py,t:best.hp>0?best.hp+' left':'Toppled!',b:performance.now()});if(best.hp>0)return true;best.dead=now();bossFell();return true;}best.dead=now();OB.kills++;play('bonk');floaters.push({x:px,y:py,t:'Bonk!',b:performance.now()});return true;}return false;}
  const d=Math.hypot(OB.x*W-px,OB.y*H-py);
  if(d<Math.max(48,W*.08)){OB.hits++;play('bonk');OB.shake=performance.now();floaters.push({x:px,y:py,t:OB.hits+'/'+OB.need,b:performance.now()});
-  if(OB.hits>=OB.need){if(OB.kind==='boss')endOb(true);else{albAdd('p',OB.id);OB.done=true;OB.endAt=now();S.wins++;S.nextOb=now()+rnd(70,150)*1000*((1/(1-sc('obs')))/(um().obs||1));toast('<b>'+esc(OB.name)+'</b> cleared! Back to full speed.');}}
+  if(OB.hits>=OB.need){if(OB.kind==='boss')endOb(true);else{albAdd('p',OB.id);OB.done=true;OB.endAt=now();S.wins++;S.nextOb=now()+rnd(70,150)*1000*(obsGap()/(um().obs||1));toast('<b>'+esc(OB.name)+'</b> cleared! Back to full speed.');}}
   return true;}
  return false;
 }
@@ -739,7 +747,7 @@ function seedTick(){
 function schedSeed(){const f=(S.ups.g1?2:1)*(1+sc('gold'))*(chd('dark')?1.25:1)*(cp('golden')?2:1)*(rk('night')?1.5:1)*(rk('giant')?.5:1)*(um().gold||1)*(1+.1*rlv('disco'))*(1+.15*hq('luck'))*(season()===1?1.25:1);S.nextSeed=now()+rnd(60,150)*1000/f;}
 function hitSeed(px,py){
  if(!SEED)return false;if(Math.hypot(SEED.x*W-px,SEED.y*H-py)>Math.max(34,W*.045))return false;
- const r=rates(S),k=Math.random(),dur=(S.ups.g2?2:1)*(1+.1*rlv('disco'))*(1+sc('frenzy')),big=(1+sc('goldBig'))*(rk('giant')?3:1)*(cp('golden')?2:1);
+ const r=rates(S),k=Math.random(),dur=(S.ups.g2?2:1)*(1+.1*rlv('disco'))*(1+sc('frenzy'))*(has('party')?1.5:1),big=(1+sc('goldBig'))*(has('gold')?2:1)*(rk('giant')?3:1)*(cp('golden')?2:1);
  if(SEED.pizza){const g=Math.max(r.cps*200,r.tap*80,80);earn(g);toast('<b>Pizza delivery!</b> The ants devour it: +'+fmt(g)+' crumbs.');play('gold');SEED=null;return true;}
  S.seeds++;
  if(k<.45){const g=Math.max(r.cps*120,r.tap*60,50)*big;earn(g);toast('<b>Golden crumb!</b> A crumb windfall: +'+fmt(g)+'.');}
@@ -789,7 +797,7 @@ function onVis(){if(document.hidden){hidAt=now();save();return;}
  tick();awayShow();}
 function offline(dt){
  const cap=(8+sc('nap')+rlv('vault'))*3600;const use=Math.min(dt,cap);
- const r=rates(S,true);const g=r.cps*use+(sc('robo')?r.tap*sc('robo')*use:0);
+ const r=rates(S,true);const g=(r.cps*use+(sc('robo')?r.tap*sc('robo')*use:0))*(has('night')?1.5:1);
  earn(g);S.last=now();lastTick=now();
  if(S.nextOb<now())S.nextOb=now()+60000;if(S.nextSeed<now())schedSeed();
  AWAY.s+=dt;AWAY.g+=g;AWAY.l.push(...tripTick());if(dt>cap)AWAY.cap=cap;
@@ -822,7 +830,7 @@ function tabSig(){
  if(t==='recruit')return t+S.stage+S.mode+R.filter(unlocked).length;
  if(t==='upgrades')return t+SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).map(u=>u.id).join()+Object.keys(S.ups).length+'|'+comingUp().map(u=>u.id).join()+'|'+Object.keys(S.ms||{}).length;
  if(t==='conquer')return t+S.stage+JSON.stringify(S.held)+Object.keys(S.court).length+(pop(S)>=5);
- if(t==='rooms')return t+ROOMS.filter(roomOn).length+JSON.stringify(S.rooms||{})+JSON.stringify(S.heroes||[]);
+ if(t==='rooms')return t+ROOMS.filter(roomOn).length+JSON.stringify(S.spec||{})+JSON.stringify(S.rooms||{})+JSON.stringify(S.heroes||[]);
  if(t==='science')return t+S.qc+S.qcSpent+S.stage+sciOwned()+canRespec()+S.universe+(S.chal||'')+JSON.stringify(S.chalDone||{})+seats()+(S.seatsFree||0)+JSON.stringify(S.cperks||{})+councilOpen()+(qcGain()>=1);
  return t+Object.keys(S.feats).length+albItems()+(S.daily?S.daily.id+S.daily.done+S.daily.date:'')+(S.trophies||0);
 }
@@ -867,10 +875,13 @@ function build(){
   const ct=Object.keys(S.court);if(ct.length)h+='<div class="sec">Your court</div>'+ct.map(id=>'<div class="feat got"><b>'+esc(RV(id).q)+'</b>'+esc(RV(id).join.replace(RV(id).q+' joins your court as ','').replace(/\.$/,''))+'. +10% crumbs.</div>').join('');
   if(S.stage>=6)h+='<div class="stage now"><h3>The multiverse</h3><p>Your ant scientists built a portal. Jump to a new universe from the Science tab.</p></div>';
  }else if(t==='rooms'){
-  h+='<div class="bar">Every room in your colony does a job. Level them up to make it better. Tap a room in the colony to see what it does.</div>';
+  h+='<div class="bar">Every room in your colony does a job. Level them up to make it better. Tap a room in the colony to see what it does. At level '+RMAX+', each room can buy one specialty.</div>';
   let shown=0;
   for(const rm of ROOMS){const u=RUSE[rm.id];
-   if(roomOn(rm)){const l=rbase(rm.id),e=rlv(rm.id),hm=mgr(rm.id);h+='<button class="item" data-room="'+rm.id+'"><span class="ic">'+({royal:'👑',nursery:'🍼',vault:'🏦',gym:'🏋️',disco:'🪩',spa:'🛁',lab:'🧪'}[rm.id])+'</span><span><b>'+esc(rm.name)+' · level '+l+'</b><small>'+esc(u.use)+'. Now: '+esc(u.fx(e))+'.</small>'+(hm?'<small>Run by '+esc(hm.n)+': +2 levels.</small>':'')+(l<RMAX?'<small>Next level: '+esc(u.fx(e+1))+'.</small>':'')+'<span class="cost" data-cost></span></span><span class="own">'+l+'</span></button>';}
+   if(roomOn(rm)){const l=rbase(rm.id),e=rlv(rm.id),hm=mgr(rm.id);h+='<button class="item" data-room="'+rm.id+'"><span class="ic">'+({royal:'👑',nursery:'🍼',vault:'🏦',gym:'🏋️',disco:'🪩',spa:'🛁',lab:'🧪'}[rm.id])+'</span><span><b>'+esc(rm.name)+' · level '+l+'</b><small>'+esc(u.use)+'. Now: '+esc(u.fx(e))+'.</small>'+(hm?'<small>Run by '+esc(hm.n)+': +2 levels.</small>':'')+(l<RMAX?'<small>Next level: '+esc(u.fx(e+1))+'.</small>':'')+'<span class="cost" data-cost></span></span><span class="own">'+l+'</span></button>';
+    const sx=spec(rm.id);
+    if(sx)h+='<div class="spec"><b>★ '+esc(sx[1])+'</b><small>'+esc(sx[2])+'.</small></div>';
+    else if(l>=RMAX)h+='<div class="spec pick"><b>Pick a specialty for the '+esc(rm.name)+'</b><span class="cost" data-spc="'+rm.id+'"></span><div class="acts">'+SPECS[rm.id].map(x=>'<button data-spec="'+x[0]+'" data-r="'+rm.id+'"><b>'+esc(x[1])+'</b><small>'+esc(x[2])+'</small></button>').join('')+'</div></div>';}
    else if(shown<1){shown++;h+='<div class="item locked"><span class="ic">❔</span><span><b>'+esc(rm.name)+'</b><small>'+esc(u.use)+'. Opens at '+rm.at+' recruits'+(rm.id==='lab'?' or when you take over The United Hills':'')+'.</small></span><span></span></div>';}
   }
   h+='<div class="sec">Heroes</div>';
@@ -928,6 +939,7 @@ function update(){
  for(const el of L.querySelectorAll('[data-up]')){const u=UP[el.dataset.up];const ok=S.crumbs>=ucost(u);el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=fmt(ucost(u))+' crumbs'+eta(ucost(u),r);ce.classList.toggle('no',!ok);}
  const dp=L.querySelector('[data-dp]');if(dp&&S.daily){const dc=DAILY.find(x=>x.id===S.daily.id);const pr=Math.min(dc.n,dc.src(S)-S.daily.base);dp.style.width=clamp(pr/dc.n*100,0,100)+'%';L.querySelector('[data-dt]').textContent=fmt(Math.max(0,pr))+' of '+fmt(dc.n);}
  const sb=L.querySelector('[data-stats]');if(sb){const st=S.st||{};const rows=[['Crumbs gathered, all time',fmt(S.life)],['Taps',fmt(S.taps)],['Recruits hired',fmt(st.bought||0)],['Places taken over',fmt(st.conq||0)],['Universes visited',S.universe],['Quantum crumbs earned',fmt(S.qcEver||S.qc||0)],['Council seats',seats()],['Challenges won',Object.keys(S.chalDone||{}).length+' of '+CHALS.length],['Album items',albItems()],['Golden crumbs grabbed',fmt(S.seeds)],['Obstacles beaten',fmt(S.wins)],['Obstacles lost to',fmt(S.losses)],['Raids won',fmt(st.raidW||0)],['Raids flopped',fmt(st.raidL||0)],['Gifts sent',fmt(st.gifts||0)],['Insults yelled',fmt(st.insults||0)],['Truces signed',fmt(st.truces||0)],['Trade deals',fmt(st.trades||0)],['Rival armies marched into puddles',fmt(st.puddles||0)],['Heroes hatched',fmt(st.heroes||0)],['Surprise events',fmt(st.events||0)],['Expeditions sent',fmt(st.trips||0)],['Room level-ups',fmt(st.roomUps||0)],['Golden trophies',fmt(S.trophies||0)],['Time played',dur(S.clock||0)]];const hh=rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(String(r[1]))+'</td></tr>').join('');if(sb.innerHTML!==hh)sb.innerHTML=hh;}
+ for(const el of L.querySelectorAll('[data-spc]')){const c=specCost(el.dataset.spc),ok=S.crumbs>=c;el.textContent=fmt(c)+' crumbs'+eta(c,r);el.classList.toggle('no',!ok);for(const b of el.parentNode.querySelectorAll('[data-spec]'))b.disabled=!ok;}
  for(const el of L.querySelectorAll('[data-left]')){const h=(S.heroes||[])[+el.dataset.left];if(h&&h.trip)el.textContent='Back in '+dur(Math.max(0,(h.trip.until-now())/1000));}
  for(const el of L.querySelectorAll('[data-cp]')){const f=clamp(UP[el.dataset.cp].pr(S),0,1);el.style.width=f*100+'%';}
  for(const el of L.querySelectorAll('[data-cpt]')){el.textContent=Math.floor(clamp(UP[el.dataset.cpt].pr(S),0,1)*100)+'%';}
@@ -951,10 +963,11 @@ function update(){
    if(k==='raid'){const cd=v.raid-t;el.textContent=S.own.soldier<1?'Raid (needs soldiers)':cd>0?'Raid again in '+secs(cd):'Raid them ('+Math.round(raidChance(id)*100)+'% win)';el.disabled=cd>0||S.own.soldier<1;}}
   for(const el of L.querySelectorAll('[data-spy]')){const v=S.rv[el.dataset.spy],c=spyCost(),cd=v.spy-now();el.textContent=cd>0?'Spies in '+secs(cd):'Send spies ('+fmt(c)+')';el.disabled=cd>0||S.crumbs<c||v.p<=0||!!S.held[S.stage+1];}
  }
- const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';}
+ const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';}
  const nxt=SPECIAL.some(u=>!S.ups[u.id]&&u.req(S)&&S.crumbs>=ucost(u));
  const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight();const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
+ const rb=document.querySelector('#tabs [data-tab=rooms]'),rh='Rooms'+(ROOMS.some(rm=>canSpec(rm.id)&&S.crumbs>=specCost(rm.id))?'<span class="dot"></span>':'');if(rb.innerHTML!==rh)rb.innerHTML=rh;
  // hud
  const tags=['<div class="tag">'+esc(STAGES[S.stage].name)+' · '+fmt(pop(S))+' recruits · '+esc(hillName())+'</div>'];
  if(S.taps<8)tags.push('<div class="tag good">Tap the hill to gather crumbs</div>');
@@ -983,6 +996,7 @@ $('list').addEventListener('click',e=>{
  else if('convene' in b.dataset)convene();
  else if(b.dataset.council)buyCouncil(b.dataset.council);
  else if(b.dataset.spy)spy(b.dataset.spy);
+ else if(b.dataset.spec)pickSpec(b.dataset.r,b.dataset.spec);
  else if(b.dataset.room)upRoom(b.dataset.room);
  else if(b.dataset.trip)sendTrip(+b.dataset.h,b.dataset.trip);
  else if(b.dataset.dip)diplo(b.dataset.dip,b.dataset.r);
@@ -1027,6 +1041,23 @@ const RUSE={
  lab:{base:2.5e6,use:'Ant scientists at work',fx:l=>'Crumbs +'+2*l+'%, '+10*l+'% more quantum crumbs when you jump universes'}
 };
 const RMAX=10;
+/* specialties: a level 10 room picks one of two. It lasts until the next universe. */
+const SPECS={
+ royal:[['thumbs','Throne of thumbs','Each tap also gathers 2% of your crumbs per second'],['naps','Royal nap schedule','All crumbs +10%']],
+ nursery:[['bulk','Bunk beds','Every recruit costs 10% less'],['school','Worker school','Every worker ant you own gives +0.05% to all crumbs']],
+ vault:[['night','Night shift vault','The colony gathers 50% more while you are away'],['deals','Land office','Taking over a place costs 10% less']],
+ gym:[['heavy','Heavier weights','All might +25%'],['loot','Raid squad','Raids you win and obstacles you beat pay twice as much']],
+ disco:[['gold','Golden hour','Golden crumb windfalls are twice as big'],['party','All-night party','Sugar rushes and tap frenzies last 50% longer']],
+ spa:[['calm','Cucumber masks','Obstacles show up 40% less often'],['queens','Spa day for rivals','Rival colonies race 25% slower']],
+ lab:[['reactor','Crumb reactor','All crumbs +15%'],['fridge','Quantum fridge','Jumping universes earns 20% more quantum crumbs']]
+};
+const spec=id=>SPECS[id].find(x=>x[0]===(S.spec||{})[id]);
+const has=k=>Object.values(S.spec||{}).includes(k);
+const specCost=id=>RUSE[id].base*1e11*(1-sc('roomCheap'));
+const canSpec=id=>rbase(id)>=RMAX&&!spec(id);
+function pickSpec(id,k){const x=SPECS[id].find(y=>y[0]===k),rm=ROOMS.find(q=>q.id===id);if(!x||!canSpec(id)||S.crumbs<specCost(id))return;
+ modal('<h2>'+esc(x[1])+'?</h2><p>'+esc(x[2])+'.</p><p>It costs <b>'+fmt(specCost(id))+' crumbs</b>. The '+esc(rm.name)+' keeps this specialty until you jump to another universe.</p>',[
+  {label:'Build it',cls:'pri',fn:()=>{const c=specCost(id);if(!canSpec(id)||S.crumbs<c)return;S.crumbs-=c;S.spec=S.spec||{};S.spec[id]=k;inc('specs');save();lastRender='';play('fanfare');toast('The '+esc(rm.name)+' is now a <b>'+esc(x[1])+'</b>. '+esc(x[2])+'.');render();}},{label:'Not yet'}]);}
 /* heroes */
 const HNAMES=['Gary','Linda','Big Steve','Tiny Tina','Professor Crumbs','Doug','Agnes','Sir Antony','Brenda','Kevin','Mabel','Chad','Dolores','Rocco','Pip'];
 const QUIRKS={
@@ -1140,7 +1171,7 @@ const rbase=id=>{const rm=ROOMS.find(r=>r.id===id);return rm&&roomOn(rm)?((S.roo
 const mgr=id=>(S.heroes||[]).find(h=>h.room===id&&!h.trip);
 const rlv=id=>{const b=rbase(id);return b?b+(mgr(id)?2:0):0;};
 const roomCost=id=>(1-sc('roomCheap'))*RUSE[id].base*Math.pow(10,rbase(id)-1)*(S.twig?.5:1);
-function upRoom(id){const l=rbase(id);if(!l||l>=RMAX)return;const c=roomCost(id);if(S.crumbs<c)return;S.crumbs-=c;S.rooms=S.rooms||{};S.rooms[id]=l+1;S.twig=0;inc('roomUps');const rm=ROOMS.find(r=>r.id===id);toast('<b>'+esc(rm.name)+'</b> is now level '+(l+1)+'. '+esc(RUSE[id].fx(l+1))+'.');buildBg();}
+function upRoom(id){const l=rbase(id);if(!l||l>=RMAX)return;const c=roomCost(id);if(S.crumbs<c)return;S.crumbs-=c;S.rooms=S.rooms||{};S.rooms[id]=l+1;S.twig=0;inc('roomUps');const rm=ROOMS.find(r=>r.id===id);toast('<b>'+esc(rm.name)+'</b> is now level '+(l+1)+'. '+esc(RUSE[id].fx(l+1))+'.'+(l+1>=RMAX?' You can buy it a <b>specialty</b> now.':''));buildBg();}
 function rng(seed){return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};}
 function resize(){const b=cv.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=b.width;H=b.height;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);SC=clamp(Math.min(W/720,H/520),.7,1.5);buildBg();syncSprites();}
 let bgSig='';
@@ -1509,7 +1540,7 @@ const roomTip={};
 let hov=null;
 function roomAt(px,py){for(const rm of ROOMS){if(!roomOn(rm))continue;const[rx,ry]=roomR(rm);if(((px-rm.x*W)/rx)**2+((py-rm.y*H)/ry)**2<=1)return rm;}return null;}
 function roomTipDraw(){if(!hov)return;if(hov.until&&performance.now()>hov.until){hov=null;return;}const rm=ROOMS.find(r=>r.id===hov.id);if(!rm||!roomOn(rm)){hov=null;return;}
- const lv=rlv(rm.id),hm=mgr(rm.id),l1=rm.name+' · level '+lv+(hm?' · ★ '+hm.n:''),l2=RUSE[rm.id].fx(lv);
+ const lv=rlv(rm.id),hm=mgr(rm.id),l1=rm.name+' · level '+lv+(hm?' · ★ '+hm.n:''),l2=RUSE[rm.id].fx(lv)+(spec(rm.id)?' · '+spec(rm.id)[1]:'');
  ctx.font='800 '+Math.round(12*SC)+'px Nunito,sans-serif';const w1=ctx.measureText(l1).width;ctx.font='600 '+Math.round(11*SC)+'px Nunito,sans-serif';const w2=ctx.measureText(l2).width;
  const pw=Math.min(W-12,Math.max(w1,w2)+18*SC),ph=36*SC,[rx,ry]=roomR(rm);let x=clamp(rm.x*W-pw/2,6,W-pw-6),y=rm.y*H-ry-ph-6;if(y<GY*H)y=rm.y*H+ry+6;
  ctx.fillStyle='rgba(28,17,9,.94)';ctx.strokeStyle='#e8b04a';ctx.lineWidth=1.5;ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,pw,ph,8);else ctx.rect(x,y,pw,ph);ctx.fill();ctx.stroke();
