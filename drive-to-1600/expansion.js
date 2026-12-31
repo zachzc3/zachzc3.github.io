@@ -2313,7 +2313,7 @@ function actionBar(locked) {
     off = g.watch || g.done || !g.ap;
   const item = (i, label, fn, disabled) =>
     `<button onclick="${fn}" ${disabled ? "disabled" : ""}>${label}<small>${i === 3 ? "+" + money(fundraiseAmount()) : money(cost(i))}</small></button>`;
-  return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="endTurn()">${g.done ? "Next" : "End turn"} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "rallyDesk()", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", c ? "action(2)" : "focusCounty()", off || locked || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
+  return `<div class=actionBar><div class=actionBarTop><button class=link onclick="focusState()">${c ? c.name + ", " + s.code : s.name} ▾</button><span>${g.done ? "Race complete" : `${g.ap} move${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}`}</span><button class=gold onclick="endTurn()">${turnLabel()} →</button></div>${g.done ? "" : `<div class=actionBarItems>${item(0, "Rally", "rallyDesk()", off || locked || g.cash < cost(0))}${item(1, "TV ads", "action(1)", off || locked || g.cash < cost(1))}${item(2, "Office", "action(2)", off || locked || !c || g.cash < cost(2))}${item(3, "Fundraise", "action(3)", off)}</div>`}</div>`;
 }
 function focusState() {
   const el = $("#stateSelect");

@@ -83,7 +83,17 @@ function fieldStart(slot=null) {
   g.people.forEach((p, i) => {
     if(slot!==null && i!==slot) return;
     const roll = (n) => Math.floor((noise(i * 113 + n) + 0.5) * 10000);
-    p.name = officialName(800 + i + roll(2) * 32);
+    const usedLast = new Set(
+      [(g.name || "").split(/\s+/).pop(), ...g.people.slice(0, i).map((x) => (x.name || "").split(/\s+/).pop())]
+        .filter(Boolean)
+        .map((x) => x.toLowerCase()),
+    );
+    let seed = 800 + i + roll(2) * 32, tries = 0;
+    p.name = officialName(seed);
+    while (tries++ < 64 && usedLast.has((p.name.split(/\s+/).pop() || "").toLowerCase())) {
+      seed += 32;
+      p.name = officialName(seed);
+    }
     if (p.name === g.name) p.name += " Jr.";
     p.home = codes.filter((x) => x !== "DC")[
       (i * 7 + Math.floor((noise(82) + 0.5) * 50)) % 50
