@@ -198,7 +198,7 @@ function dossier(p) {
     " · " +
     p.home +
     " · " +
-    campaignTypes[g.p][p.ideology][0] +
+    campaignTypes[g.p][candidateLane(p,g.people.indexOf(p)+1)][0] +
     " wing · " +
     pay(p.warChest) +
     " available</p><p>" + p.character + " · Running to " +
