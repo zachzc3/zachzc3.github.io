@@ -180,6 +180,8 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 }
 @media(prefers-reduced-motion:reduce){.toast,.shake,#tick{animation:none}#tick{padding-left:8px}}
 /* Expedition board */
+.portal td{padding:5px 6px}.portal td:nth-child(3){color:var(--mut);text-align:center}table.portal tr:not(.up) td:last-child{color:inherit}
+.fast{color:var(--honey);font-size:18px}
 .item small.boss{color:var(--honey);font-weight:700}
 #mbody .can{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;min-height:44px;color:inherit}
 #mbody .can b{color:var(--honey);white-space:nowrap}
@@ -704,6 +706,9 @@ function journal(){
 }
 $('mbody').addEventListener('click',e=>{const b=e.target.closest('[data-goto]'),x=$('mbtns').lastChild;if(!b||!x||x.disabled)return;S.tab=b.dataset.goto;x.click();render();});
 $('mbody').addEventListener('change',e=>{if(e.target.id==='crown')S.crown=+e.target.value;});
+/* real times only: this place now, against the same place last universe */
+function raceLine(i){const e=(S.chronicle||[]).filter(x=>x&&x.i===i).pop(),t=e&&e.t,p=S.prev&&S.prev[i];if(!S.run||!t||!p)return '';const f=p/t;
+ return '<p class="note">'+(f>=1.1?'<b class="fast">'+times(f)+' faster than last universe!</b><br>':'')+dur(t)+' this time, '+dur(p)+' last time.</p>';}
 function conquer(){
  const nx=STAGES[S.stage+1];if(!nx)return;const r=rates(S);
  if(S.miles<distance()||S.crumbs<stCost(S.stage+1)||r.might<needMight())return;
@@ -717,7 +722,7 @@ function conquer(){
  let extra='';
  if(holder){const rv=RV(holder),first=!S.court[holder];S.court[holder]=1;S.rv[holder].beat++;
   extra='<p><b>Showdown won!</b> You chased '+esc(rv.q)+"'s "+esc(rv.crew)+' out. '+(first?esc(rv.join)+' All crumbs +10%.':'She swore revenge and is already racing for the next place.')+'</p>';}
- const show=()=>{play('fanfare');shake();modal('<h2>You took over '+esc(nx.name)+'!</h2>'+cwin+extra+'<p>'+esc(nx.line)+'</p><p>'+(S.stage>=7?'All crumbs +25%, and zero gravity adds another 15%.':'All crumbs +25%.')+' New recruits and new trouble are waiting.</p>',[{label:'Onward',cls:'pri'}],true);};
+ const show=()=>{play('fanfare');shake();modal('<h2>You took over '+esc(nx.name)+'!</h2>'+cwin+extra+'<p>'+esc(nx.line)+'</p><p>'+(S.stage>=7?'All crumbs +25%, and zero gravity adds another 15%.':'All crumbs +25%.')+' New recruits and new trouble are waiting.</p>'+raceLine(S.stage),[{label:'Onward',cls:'pri'}],true);};
  save();if(S.stage>=7){ROCKET={b:performance.now()};play('alarm');toast('<b>3, 2, 1, liftoff!</b> The colony is heading for '+esc(nx.name)+'.');setTimeout(()=>{buildBg();syncSprites();show();},2600);return;}
  show();
  buildBg();syncSprites();
@@ -772,12 +777,30 @@ const uniM=()=>Math.pow(uniD(),S.ud?.15:.5);
 const stCost=i=>STAGES[i].cost*[1,1,1,1.1,1.2,1.3,1.4,0.7,0.35,0.15][i]*(has('deals')?.9:1)*(1-sc('stageCheap'))*uniD();
 const qcFor=tot=>tot<QC0*uniD()*.5?0:Math.floor(20*Math.pow(tot/(QC0*uniD()),.1)*(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length));
 function qcGain(){return S.stage<6?0:qcFor(S.total);}
+/* portal preview: the same empty colony, here and on the other side. Only exact numbers, no guesses about speed. */
+function sideOf(o){const real=S;try{S=Object.assign(fresh(),{feats:real.feats,seats:real.seats,cperks:real.cperks,album:real.album,trophies:real.trophies,chalDone:real.chalDone,clock:real.clock,sci:{...real.sci},qc:real.qc,qcSpent:real.qcSpent,universe:real.universe,ud:real.ud},o);
+  const x={mult:rates(S,true).g,cost:uniD(),perks:sciOwned()};
+  for(let k=0;k<60;k++){const c=TREE.filter(n=>!sci(n.id)&&sciOpen(n)&&sciCost(n)<=S.qc-S.qcSpent).sort((a,b)=>sciCost(a)-sciCost(b))[0];if(!c)break;S.qcSpent+=sciCost(c);S.sci[c.id]=1;}
+  x.could=sciOwned();return x;}finally{S=real;}}
+const times=n=>'x'+(n<10?String(+n.toFixed(1)):fmt(n));
+let PV={k:'',v:null};
+function portalSides(g){const k=[g,S.qc,S.qcSpent,S.universe,Object.keys(S.feats).length,albItems(),S.trophies,season()].join();if(PV.k!==k){const a=sideOf({}),b=sideOf({qc:S.qc+g,universe:S.universe+1,ud:1});PV={k,v:{a,b,up:b.mult/a.mult}};}return PV.v;}
+/* what the next place would add, at the very least: its price has to be gathered first */
+function stayGain(g){const i=S.stage+1;return i<STAGES.length?qcFor(S.total+Math.max(0,stCost(i)-S.crumbs))-g:0;}
+/* minutes each place took this universe, if the clock ran from the start */
+const runTimes=()=>{const l=(S.chronicle||[]).filter(e=>e&&e.t>0);return l.length&&(S.run||l[0].i===1)?Object.fromEntries(l.map(e=>[e.i,Math.round(e.t)])):null;};
+function portalHtml(g,next){const v=portalSides(g),n=S.universe+1,row=(l,a,b,c)=>'<tr'+(c?' class="'+c+'"':'')+'><td>'+l+'</td><td>'+a+'</td><td>→</td><td>'+b+'</td></tr>',ru=rulesFor(n),t=runTimes(),last=t&&Math.max(...Object.keys(t).map(Number)),more=stayGain(g);
+ return '<b class="haul">'+(v.up>=1.05?times(v.up)+' crumbs':'+'+g+' quantum crumbs')+'</b><p>'+(v.up>=1.05?'That is how much more every recruit makes over there, from the very first ant.':'Spend them on science for perks that last forever.')+'</p><table class="stats portal">'+
+  row('Crumb power',times(v.a.mult),times(v.b.mult),'up')+row('Quantum crumbs',fmt(S.qc),fmt(S.qc+g),'up')+(v.b.could>v.a.perks?row('Science perks',v.a.perks,'up to '+v.b.could,'up'):'')+row('Price of places',times(v.a.cost),times(v.b.cost))+'</table>'+
+  (ru.length?'<p><b>Rules there:</b> '+ru.map(x=>esc(x.n)).join(', ')+'</p>':'')+
+  (last?'<p><b>Time to beat:</b> '+esc(STAGES[last].name)+' in '+dur(t[last])+'</p>':'')+
+  (more>=2?'<p class="note">In no hurry? Taking over '+esc(STAGES[S.stage+1].name)+' first earns at least '+more+' more quantum crumbs.</p>':'');}
 function jump(cid){
  const g=qcGain();if(S.stage<6||g<1)return;S.chalNext=cid||null;const cc=cid?CHALS.find(c=>c.id===cid):null;
  const next=uni(S.universe+1);
- modal('<h2>'+(cc?'Take on a challenge?':'Open the portal?')+'</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p>'+(cc?'<p><b>Challenge: '+esc(cc.n)+'.</b> '+esc(cc.d)+' Take over the planet to win <b>'+esc(cc.r).toLowerCase()+', forever</b>. You can give up any time.</p>':'')+'<p>You start over as a lone queen there, and keep your feats, science perks and <b>'+g+' new quantum crumbs</b> (each one +'+qcPct()+'% to everything, forever).</p>'+((S.heroes||[]).some(h=>h.run&&!h.trip)?'<p>Coming with you: <b>'+S.heroes.filter(h=>h.run&&!h.trip).map(h=>esc(h.n)).join(', ')+'</b>, still hiring for you. Heroes without a hiring job stay here.</p>':'')+(tripsOut()?'<p><b>Heroes still exploring will be left behind.</b></p>':''),[
+ modal('<h2>'+(cc?'Take on a challenge?':'Open the portal?')+'</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p>'+(cc?'<p><b>Challenge: '+esc(cc.n)+'.</b> '+esc(cc.d)+' Take over the planet to win <b>'+esc(cc.r).toLowerCase()+', forever</b>. You can give up any time.</p>':'')+portalHtml(g,next)+'<p>You start over as a lone queen there. Your feats, album and science stay with you.</p>'+((S.heroes||[]).some(h=>h.run&&!h.trip)?'<p>Coming with you: <b>'+S.heroes.filter(h=>h.run&&!h.trip).map(h=>esc(h.n)).join(', ')+'</b>, still hiring for you. Heroes without a hiring job stay here.</p>':'')+(tripsOut()?'<p><b>Heroes still exploring will be left behind.</b></p>':''),[
   {label:'Jump!',cls:'pri',fn:()=>{
-   const keep={heroes:(S.heroes||[]).filter(h=>h.run&&!h.trip),mgrOff:S.mgrOff,crown:S.crown,qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
+   const keep={run:1,prev:runTimes(),heroes:(S.heroes||[]).filter(h=>h.run&&!h.trip),mgrOff:S.mgrOff,crown:S.crown,qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
    S=Object.assign(fresh(),keep);startPerks();S.crumbs=sc('seed');OB=null;flyers.length=0;
    for(let i=0;i<26;i++)flyers.push({x:.3+rnd(-.03,.03),y:GY-.08,vx:rnd(-.12,.12),vy:rnd(-.35,-.15),b:performance.now()});
    buildBg();syncSprites();save();
@@ -1068,7 +1091,7 @@ function build(){
   const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
   h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p>'+(rules().length?'<p><b>Rules here'+(rules().length>1?' ('+rules().length+', each one +15% quantum crumbs)':' (+15% quantum crumbs)')+':</b></p><ul class="rules">'+rules().map(r=>'<li><b>'+esc(r.n)+':</b> '+esc(r.d)+'</li>').join('')+'</ul>':'')+'<p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+qcPct()+'% to everything.</p>'+(S.universe>1?'<p class="note">Every universe is harder than the last. Places here cost '+(uniD()<10?uniD().toFixed(1):fmt(uniD()))+' times as much as in the first one.</p>':'');
   if(S.stage<6)h+='<p class="note">The ant scientists need the whole planet before they can build a portal. You are at '+esc(STAGES[S.stage].name)+'.</p>';
-  else h+='<p class="note" data-qc></p><button class="go" data-jump>Jump to a new universe</button>';
+  else h+='<p class="note" data-qc></p><p class="note" data-pv></p><button class="go" data-jump>See what is through the portal</button>';
   h+='</div><div class="sec">Science tree</div><div class="bar">Spend quantum crumbs on three paths. To buy a level, you need something from the level above it in the same path. Every node you buy makes the rest cost 15% more, so pick a style.'+(sciOwned()?' You can reset the tree for free right after a jump.':'')+'</div>';
   if(sciOwned())h+='<button class="go" data-respec'+(canRespec()?'':' disabled')+'>'+(canRespec()?'Reset the science tree (free)':'Reset the tree right after your next jump')+'</button>';
   for(const pth of ['T','I','C']){h+='<div class="sec">'+PATHS[pth]+' path</div>';for(let tr=1;tr<=5;tr++){h+='<div class="tier"><span class="tl">Level '+tr+'</span>';for(const n of TREE.filter(x=>x.p===pth&&x.t===tr)){const own=sci(n.id),op=sciOpen(n);h+='<button class="node'+(own?' own':'')+(op?'':' lock')+'" data-sci="'+n.id+'"><b>'+esc(n.n)+'</b><small>'+esc(n.d)+'.</small><span class="cost" data-cost></span></button>';}h+='</div>';}}
@@ -1140,7 +1163,7 @@ function update(){
    if(k==='raid'){const cd=v.raid-t;el.textContent=S.own.soldier<1?'Raid (needs soldiers)':cd>0?'Raid again in '+secs(cd):'Raid them ('+Math.round(raidChance(id)*100)+'% win)';el.disabled=cd>0||S.own.soldier<1;}}
   for(const el of L.querySelectorAll('[data-spy]')){const v=S.rv[el.dataset.spy],c=spyCost(),cd=v.spy-now();el.textContent=cd>0?'Spies in '+secs(cd):'Send spies ('+fmt(c)+')';el.disabled=cd>0||S.crumbs<c||v.p<=0||!!S.held[S.stage+1];}
  }
- const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';}
+ const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+(cp('lawyers')?.3:.15)*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';const pv=L.querySelector('[data-pv]');if(g>0){const v=portalSides(g),tx='On the other side: '+(v.up>=1.05?times(v.up)+' crumbs from every recruit, and ':'')+'up to '+v.b.could+' science perks instead of '+v.a.perks+'.';if(pv.textContent!==tx)pv.textContent=tx;}}
  const nxt=SPECIAL.some(u=>!S.ups[u.id]&&u.req(S)&&S.crumbs>=ucost(u));
  const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&S.miles>=distance()&&S.crumbs>=stCost(S.stage+1)&&r.might>=needMight();const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
