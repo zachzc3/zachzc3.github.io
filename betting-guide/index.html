@@ -137,12 +137,12 @@ footer ul{margin:0;padding-left:18px}
 }
 @media(prefers-reduced-motion:no-preference){.row,.hl li button{transition:background .15s}}
 </style>
-<link rel="stylesheet" href="dashboard.css?v=2">
+<link rel="stylesheet" href="dashboard.css?v=3">
 </head>
 <body data-view="Games">
 <header><div class="wrap">
  <h1>Betting Guide</h1>
- <nav aria-label="Dashboard"><button>Games</button><button>Insights</button><button>Map</button><button>Picks</button></nav>
+ <nav aria-label="Dashboard"><button>Games</button><button>Insights</button><button>Models</button><button>Map</button><button>Picks</button></nav>
  <div class="stamp" id="stamp">Loading games…</div>
 <button id="refresh">Refresh</button><button id="theme" aria-label="Toggle dark mode">◐</button></div></header>
 <div class="bar"><div class="wrap">
@@ -162,7 +162,7 @@ footer ul{margin:0;padding-left:18px}
   <div><h2>Worth a look</h2><ul class="hl" id="hl"></ul></div>
  </section>
  <details class="picks" id="picks"><summary><h2>My picks</h2><b id="pkrec">0-0</b><span id="pksub">Log a lean from any game and your record builds here. Saved in this browser only.</span></summary><div id="pkbody"></div></details>
- <div id="board"></div>
+ <section id="models">Loading forecasts…</section><div id="board"></div>
 </div></main>
 <footer><div class="wrap">
  <div><h2>Sources &amp; limits</h2>
@@ -371,7 +371,7 @@ function detailHTML(g,t){
  const tl=`<div class="box"><h3>Factor tally</h3><ul class="tally">${t.F.map(f=>`<li><span>${esc(f.k)}<br><span class="sub">${esc(f.why)}</span></span><b>${f.side?esc(g[f.side].abbr):'Even'}</b></li>`).join('')}</ul>
   <div class="verdict">${t.lean?`Leans ${esc(t.lean.abbr)} ${signed(t.lean.line)}`:'No clear side'}</div><p class="sub">${esc(A.abbr)} ${t.v.away}, ${esc(H.abbr)} ${t.v.home}, even ${t.F.length-t.v.away-t.v.home}.</p>
   ${t.T.length?`<ul class="tally" style="margin-top:12px">${t.T.map(f=>`<li><span>${esc(f.k)}<br><span class="sub">${esc(f.why)}</span></span><b>${f.side?f.side[0].toUpperCase()+f.side.slice(1):'Even'}</b></li>`).join('')}</ul><div class="verdict">${t.tot?t.tot+' '+(o.total??''):'No lean on the total'}</div>`:''}</div>`;
- return `${head}<div class="grid">${compare(g)}${moveBox(g)}${line}${tl}${pickBox(g)}${histBox(g)}${h2hBox(g)}${formB}${place}${wbox}${inj}</div>`;
+ return `${head}<div class="grid">${prediction(g)}${compare(g)}${moveBox(g)}${line}${tl}${pickBox(g)}${histBox(g)}${h2hBox(g)}${formB}${place}${wbox}${inj}</div>`;
 }
 function probBars(g){
  const m=market(g),e=g.home.winProb;const bar=(h,l)=>`<p class="plab">${l}</p><div class="pbar"><div style="width:${(100-h*100).toFixed(1)}%;background:${hex(g.away.color)||'#555'}">${esc(g.away.abbr)} ${pct(1-h)}</div><div style="width:${(h*100).toFixed(1)}%;background:${hex(g.home.color)||'#999'};justify-content:flex-end">${esc(g.home.abbr)} ${pct(h)}</div></div>`;
@@ -707,11 +707,74 @@ async function refresh(){
  busy=true;$('refresh').disabled=true;
  try{await boot()}finally{busy=false;$('refresh').disabled=false}
 }
-$('refresh').onclick=refresh;
+$('refresh').onclick=()=>{getModels();refresh()};
 setInterval(()=>{
  if(checked&&Date.now()-checked>600000)$('stamp').textContent='Stale data · refresh needed';
  if(!document.hidden&&(!state.open||document.body.dataset.view!=='Games')&&!$('pkin'))refresh();
 },300000);
+let modelData;
+const modelURL=HIST_URL.replace('history.json','models.json');
+const metrics=['Elo rating','Scoring offense','Scoring defense','Last five · margin','Home advantage'];
+function prediction(g){
+ const m=modelData?.games[g.id];
+ const unavailable=msg=>`<section class="box"><h3>Game projection</h3><p class="sub">${msg}</p></section>`;
+ if(Date.now()>=+start(g))return unavailable('Scheduled start has passed. See Models for the forecast archive.');
+ if(!m||m.sport!==g.sport||Date.parse(m.date)!==+start(g))return unavailable('No matching daily forecast. Teams need four completed games and a confirmed start time.');
+ const a=m.away,h=m.home;
+ const unit=g.sport==='NHL'?'goals':'points';
+ const rows=metrics.slice(0,4).map((label,i)=>`<tr><td>${label}</td>${[a,h].map(t=>`<td>${t.values[i]} <small>#${t.rank[i]}</small></td>`).join('')}</tr>`).join('');
+ const extra=(label,k,fmt)=>a[k]!=null&&h[k]!=null?`<tr><td>${label}</td><td>${fmt(a[k])}</td><td>${fmt(h[k])}</td></tr>`:'';
+ const factors=m.parts.map((v,i)=>({v,i})).filter(x=>Math.abs(x.v)>=.05).sort((x,y)=>Math.abs(y.v)-Math.abs(x.v)).slice(0,3);
+ const duels=[[a,h],[h,a]].map(([off,def])=>({
+   off,def,gap:def.rank[2]-off.rank[1],target:(off.values[1]+def.values[2])/2
+ })).sort((x,y)=>Math.abs(y.gap)-Math.abs(x.gap));
+ const {off,def,target,gap}=duels[0];
+ const projection=m.margin>0?h:a;
+ const line=g.odds?.homeSpread;
+ const threshold=line==null?'':`<p>Market spread threshold for ${esc(h.abbr)} · ${signed(-line)}. Projection relative to that line · ${signed(+(m.margin+line).toFixed(1))}.</p>`;
+ return `<section class="box forecast"><h3>Game projection <small>Experimental · ${esc(md(modelData.updated))}</small></h3>
+ <div class="scoreline">${[a,h].map((t,i)=>`<div>${esc(t.abbr)} <strong>${((m.total+(i?1:-1)*m.margin)/2).toFixed(1)}</strong> ${pct(i?m.p:1-m.p)} win</div>`).join('')}</div>
+ <p>Projected total <b>${m.total.toFixed(1)}</b> · ${m.margin?esc(projection.abbr)+' by '+Math.abs(m.margin).toFixed(1):'Even'}</p>
+ <p class="sub">Middle 80% of 10,000 simulated ${esc(h.abbr)} margins · ${m.interval.join(' to ')} ${unit}. Negative means a loss. Ties excluded.</p>
+ ${threshold}
+ <h3>Matchup to watch</h3>
+ <p>${esc(off.abbr)} scoring (#${off.rank[1]}) vs. ${esc(def.abbr)} defense (#${def.rank[2]}). ${esc(off.abbr)} averages ${off.values[1]} and ${esc(def.abbr)} allows ${def.values[2]}. Watch whether ${esc(off.abbr)} clears their midpoint of ${target.toFixed(1)} ${unit}.</p>
+ <p class="sub">Largest offense vs. defense rank gap · ${Math.abs(gap)} places. The midpoint is a reference, not a tested win threshold.</p>
+ <h3>Key signals</h3>
+ ${factors.map(({v,i})=>`<div class="signal"><b>${metrics[i]}</b><span>${esc((v>0?h:a).abbr)} +${Math.abs(v).toFixed(2)}</span></div>`).join('')||'No clear separation.'}
+ <p class="sub">Largest contributions to the modeled margin in ${unit}. These factors overlap and cannot guarantee a result.</p>
+ <table><tr><th>Metric</th><th>${esc(a.abbr)}</th><th>${esc(h.abbr)}</th></tr>${rows}
+ ${extra('Effective FG%','efg',v=>v+'%')}${extra('NHL points %','points',v=>v+'%')}${extra('Torvik adj. O / D','rating',v=>v.join(' / '))}</table>
+ <p class="sub">${a.n} and ${h.n} games · ranks among ${a.peers} eligible teams. Scoring averages are adjusted toward league baselines. Lower allowed is better. Additional shooting, standings and Torvik data are context only.</p></section>`;
+}
+function reports(){
+ const d=modelData;
+ $('models').innerHTML=`<h2>Model performance</h2>
+ <p class="sub">Updated ${esc(new Date(d.updated).toLocaleString())} · ${Object.keys(d.games).length} scheduled forecasts at refresh</p>
+ <p>Open a game for a projected score and its strongest signals. The first forecast for each game is saved before play and scored after the final result.</p>
+ <div class="grid">${Object.entries(d.reports).map(([s,r])=>{
+ const f=d.published[s];
+ const results=x=>x.n?`<p><b>${pct(x.accuracy)}</b> winners · ${x.n} games · Brier ${x.brier.toFixed(3)}</p><p>Mean absolute error · margin ${x.margin.toFixed(1)} / total ${x.total.toFixed(1)}</p>`:'<p class="sub">Awaiting eligible finals</p>';
+ return `<article class="box"><h3>${esc(s)}</h3><h4>Published forecasts</h4>${results(f)}<h4>Historical replay</h4>${results(r)}
+ ${r.market?.[0]?`<p>Margin error across ${r.market[0]} matched games · model ${r.market[1].toFixed(2)} vs. nflverse spread ${r.market[2].toFixed(2)}</p>`:''}
+ ${r.n?`<details><summary>Historical calibration</summary><table><tr><th>Home win forecast</th><th>Actual</th><th>Games</th></tr>${r.bins.map(([n,p,w])=>`<tr><td>${pct(p)}</td><td>${pct(w)}</td><td>${n}</td></tr>`).join('')}</table></details>`:''}</article>`
+ }).join('')}</div>
+ <h3>How to read the results</h3>
+ <p>Daily training replays up to 145 days of ESPN results in order. Both teams need four completed games. Elo, scoring, points allowed, recent margin and venue feed a linear margin model. Four baseline games stabilize averages. Totals blend both offenses and defenses. Win chances use a normal error distribution fitted to prior misses after 30 samples. Calibration compares predicted and observed home wins. Lower Brier scores indicate smaller probability errors.</p>
+ <p>Replays use earlier results and exclude ties. They can differ from archived predictions. Missing games, small samples, injuries, roster changes and unusual schedules can distort results. No profit is implied.</p>
+ <p>Sources · ESPN · <a href="https://github.com/nflverse/nfldata">nflverse</a> · <a href="https://barttorvik.com/">Bart Torvik</a> · <a href="https://www.nhl.com/standings/">NHL</a> · <a href="${modelURL.replace('models.json','forecasts.json')}">Timestamped archive (JSON)</a></p>`;
+}
+async function getModels(){
+ try{
+ const r=await fetch(modelURL+'?v='+Math.floor(Date.now()/3600000));
+ if(!r.ok)throw Error();
+ modelData=await r.json();
+ reports();
+ const g=games.find(x=>x.id===state.open);if(g)redrawDetail(g);
+ }catch{$('models').textContent='Model data unavailable. Refresh to retry.'}
+}
+getModels();
+
 refresh();
 
 }
