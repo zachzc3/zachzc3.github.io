@@ -3172,6 +3172,12 @@ test("Menu photos and career examples show no living politicians, and the deskto
   }
 });
 
+test("On laptop screens the map note gets its own line and alerts keep their buttons on the right", () => {
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
+  assert.ok(/@media\(min-width:1600px\) and \(max-width:1899px\)\{[^@]*\.mapNote \{order:1;flex:1 0 100%/.test(css));
+  assert.ok(/\.todo \.invitation > \.tools \{grid-column:2/.test(css));
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {
