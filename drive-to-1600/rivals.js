@@ -178,17 +178,21 @@ function answerRivalAds() {
   g.ap--;
   a.answered = true;
   const p = g.people.find((x) => x.name === a.by);
-  if (p && !general()) p.power *= 0.97;
+  if (p && !general()) {
+    p.power *= 0.97;
+    p.countered = (p.countered || 0) + 1;
+    p.relation -= 1;
+  }
   if (typeof lastActionUndo !== "undefined") lastActionUndo = null;
   dialog.close();
   render();
-  showToast(`You answer ${a.by} · ${plusMinus(a.hit * rivalRules.reply, 1)} points back`);
+  showToast(`You answer ${a.by} · ${plusMinus(a.hit * rivalRules.reply, 1)} points back${p && !general() ? " · Rapport −1" : ""}`);
 }
 const attackLine = (a) =>
   a.answered
     ? `You answered. The ads now cost you ${(a.hit * (1 - rivalRules.reply)).toFixed(1)} points until this turn ends.`
     : `The ads cost you ${a.hit.toFixed(1)} points everywhere until this turn ends. Answering wins back ${Math.round(rivalRules.reply * 100)}%.`;
-const answerButton = () => button("Answer the attack · 1 action", "answerRivalAds()", !g.ap);
+const answerButton = () => button(`Answer the attack · 1 action${general() ? "" : " · −1 rapport"}`, "answerRivalAds()", !g.ap);
 function rivalAlert() {
   const a = rivalsOpen() && !g.watch && !g.convention ? g.rivals.attack : null;
   if (!a || a.answered) return "";
@@ -224,7 +228,7 @@ function rivalDesk() {
  <div class=venues>${list
    .map(({ p, i }) => {
      const style = rivalStyle(p);
-     return `<div class=venue><b>${p.name}</b><p>${p.job} · ${p.home}${lead === i + 1 ? " · Leading" : ""}</p><p>${fmt(dels[i + 1])} delegates · ${pay(p.warChest)}</p><p><b>This turn:</b> ${rivalPlan(p)}</p>${style.good ? `<p class=bad>Strength: ${style.good}</p><p class=good>Weakness: ${style.bad}</p>` : ""}<p>Rapport ${p.relation}</p></div>`;
+     return `<div class=venue><b>${p.name}</b><p>${p.job} · ${p.home}${lead === i + 1 ? " · Leading" : ""}</p><p>${fmt(dels[i + 1])} delegates · ${pay(p.warChest)}</p><p><b>This turn:</b> ${rivalPlan(p)}</p>${style.good ? `<p class=bad>Strength: ${style.good}</p><p class=good>Weakness: ${style.bad}</p>` : ""}<p>Rapport ${p.relation}${p.countered ? " · Attacks you answered: " + p.countered : ""}</p></div>`;
    })
    .join("")}</div><p>${rivalLevel("answers") ? `If you gain ${(rivalRules.notice * 100).toFixed(1)} points or more in a state voting this turn, a rival may spend there and cancel about ${Math.round(rivalLevel("answer") * 100)}% of it, up to ${rivalRules.cap * 100} points.` : "At this level, rivals don’t answer your spending."} Rapport of ${rivalRules.friend} or more keeps a rival from attacking you.</p>${button("Build rapport →", "profiles(0)")}`,
   );

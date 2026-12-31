@@ -55,8 +55,8 @@ function layoutDesk() {
     // From 1600px the calendar and news sit under the panel. Below that they go under the map, past the fold if it's short.
     beside = innerWidth >= 1600,
     fits = room - strip >= 560;
-  grid.style.setProperty("--mapH", Math.max(430, beside || !fits ? room : room - strip) + "px");
-  grid.style.setProperty("--panelH", Math.max(430, beside ? room - strip : room) + "px");
+  grid.style.setProperty("--mapH", Math.max(320, beside || !fits ? room : room - strip) + "px");
+  grid.style.setProperty("--panelH", Math.max(320, beside ? room - strip : room) + "px");
 }
 addEventListener("resize", layoutDesk);
 document.addEventListener("toggle", (e) => {

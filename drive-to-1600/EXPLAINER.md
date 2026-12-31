@@ -53,6 +53,9 @@ Live game: https://zachzc3.github.io/drive-to-1600/
 - Previous version before campaign87: `backup-campaign86.html`, saves under `drive1600-backup86:`. Only `style.css` changed, so it shares the live scripts until the next change pins them.
 - campaign87: laptop screens. Between 1600 and 1899 pixels wide the note above the campaign map has its own line, alerts with buttons (`.todo .invitation`) put them on the right from 1200 pixels up, and the closest-race boxes on election night are less cramped. Check layout changes at 1280 × 720, 1280 × 800 (Steam Deck), 1366 × 768, 1440 × 900, 1536 × 864, 1600 × 900 and 1920 × 1080.
 
+- Previous version before campaign88: `backup-campaign87.html` uses frozen copies of `app.js`, `rivals.js`, `desktop.js` and `style.css` with saves under `drive1600-backup87:`. Earlier backups that shared these live files now use the same copies.
+- campaign88: full-width desktop stats, Campaign Wire changes since the previous turn, new electoral vote calls and a one-point rapport cost for answering a primary rival. The optional `trailOpen`, `trailPrior` and rival `countered` fields start on first use.
+
 To run it, start a server in the repository root, then open http://localhost:8000/drive-to-1600/
 
 ```bash
