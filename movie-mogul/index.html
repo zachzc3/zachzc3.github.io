@@ -864,10 +864,28 @@ function parkPanel(s){
  <button id="tickets">${s.premium?'Switch to family tickets':'Switch to premium tickets'}</button>
  ${(s.parkLevel||0)<3?`<button id="expand" ${cost>s.money?'disabled':''}>Expand midway · ${money(cost)} · +${money(K(18,s))} per ride each season</button>`:'Midway complete'}</details>`
 }
+function tradePress(s){
+ if(!s.films.length)return '';
+ const profits=new Map();
+ for(const f of s.films){
+  const decade=Math.floor(f.year/10)*10;
+  profits.set(decade,(profits.get(decade)||0)+f.gross-f.cost);
+ }
+ const ranked=[...s.films].sort((a,b)=>(b.gross-b.cost)-(a.gross-a.cost));
+ const [year,net]=[...profits].sort((a,b)=>b[1]-a[1])[0];
+ const latest=s.films[s.films.length-1];
+ return `<section style="background:#f9eac7;color:#381522;padding:18px;border-radius:4px;margin:16px 0;font-family:Georgia,serif">
+ <div style="border-block:3px double;text-align:center;letter-spacing:2px;padding:8px">THE STUDIO GAZETTE · ${latest.year}</div>
+ <p style="font-size:1.5em">“${esc(latest.title)}” · ${esc(latest.verdict)}</p>
+ <p>${esc(s.studio)} has released ${s.films.length} pictures. Its strongest decade so far is the ${year}s, with ${money(net)} in box office receipts less production costs.</p>
+ <b>Best return in dollars</b> · ${esc(ranked[0].title)}
+ ${ranked.length>1?'<br><b>Lowest return in dollars</b> · '+esc(ranked.at(-1).title):''}
+ </section>`;
+}
 function catalog(s){
  const mx=Math.max(1,...s.films.flatMap(f=>[f.gross,f.cost]));
  const lot=s.phase==='lot';
- return `<section class="card vault">
+ return `<section class="card vault">${tradePress(s)}
  <p>${s.level} · Popularity ${s.fame} · Reputation ${s.prestige} · Influence ${s.influence}</p>
  <p class="muted">Popularity sells tickets. Reputation helps awards. Influence attracts talent at lower rates.</p>
  <p>${period(s)[1]}</p>
@@ -1803,7 +1821,7 @@ function viewTitle(){
  <h1>Movie Mogul</h1><p style="color:var(--gold);letter-spacing:.24em">DIRECTOR’S CUT • HOLLYWOOD POWER</p>
  <p style="font-size:19px;max-width:34em">It’s 1925, and your family of showpeople is heading to California. Make pictures that catch the trend, race three rival studios for landmark pictures and awards, survive strikes and television, and grow your lot into a theme park by 1988. Then play on to 2030 if you dare.</p>
  <p><label>Difficulty <select id="level"><option>Matinee</option><option selected>Studio</option><option>Mogul</option></select></label></p><p class="muted">Matinee gives you more forgiving sales. On Studio, about one picture in six loses money. Mogul brings tougher rivals and larger risks.</p><label class="muted" for="sname">Name your studio</label>
- <div class="row" style="margin-top:6px"><input type="text" id="sname" maxlength="28" value="Lanternfish Pictures" style="max-width:320px"><button class="go" id="start">Open the gates</button><button id="tutorial">Tutorial</button></div>
+ <div class="row" style="margin-top:6px"><input type="text" id="sname" maxlength="28" value="Lanternfish Pictures" style="max-width:320px"><button class="go" id="start">Open the gates</button><button id="tutorial">Quick start · Make your first movie</button></div>
  <p class="muted" style="margin:8px 0 0">New here? The tutorial walks you through your first picture.</p>
  ${saved?`<p style="margin-top:14px"><button id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p>`:''}
  <div class="card" style="margin-top:20px"><h3 style="color:var(--gold);font-size:20px">How it plays</h3>
@@ -2067,7 +2085,7 @@ function viewEnd(s){
  const r=rankOf(s);const hits=s.films.filter(f=>f.gross>=f.cost*1.6).length;const best=s.films.slice().sort((a,b)=>b.gross-a.gross)[0];
  const w=empire(s).win,mw=myWins(s),title=s.takenBy!=null?'Sold from under you':s.bankrupt?'Closed for business':mw.length?wonTitle(s):r.pos===1&&!w?'Movie Mogul':r.pos===1?'Hollywood Heavyweight':r.pos===2?'Hollywood Heavyweight':r.pos===3?'Respected Studio':'Plucky Independent';
  return header(s)+`<div class="wrap" style="max-width:1100px"><div class="marquee"><div class="muted">${s.takenBy!=null?esc(s.rivals[s.takenBy].name)+' takes over in '+s.year:s.bankrupt?'The gates close in '+s.year:'The curtain falls on '+s.year}</div><h1>${title}</h1><div class="muted">${esc(outcome(s))}</div></div>
- ${historyHTML(s)}
+ ${tradePress(s)}${historyHTML(s)}
  <div class="grid2" style="margin-top:14px"><div class="card"><p>Pictures made: <b>${s.films.length}</b></p><p>Hits: <b>${hits}</b></p><p>Career box office: <b>${money(s.career)}</b></p><p>Money in the bank: <b>${money(s.money)}</b></p><p>Landmarks: <b>${LANDMARKS.filter(l=>lmOwner(s,l)==='you').length}</b> · Trophies: <b>${(s.trophies||[]).length}</b> · Box office crowns: <b>${s.crowns||0}</b> · Ambitions: <b>${Object.values(s.goals||{}).filter(x=>x==='you').length} of ${GOALS.filter(g=>g.era<=era(s)).length}</b></p>${best?`<p>Biggest hit: <b>${esc(best.title)}</b> (${best.year}, ${money(best.gross)})</p>`:''}</div>
  <div class="card"><div class="muted">Final standings${w?' on points':''}</div>${w?`<p class="muted" style="margin:4px 0">Points don’t change who won the game.</p>`:''}${legacyHTML(r.all)}<p class="muted">${s.takenBy!=null||w?'':r.pos===1?'You take the crown!':esc(r.all[0].n)+' takes the crown.'}${s.first?` At the ${END_YEAR} curtain you were #${s.first}${w?' on points':''}.`:''}</p>${!s.bankrupt&&s.takenBy==null&&!s.endless?`<p class="muted">Want more? Modern Hollywood runs to ${MODERN_END}: ${(MODERN_END-END_YEAR)/3} more pictures, three new eras with their own landmarks and ambitions, and a second crown. Prices jump, so bring money.</p>`:''}</div></div>
  <p style="text-align:center;margin:20px 0">${!s.bankrupt&&s.takenBy==null?`<button id="extend">${s.endless?'Keep the cameras rolling':'Continue into modern Hollywood'}</button>`:''}<button class="go" id="again">Start a new studio</button></p>${catalog(s)}</div>`;

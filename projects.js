@@ -8,6 +8,9 @@
     stats.views++;
     if (stats.last !== today) stats.days++;
     stats.last = today;
+    stats.time = Date.now();
+    stats.path = location.pathname;
+    window.addEventListener("pagehide", () => {try {const current=JSON.parse(localStorage.getItem(key)); if(current.time===stats.time){ current.path=location.pathname; current.hash=id==="Nb"?location.hash:"";localStorage.setItem(key,JSON.stringify(current)) }}catch{}});
     localStorage.setItem(key, JSON.stringify(stats));
   } catch {} // Storage may be disabled.
 

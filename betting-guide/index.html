@@ -137,12 +137,14 @@ footer ul{margin:0;padding-left:18px}
 }
 @media(prefers-reduced-motion:no-preference){.row,.hl li button{transition:background .15s}}
 </style>
+<link rel="stylesheet" href="dashboard.css?v=2">
 </head>
-<body>
+<body data-view="Games">
 <header><div class="wrap">
- <div><h1>Betting guide</h1><p>The line, recent form, home field, rest, travel, the forecast and injuries for each game, gathered in one place.</p></div>
+ <h1>Betting Guide</h1>
+ <nav aria-label="Dashboard"><button>Games</button><button>Insights</button><button>Map</button><button>Picks</button></nav>
  <div class="stamp" id="stamp">Loading games…</div>
-</div></header>
+<button id="refresh">Refresh</button><button id="theme" aria-label="Toggle dark mode">◐</button></div></header>
 <div class="bar"><div class="wrap">
  <div class="chips" id="sports" role="group" aria-label="Sport"></div>
  <span class="sep" aria-hidden="true"></span>
@@ -152,6 +154,8 @@ footer ul{margin:0;padding-left:18px}
 </div></div>
 <main><div class="wrap">
  <div id="msg"></div>
+ <div class="tools"><select id="filter" aria-label="Filter games"><option>All games</option><option>Saved</option><option>Outdoors</option><option>Moved lines</option><option>Odds available</option></select>
+ <select id="sort" aria-label="Sort within day"><option>Start time</option><option>Biggest move</option><option>Longest trip</option></select></div>
  <section class="top">
   <div><h2>Where they play</h2><div id="map"></div>
    <div class="key"><span><i style="background:var(--acc)"></i>Outdoors</span><span><i style="background:var(--ink)"></i>Indoors</span><span>Number shows games at that venue. Tap a dot to see them.</span></div></div>
@@ -161,9 +165,9 @@ footer ul{margin:0;padding-left:18px}
  <div id="board"></div>
 </div></main>
 <footer><div class="wrap">
- <div><h2>Where the numbers come from</h2>
+ <div><h2>Sources &amp; limits</h2>
  <ul>
-  <li>Lines, last five, records, injuries and venues come from ESPN's public game feeds. Lines are DraftKings' as ESPN shows them.</li>
+  <li>For research only. Leans are checklists, not win probabilities. Gambling involves risk. Set limits and never chase losses.</li><li>Lines, last five, records, injuries and venues come from ESPN's public game feeds. Lines are DraftKings' as ESPN shows them.</li>
   <li>Forecasts come from the National Weather Service for each outdoor stadium, alongside ESPN's own kickoff weather.</li>
   <li>Travel is the straight-line distance from each team's home stadium or campus, with time zones crossed.</li>
   <li>The ESPN win chance is ESPN's own matchup predictor. The market chance comes from the moneylines with the bookmaker's margin taken out.</li>
@@ -300,22 +304,22 @@ function mapSVG(dots,lines){
  ${dots.map(d=>`<g class="dot ${d.cls}" data-v="${esc(d.key||'')}" tabindex="${d.key?0:-1}" role="${d.key?'button':'img'}" aria-label="${esc(d.title)}"><title>${esc(d.title)}</title><circle cx="${d.x}" cy="${d.y}" r="${d.r}"/>${d.n?`<text x="${d.x}" y="${d.y}">${d.n}</text>`:''}</g>`).join('')}</svg>`}
 
 /* ---------- render ---------- */
-function filtered(){const q=state.q.trim().toLowerCase();return games.filter(g=>(state.sport==='All'||g.sport===state.sport)&&(state.day==='All'||dayKey(start(g))===state.day)&&(!q||[g.away.name,g.home.name,g.away.abbr,g.home.abbr,g.note,g.venue?.city].join(' ').toLowerCase().includes(q)))}
+function filtered(){const q=state.q.trim().toLowerCase();return games.filter(g=>matches(g)&&(state.sport==='All'||g.sport===state.sport)&&(state.day==='All'||dayKey(start(g))===state.day)&&(!q||[g.away.name,g.home.name,g.away.abbr,g.home.abbr,g.note,g.venue?.city].join(' ').toLowerCase().includes(q)))}
 function rowHTML(g){
  const o=g.odds||{},t=tally(g),w=wx(g),N=notes(g);
  const fav=o.homeSpread==null?'–':o.homeSpread<0?`${esc(g.home.abbr)} ${o.homeSpread}`:o.homeSpread>0?`${esc(g.away.abbr)} -${o.homeSpread}`:'Pick';
  const wtxt=w==null?'No forecast yet':w.indoor?'Indoors':`${w.temp!=null?w.temp+'° ':''}${esc(w.text)}`;
  return `<div class="game${state.open===g.id?' open':''}" data-id="${esc(g.id)}">
+ <button class="star" aria-label="Save game" aria-pressed="${stars.has(g.id)}" data-star="${esc(g.id)}">${stars.has(g.id)?'★':'☆'}</button>
  <button class="row" aria-expanded="${state.open===g.id}">
   <div class="time">${tt.format(start(g))}<small>${esc(g.tv||'')}</small></div>
   <div class="teams">${g.note?`<div class="note">${esc(g.note)}</div>`:''}
    <div class="tm">${badge(g,g.away)}<span>${esc(g.away.name)}</span><em>${esc(g.away.record||'')}</em></div>
    <div class="tm">${badge(g,g.home)}<span>@ ${esc(g.home.name)}</span><em>${esc(g.home.record||'')}</em></div>
    <div class="sport">${state.sport==='All'?esc(SPORTS[g.sport]||g.sport)+' · ':''}${esc(g.venue?.city||'')}${g.venue?.state?', '+esc(g.venue.state):''}</div></div>
-  <div class="cell c-line">${fav}<small>${o.openHomeSpread!=null&&o.openHomeSpread!==o.homeSpread?'Opened '+esc(openFav(g)):'Spread'}</small></div>
-  <div class="cell c-tot">${o.total??'–'}<small>${o.openTotal!=null&&o.openTotal!==o.total?'Opened '+o.openTotal:'Total'}</small></div>
+  ${prices(g)}
   <div class="cell c-wx">${wtxt}${N.slice(0,2).map(n=>`<small class="hot">${esc(n.t)} · ${esc(n.big)}</small>`).join('')}</div>
-  <div class="lean${t.lean?' on':''}">${t.lean?`Leans ${esc(t.lean.abbr)} ${signed(t.lean.line)}`:'No clear lean'}${t.tot?` · ${t.tot}`:''}</div>
+  <div class="lean${t.lean?' on':''}">${t.lean?`Leans ${esc(t.lean.abbr)} ${signed(t.lean.line)}`:live&&!g.full?'View matchup ›':'No clear lean'}${t.tot?` · ${t.tot}`:''}</div>
  </button>
  <div class="detail">${state.open===g.id?detailHTML(g,t):''}</div></div>`}
 
@@ -367,7 +371,7 @@ function detailHTML(g,t){
  const tl=`<div class="box"><h3>Factor tally</h3><ul class="tally">${t.F.map(f=>`<li><span>${esc(f.k)}<br><span class="sub">${esc(f.why)}</span></span><b>${f.side?esc(g[f.side].abbr):'Even'}</b></li>`).join('')}</ul>
   <div class="verdict">${t.lean?`Leans ${esc(t.lean.abbr)} ${signed(t.lean.line)}`:'No clear side'}</div><p class="sub">${esc(A.abbr)} ${t.v.away}, ${esc(H.abbr)} ${t.v.home}, even ${t.F.length-t.v.away-t.v.home}.</p>
   ${t.T.length?`<ul class="tally" style="margin-top:12px">${t.T.map(f=>`<li><span>${esc(f.k)}<br><span class="sub">${esc(f.why)}</span></span><b>${f.side?f.side[0].toUpperCase()+f.side.slice(1):'Even'}</b></li>`).join('')}</ul><div class="verdict">${t.tot?t.tot+' '+(o.total??''):'No lean on the total'}</div>`:''}</div>`;
- return `${head}<div class="grid">${line}${moveBox(g)}${tl}${pickBox(g)}${histBox(g)}${h2hBox(g)}${formB}${place}${wbox}${inj}</div>`;
+ return `${head}<div class="grid">${compare(g)}${moveBox(g)}${line}${tl}${pickBox(g)}${histBox(g)}${h2hBox(g)}${formB}${place}${wbox}${inj}</div>`;
 }
 function probBars(g){
  const m=market(g),e=g.home.winProb;const bar=(h,l)=>`<p class="plab">${l}</p><div class="pbar"><div style="width:${(100-h*100).toFixed(1)}%;background:${hex(g.away.color)||'#555'}">${esc(g.away.abbr)} ${pct(1-h)}</div><div style="width:${(h*100).toFixed(1)}%;background:${hex(g.home.color)||'#999'};justify-content:flex-end">${esc(g.home.abbr)} ${pct(h)}</div></div>`;
@@ -379,7 +383,7 @@ function render(){
  const pool=games.filter(g=>state.sport==='All'||g.sport===state.sport);
  const days=[...new Set(pool.slice().sort((a,b)=>start(a)-start(b)).map(g=>dayKey(start(g))))];
  if(state.day!=='All'&&!days.includes(state.day))state.day='All';
- $('days').innerHTML=['All',...days].map(k=>{const g=pool.find(x=>dayKey(start(x))===k);return `<button class="chip" aria-pressed="${state.day===k}" data-d="${k}">${k==='All'?'All days':tz.format(start(g))}</button>`}).join('');
+ $('days').innerHTML=['All',...days].map(k=>{const g=pool.find(x=>dayKey(start(x))===k);return `<button class="chip" aria-pressed="${state.day===k}" data-d="${k}">${k==='All'?'All days':k===dayKey(new Date())?'Today':k===dayKey(new Date(new Date().setHours(36)))?'Tomorrow':tz.format(start(g))}</button>`}).join('');
  const base=filtered();
  $('vchip').innerHTML=state.venue?`<button class="chip x" data-clear="1" aria-label="Show all venues">At ${esc(state.venue)} ✕</button>`:'';
  const byV={};base.forEach(g=>{const v=venueOf(g);if(v&&v[4])(byV[g.venue?.name||g.home.name]??={v,gs:[],indoor:g.venue?.indoor}).gs.push(g)});
@@ -388,13 +392,17 @@ function render(){
  $('hl').innerHTML=hl.map(n=>`<li><button data-go="${esc(n.g.id)}"><b>${esc(n.big)}</b><span>${esc(n.t)}<small>${esc(n.g.away.abbr)} at ${esc(n.g.home.abbr)} · ${esc(n.s||'')}</small></span></button></li>`).join('')||'<li class="sub">Nothing stands out in these games.</li>';
  const list=base.filter(g=>!state.venue||g.venue?.name===state.venue).sort((a,b)=>start(a)-start(b));
  if(!list.length){$('board').innerHTML='<p class="empty">No games match.</p>';return}
+ if($('sort').selectedIndex){
+ const score=$('sort').selectedIndex===1?movement:g=>trip(g,'away')?.mi??-1;
+ list.sort((a,b)=>dayKey(start(a))===dayKey(start(b))?score(b)-score(a):start(a)-start(b));
+ }
  const by={};list.forEach(g=>(by[dayKey(start(g))]??=[]).push(g));
  $('board').innerHTML=Object.values(by).map(gs=>`<h2 class="day">${tz.format(start(gs[0]))}<small>${gs.length} game${gs.length>1?'s':''}</small></h2>${gs.map(rowHTML).join('')}`).join('');
  wireLogos($('board'));
 }
 async function openGame(id,scroll){
  state.open=state.open===id&&!scroll?null:id;const g=games.find(x=>x.id===id);
- if(state.open&&live&&g&&!g.full){try{await loadSummary(g)}catch(x){}}
+ if(state.open&&live&&g&&!g.full){render();try{await loadSummary(g)}catch(x){}}
  if(state.open&&live&&g)loadHistory(g);
  if(scroll&&g&&state.venue&&g.venue?.name!==state.venue)state.venue=null;
  render();const n=document.querySelector(`.game[data-id="${CSS.escape(id)}"]`);if(n&&state.open){n.querySelector('.row').focus({preventScroll:!scroll});if(scroll)n.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}}
@@ -402,8 +410,8 @@ $('sports').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if
 $('days').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;state.day=b.dataset.d;state.venue=null;render()});
 $('vchip').addEventListener('click',()=>{state.venue=null;render()});
 $('q').addEventListener('input',e=>{state.q=e.target.value;render()});
-$('hl').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)openGame(b.dataset.go,true)});
-const pickVenue=e=>{const d=e.target.closest('.dot[data-v]');if(!d||!d.dataset.v)return;state.venue=state.venue===d.dataset.v?null:d.dataset.v;render();if(state.venue)$('board').scrollIntoView({block:'start',behavior:'smooth'})};
+$('hl').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){view('Games');openGame(b.dataset.go,true)}});
+const pickVenue=e=>{const d=e.target.closest('.dot[data-v]');if(!d||!d.dataset.v)return;state.venue=state.venue===d.dataset.v?null:d.dataset.v;view('Games');render();if(state.venue)$('board').scrollIntoView({block:'start',behavior:'smooth'})};
 $('map').addEventListener('click',pickVenue);
 $('map').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pickVenue(e)}});
 $('board').addEventListener('click',e=>{const pb=e.target.closest('[data-pick]');if(pb){const g=games.find(x=>x.id===pb.closest('.game').dataset.id);if(g)togglePick(g,pb.dataset.pick);return}const r=e.target.closest('.row');if(r)openGame(r.parentElement.dataset.id,false)});
@@ -499,8 +507,8 @@ function histBox(g){
   const last=h.L.filter(r=>r.ats).slice(-10);
   return `<div class="tline"><span>${esc(t.name)}</span><span>${esc(h.ats)} ATS</span></div>
   <div class="ats" aria-label="Last ${last.length} results against the spread">${last.map(r=>`<i class="${r.ats}" title="${esc(r.atVs+' '+r.opp+' '+r.me+'-'+r.op+', line '+signed(r.line))}">${r.ats}</i>`).join('')}</div>
-  <table><tr><td>Over/under</td><td class="n">${esc(h.ou)}</td></tr><tr><td>As favorite</td><td class="n">${esc(h.fav)}</td></tr><tr><td>As underdog</td><td class="n">${esc(h.dog)}</td></tr></table>`};
- return `<div class="box"><h3>Against the spread<small>this season, W-L-push</small></h3>${one(g.away)}${one(g.home)}<p class="sub">Graded from ESPN's closing lines for each finished game.</p></div>`}
+  <table><tr><td>Over/under</td><td class="n">${esc(h.ou)}</td></tr><tr><td>As favorite</td><td class="n">${esc(h.fav)}</td></tr><tr><td>As underdog</td><td class="n">${esc(h.dog)}</td></tr></table>${backtest(t)}`};
+ return `<div class="box"><h3>Against the spread<small>up to 20 recent games, W-L-push</small></h3>${one(g.away)}${one(g.home)}<p class="sub">Graded from ESPN's closing lines for each finished game.</p></div>`}
 function h2hBox(g){
  if(!live)return '';
  if(g.histState!=='done')return `<div class="box"><h3>Head to head</h3><p class="sub">Looking up recent meetings…</p></div>`;
@@ -534,20 +542,23 @@ function renderPicks(){
  $('pkrec').textContent=`${w}-${l}${pu?'-'+pu:''}`;
  $('pksub').textContent=picks.length?`${u>=0?'+':''}${u.toFixed(2)} units at the prices you logged · ${picks.length-done.length} still to play`:'Log a lean from any game and your record builds here. Saved in this browser only.';
  const S=picks.slice().sort((a,b)=>a.start<b.start?1:-1);
- $('pkbody').innerHTML=`<ul class="pk">${S.map(p=>`<li><span>${esc(pickDesc(p))}<small>${esc(p.away)} at ${esc(p.home)} · ${esc(md(p.start))} · ${esc(p.sport)}</small></span><span class="res ${p.result||''}">${p.result==='W'?'Won':p.result==='L'?'Lost':p.result==='P'?'Push':'Pending'}</span><button class="x" data-del="${esc(p.id+'|'+p.kind)}" aria-label="Remove pick">✕</button></li>`).join('')||'<li><span class="sub">No picks yet. Open a game and use Log a pick.</span></li>'}</ul>
+ $('pkbody').innerHTML=stats(done)+`<ul class="pk">${S.map(p=>`<li><span>${esc(pickDesc(p))}<small>${esc(p.away)} at ${esc(p.home)} · ${esc(md(p.start))} · ${esc(p.sport)}</small></span><span class="res ${p.result||''}">${p.result==='W'?'Won':p.result==='L'?'Lost':p.result==='P'?'Push':'Pending'}</span><button class="x" data-del="${esc(p.id+'|'+p.kind)}" aria-label="Remove pick">✕</button></li>`).join('')||'<li><span class="sub">No picks yet. Open a game and use Log a pick.</span></li>'}</ul>
  <div class="btns" style="margin-bottom:14px"><button class="btn sm" id="pkcopy">Copy my picks</button><button class="btn sm" id="pkimp">Paste picks from another device</button></div><div id="pkio"></div>`}
 async function gradePicks(){
  const due=picks.filter(p=>!p.result&&new Date(p.start)<Date.now()-2.5*36e5);if(!due.length)return;
  await pool(due,4,async p=>{const r=await fetch(`${API}${PATH[p.sport]}/summary?event=${p.id}`);if(!r.ok)return;const s=await r.json();const c=s.header?.competitions?.[0];if(!c?.status?.type?.completed)return;
   const T=k=>scoreOf((c.competitors||[]).find(x=>x.homeAway===k));const as=T('away'),hs=T('home');if(as==null||hs==null)return;
   let m;if(p.kind==='away')m=as-hs+p.line;else if(p.kind==='home')m=hs-as+p.line;else if(p.kind==='over')m=as+hs-p.line;else if(p.kind==='under')m=p.line-as-hs;else if(p.kind==='awayML')m=as-hs;else m=hs-as;
+  const o=lineOdds(s.pickcenter?.[0])||lineOdds(c.odds?.[0]);
+  if(o?.homeSpread!=null&&['away','home'].includes(p.kind))p.clv=p.line-(p.kind==='home'?o.homeSpread:-o.homeSpread);
+  if(o?.total!=null&&['over','under'].includes(p.kind))p.clv=(o.total-p.line)*(p.kind==='over'?1:-1);
   p.result=m>0?'W':m<0?'L':'P';p.final=`${as}-${hs}`});
  savePicks();renderPicks()}
 $('pkbody').addEventListener('click',async e=>{
  const d=e.target.closest('[data-del]');if(d){const [id,k]=d.dataset.del.split('|');picks=picks.filter(p=>!(p.id===id&&p.kind===k));savePicks();renderPicks();const g=games.find(x=>x.id===id);if(g)redrawDetail(g);return}
  if(e.target.id==='pkcopy'){try{await navigator.clipboard.writeText(JSON.stringify(picks));e.target.textContent='Copied'}catch(x){$('pkio').innerHTML=`<textarea readonly aria-label="Your picks">${esc(JSON.stringify(picks))}</textarea>`}}
  if(e.target.id==='pkimp'){$('pkio').innerHTML=`<textarea id="pkin" aria-label="Paste picks"></textarea><button class="btn sm" id="pkgo">Add these picks</button>`}
- if(e.target.id==='pkgo'){try{const add=JSON.parse($('pkin').value);if(Array.isArray(add)){for(const p of add)if(p&&p.id&&p.kind&&!picks.some(q=>q.id===p.id&&q.kind===p.kind))picks.push(p);savePicks();renderPicks()}}catch(x){$('pkio').insertAdjacentHTML('beforeend','<p class="sub">That text did not look like a list of picks.</p>')}}});
+ if(e.target.id==='pkgo'){try{const add=JSON.parse($('pkin').value);if(Array.isArray(add)){for(const p of add)if(p&&/^\d+$/.test(p.id)&&Object.hasOwn(SPORTS,p.sport)&&['home','away','homeML','awayML','over','under'].includes(p.kind)&&[null,undefined,'W','L','P'].includes(p.result)&&!picks.some(q=>q.id===p.id&&q.kind===p.kind))picks.push(p);savePicks();renderPicks()}}catch(x){$('pkio').insertAdjacentHTML('beforeend','<p class="sub">That text did not look like a list of picks.</p>')}}});
 
 /* ---------- live data (works when the page is on a normal website) ---------- */
 const API='https://site.api.espn.com/apis/site/v2/sports/';
@@ -591,7 +602,10 @@ async function loadSummary(g){
 async function loadLive(){
  const now=new Date(),jobs=[];
  for(const sp of Object.keys(PATH)){const n=sp==='NFL'||sp==='CFB'?7:3;for(let i=(sp==='NFL'||sp==='CFB'?0:-1);i<n;i++){const d=new Date(now);d.setDate(d.getDate()+i);jobs.push([sp,`${API}${PATH[sp]}/scoreboard?dates=${ymd(d)}&limit=300${QS[sp]||''}`])}}
- const res=await Promise.allSettled(jobs.map(([sp,u])=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>[sp,j])));
+ $('msg').textContent='';
+ jobs.sort((a,b)=>Number(b[1].includes(ymd(now)))-Number(a[1].includes(ymd(now))));
+ const res=await Promise.allSettled(jobs.map(([sp,u])=>fetch(u,{signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>[sp,j])));
+ missing=[...new Set(jobs.filter((_,i)=>res[i].status==='rejected').map(j=>j[0]))];
  const ok=res.filter(r=>r.status==='fulfilled');if(!ok.length)throw new Error('blocked');
  const seen=new Set(),out=[],played={};for(const r of ok){const[sp,j]=r.value;for(const e of j.events||[]){if(seen.has(e.id))continue;seen.add(e.id);
   for(const k of e.competitions?.[0]?.competitors||[])(played[sp+':'+(k.id??k.team?.id)]??=[]).push(new Date(e.date));
@@ -601,14 +615,105 @@ async function loadLive(){
 
 async function boot(){
  try{P=await (await fetch('places.json')).json()}catch(e){}
- try{games=await loadLive();live=true;$('stamp').innerHTML=`<b>Live from ESPN</b>Updated ${tt.format(new Date())} · details load when you open a game`}
- catch(e){try{const d=await (await fetch('games.json')).json();const now=Date.now();games=location.hostname.endsWith('github.io')?d.games.filter(g=>start(g)>now):d.games;live=false;
+ try{games=await loadLive();live=true;checked=Date.now();
+ if(missing.length)$('msg').textContent='Some dates unavailable · '+missing.join(', ');
+ $('stamp').innerHTML=`<b>ESPN · checked</b> ${tt.format(new Date())}`}
+ catch(e){try{const d=await (await fetch('games.json')).json();const now=Date.now();games=location.hostname.endsWith('github.io')?d.games.filter(g=>start(g)>now):d.games;live=false;checked=0;
   $('stamp').innerHTML=`<b>Gathered ${esc(d.asOf)}</b>Snapshot · ${games.length} games`;
   $('msg').innerHTML=location.hostname.endsWith('github.io')?`<p class="notice">Live lines from ESPN couldn't load just now, so this shows the last saved games that haven't started. Try a refresh in a minute.</p>`:`<p class="notice">This copy shows a snapshot, and some lines may be a day or two old. Team logos and live lines load when the page runs on a normal website.</p>`}
   catch(x){$('stamp').textContent='Could not load games';$('board').innerHTML='<p class="empty">No game data could be loaded.</p>';return}}
- await loadHist();if(live)recordLocal();
+ if(live)recordLocal();
+ if(live&&state.open){const g=games.find(x=>x.id===state.open);if(g){loadSummary(g).then(()=>{loadHistory(g);redrawDetail(g)}).catch(()=>{})}else state.open=null}
+ loadHist().then(()=>{const g=games.find(x=>x.id===state.open);if(g)redrawDetail(g)});
  render();renderPicks();gradePicks().catch(()=>{})}
-boot();
+const nav=document.querySelector('nav');
+function view(name){
+ document.body.dataset.view=name;
+ for(const b of nav.children)b.setAttribute('aria-pressed',b.textContent===name);
+ $('picks').open=name==='Picks';
+}
+nav.onclick=e=>{if(e.target.matches('button')){view(e.target.textContent);window.scrollTo(0,0)}};
+view('Games');
+const root=document.documentElement;
+try{root.dataset.theme=localStorage.bgTheme||''}catch{}
+$('theme').onclick=()=>{
+ root.dataset.theme=getComputedStyle(root).colorScheme==='dark'||(!root.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches)?'light':'dark';
+ try{localStorage.bgTheme=root.dataset.theme}catch{}
+};
+let stars=new Set();
+try{stars=new Set(JSON.parse(localStorage.bgStars||'[]'))}catch{}
+const teamKey=(g,s)=>g.sport+'-'+(g[s].id||g[s].abbr);
+const saved=g=>stars.has(g.id)||['away','home'].some(s=>stars.has(teamKey(g,s)));
+const movement=g=>g.odds?.homeSpread!=null&&g.odds.openHomeSpread!=null?Math.abs(g.odds.homeSpread-g.odds.openHomeSpread):-1;
+function matches(g){
+ switch($('filter').value){
+ case 'Saved':return saved(g);
+ case 'Outdoors':return g.venue?.indoor===false;
+ case 'Moved lines':return movement(g)>0;
+ case 'Odds available':return g.odds?.homeSpread!=null;
+ default:return true;
+ }}
+$('filter').onchange=$('sort').onchange=render;
+$('board').addEventListener('click',e=>{
+ const b=e.target.closest('[data-star]');if(!b)return;
+ const k=b.dataset.star;
+ if(stars.has(k))stars.delete(k);else stars.add(k);
+ try{localStorage.bgStars=JSON.stringify([...stars])}catch{}
+ render();
+});
+function prices(g){
+ const o=g.odds||{},fmt=v=>v==null?'—':signed(v);
+ return '<div class="prices"><small>Spread</small><small>Moneyline</small><small>Total</small>'+
+ ['away','home'].map(s=>`<b>${fmt(sideLine(g,s))}</b><b>${fmt(o[s+'ML'])}</b><b>${o.total==null?'—':(s==='away'?'O ':'U ')+o.total}</b>`).join('')+'</div>';
+}
+function compare(g){
+ const sides=['away','home'];
+ const row=(label,fn)=>'<tr><td>'+label+'</td>'+sides.map(s=>'<td class="n">'+esc(fn(g[s],s)??'—')+'</td>').join('')+'</tr>';
+ return '<div class="box"><h3>Matchup</h3><table><tr><td>Follow team</td>'+sides.map(s=>{
+ const k=teamKey(g,s);
+ return `<td class="n"><button class="btn sm" data-star="${esc(k)}" aria-pressed="${stars.has(k)}">${stars.has(k)?'★':'☆'} ${esc(g[s].abbr)}</button></td>`;
+ }).join('')+'</tr>'+row('Last five',t=>t.last5?.length?form(t).w+'–'+form(t).l:null)+row('Avg scored',t=>form(t).pf?.toFixed(1))+row('Avg allowed',t=>form(t).pa?.toFixed(1))+row('Days since game',t=>rest(t,g))+row('Travel (mi)',(_,s)=>trip(g,s)?.mi?.toFixed(0))+row('Injury listings',t=>t.injuries?.length||null)+'</table></div>';
+}
+function backtest(t){
+ const rows=t.hist.L.map((r,i)=>({...r,previous:t.hist.L[i-1]?.res})).filter(r=>r.ats);
+ return '<p class="sub">Backtest · last '+t.hist.L.length+' games, one unit per qualifying spread at assumed −110</p><table>'+[['After win',r=>r.previous==='W'],['After loss',r=>r.previous==='L'],['Home',r=>r.isH],['Away',r=>!r.isH],['Favorite',r=>r.line<0],['Underdog',r=>r.line>0]].map(([name,test])=>{
+ const a=rec3(rows.filter(test),'ats','W','L');
+ return '<tr><td>'+name+'</td><td>'+a.s+'</td><td class="n">'+(a.n?(a.w/1.1-a.l).toFixed(2)+' u':'—')+'</td></tr>';
+ }).join('')+'</table>';
+}
+function stats(done){
+ if(!done.length)return '';
+ let sum=0;
+ const values=[0,...done.slice().sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)).map(p=>sum+=units(p))];
+ const lo=Math.min(...values),span=Math.max(...values)-lo||1;
+ const points=values.map((v,i)=>400*i/done.length+','+(80-75*(v-lo)/span)).join(' ');
+ function breakdown(key){
+ const groups=Object.create(null);
+ for(const p of done)(groups[key(p)]??=[]).push(p);
+ return Object.entries(groups).map(([k,a])=>{
+ const u=a.reduce((n,p)=>n+units(p),0);
+ return `<tr><td>${esc(k)}</td><td>${rec3(a,'result','W','L').s}</td><td>${u.toFixed(2)}</td><td>${(100*u/a.length).toFixed(1)}%</td></tr>`;
+ }).join('');
+ }
+ const clv=done.filter(p=>Number.isFinite(p.clv));
+ return `<section id="stats"><h3>Cumulative units · ${sum.toFixed(2)} u</h3>
+ <svg viewBox="0 0 400 85" preserveAspectRatio="none" role="img" aria-label="Cumulative units by game date"><polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+ <table><tr><th>Group</th><th>W-L-P</th><th>Units</th><th>ROI</th></tr>${breakdown(()=>'Overall')}${breakdown(p=>p.sport)}${breakdown(p=>String(p.kind).endsWith('ML')?'Moneyline':['over','under'].includes(p.kind)?'Total':'Spread')}</table>
+ <p class="sub">One unit risked per pick. Average advantage vs. ESPN final spread or total · ${clv.length?(clv.reduce((n,p)=>n+p.clv,0)/clv.length).toFixed(2)+' points across '+clv.length+' picks':'No comparable lines yet'}</p></section>`;
+}
+let missing=[],busy=false,checked=0;
+async function refresh(){
+ if(busy)return;
+ busy=true;$('refresh').disabled=true;
+ try{await boot()}finally{busy=false;$('refresh').disabled=false}
+}
+$('refresh').onclick=refresh;
+setInterval(()=>{
+ if(checked&&Date.now()-checked>600000)$('stamp').textContent='Stale data · refresh needed';
+ if(!document.hidden&&(!state.open||document.body.dataset.view!=='Games')&&!$('pkin'))refresh();
+},300000);
+refresh();
+
 }
 </script>
 <script defer src="/projects.js" data-project="Bg"></script>
