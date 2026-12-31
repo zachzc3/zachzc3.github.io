@@ -50,7 +50,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `launchday.js`: where, when and how you announce
 - `rivals.js`: rivals’ plans, attacks and answers, by difficulty
 - `coalition.js`, `coalition-data.js`: voter coalitions, with county and state figures from public sources
-- `midterm-data.js`: 2026 runners-up and margins for every Senate, governor and House race
+- `midterm-data.js`: real 2026 margins for every Senate, governor and House race, with made-up runners-up
 - `season.js`: party rules, difficulty levels, rivals, midterms and the election desk
 - `data.js`, `officials.js`, `snapshot.js`: data the game loads
 

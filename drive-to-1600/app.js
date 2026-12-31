@@ -1071,7 +1071,7 @@ function guide() {
     `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win ${fmt(majority())} delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
 <h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
 <p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains ${Math.round((1 - adRepeat()) * 100)}% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire. End a turn without using any and you lose ${quietRules.momentum} momentum and ${Math.round((1 - quietRules.donors) * 100)}% of that turn’s donations, unless you debated.</p>
-<h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 results or simulate a different night. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
+<h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 margins or simulate a different night. Every candidate is fictional. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
 <h3>Read the national mood</h3><p>The president’s approval helps or hurts your party in November, and changes every turn. Choose how close to stand to the president from the National mood bar. When voters have turned against you, ads and rallies gain less.</p>
 <h3>Watch your rivals</h3><p>Open Rival watch from the Coalition menu to see where rivals are heading, with each one’s strength and weakness. The front-runner gets attacked, and you can spend 1 action to answer. On most levels, rivals also spend against you where you gain the most. Difficulty sets how sharp they are.</p>
@@ -3484,7 +3484,7 @@ function officials(i = stateIndex) {
     "Elected officials · " + s.name,
     `<select style="width:100%" onchange="officials(+this.value)">${join(states.map((st, j) => '<option value="' + j + '" ' + (j === i ? "selected" : "") + ">" + st.name + "</option>"))}</select>
  <p><b>${s.name}:</b> ${list.length} officials · ${endorsed} endorsed · ${contacted} in talks${locked ? " · Primary settled" : ""}</p>
- <p>${g.realStart ? 'Starting snapshot from the <a href="https://en.wikipedia.org/wiki/120th_United_States_Congress">incoming 120th Congress</a>, <a href="https://en.wikipedia.org/wiki/2026_United_States_gubernatorial_elections">2026 elections</a> and <a href="https://en.wikipedia.org/wiki/List_of_current_United_States_governors">governors list</a>. December 2026 sources, with later changes simulated.' : "Fictional officeholders generated for this world."} All endorsements, subsequent races and votes are simulated. Tennessee’s vacant Senate seat and Kelly Morrison’s old House seat in Minnesota use fictional successors.</p>
+ <p>Every officeholder is fictional. ${g.realStart ? "Parties and seats start from the real 2026 results, with later changes simulated." : "This world’s officials are generated for it."} All endorsements, races and votes from here are simulated.</p>
  <p>${g.ap} actions left · All negotiations and requests are fictional. Meet once to open talks. Build trust for unconditional support or offer a commitment. Cross-party talks take longer.</p>
  ${button("Review promises", "dealBook()")}
  ${join(
@@ -3546,8 +3546,8 @@ const senateClass = (code, j) =>
   [1, 2, 3].filter((k) => senateClasses[k - 1].includes(code))[j - 1];
 function senateUp(code, j, year, name) {
   const k = senateClass(code, j);
-  // Tennessee fills the last two years of Marsha Blackburn's term in 2028.
-  if (g.realStart && year === 2028 && code === "TN" && k === 1 && !(name === "Marsha Blackburn" && g.midterm && g.offices[codes.indexOf("TN")][0].name !== name)) return true;
+  // Tennessee's new governor was a senator, so 2028 fills the last two years of that term.
+  if (g.realStart && year === 2028 && code === "TN" && k === 1 && !(name === risingSenator("TN")[1] && g.midterm && g.offices[codes.indexOf("TN")][0].name !== name)) return true;
   return k === { 0: 3, 2: 1, 4: 2 }[year % 6];
 }
 // Last November that Congress was elected. Saves from before this field work it out from the campaign.
@@ -3569,7 +3569,7 @@ function governorUp(code, year) {
   if (code === "NH" || code === "VT") return year % 2 === 0;
   return year % 4 === 2 ? ![0, 1, 3].some(listed) : listed(year % 4);
 }
-// Real governors who are term-limited or retiring at their next election, as of December 2026.
+// States whose governors are term-limited or retiring at their next election, as of December 2026.
 const openSeats = { 2027: "KY MS", 2028: "MT UT", 2030: "AZ AR HI MD NE OR PA" };
 // Virginia never allows two terms in a row.
 const openSeat = (code, year) =>
@@ -3577,8 +3577,8 @@ const openSeat = (code, year) =>
 function seatUp(x, j, year) {
   if (x.role.startsWith("House")) return year % 2 === 0;
   if (x.role !== "Senator") return governorUp(x.code, year);
-  // Kelly Morrison's appointment to Amy Klobuchar's seat lasts until a November 2027 election.
-  if (year % 2) return g.realStart && year === 2027 && x.code === "MN" && senateClass("MN", j) === 1 && x.name !== "Amy Klobuchar" && !x.you;
+  // Minnesota's new governor was a senator too. The appointed replacement serves until a November 2027 election.
+  if (year % 2) return g.realStart && year === 2027 && x.code === "MN" && senateClass("MN", j) === 1 && x.name !== risingSenator("MN")[1] && !x.you;
   return senateUp(x.code, j, year, x.name);
 }
 // Last odd year whose elections were held. Saves from before this field work it out.

@@ -47,7 +47,7 @@ function callHour(code, margin) {
 }
 const pickTime = (row) => ({ ...row, at: callHour(row.code, row.margin) });
 
-// Real candidates and margins, moved by `shift` points toward Democrats plus luck in each race.
+// Real margins with made-up candidates, moved by `shift` points toward Democrats plus luck in each race.
 function runKnownMidterm(shift, luck) {
   const races = [];
   function decide(i, j, loser, loserParty, margin, held, lines = 0) {
@@ -77,8 +77,12 @@ function runKnownMidterm(shift, luck) {
   return races;
 }
 // Two senators left their seats after winning governor. If they didn't win, they are still senators.
+// The row in officials.js for the senator who ran for governor.
+const risingSenator = (code) => incoming[states[codes.indexOf(code)].name][0];
 function returnSenators() {
-  [["MN", "Amy Klobuchar", "D"], ["TN", "Marsha Blackburn", "R"]].forEach(([code, name, party]) => {
+  // In Minnesota and Tennessee a sitting senator won the governor's race.
+  ["MN", "TN"].forEach((code) => {
+    const [, name, party] = risingSenator(code);
     const list = g.offices[codes.indexOf(code)];
     if (list[0].name !== name && !list[1].you) Object.assign(list[1], { name, party });
   });
@@ -219,7 +223,7 @@ function midtermNight() {
     const range = (low, high) => (g.mood ? `<small>President’s starting approval ${low}% to ${high}%</small>` : "");
     $("main").innerHTML = `<section class="midterm midtermSetup"><div class=hero><div class=label>${g.realStart ? "November 3" : "November"}, ${year} · Two years before your election</div><h1>The ${year} midterms</h1></div>${houseMapPanel()}${ownRacePanel()}<article class=pad><h2>How should the night go?</h2><p>The winners become the Congress and governors you campaign alongside. ${party ? `The night also sets the ${party} president’s approval, which helps or hurts you in November ${g.year}.` : ""}</p><div class=stances>${
       g.realStart
-        ? button(`<b>Use the real results</b><span>${g.houseMap ? "Real Senate and governor results. House candidates keep their 2026 votes, moved by how their district changed." : "Watch what actually happened in every Senate, governor and House race."}</span>${range(34, 46)}`, "playMidterm(true)") +
+        ? button(`<b>Use the real margins</b><span>${g.houseMap ? "Real Senate and governor margins. House races keep their 2026 votes, moved by how their district changed. Candidates are fictional." : "The real margin in every Senate, governor and House race, with fictional candidates."}</span>${range(34, 46)}`, "playMidterm(true)") +
           button("<b>Simulate a different night</b><span>The same candidates run in a new national climate. Close races can go either way.</span>" + range(33, 55), "playMidterm(false)")
         : button("<b>Start election night</b><span>Every race is simulated from this world’s voters.</span>" + range(33, 55), "playMidterm(false)")
     }</div></article></section>`;
@@ -231,7 +235,7 @@ function midtermNight() {
       .filter((r) => r.kind !== "H" || (r.margin != null && Math.abs(r.margin) < 3))
       .sort((a, b) => b.at - a.at || Number(isFlip(b) || 0) - Number(isFlip(a) || 0) || Math.abs(a.margin) - Math.abs(b.margin));
   const focused = document.activeElement?.id;
-  $("main").innerHTML = `<section class="midterm midtermLive"><div class="hero row"><div><div class=label>${year} midterms · ${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : m.races.some((r) => r.you) ? "Real results, except your race" : "Real results") : "Simulated results"} · Simulated call times</div><h1>${finished ? "The results are in" : midtermClock(m.hour)}</h1></div><div class=tools>${
+  $("main").innerHTML = `<section class="midterm midtermLive"><div class="hero row"><div><div class=label>${year} midterms · ${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : m.races.some((r) => r.you) ? "Real margins, except your race" : "Real margins") : "Simulated results"} · Fictional candidates · Simulated call times</div><h1>${finished ? "The results are in" : midtermClock(m.hour)}</h1></div><div class=tools>${
     finished
       ? `<button class=gold onclick="finishMidterm()">Start your ${g.year} campaign →</button>`
       : `<button id=midtermPlay onpointerdown="toggleMidterm()" onclick="if(event.detail===0)toggleMidterm()">${timer ? "Pause" : "Play"}</button><button id=midtermSkip onpointerdown="finishMidtermCount()" onclick="if(event.detail===0)finishMidtermCount()">Skip to results</button>`
@@ -266,7 +270,7 @@ function finishMidterm() {
   m.hour = midtermEnd;
   pause();
   const headline = midtermHeadline();
-  g.history.push(`${midtermYear()} · Midterms (${m.real ? (g.houseMap ? "real votes" : "real results") : "simulated"}${g.houseMap ? ", House on " + houseMaps[g.houseMap][0].toLowerCase().replace(/democratic|republican/, (x) => x[0].toUpperCase() + x.slice(1)) : ""}) · ${headline}`);
+  g.history.push(`${midtermYear()} · Midterms (${m.real ? (g.houseMap ? "real votes" : "real margins") : "simulated"}${g.houseMap ? ", House on " + houseMaps[g.houseMap][0].toLowerCase().replace(/democratic|republican/, (x) => x[0].toUpperCase() + x.slice(1)) : ""}) · ${headline}`);
   g.clips.unshift(["Nov " + midtermYear(), "Midterm results", headline]);
   // Keep the statewide races for the archive and drop 435 House rows from the save.
   m.totals = Object.fromEntries(["S", "H", "G"].map((k) => [k, { seats: chamber(k).seats, gain: chamber(k).gain }]));
@@ -285,7 +289,7 @@ function midtermArchive() {
   if (!m?.done) return;
   modal(
     `${m.year} midterms`,
-    `<div class=invitation><small>${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : "Real results") : "Simulated results"}</small><h2>${m.headline}</h2><p>Governors: ${m.totals.G.seats[0]} Democratic, ${m.totals.G.seats[1]} Republican</p>${houseMapChosen() != null ? `<p>House map: ${houseMaps[g.houseMap][0]}</p>` : ""}</div><h3>Senate and governor races</h3><ul class=calls>${m.races.map(raceRow).join("")}</ul>`,
+    `<div class=invitation><small>${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : "Real margins") : "Simulated results"} · Fictional candidates</small><h2>${m.headline}</h2><p>Governors: ${m.totals.G.seats[0]} Democratic, ${m.totals.G.seats[1]} Republican</p>${houseMapChosen() != null ? `<p>House map: ${houseMaps[g.houseMap][0]}</p>` : ""}</div><h3>Senate and governor races</h3><ul class=calls>${m.races.map(raceRow).join("")}</ul>`,
   );
 }
 // Starts a campaign with the midterm first.

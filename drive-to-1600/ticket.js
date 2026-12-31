@@ -1,6 +1,6 @@
 // The vice presidential shortlist. g.vp holds who you're considering, g.running the person you picked.
-// Rivals are fictional, so vetting can find problems in their past. Officials can be real people,
-// so the game never invents a scandal for them. Keys: "p2" is a rival, "15-0" an official.
+// Rivals are fictional, so vetting can find problems in their past. Officials are fictional too,
+// but the game never invents a scandal for them, because saves from before campaign85 hold real names. Keys: "p2" is a rival, "15-0" an official.
 const vpRules = {
   slots: 3,
   fee: 200, // Vetting cost, before inflation

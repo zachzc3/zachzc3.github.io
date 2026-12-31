@@ -966,9 +966,9 @@ test("Senate seats follow the real classes, including after a loss", () => {
     );
   c.eval("begin()");
   assert.deepEqual([2028, 2030, 2032, 2034].map((y) => up(y).length), [35, 33, 33, 34], "2028 adds Tennessee's special election");
-  assert.ok(up(2028).includes("Mark Kelly") && !up(2028).includes("Ruben Gallego"));
-  assert.ok(up(2030).includes("Ruben Gallego") && !up(2030).includes("Mark Kelly"));
-  assert.ok(up(2032).includes("Mary Peltola") && !up(2032).includes("Lisa Murkowski"));
+  assert.ok(up(2028).includes("Alexis Lockhart") && !up(2028).includes("Joss Northcott"));
+  assert.ok(up(2030).includes("Joss Northcott") && !up(2030).includes("Alexis Lockhart"));
+  assert.ok(up(2032).includes("Eden Okonkwo") && !up(2032).includes("Briar Ortega"));
   c.eval('function next(code, j) { return nextRace(g.offices[codes.indexOf(code)][j], j); }');
   assert.equal(c.eval('next("AZ", 1) + " " + next("AZ", 2)'), "2030 2028");
   assert.equal(c.eval('g.offices.every((l) => l.filter((x) => x.role === "Senator").length === (l[0].code === "DC" ? 0 : 2))'), true);
@@ -1009,13 +1009,13 @@ test("Governors follow each state's real election year", () => {
   assert.equal(up(2029), "NJ VA");
   assert.equal(c.eval('["KY","NC","VA","AZ","NH"].map((s) => nextRace(gov(s), 0)).join(" ")'), "2027 2028 2029 2030 2028");
   assert.equal(c.eval('nextRace(g.offices[codes.indexOf("MN")][1], 1)'), 2027);
-  assert.equal(c.eval('g.offices[codes.indexOf("MN")][1].name'), "Kelly Morrison");
-  assert.equal(c.eval('g.offices[codes.indexOf("MN")].filter((x) => x.name === "Kelly Morrison").length'), 1);
+  assert.equal(c.eval('g.offices[codes.indexOf("MN")][1].name'), "Blake Farrow");
+  assert.equal(c.eval('g.offices[codes.indexOf("MN")].filter((x) => x.name === "Blake Farrow").length'), 1);
 
   // The 2027 races settle when the launch turn ends, and only those seats can change.
   c.eval("var before = g.offices.map((l) => l.map((x) => x.name)); advance()");
   assert.equal(c.eval("g.oddYear"), 2027);
-  assert.notEqual(c.eval('gov("KY").name'), "Andy Beshear", "A term-limited governor can't win again");
+  assert.notEqual(c.eval('gov("KY").name'), "Ashton Fairbanks", "A term-limited governor can't win again");
   assert.equal(c.eval('g.offices.flatMap((l, i) => l.filter((x, j) => x.name !== before[i][j] && !seatUp(x, j, 2027))).length'), 0);
   assert.equal(c.eval('nextRace(gov("KY"), 0)'), 2031);
   assert.equal(c.eval('nextRace(g.offices[codes.indexOf("MN")][1], 1)'), 2030);
@@ -1023,7 +1023,7 @@ test("Governors follow each state's real election year", () => {
   const odd = () => c.eval('g.history.filter((h) => h.includes("Off-year elections")).map((h) => h.slice(0, 4)).join(" ")');
   c.eval("g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); for (let y = 0; y < 4; y++) finishYear()");
   assert.equal(odd(), "2027 2029 2031");
-  assert.notEqual(c.eval('gov("VA").name'), "Abigail Spanberger");
+  assert.notEqual(c.eval('gov("VA").name'), "Eden Redfern");
   c.eval("cycle(); advance()");
   assert.equal(odd(), "2027 2029 2031", "The next launch doesn't repeat 2031");
   // Out of office, the skipped races are held once.
@@ -1031,7 +1031,7 @@ test("Governors follow each state's real election year", () => {
   assert.equal(odd(), "2027 2029 2031");
   // A broken deal doesn't fall on the official's successor.
   c.eval("begin(); var ky = codes.indexOf('KY'), x = gov('KY'); x.contact = 9; signDeal(ky, 0, 1); advance(); breakDeal(commitments()[0])");
-  assert.equal(c.eval("commitments()[0].name + commitments()[0].broken + !!x.walked"), "Andy Beshear" + "true" + "false");
+  assert.equal(c.eval("commitments()[0].name + commitments()[0].broken + !!x.walked"), "Ashton Fairbanks" + "true" + "false");
   // An older save already past launch doesn't replay 2027.
   c.eval("begin(); g.firstReleases = true; g.t = 3; delete g.oddYear; settle()");
   assert.equal(odd(), "");
@@ -2021,7 +2021,7 @@ test("Candidates defend their own seat in the midterms", () => {
   open(0, "IA", 0);
   const before = c.eval("[g.m, insiderPoints(), g.boost.IA || 0]");
   forced(-3);
-  assert.equal(c.eval("g.offices[codes.indexOf('IA')][0].name"), "Zach Lahn");
+  assert.equal(c.eval("g.offices[codes.indexOf('IA')][0].name"), "Blair Ibarra");
   assert.equal(mine(), 0);
   assert.equal(c.eval("chamber('G').seats.join()"), "29,21");
   c.eval("finishMidterm()");
@@ -2043,7 +2043,7 @@ test("Candidates defend their own seat in the midterms", () => {
   c.eval("pickOwnEffort(3)");
   night();
   assert.equal(mine(), 0);
-  assert.equal(c.eval("g.offices[codes.indexOf('IA')][0].name"), "Rob Sand");
+  assert.equal(c.eval("g.offices[codes.indexOf('IA')][0].name"), "Val Sorensen");
   assert.equal(c.eval("heldTitle('Governor')"), "Governor");
   c.eval("finishMidterm()");
   assert.equal(c.eval("heldTitle('Governor')"), "Former governor");
@@ -2051,7 +2051,7 @@ test("Candidates defend their own seat in the midterms", () => {
   // Taking a race from a senator who ran for governor leaves them in the Senate.
   open(0, "MN", 0);
   forced(8);
-  assert.equal(c.eval("g.offices[codes.indexOf('MN')][1].name"), "Amy Klobuchar");
+  assert.equal(c.eval("g.offices[codes.indexOf('MN')][1].name"), "Dylan Ibarra");
 
   // Every office, state and world finishes with full chambers and a valid row.
   c.eval("var draws = render; render = () => {}");
@@ -2198,7 +2198,7 @@ test("The opening midterm sets Congress, governors and the president's approval"
     assert.equal(c.eval("g.midterm.races.filter((r) => g.offices[codes.indexOf(r.code)][r.j].name !== r.name).length"), 0);
     changed += c.eval("g.offices.flat().map((x) => x.name + x.party).join() !== JSON.parse(before).flat().map((x) => x.name + x.party).join()") ? 1 : 0;
     // Senators who lose a race for governor keep their seats.
-    assert.equal(c.eval("g.offices[codes.indexOf('MN')].filter((x) => x.name === 'Amy Klobuchar').length"), 1);
+    assert.equal(c.eval("g.offices[codes.indexOf('MN')].filter((x) => x.name === 'Dylan Ibarra').length"), 1);
     c.eval("finishMidterm()");
   }
   assert.ok(changed > 20);
@@ -2905,7 +2905,7 @@ test("Research desk keeps public forecasts separate and samples coherent", () =>
   assert.ok(c.eval("var u=publicBlend(nationwide().reports), w=colbaltForecast(u); surveyWave(states[0]).internal=survey; g.surveyMode=2; JSON.stringify(w)===JSON.stringify(colbaltForecast(u))"));
   assert.equal(c.eval("sum(w,x=>x)"),200);
   c.eval("firmGuide()");
-  assert.ok(c.eval('["AJC","Texas Tribune"].every(x=>dialog.innerHTML.includes(x))'));
+  assert.ok(c.eval('["Peachtree Courier","Lone Star Dispatch"].every(x=>dialog.innerHTML.includes(x))'));
 });
 
 test("Research desk upgrades tighten estimates without changing voters", () => {
@@ -3131,6 +3131,26 @@ test("Every achievement is listed once, awarded somewhere, and earned at the rig
   fresh("g.midterm = { auto: true, own: { won: true, margin: 6 } }"); c.eval("finishOwnRace()"); assert.ok(!has("homeSeat"), "A quick start plays the midterms for you");
   fresh("g.midterm = { own: { won: true, margin: 6 } }"); c.eval("finishOwnRace()"); assert.ok(has("homeSeat"));
   fresh("g.watch = true"); c.eval("primaryMedals(5, 5)"); assert.ok(!has("bigNight"), "Watched races don't count");
+});
+
+test("Officeholders, candidates and polling firms are all made up", () => {
+  const c = loadGame();
+  const files = fs.readdirSync(root).filter((f) => /\.(js|html)$/.test(f) && !f.startsWith("backup-")).map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+  // A sample of the real names these files used to hold.
+  for (const name of ["Tuberville", "Klobuchar", "Murkowski", "Ruben Gallego", "Susan Collins", "Ken Paxton", "Quinnipiac", "YouGov", "Marist", "Siena", "SSRS", "Emerson College", "Marquette Law", "Muhlenberg College"]) assert.ok(!files.includes(name), name);
+  const names = JSON.parse(c.eval("JSON.stringify([...Object.values(incoming).flat().map((r) => r[1]), ...midtermStatewide.map((r) => r[2]), ...Object.values(midtermHouse).flat().filter(Boolean).map((r) => r[0])])"));
+  assert.equal(names.length, 1074, "One name for every seat and runner-up");
+  for (const name of names) assert.match(name, /^\S+ \S+$/);
+  assert.equal(c.eval("new Set(pollHouses.map((x) => x[0])).size"), 32);
+  // Opponents never share a first or last name.
+  c.eval("startWithMidterm(0, 0, 0, 15, 0, 0, 1, 1, false, { name: 'Pat Doe' }); playMidterm(true); finishMidtermCount()");
+  assert.deepEqual(JSON.parse(c.eval("JSON.stringify(g.midterm.races.filter((r) => r.loser && r.margin != null && r.name.split(' ').some((x) => r.loser.split(' ').includes(x))).map((r) => r.name + ' v ' + r.loser))")), []);
+  // The two senators elected governor are the only ones listed twice in their state.
+  assert.equal(c.eval('["MN", "TN"].every((code) => risingSenator(code)[0] === "Governor")'), true);
+  // The rest of the 2026 result is still the real one.
+  c.eval("startWithMidterm(0, 0, 0, 15, 0, 0, 1, 1, false, {}); playMidterm(true); finishMidtermCount(); officials(15)");
+  assert.match(c.eval("dialog.innerHTML"), /Every officeholder is fictional/);
+  assert.ok(!c.eval("dialog.innerHTML").includes("wikipedia"));
 });
 
 if (process.exitCode) {
