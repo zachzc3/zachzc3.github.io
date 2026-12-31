@@ -1037,6 +1037,18 @@ test("Governors follow each state's real election year", () => {
   assert.equal(odd(), "");
 });
 
+test("Campaign Wire compares turn openings and only announces current calls", () => {
+  const c = loadGame();
+  c.eval("start(); delete g.trailOpen; delete g.trailPrior");
+  assert.equal(c.eval("trailWire(.25, false)"), "");
+  assert.match(c.eval("g.t++; trailWire(.28, false)"), /rises 3 pts/);
+  assert.match(c.eval("trailWire(.31, false)"), /rises 3 pts/);
+  assert.equal(c.eval("trailWire(.31, true)"), "");
+  c.eval("g.night = 4; g.callLog = [{i:0,t:4}]; var splitCall = [{called:true,a:[2,1]}]");
+  assert.match(c.eval("resultsWire(splitCall, false)"), /[+]2.*[+]1/);
+  assert.equal(c.eval("g.night++; resultsWire(splitCall, false)"), "");
+});
+
 test("Rivals plan ahead, answer you, attack the leader and scale with difficulty", () => {
   const random = Math.random;
   const c = loadGame();
@@ -1057,7 +1069,10 @@ test("Rivals plan ahead, answer you, attack the leader and scale with difficulty
   assert.ok(Math.abs(c.eval("rivalSupport()") + 0.025) < 1e-9);
   assert.match(c.eval("rivalAlert()"), /Under attack/);
   const ap = c.eval("g.ap");
+  const rapport = c.eval("var attacker = g.people.find(p => p.name === g.rivals.attack.by); attacker.relation");
   c.eval("answerRivalAds(); answerRivalAds()");
+  assert.equal(c.eval("attacker.relation"), rapport - 1);
+  assert.equal(c.eval("attacker.countered"), 1);
   assert.equal(c.eval("g.ap"), ap - 1);
   assert.ok(Math.abs(c.eval("rivalSupport()") + 0.00625) < 1e-9);
   assert.equal(c.eval("rivalAlert()"), "");
