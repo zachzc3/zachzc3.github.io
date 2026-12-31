@@ -28,7 +28,7 @@ Founding Father gives each sport a separate charter and save slot. Edit eight ci
 
 Run a static HTTP server from the parent directory and visit /commissioner/. Direct paths include basketball/, football/, baseball/ and hockey/. Run `node modes.test.js` for all twelve careers at both the 3-year and 1-year pace and market tests.
 
-Rebuild leagues/records.js with `python build_sports.py` using the sibling City Title Rafters project. MLB and NHL ratings use win percentages, with hockey seasons indexed by ending year. Some franchise transitions are simplified, including Arizona to Utah. Canadian metro populations are estimates. Schedules and playoffs are approximate. Historical mode skips the 2004–05 NHL season and awards no 1994 MLB championship. MLB and NHL do not model individual player careers.
+Rebuild leagues/records.js with `python build_sports.py` using the sibling City Title Rafters project. MLB and NHL ratings use win percentages, with hockey seasons indexed by ending year. Some franchise transitions are simplified, including Arizona to Utah. Canadian metro populations are estimates. Schedules and playoffs are approximate. Historical mode skips the 2004–05 NHL season and awards no 1994 MLB championship unless the player settles those labor fights. MLB and NHL do not model individual player careers.
 
 Sports Universe reads other same-mode browser saves when you start or resume a league. The most recent recorded lineup up to the simulated opening year drives market competition. Historical lineups fill gaps before the first saved snapshot. Other saves never advance automatically.
 
@@ -43,6 +43,10 @@ The Venues tab uses primary home names by season opening year from leagues/venue
 Run `node modes.test.js` and `node career.test.js`. The second suite covers later league starts, owner trust, forced sales, and international expansion. Career slot 1 keeps the existing keys. Slots 2 and 3 use slot2_ and slot3_ prefixes. Careers stay in local browser storage.
 
 Later starts use the previous season’s franchises, simulated finances and fan support, and first-option flags for prior rules. They do not replay the earlier years. London and Mexico City are optional fictional expansion markets with estimated populations and inset map markers. Market TV potential is a proxy based on population and fan support. Legacy cards are generated locally in the browser.
+
+## MLB and NHL events
+
+`leagues/diamond-ice-events.js` holds the hand-written events for both leagues, and the WHA as the NHL's rival from 1972–73. `at` limits an event to clubs still in their real city. `saves` in `diamond-ice.js` names the flag that rescues each strike or lockout season. Run `node events.test.js` after editing.
 
 ## Balance rules (rules 2)
 

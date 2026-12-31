@@ -218,7 +218,7 @@ function make(L,W,founder=false,competition=null,opening=1950,international=fals
  function openCities(s,y=s.season){return cities.filter(c=>canAdd(s,c)).map(c=>({c,m:market(s,c,y,1)})).filter(x=>x.m>-.75).sort((a,b)=>b.m-a.m)}
  function bidders(s){
   const y=s.season,e=endOf(s),out=[],used=new Set();
-  if(!s.sandbox)for(const [yr,id,city,name,really] of L.bids)if(yr>=y&&yr<=e&&!teams(s).some(t=>t.real===id)&&!used.has(city)&&inCity(s,city).length<cap(city,y)){used.add(city);out.push({c:city,real:id,name,hist:yr,really,m:market(s,city,y,1)})}
+  if(!s.sandbox)for(const [yr,id,city,name,really] of L.bids)if(yr>=y&&yr<=e&&!teams(s).some(t=>t.real===id)&&!(L.rival?.clubs&&s.rival?.teams.some(t=>t.id===id))&&!used.has(city)&&inCity(s,city).length<cap(city,y)){used.add(city);out.push({c:city,real:id,name,hist:yr,really,m:market(s,city,y,1)})}
   for(const x of openCities(s))if(!used.has(x.c)&&(inCity(s,x.c).length===0?x.m>-.35:x.m>.5)&&(!CITY[x.c].ca||L.id==="nhl"||y>=1984)){out.push({...x});if(out.length>=9)break}
   if(international)for(const c of cities)if(CITY[c].abroad&&canAdd(s,c)&&!out.some(b=>b.c===c))out.push({c,m:market(s,c,y,1)});
   return out.map(b=>({...b,name:b.name||newName(s,b.c),fee:fee(s,b.c),back:s.lost[b.c]&&!inCity(s,b.c).length?s.lost[b.c]:null}));
@@ -352,15 +352,15 @@ function make(L,W,founder=false,competition=null,opening=1950,international=fals
    if(s.rival)box.push({k:'rival',y:a});
    else if(L.rival&&!s.flags.rival&&L.rival.s>=a&&L.rival.s<=b){launch(s);box.push({k:'rival',y:L.rival.s,first:1})}
    const has=id=>teams(s).find(t=>t.real===id);
-   for(const e of L.events)if(!s.pending[e.id]&&((e.s>=a&&e.s<=b)||(e.again&&s.flags['no_'+e.id]&&s.flags['no_'+e.id]<a-L.term))&&(!e.need||e.need.every(has)))box.push({k:'event',y:Math.max(a,e.s),e:e.id});
+   for(const e of L.events)if(!s.pending[e.id]&&((e.s>=a&&e.s<=b)||(e.again&&s.flags['no_'+e.id]&&s.flags['no_'+e.id]<a-L.term))&&(!e.need||e.need.every(has))&&(!e.at||Object.entries(e.at).every(([id,c])=>has(id)?.city===c)))box.push({k:'event',y:Math.max(a,e.s),e:e.id});
   }
   box.sort((x,y)=>x.y-y.y);
  }
  function launch(s){
   const R=L.rival;s.flags.rival=1;
-  const own=Object.entries(L.real).filter(([id,t])=>t.eras.some(e=>e[0]<=R.s&&e[1]>=R.s)&&!t.joined||(t.joined>R.s&&t.eras[0][0]<=R.s)).map(([id,t])=>{const e=t.eras.find(e=>e[0]<=R.s&&e[1]>=R.s);return{id,name:e[2],city:e[3],c1:t.c1}});
+  const own=R.clubs?R.clubs.map(([id,name,city,c1])=>({id,name,city,c1})):Object.entries(L.real).filter(([id,t])=>t.eras.some(e=>e[0]<=R.s&&e[1]>=R.s)&&!t.joined||(t.joined>R.s&&t.eras[0][0]<=R.s)).map(([id,t])=>{const e=t.eras.find(e=>e[0]<=R.s&&e[1]>=R.s);return{id,name:e[2],city:e[3],c1:t.c1}});
   const list=[],have=new Set(teams(s).map(t=>t.real));
-  for(const t of own)if(!have.has(t.id)&&(inCity(s,t.city).length===0||pop(t.city,R.s)>(R.share||4)))list.push(t);
+  for(const t of own)if(!(t.id&&have.has(t.id))&&(inCity(s,t.city).length===0||pop(t.city,R.s)>(R.share||4)))list.push(t);
   for(const x of openCities(s)){if(list.length>=R.size)break;if(!inCity(s,x.c).length&&!list.some(t=>t.city===x.c)&&!CITY[x.c].ca)list.push({id:null,name:newName(s,x.c),city:x.c,c1:COLORS[list.length]})}
   const size=clamp(R.size-Math.max(0,teams(s).length-(R.room||12)),5,R.size);
   s.rival={name:R.id,str:0,teams:list.slice(0,size),since:R.s};
@@ -517,13 +517,13 @@ function make(L,W,founder=false,competition=null,opening=1950,international=fals
  function rivalIntel(s){
   const R=L.rival;
   const active=s.rival;
-  const boss=L.id==='nfl'?(s.season>=1966?'AFL Commissioner Al Davis':'AFL Commissioner Joe Foss'):L.id==='nba'?'ABA Commissioner George Mikan':`${active?.name||R?.id||'Rival'} Commissioner`;
+  const boss=R?.boss||(L.id==='nfl'?(s.season>=1966?'AFL Commissioner Al Davis':'AFL Commissioner Joe Foss'):L.id==='nba'?'ABA Commissioner George Mikan':`${active?.name||R?.id||'Rival'} Commissioner`);
   const battlegrounds=active?active.teams.filter(rt=>inCity(s,rt.city).length>0).map(rt=>({city:rt.city,rival:rt.name,ours:inCity(s,rt.city).map(t=>t.name)})):[];
   const openThreats=openCities(s).filter(x=>!inCity(s,x.c).length&&!CITY[x.c].ca).slice(0,5).map(x=>x.c);
   if(active){
    const line=active.str>60?`“Commissioner, this is ${boss}. Our ${active.name} clubs are outdrawing you in half these markets. Either talk merger on our terms or keep signing bigger checks.”`:
-    active.str>35?`“${boss} on the red line. Nobody wins a bidding war forever—let’s see how long your ${L.name} owners want to bleed payroll.”`:
-    `“${boss} here. Some of our owners are feeling the squeeze, I won’t lie. Put a real offer on the table.”`;
+    active.str>35?`“${boss[0].toUpperCase()+boss.slice(1)} on the red line. Nobody wins a bidding war forever—let’s see how long your ${L.name} owners want to bleed payroll.”`:
+    `“${boss[0].toUpperCase()+boss.slice(1)} here. Some of our owners are feeling the squeeze, I won’t lie. Put a real offer on the table.”`;
    return {status:'active',name:active.name,full:R?.full||active.name,boss,str:Math.round(active.str),teams:active.teams,battlegrounds,line,openThreats};
   }
   if(R&&!s.sandbox&&!s.flags.rival){
@@ -711,7 +711,7 @@ function make(L,W,founder=false,competition=null,opening=1950,international=fals
  function playSeason(s,y){
   const T=teams(s),on={};
   if(!s.sandbox)for(const st of L.stars)if(st[1]<=y&&y<=st[2]){const t=starTeam(s,st,y);(on[t.id]??=[]).push(st)}
-  const spread=1.15-s.bal/250,sw=L.swing||1,N=(!s.sandbox&&shortened[L.id]?.[y])||(Array.isArray(L.games)?step(s,L.games,y):L.games),low=N>40?7:0;
+  const spread=1.15-s.bal/250,sw=L.swing||1,N=(!s.sandbox&&!s.flags[L.saves?.[y]]&&shortened[L.id]?.[y])||(Array.isArray(L.games)?step(s,L.games,y):L.games),low=N>40?7:0;
   for(const t of T){
    t.alt=t.alt*.72+norm(s)*2.6;const age=[1,.7,.4][y-Math.max(t.born,0)]??0;
    const R=!s.sandbox&&t.real?L.real[t.real].m[y]:undefined,w=R===undefined||s.gone[t.real]?0:clamp(.88*Math.pow(.988,s.div)*(expectReal(t,y)?1:.7),0,.9);
@@ -721,7 +721,7 @@ function make(L,W,founder=false,competition=null,opening=1950,international=fals
   const mean=T.reduce((a,t)=>a+t.r,0)/T.length;
   for(const t of T){t.r-=mean;t.w=clamp(Math.round(N*(.5+t.r*.032)+norm(s)*Math.sqrt(N)*.22),low,N-low);t.l=N-t.w}
   const order=T.slice().sort((a,b)=>b.w-a.w||b.r-a.r);
-  if(!s.sandbox&&L.id==="mlb"&&y===1994)return;
+  if(!s.sandbox&&L.id==="mlb"&&y===1994&&!s.flags.saved94)return;
   let field=order.slice(0,Math.min(T.length>=20?16:T.length>=10?8:4,s.sandbox&&L.id==='mlb'?(y>=1995?8:y>=1969?4:2):L.field?step(s,L.field,y):16)),last=null;
   T.forEach(t=>t.po=0);
   while(field.length>1){
@@ -741,12 +741,12 @@ function make(L,W,founder=false,competition=null,opening=1950,international=fals
   const a=s.season,n=len(s),before={pop:s.pop,sup:s.sup,fund:s.fund,n:teams(s).length};
   const e=a+n-1,news=[],firstChamp=s.champs.length;
   for(let y=a;y<=e;y++){
-   if(!s.sandbox&&L.id==='nhl'&&y===2005){
+   if(!s.sandbox&&L.id==='nhl'&&y===2005&&!s.flags.saved05){
     news.push('The lockout canceled the 2004–05 season. No Stanley Cup was awarded.');
     continue;
    }
    playSeason(s,y);
-   if(!s.sandbox&&L.id==='mlb'&&y===1994)news.push('The 1994 strike ended the season before the World Series.');
+   if(!s.sandbox&&L.id==='mlb'&&y===1994&&!s.flags.saved94)news.push('The 1994 strike ended the season before the World Series.');
   }
   // money
   ensureOrg(s);

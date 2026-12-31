@@ -788,7 +788,7 @@ function renderHotlineBody(ctx){
 
  return `<div class="hotline-banner ${intel.status==='active'?'':'standby'}">
   <span class="kicker">${intel.status==='active'?`DIRECT RED HOTLINE · ${G.L.name} ↔ ${intel.name}`:`RIVAL INTELLIGENCE DESK · ${G.L.name}`}</span>
-  <h3>${esc(intel.boss)}</h3>
+  <h3>${esc(intel.boss[0].toUpperCase()+intel.boss.slice(1))}</h3>
   <p>${esc(intel.line)}</p>
   <div class="hotline-vs">
    <div class="hotline-box"><span>Your league</span><b>${esc(G.L.name)} · ${G.teams(S).length} teams</b></div>
