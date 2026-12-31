@@ -56,6 +56,7 @@ table.stats td:last-child{text-align:right;font-weight:800;color:var(--honey)}
 .spec.pick{border-color:var(--honey)}
 .spec .acts{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
 .spec .acts button{text-align:left;padding:8px 10px}
+.acts button.point,.go.point{outline:3px solid var(--honey);outline-offset:2px}
 .item.hero.away .ic{filter:grayscale(1)}
 .item.hero .acts{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .shake{animation:shk .45s}
@@ -158,7 +159,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
  .toast{font-size:13px;padding:5px 10px;line-height:1.35}
  .toast:nth-child(n+3){display:none}
  #stage #toasts,#stage.rb #toasts{top:auto;bottom:38px;max-width:94%}
- #stage:has(#tut:not([hidden])) #toasts{bottom:122px}
+ #stage:has(#tut:not([hidden])) #toasts{bottom:150px}
  #tabs{position:sticky;top:58px;z-index:5;background:var(--panel);gap:0;padding:4px 2px 0;overflow:visible}
  #tabs button{position:relative;flex:1 1 auto;font-size:13px;padding:10px 2px;min-height:48px}
  #tabs button .dot{position:absolute;top:6px;right:2px;margin:0}
@@ -194,7 +195,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
   <div id="rivalbar" hidden></div>
   <div id="hud"></div>
   <div id="toasts" aria-live="polite"></div>
-  <div id="tut" hidden><span id="tutx"></span><button id="tutskip">Skip tips</button></div>
+  <div id="tut" hidden><span id="tutx"></span><button id="tutgo" hidden>Show me</button><button id="tutskip">Skip tips</button></div>
   <div id="ticker" aria-hidden="true"><span id="tick">Breaking: a lone ant queen moves in behind the garden shed</span></div>
  </section>
  <aside id="panel">
@@ -353,7 +354,7 @@ const sciOpen=n=>n.t===1||TREE.some(x=>x.p===n.p&&x.t===n.t-1&&sci(x.id));
 function buySci(id){const n=TREE.find(x=>x.id===id);if(!n||sci(id)||!sciOpen(n))return;const c=sciCost(n);if(S.qc-S.qcSpent<c)return;S.qcSpent+=c;S.sci=S.sci||{};S.sci[id]=1;startPerks();buildBg();syncSprites();toast('Science: <b>'+esc(n.n)+'</b>. '+esc(n.d)+'.');}
 function giveUp(){if(!S.chal)return;const cc=CHALS.find(c=>c.id===S.chal);S.chal=null;toast('You gave up the <b>'+esc(cc.n)+'</b> challenge. The handicap is gone for this universe.');}
 function convene(){if(!councilOpen())return;const g=seatGain();modal('<h2>Call the Multiverse Council?</h2><p>The ant scientists of every universe meet and start the multiverse over. You go back to the first universe with no quantum crumbs and an empty science tree.</p><p>You keep feats, trophies, your album, won challenges and council seats. You earn <b>'+g+' council seat'+(g===1?'':'s')+'</b>. Each seat gives +25% crumbs, and seats buy council powers.</p>',[
- {label:'Call the council',cls:'pri',fn:()=>{const keep={feats:S.feats,trophies:S.trophies,album:S.album,chalDone:S.chalDone,seats:seats()+g,seatsFree:(S.seatsFree||0)+g,cperks:S.cperks,councils:(S.councils||0)+1,st:S.st,tut:S.tut,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,life:S.life,mode:S.mode,tab:S.tab};
+ {label:'Call the council',cls:'pri',fn:()=>{const keep={feats:S.feats,trophies:S.trophies,album:S.album,chalDone:S.chalDone,seats:seats()+g,seatsFree:(S.seatsFree||0)+g,cperks:S.cperks,councils:(S.councils||0)+1,st:S.st,tut:S.tut,coach:S.coach,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,life:S.life,mode:S.mode,tab:S.tab};
   S=Object.assign(fresh(),keep);startPerks();OB=null;buildBg();syncSprites();save();lastRender='';play('fanfare');toast('The Multiverse Council met. You now hold <b>'+seats()+' seats</b>. All crumbs +'+25*seats()+'%.');}},{label:'Not yet'}]);}
 function buyCouncil(id){const c=COUNCIL.find(x=>x.id===id);if(!c||cp(id)||(S.seatsFree||0)<c.c)return;S.seatsFree-=c.c;S.cperks=S.cperks||{};S.cperks[id]=1;startPerks();toast('Council power: <b>'+esc(c.n)+'</b>. '+esc(c.d)+'.');}
 const canRespec=()=>S.total<1000&&sciOwned()>0;
@@ -630,11 +631,14 @@ function rivalTick(dt){
  }
 }
 function taunt(r,line){toast('<b style="color:'+r.col+'">'+esc(r.q)+':</b> “'+esc(line)+'”');}
-const spyCost=()=>(1-sc('spy'))*Math.max(50,stCost(Math.min(S.stage+1,STAGES.length-1))*.03);
-function spy(id){const v=S.rv[id],c=spyCost();if(!v||S.held[S.stage+1]||now()<v.spy||S.crumbs<c||v.p<=0)return;S.crumbs-=c;v.p=Math.max(0,v.p-.25);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.spy=now()+45000;
+/* prices follow the next place, but never more than a short stretch of income, so you can afford them while the race is still on */
+const income=n=>{const r=rates(S,true);return (r.cps+r.tap*sc('robo'))*n;};
+const nextCost=()=>stCost(Math.min(S.stage+1,STAGES.length-1));
+const spyCost=()=>(1-sc('spy'))*Math.max(50,Math.min(nextCost()*.03,income(60)));
+function spy(id){const v=S.rv[id],c=spyCost();if(!v||S.held[S.stage+1]||now()<v.spy||S.crumbs<c||v.p<=0)return;S.crumbs-=c;v.p=Math.max(0,v.p-.25);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.spy=now()+45000;inc('spies');
  toast('Your spies swapped '+esc(RV(id).q)+"'s map for a pizza menu. They lost ground!");}
-const giftCost=()=>Math.max(40,stCost(Math.min(S.stage+1,STAGES.length-1))*.02);
-const tradeCost=()=>Math.max(giftCost()*2,S.crumbs*.08);
+const giftCost=()=>Math.max(40,Math.min(nextCost()*.02,income(40)));
+const tradeCost=()=>Math.max(80,nextCost()*.04,S.crumbs*.08);
 const TRADE={blaze:'Buy fire sauce',sugar:'Buy a sugar crate',timber:'Buy twigs'};
 function rivalPower(id){const v=S.rv[id];const base=(STAGES[S.stage+1]||STAGES[STAGES.length-1]).might||5;return Math.max(4,base*.8*(.6+v.p));}
 function raidChance(id){const m=rates(S).might,st=rivalPower(id);return clamp(.5+.5*(m-st)/Math.max(m,st,1),.05,.95);}
@@ -667,7 +671,7 @@ function jump(cid){
  const next=uni(S.universe+1);
  modal('<h2>'+(cc?'Take on a challenge?':'Open the portal?')+'</h2><p>Your ant scientists found <b>'+esc(next.name)+'</b>. '+esc(next.d)+'</p>'+(cc?'<p><b>Challenge: '+esc(cc.n)+'.</b> '+esc(cc.d)+' Take over the planet to win <b>'+esc(cc.r).toLowerCase()+', forever</b>. You can give up any time.</p>':'')+'<p>You start over as a lone queen there, and keep your feats, science perks and <b>'+g+' new quantum crumbs</b> (each one +'+qcPct()+'% to everything, forever).</p>'+(tripsOut()?'<p><b>Heroes still exploring will be left behind.</b></p>':''),[
   {label:'Jump!',cls:'pri',fn:()=>{
-   const keep={qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
+   const keep={qc:S.qc+g,qcSpent:S.qcSpent,perks:{},sci:S.sci,qcEver:(S.qcEver||S.qc)+g,chalDone:S.chalDone,seats:S.seats,cperks:S.cperks,album:S.album,councils:S.councils,chal:S.chalNext||null,feats:S.feats,universe:S.universe+1,life:S.life,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,mode:S.mode,tab:S.tab,st:S.st,trophies:S.trophies,tut:S.tut,coach:S.coach,daily:S.daily,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal};
    S=Object.assign(fresh(),keep);startPerks();S.crumbs=sc('seed');OB=null;flyers.length=0;
    for(let i=0;i<26;i++)flyers.push({x:.3+rnd(-.03,.03),y:GY-.08,vx:rnd(-.12,.12),vy:rnd(-.35,-.15),b:performance.now()});
    buildBg();syncSprites();save();
@@ -781,7 +785,21 @@ function dailyCheck(r){const k=todayKey();S.st=S.st||{};
  const can=c=>S.stage<STAGES.length-1||!['raid','gift','conq'].includes(c.id);
  if(!S.daily||S.daily.date!==k||(!S.daily.done&&!can(S.daily))){let h=7;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;const D=DAILY.filter(can),c=D[h%D.length];S.daily={date:k,id:c.id,base:c.src(S)||0,done:0};lastRender='';}
  const c=DAILY.find(x=>x.id===S.daily.id);if(!c)return;if(!S.daily.done&&c.src(S)-S.daily.base>=c.n){S.daily.done=1;S.trophies=(S.trophies||0)+1;const g=Math.max(r.cps*300,500);earn(g);play('fanfare');toast('Daily challenge done! You won a <b>golden trophy</b> and '+fmt(g)+' crumbs. Each trophy gives +2% crumbs, forever.');lastRender='';}}
-function tutCheck(){const el=$('tut');if(S.tut>=TUT.length){if(!el.hidden)el.hidden=true;return;}
+/* rival tips: each shows once, at the moment it helps, after the starting tips are done */
+const COACH=[
+ {k:'held',on:()=>S.held[S.stage+1],t:r=>r.q+' got to '+STAGES[S.stage+1].name+' first, but you can win it back. It takes extra might. If you topple her when she leads a raid, you need a lot less.',go:()=>'[data-conquer]'},
+ {k:'spy',on:()=>!(S.st||{}).spies&&leadAt(.4,()=>S.crumbs>=spyCost()),t:r=>r.q+' is racing you to '+STAGES[S.stage+1].name+'. Send spies to set her back 25%.',go:r=>'[data-spy="'+r.id+'"]'},
+ {k:'truce',on:()=>(S.st||{}).spies&&!(S.st||{}).truces&&leadAt(.5,v=>S.crumbs>=giftCost()&&v.mood>-6&&now()>=v.gift),t:r=>'Rivals can be friends, too. Send '+r.q+' a gift, then sign a truce to freeze her race for 3 minutes.',go:r=>'[data-dip="'+(S.rv[r.id].mood>=30?'truce':'gift')+'"][data-r="'+r.id+'"]'}];
+function leadAt(p,ok){const nx=S.stage+1;if(nx>=STAGES.length||pop(S)<5||S.held[nx])return null;const l=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0],v=S.rv[l.id];return v.p>=p&&v.truce<now()&&ok(v)?l.id:null;}
+let CO=null;
+function coachCheck(){const el=$('tut'),seen=S.coach||{};let c=null,id=null;
+ if(!seen.off){if(CO&&!seen[CO.c.k]&&(id=CO.c.on()))c=CO.c;else for(const x of COACH)if(!seen[x.k]&&(id=x.on())){c=x;break;}}
+ if(!c){CO=null;if(!el.hidden)el.hidden=true;return;}
+ CO={c,r:RV(id)};const txt=c.t(CO.r);if($('tutx').textContent!==txt)$('tutx').textContent=txt;$('tutgo').hidden=false;$('tutskip').textContent='Got it';if(el.hidden)el.hidden=false;}
+function coachDone(){if(!CO)return;S.coach=S.coach||{};S.coach[CO.c.k]=1;CO=null;$('tut').hidden=true;save();}
+function coachGo(){if(!CO)return;const q=CO.c.go(CO.r);coachDone();S.tab='conquer';render();const b=$('list').querySelector(q);if(!b)return;b.scrollIntoView({block:'center'});b.classList.add('point');setTimeout(()=>b.classList.remove('point'),4000);}
+function tutCheck(){const el=$('tut');if(S.tut>=TUT.length){coachCheck();return;}
+ if(!$('tutgo').hidden){$('tutgo').hidden=true;$('tutskip').textContent='Skip tips';}
  const st=TUT[S.tut];if(S.tut===TUT.length-1&&!S.tutT)S.tutT=now();
  if(st.ok(S)){S.tut++;S.tutT=S.tut===TUT.length-1?now():S.tutT;return;}
  const txt='Tip '+(S.tut+1)+' of '+TUT.length+': '+st.t;if($('tutx').textContent!==txt)$('tutx').textContent=txt;if(el.hidden)el.hidden=false;}
@@ -816,7 +834,7 @@ function settings(){
   {label:$('sfxB').textContent,fn:()=>{$('sfxB').click();settings();return false;}},
   {label:$('musB').textContent,fn:()=>{$('musB').click();settings();return false;}},
   {label:$('calmB').textContent,fn:()=>{$('calmB').click();settings();return false;}},
-  {label:'Replay the tips',fn:()=>{S.tut=0;S.tutT=0;}},
+  {label:'Replay the tips',fn:()=>{S.tut=0;S.tutT=0;S.coach={};CO=null;}},
   {label:'Start over',cls:'dang',fn:()=>{modal('<h2>Start completely over?</h2><p>This wipes everything, including universes and science perks.</p>',[{label:'Wipe it',cls:'dang',fn:()=>{S=fresh();OB=null;SEED=null;sndUI();calmUI();buildBg();syncSprites();save();lastRender='';}},{label:'Keep my empire'}]);return false;}},
   {label:'Close'}]);
 }
@@ -938,7 +956,7 @@ function update(){
  }
  for(const el of L.querySelectorAll('[data-up]')){const u=UP[el.dataset.up];const ok=S.crumbs>=ucost(u);el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=fmt(ucost(u))+' crumbs'+eta(ucost(u),r);ce.classList.toggle('no',!ok);}
  const dp=L.querySelector('[data-dp]');if(dp&&S.daily){const dc=DAILY.find(x=>x.id===S.daily.id);const pr=Math.min(dc.n,dc.src(S)-S.daily.base);dp.style.width=clamp(pr/dc.n*100,0,100)+'%';L.querySelector('[data-dt]').textContent=fmt(Math.max(0,pr))+' of '+fmt(dc.n);}
- const sb=L.querySelector('[data-stats]');if(sb){const st=S.st||{};const rows=[['Crumbs gathered, all time',fmt(S.life)],['Taps',fmt(S.taps)],['Recruits hired',fmt(st.bought||0)],['Places taken over',fmt(st.conq||0)],['Universes visited',S.universe],['Quantum crumbs earned',fmt(S.qcEver||S.qc||0)],['Council seats',seats()],['Challenges won',Object.keys(S.chalDone||{}).length+' of '+CHALS.length],['Album items',albItems()],['Golden crumbs grabbed',fmt(S.seeds)],['Obstacles beaten',fmt(S.wins)],['Obstacles lost to',fmt(S.losses)],['Raids won',fmt(st.raidW||0)],['Raids flopped',fmt(st.raidL||0)],['Gifts sent',fmt(st.gifts||0)],['Insults yelled',fmt(st.insults||0)],['Truces signed',fmt(st.truces||0)],['Trade deals',fmt(st.trades||0)],['Rival armies marched into puddles',fmt(st.puddles||0)],['Heroes hatched',fmt(st.heroes||0)],['Surprise events',fmt(st.events||0)],['Expeditions sent',fmt(st.trips||0)],['Room level-ups',fmt(st.roomUps||0)],['Golden trophies',fmt(S.trophies||0)],['Time played',dur(S.clock||0)]];const hh=rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(String(r[1]))+'</td></tr>').join('');if(sb.innerHTML!==hh)sb.innerHTML=hh;}
+ const sb=L.querySelector('[data-stats]');if(sb){const st=S.st||{};const rows=[['Crumbs gathered, all time',fmt(S.life)],['Taps',fmt(S.taps)],['Recruits hired',fmt(st.bought||0)],['Places taken over',fmt(st.conq||0)],['Universes visited',S.universe],['Quantum crumbs earned',fmt(S.qcEver||S.qc||0)],['Council seats',seats()],['Challenges won',Object.keys(S.chalDone||{}).length+' of '+CHALS.length],['Album items',albItems()],['Golden crumbs grabbed',fmt(S.seeds)],['Obstacles beaten',fmt(S.wins)],['Obstacles lost to',fmt(S.losses)],['Raids won',fmt(st.raidW||0)],['Raids flopped',fmt(st.raidL||0)],['Gifts sent',fmt(st.gifts||0)],['Insults yelled',fmt(st.insults||0)],['Spies sent',fmt(st.spies||0)],['Truces signed',fmt(st.truces||0)],['Trade deals',fmt(st.trades||0)],['Rival armies marched into puddles',fmt(st.puddles||0)],['Heroes hatched',fmt(st.heroes||0)],['Surprise events',fmt(st.events||0)],['Expeditions sent',fmt(st.trips||0)],['Room level-ups',fmt(st.roomUps||0)],['Golden trophies',fmt(S.trophies||0)],['Time played',dur(S.clock||0)]];const hh=rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(String(r[1]))+'</td></tr>').join('');if(sb.innerHTML!==hh)sb.innerHTML=hh;}
  for(const el of L.querySelectorAll('[data-spc]')){const c=specCost(el.dataset.spc),ok=S.crumbs>=c;el.textContent=fmt(c)+' crumbs'+eta(c,r);el.classList.toggle('no',!ok);for(const b of el.parentNode.querySelectorAll('[data-spec]'))b.disabled=!ok;}
  for(const el of L.querySelectorAll('[data-left]')){const h=(S.heroes||[])[+el.dataset.left];if(h&&h.trip)el.textContent='Back in '+dur(Math.max(0,(h.trip.until-now())/1000));}
  for(const el of L.querySelectorAll('[data-cp]')){const f=clamp(UP[el.dataset.cp].pr(S),0,1);el.style.width=f*100+'%';}
@@ -1004,7 +1022,8 @@ $('list').addEventListener('click',e=>{
 });
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.tab;render();tutCheck();});
 $('gear').addEventListener('click',settings);
-$('tutskip').addEventListener('click',()=>{S.tut=TUT.length;$('tut').hidden=true;});
+$('tutskip').addEventListener('click',()=>{if(S.tut>=TUT.length)return coachDone();S.tut=TUT.length;S.coach={off:1};$('tut').hidden=true;});
+$('tutgo').addEventListener('click',coachGo);
 function sndUI(){const sd=S.sound||{};$('sfxB').textContent=sd.fx?'Sound on':'Sound off';$('sfxB').setAttribute('aria-pressed',!!sd.fx);$('musB').textContent=sd.music?'Music on':'Music off';$('musB').setAttribute('aria-pressed',!!sd.music);}
 $('sfxB').addEventListener('click',()=>{S.sound=S.sound||{};S.sound.fx=!S.sound.fx;ac();sndUI();play('buy',3);});
 function calmUI(){$('calmB').textContent=S.calm?'Calm on':'Calm off';$('calmB').setAttribute('aria-pressed',!!S.calm);$('stage').classList.toggle('calm',!!S.calm);}
