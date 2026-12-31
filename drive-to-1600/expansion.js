@@ -1281,6 +1281,16 @@ const surveyFirms = [
 function launchWindow() {
   return g.t === 0 && !g.firstReleases;
 }
+// Compare published surveys only, never a primary with a general election.
+function pollChange() {
+  if (g.done || launchWindow() || (general() && g.t === 12)) return "";
+  const book = g.surveyBook;
+  const current = book?.[`${g.year}-${g.t}-US`];
+  const previous = book?.[g.t ? `${g.year}-${g.t-1}-US` : `${g.year}-0-launch`];
+  if (!current || !previous) return "";
+  const delta = Math.round((current.q - previous.q) * 1000) / 10;
+  return ` <small title="Change since the previous national poll">${delta > 0 ? "+" : ""}${delta.toFixed(1)} pts</small>`;
+}
 function nationwide() {
   const key = [g.year, g.t, launchWindow() ? "launch" : "US"].join("-");
   const book = (g.surveyBook ??= {});
@@ -2131,7 +2141,7 @@ function quickStart() {
     );
   modal(
     "Quick start",
-    `<p>Pick a candidate and start in the 2028 primaries. The 2026 midterms and the party’s rules are settled for you.${g.people ? " This replaces your saved campaign." : ""}</p><button class=gold onclick="timeMachine()">Historical challenges · 1960–2024 →</button><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
+    `<p>Pick a candidate and start in the 2028 primaries.${g.people ? " This replaces your saved campaign." : ""}</p><h3>Democratic</h3><div class=quickPicks>${cards(0)}</div><h3>Republican</h3><div class=quickPicks>${cards(1)}</div><p><button class=link onclick="setup()">Build your own instead →</button></p>`,
   );
 }
 function quickLaunch(i, confirmed = false) {
@@ -2161,7 +2171,8 @@ function quickLaunch(i, confirmed = false) {
   $("#town").value = String(town);
   previewCandidate();
   const choices = draftChoices(true);
-  openingQuote(() => quickPrimaries(...choices));
+  stopReel();
+  quickPrimaries(...choices);
 }
 // Quick start skips the opening chapters: the 2026 midterms use the real results, the party
 // committee votes without your influence, the run-up year passes untouched and you announce at home.
@@ -2194,17 +2205,14 @@ function firstRace() {
 }
 // extra: news to show above the steps, so the run-up year ends in one window instead of two.
 function openingBrief(extra = "") {
-  const first = nextRaces()[0],
-    step1 = first
-      ? `<b>Win ${fmt(majority())} delegates.</b> States vote in rounds. ${first.s.name} is first, on ${dates[first.t]}.`
-      : g.settings[7] === 1
-        ? `<b>Win the national popular vote</b> on November 7 across all 50 states and D.C.`
-        : `<b>Win 270 electoral votes</b> on November 7 across all 50 states and D.C.`;
+  const first = nextRaces()[0];
+  const goal = first ? `${first.s.name} votes first on ${dates[first.t]}.`
+    : g.settings[7] === 1 ? "Win the national popular vote." : "Win 270 electoral votes.";
   modal(
-    "Campaign launched",
-    `<div class=invitation><h2>${g.announcement}</h2><p>${money(g.cash)} on hand · ${g.m} momentum · ${g.fatigue} fatigue</p>${company(g.person, g.year) ? `<p>On stage with ${company(g.person, g.year)}.</p>` : ""}${launchNote()}</div>${extra}
-<ol class=briefSteps><li>${step1}</li><li><b>Spend ${g.ap} moves each turn</b> on rallies, ads, field offices or fundraising.</li><li><b>End your turn</b> to see results, then plan the next round.</li>${g.mood ? `<li><b>Read the national mood.</b> The president is at ${Math.round(g.mood.approval)}% approval. Choose how close you’ll stand, free until this turn ends.</li>` : ""}</ol>
-<div class=launch><button class=gold onclick="dialog.close()">Go to Campaign HQ →</button><button onclick="g.opening=false;campaignCalendar()">Full calendar</button></div>`,
+    "You’re running for president.",
+    `<div class=invitation><small>${g.announcement}</small>${launchNote()}</div>${extra}
+    <p>${goal} You have <b>${money(g.cash)}</b> and <b>${g.ap} moves</b> this turn.</p>
+    <button class=gold onclick="dialog.close()">Enter Campaign HQ →</button>`,
   );
   dialog.onclose = () => {
     dialog.onclose = null;
@@ -2250,7 +2258,7 @@ function coach() {
     [title, text, act] = launchWindow()
       ? [
           "See where you stand",
-          "You’ve used your launch moves. End the turn to see the first state polls and get a fresh set.",
+          "End the turn for state polls. They estimate support in each state. Momentum helps you gain support across the country.",
           ["End turn →", "endTurn()"],
         ]
       : [
@@ -2258,9 +2266,23 @@ function coach() {
           "You’re out of moves. End the turn to see what happens next.",
           ["End turn →", "endTurn()"],
         ];
+  else if (launchWindow() && g.ap === 1 && g.cash >= cost(2))
+    [title, text, act] = [
+      "Build a local team",
+      "Select a county, then open a field office to build support there." + (g.mood && !g.mood.picked ? " Your National mood choice is free this turn." : ""),
+      county >= 0 && !g.primary[states[stateIndex].code]
+        ? [`Open field office · ${money(cost(2))}`, "action(2)"]
+        : [`Explore ${race.s.name} counties`, `choose(${i})`],
+    ];
+  else if (launchWindow() && g.ap <= full - 2 && g.cash >= adCost)
+    [title, text, act] = [
+      `Reach voters in ${race.s.name}`,
+      "TV reaches the whole state. For a local boost, select a county on the map and open a field office.",
+      [`Run TV ads · ${money(adCost)}`, "coachAct(1)"],
+    ];
   else if (launchWindow())
     [title, text, act] =
-      g.ap === full
+      g.ap === full && g.cash >= rallyCost
         ? [
             `Start in ${race.s.name}`,
             `It votes first, on ${dates[race.t]}. A rally there builds support across the state. Pick a venue you can fill.`,
@@ -2274,7 +2296,7 @@ function coach() {
   else
     [title, text, act] = [
       `Make your case in ${race.s.name}`,
-      `The first polls are in and you have ${left}. TV ads are a sure thing, but cost more than most rallies.`,
+      `You have ${left}. Compare state polls with national support to spot where you need ads.`,
       g.cash < adCost
         ? rally
         : [
@@ -2282,7 +2304,7 @@ function coach() {
             "coachAct(1)",
           ],
     ];
-  return `<section class=coach><div><small>Suggested move</small><h2>${title}</h2><p>${text}</p></div><div class=coachActs>${button(...act)}<button class=link onclick="hideCoach()">Hide tips</button></div></section>`;
+  return `<section class=coach><div><small>Campaign manager</small><h2>${title}</h2><p>${text}</p></div><div class=coachActs>${button(...act)}<button class=link onclick="hideCoach()">Skip tutorial</button></div></section>`;
 }
 // Phones only: keeps the four actions and End turn within reach of the map.
 function actionBar(locked) {

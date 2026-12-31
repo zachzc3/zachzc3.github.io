@@ -651,8 +651,8 @@ function render() {
       ? g.people.filter((p) => p.active && p.target === s.code)
       : [];
   $("main").innerHTML =
-    `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? (launchTimes[g.launchPlan?.timing] ? launchDate(g.launchPlan.timing) : "Launch, " + g.year) : dates[g.t] + ", " + g.year}</b><p>${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
-${g.done ? allyLink() : ""}${todoStrip()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
+    `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? (launchTimes[g.launchPlan?.timing] ? launchDate(g.launchPlan.timing) : "Launch, " + g.year) : dates[g.t] + ", " + g.year}</b><p>${g.done || g.watch ? "" : `<span class=moveCount>${g.ap} move${g.ap === 1 ? "" : "s"} left · </span>`}${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
+${g.done ? allyLink() : ""}${todoStrip()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national) + pollChange(), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "Party lean", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article><div class=underMap>${briefing(ps)}${campaignDesk()}</div></div>
@@ -1914,7 +1914,9 @@ function shares(r, live = false) {
         const n = names()[i];
         if (!r.v[i]) return "";
         const share = pct(r.v[i] / r.n);
-        return `<div class="row line${i === 0 ? " selfPoll" : ""}"><span><i class=dot style="background:${palette[i]}"></i>${n}${i === 0 ? ' <small class=youTag>(You)</small>' : ""}</span><b>${share}</b></div>`;
+        const rival = live && !general() && i && g.people[i-1];
+        const face = rival ? `<button class=pollFace onclick="field()" aria-label="View rivals including ${n}">${portrait(n,rival.age)}</button>` : "";
+        return `<div class="row line${i === 0 ? " selfPoll" : ""}"><span><i class=dot style="background:${palette[i]}"></i>${face}${n}${i === 0 ? ' <small class=youTag>(You)</small>' : ""}</span><b>${share}</b></div>`;
       }),
     )
   );
@@ -2707,7 +2709,7 @@ function toolbar() {
   const [date, desk, headline] = g.clips?.[0] || [g.year, "Campaign launch", g.name + " enters the presidential race"];
   const lead = crisis ? crisis[0] : headline;
   return `<button class="wireLead ${crisis ? "breaking" : ""}" onclick="newsroom()">
-    <strong>Campaign Wire</strong>
+    <strong>${crisis ? "Breaking news" : "Campaign Wire"}</strong>
     <span><small>${crisis ? "Breaking · " + issues[crisis[1]][0] : date + " · " + desk}</small>
     ${String(lead).replaceAll("&","&amp;").replaceAll("<","&lt;")}</span>
     <b>${crisis && !g.watch ? "Respond" : "Newsroom"} →</b>
@@ -3214,6 +3216,8 @@ function showTurnRecap() {
   modal(
     heading,
     `${photoBanner("night", bannerTitle === r.title ? r.date : r.title, bannerTitle, bannerSub)}
+    ${!g.coachOff && r.phase === "primary" && r.totalContests && Object.keys(g.primary).length === r.totalContests
+      ? `<p>States award delegates under party rules. You need ${fmt(Math.max(0, majority()-r.totalDel))} more for a majority. Watch the delegate count even when you lose a state.</p>` : ""}
     ${contestRows}${notes}
     <div class=tools>
       ${r.surprise && surpriseOpen() ? button("Respond to the October surprise →", "surpriseDesk()") : ""}${r.shady && scandalOpen() ? button("Respond to the scandal →", "shadyDesk()") : ""}<button class=gold onclick="dialog.close()">Continue to ${r.nextLabel || dates[g.t]} →</button>
@@ -4787,9 +4791,7 @@ function mainMenu() {
   dialog.close();
   $("#tip").style.display = "none";
   const saved = !!g.people;
-  const meta = loadHonors();
-  const honorCount = Object.keys({ ...meta.medals, ...(g.medals || {}) }).length;
-  const slotCount = loadSlots().filter(Boolean).length;
+
   const stage = midtermOpen()
     ? "Midterm night"
     : insiderOpen()
@@ -4824,14 +4826,18 @@ function mainMenu() {
  <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
  <h1><span>The Drive to</span>1600</h1>
  ${saveWarning ? `<div class="saveAlert" role="alert">${saveWarning}${localStorage.trailRecovery ? ' <button type=button class=link onclick="downloadRecovery()">Download saved copy</button>' : ""}</div>` : ""}
+ <div class=menuPitch>Win the nomination. Take the White House.</div>
  <div class=startChoices>
  ${saved ? `<button class=gold onclick="openingQuote(resumeRun)">Continue Career →<span>${g.name} · ${g.year} · ${stage}</span></button>` : ""}
  <button class="${saved ? "" : "gold"}" onclick="quickStart()">Quick Election →<span>Pick a candidate and start in the primaries</span></button>
  <button onclick="setup()">Create a Politician →<span>Choose your look and build a résumé</span></button>
- <button onclick="setup(true)">Settings</button>
- <button onclick="menuHelp()">How to play <b>?</b></button>
- </div></div>
- <div class=driveBottom><div class=driveLinks><button class=link onclick="photoCredits()">Photo archive & sources ↗</button><button class=link onclick="careerLibrary()">Honors & library · ${honorCount}/${Object.keys(honors).length}</button><button class=link onclick="savesDesk()">Save slots${slotCount ? " · " + slotCount : ""}</button></div>
+ <div class=menuExtras>
+ <button onclick="timeMachine()">Historical Challenges</button>
+ <button onclick="menuHelp()">How to play</button>
+ </div></div></div>
+ <div class=driveBottom><div class=driveLinks>
+ <button class=link onclick="setup(true)">Settings</button>
+ <button class=link onclick="campaignLibrary()">Saves &amp; more</button></div>
  <div><div id=reelCaption>${captionFor(0)}</div>
  <div class=reelButtons><button aria-label="Previous photograph" onclick="photoAt(frame-1);if(reelTimer)playReel()">←</button><span id=frameCount>1 / ${reelPhotos.length}</span><button aria-label="Next photograph" onclick="photoAt(frame+1);if(reelTimer)playReel()">→</button><button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
   stopReel();
@@ -4983,4 +4989,11 @@ if (window.bootPick) {
   else if (pick === "settings") setup(true);
   else if (pick === "help") menuHelp();
   else if (pick === "quick") quickStart();
+}
+
+function campaignLibrary() {
+  const meta = loadHonors();
+  const honorCount = Object.keys({ ...meta.medals, ...(g.medals || {}) }).length;
+  const slotCount = loadSlots().filter(Boolean).length;
+  modal("Saves & more", `<div class=driveLinks><button class=link onclick="photoCredits()">Photo archive & sources ↗</button><button class=link onclick="careerLibrary()">Honors & library · ${honorCount}/${Object.keys(honors).length}</button><button class=link onclick="savesDesk()">Save slots${slotCount ? " · " + slotCount : ""}</button></div>`);
 }
