@@ -826,8 +826,15 @@ function offline(dt){
 function dur(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':m?m+' min':Math.floor(s)+' s';}
 
 /* ---------- save ---------- */
-function save(){S.last=now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
-function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh();S=Object.assign(f,o);S.own=Object.assign(f.own,o.own||{});S.rv=Object.assign(f.rv,o.rv||{});for(const k in S.rv)S.rv[k]=Object.assign(rvBlank(),S.rv[k]);S.held=o.held||{};S.tut=o.tut;S.fx=o.fx&&!('kind' in o.fx)?o.fx:o.fx&&o.fx.kind?{[o.fx.kind]:o.fx.until}:{};S.court=o.court||{};if(!(o.bal>=3)){S.bal=3;const life=Math.max(o.life||0,o.total||0);const q=(o.qc||0)>0?Math.max(1,qcFor(life)):0;if((o.qc||0)>q||Object.keys(o.perks||{}).length){S.qc=Math.min(o.qc||0,q);S.qcEver=S.qc;S.qcSpent=0;S.perks={};S.sci={};S.rebal=1;}}return true;}
+function save(){if(!isFinite(S.crumbs)||!isFinite(S.total))return;S.last=now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function load(o){if(!o||typeof o!=='object'||!o.own)return false;const f=fresh(),ok=x=>typeof x==='number'&&isFinite(x);
+ /* saves from older versions lack recruits and fields added since, so fill every gap from a fresh game */
+ S=Object.assign(fresh(),o);S.own={};for(const x of R)S.own[x.id]=ok(o.own[x.id])?o.own[x.id]:0;
+ for(const k in f)if(typeof f[k]==='number'&&!ok(S[k]))S[k]=f[k];
+ S.rv={};for(const x of RIVALS){const v=S.rv[x.id]=Object.assign(rvBlank(),(o.rv||{})[x.id]);for(const k in v)if(!ok(v[k]))v[k]=0;}S.held=o.held||{};S.tut=o.tut;S.fx=o.fx&&!('kind' in o.fx)?o.fx:o.fx&&o.fx.kind?{[o.fx.kind]:o.fx.until}:{};S.court=o.court||{};if(!(o.bal>=3)){S.bal=3;const life=Math.max(o.life||0,o.total||0);const q=(o.qc||0)>0?Math.max(1,qcFor(life)):0;if((o.qc||0)>q||Object.keys(o.perks||{}).length){S.qc=Math.min(o.qc||0,q);S.qcEver=S.qc;S.qcSpent=0;S.perks={};S.sci={};S.rebal=1;}}
+ /* a save whose crumb count was lost to that gap: give back a fair amount */
+ if(!ok(o.crumbs)||!ok(o.total)){S.total=Math.max(ok(o.total)?o.total:0,S.stage?stCost(S.stage)*2:0);S.crumbs=ok(o.crumbs)?o.crumbs:Math.max(50,rates(S,true).cps*3600);S.total=Math.max(S.total,S.crumbs);S.life=Math.max(ok(o.life)?o.life:0,S.total);}
+ return true;}
 function exportStr(){return btoa(unescape(encodeURIComponent(JSON.stringify(S))));}
 function settings(){
  modal('<h2>Save and settings</h2><p class="note">Your game saves in this browser by itself every few seconds. Copy the save code below to move it to another device.</p><textarea id="sv" aria-label="Save code">'+esc(exportStr())+'</textarea><p class="note" id="svmsg"></p>',[
