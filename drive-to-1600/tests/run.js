@@ -12,6 +12,8 @@ const scripts = [
   "cities.js",
   "officials.js",
   "snapshot.js",
+  "local-data.js",
+  "research.js",
   "intelligence.js",
   "expansion.js",
   "season.js",
@@ -190,7 +192,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 37, "Expected 37 versioned assets in index.html");
+  assert.equal(matches.length, 39, "Expected 39 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -2910,6 +2912,36 @@ test("Research desk upgrades tighten estimates without changing voters", () => {
   assert.equal(c.eval("poll(states[0]).q"),c.eval("before"));
   assert.equal(c.eval("g.cash"),12250);
   assert.ok(c.eval("var oldAP=g.ap; pushNickname(0); pushNickname(0); g.ap===oldAP-1 && g.people[0].triedTag"));
+});
+
+test("Research maps use matching counties, and scenario changes cannot spend or vote",()=>{
+  const c=loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false,{seed:84}); var countyTest=states[0].cs.find(x=>snapshot.county[x.source][0]==='01001')");
+  assert.equal(c.eval("localFacts(countyTest).travel"),27.9);
+  assert.equal(c.eval("localFacts(countyTest).rent"),1263);
+  assert.ok(c.eval("counties.every(x=>localAgenda(x).every(Number.isFinite))"));
+  assert.ok(c.eval("Math.abs(scenarioShift(countyTest,swingGroups.map(()=>10))-.1)<1e-8"));
+  c.eval("var priorVotes=poll(states[0]).q, priorCash=g.cash; researchDesk(0,0,9); swingDesk();refreshSwing()");
+  assert.equal(c.eval("poll(states[0]).q"),c.eval("priorVotes"));
+  assert.equal(c.eval("g.cash"),c.eval("priorCash"));
+});
+test("Census allocations preserve the House, DC and stable intercensal weights",()=>{
+  const c=loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false,{seed:81}); g.growthPath=1;g.year=2032;world();var firstSeats=states.map(x=>x.ev).join();g.year=2036;world()");
+  assert.equal(c.eval("states.map(x=>x.ev).join()"),c.eval("firstSeats"));
+  assert.equal(c.eval("sum(states,s=>s.ev)"),538);
+  assert.equal(c.eval("states[codes.indexOf('DC')].ev"),3);
+  assert.equal(c.eval("controlCounts()[0][1]"),435);
+  assert.ok(c.eval("states.every(s=>s.pop>0 && s.cs.every(x=>Number.isFinite(x.d)))"));
+});
+test("Election research freezes public odds and leaves officeholders alone during the count",()=>{
+  const c=loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false,{seed:83});g.t=18;g.firstReleases=true;beginNight();g.night=10;var savedSeats=JSON.stringify(g.offices);projectControl(states.map(live))");
+  assert.ok(c.eval("savedSeats===JSON.stringify(g.offices)"));
+  assert.equal(c.eval("sum(g.researchSnapshot.wins,x=>x)"),200);
+  c.eval("g.night=20;certify();autopsy()");
+  assert.match(c.eval("dialog.innerHTML"),/Pollster accuracy/);
+  assert.doesNotMatch(c.eval("dialog.innerHTML"),/NaN|undefined/);
 });
 
 if (process.exitCode) {

@@ -541,6 +541,7 @@ function action(i) {
   lastActionUndo =
     ironRules() ? null : { state: JSON.stringify(g), label };
   g.cash -= spent;
+  if(i===1||i===2)logOutlay(s,i===1?"TV":"Offices",spent);
   g.ap--;
   if (i === 3) g.cash += raised;
   else if (i === 2) g.field[k] = (g.field[k] || 0) + (g.bg === 0 ? 0.11 : 0.08) + teamBonus("field");
@@ -1988,14 +1989,10 @@ function world() {
     s.ev = g.world === 2 ? 3 : votes[i];
     s.pop = sum(s.cs, (c) => c.pop);
   });
-  if (g.world === 2 || (g.year > g.startYear && g.settings[6])) {
-    states.forEach((s) => (s.ev = 3));
-    let priority = (s) =>
-      s.code === "DC" ? 0 : s.pop / Math.sqrt((s.ev - 2) * (s.ev - 1));
-    for (let n = 50; n < 435; n++)
-      states.reduce((a, b) => (priority(a) > priority(b) ? a : b)).ev++;
-  }
+  updateCensus();
   seedOffices();
+  reconcileHouse();
+  laneCache.delete(g);
   if (!g.delegateCounts) {
     if (Object.keys(g.primary || {}).length) {
       g.legacyPool = true;
@@ -3592,7 +3589,7 @@ function seatLean(s, year) {
 }
 function electSeat(x, seat, lean, year, district = -1) {
   const [luck, names] = { 0: [0, 0], 1: [7, 131], 2: [5, 87], 3: [9, 173] }[year % 4];
-  const vote = district >= 0 && houseMapChosen() != null ? districtVote(x.code, district, lean, seat, x.party, luck) :
+  const vote = district >= 0 && houseMapChosen() != null && Number.isFinite(districtLean(x.code,district)) ? districtVote(x.code, district, lean, seat, x.party, luck) :
     lean +
     (x.party === "R" ? -0.09 : 0.09) +
     noise(seat * 11 + luck) * (x.role.startsWith("House") ? 0.56 : 0.32);
@@ -3926,6 +3923,7 @@ function pathScore(called) {
     n + " EV · " + (n >= 270 ? "Majority" : 270 - n + " needed");
 }
 function beginNight() {
+  takeForecast();
   for (let s of states) g.final[s.code] = poll(s, true);
   g.callLog=[]; g.night = 0;
   layer = 0;
@@ -4016,7 +4014,7 @@ function night() {
   let needed = Math.ceil((r.left - margin(r) + 1) / 2);
   $("main").innerHTML =
     `<div class="hero row"><div><div class=label>${g.year} · Election desk · ET</div><h1>${(18 + Math.floor(g.night / 2)) % 24}:${g.night % 2 ? "30" : "00"} · ${pct(total / (total + left))} counted</h1></div><div class=tools>${finished ? button("Certify results", "certify()") : button(timer ? "Pause" : "Play", "toggleNight()") + button("+30 min", "tick()") + button("Path to 270", "pathDesk()") + button("Finish count", "g.night=20;render()")}</div></div>
- ${liveBoard(ps,totals)}${deskReport(ps)}<article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>Popular vote · ${names()
+ ${liveBoard(ps,totals)}${deskReport(ps)}${nightResearch(ps)}<article class=pad><h3>${["Electoral College", "National plurality · EV shown for reference", "Proportional electoral votes"][g.settings[7]]}</h3><p>Popular vote · ${names()
    .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])) + (total ? " (" + pct(sum(ps, (r) => r.v[i]) / total) + ")" : ""))
    .join(
      " · ",
@@ -4113,6 +4111,7 @@ function nextChapter() {
       (g.moodResult && general() ? "<p>" + g.moodResult + "</p>" : "") +
       (betResult() ? "<p>" + betResult() + "</p>" : "") +
       (g.scenario?.year===g.year ? "<p>"+g.scenario.title+" · "+(g.scenario.complete?"Challenge complete":"Challenge missed")+"</p>" : "") +
+      button("Campaign autopsy","autopsy()") +
       button("Presidential library","careerLibrary()") +
       (g.won
         ? button("Take office", "inaugurate()")
@@ -4279,6 +4278,7 @@ function cycle(bonus = 0, skipArchive = false) {
   delete g.sweepTurn;
   g.surveyBook = {};
   g.analysisLevel = 0;
+  g.researchSnapshot=null; g.fieldLedger={};
   g.firstReleases = false;
   g.delegateCounts = null;
   g.season=true
