@@ -274,7 +274,7 @@ function savesDesk() {
   modal("Save slots & honors", `<p>Store up to 3 separate careers locally so you can try ${historicalOn ? "Historical challenges or " : ""}alternate worlds without losing your main run.</p>
     ${join(slots.map((s, i) => `<div class=recapRow><div><b>Slot ${i + 1}${s ? " · " + s.name : " · Empty"}</b><p>${s ? s.year + " · " + s.party + " · Saved " + s.savedAt : "No campaign saved here yet."}</p></div><div class=tools>${g.people ? button(s ? "Overwrite" : "Save current", "saveToSlot(" + i + ")") : ""}${s ? button("Load", "loadFromSlot(" + i + ")") + button("Clear", "clearSlot(" + i + ")") : ""}</div></div>`))}
     <hr><p><b>All-time progress:</b> ${earned} / ${openHonors().length} career honors${historicalOn ? ` · ${eraDone} / ${challenges.length} historical challenges` : ""}.</p>
-    <div class=tools>${button("Open Presidential library", "careerLibrary()")}${button("Close", "dialog.close()")}</div>`);
+    <div class=tools>${button("Open Presidential library", "careerLibrary()")}${button("Close", "dialog.close()")}</div>${saveFileTools()}`);
 }
 function careerLibrary() {
   const entries = g.library || [], years = g.termLog || [];

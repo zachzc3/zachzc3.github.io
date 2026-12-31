@@ -49,6 +49,7 @@ const scripts = [
   "presidency.js",
   "insider.js",
   "desktop.js",
+  "basics.js",
   "app.js",
 ];
 
@@ -193,7 +194,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 40, "Expected 40 versioned assets in index.html");
+  assert.equal(matches.length, 41, "Expected 41 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -3021,6 +3022,50 @@ test("The run-up year, launch day and party rules keep their panels inside the d
   c.eval("g.runup.event = null; launchRunup(); render()");
   assert.match(page(), /class=launchGrid/);
   balanced(page());
+});
+
+test("Save files bring back a whole campaign or everything, unchanged", () => {
+  const c = loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false); g.name = \"Pat O'Neil\"; for (let i = 0; i < 6; i++) { action(3); action(1); g.debated = g.t; advance(); } saveToSlot(1)");
+  const before = c.eval("JSON.stringify(g)");
+  assert.ok(c.eval("g.t") > 2);
+  assert.equal(c.eval("JSON.stringify(readSaveFile(campaignFile()).campaign)"), before);
+  assert.equal(c.eval("JSON.stringify(readSaveFile(JSON.stringify(g)).campaign)"), before, "older Export universe files load too");
+  c.eval("localStorage.trail = JSON.stringify(g); var kept = readSaveFile(everythingFile()).keys");
+  assert.equal(c.eval("kept.trail"), before);
+  assert.equal(c.eval("JSON.parse(kept.trailSlots)[1].data"), before);
+  c.eval("var file = campaignFile(); start(1,0,0,15,0,0,1,1,false); useSave(readSaveFile(file))");
+  assert.equal(c.eval("g.name"), "Pat O'Neil");
+});
+
+test("A save file from someone else can't run code, and a bad one changes nothing", () => {
+  const c = loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false)");
+  const bad = JSON.parse(c.eval("campaignFile()"));
+  bad.campaign.name = `<img src=x onerror=alert(1)>`;
+  bad.campaign.news = [`" onmouseover="alert(1)`, `');alert(1);//`, "<b>Fine</b>"];
+  c.eval(`var made = readSaveFile(${JSON.stringify(JSON.stringify(bad))}).campaign`);
+  assert.ok(!/<img|onerror=/.test(c.eval("made.name")));
+  assert.ok(!/["']|onmouseover=/.test(c.eval("made.news[0] + made.news[1]")));
+  assert.equal(c.eval("made.news[2]"), "<b>Fine</b>");
+  for (const text of ["", "[]", "null", "{}", '{"game":"drive-to-1600","format":1,"kind":"everything","keys":{}}', '{"game":"drive-to-1600","format":2}', '{"game":"drive-to-1600","format":1,"kind":"everything","keys":{"trail":"{oops"}}'])
+    assert.throws(() => c.eval(`readSaveFile(${JSON.stringify(text)})`), undefined, text);
+});
+
+test("The installed app keeps the same save list and survives a damaged save file", () => {
+  const os = require("os"), saves = require("../desktop-app/saves.js"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "drive-"));
+  const list = (file) => fs.readFileSync(path.join(root, file), "utf8").match(/const saveKeys = (\[.*?\])/)[1];
+  assert.equal(list("basics.js"), list("desktop-app/preload.js"));
+  assert.equal(saves.load(dir), null);
+  saves.write(dir, { trail: "one" }, 1);
+  saves.write(dir, { trail: "two" }, 2);
+  assert.equal(saves.load(dir).keys.trail, "two");
+  fs.writeFileSync(path.join(dir, "save.json"), '{"keys":');
+  assert.equal(saves.load(dir).keys.trail, "one");
+  saves.write(dir, { trail: "three" }, 3);
+  fs.writeFileSync(path.join(dir, "save.json"), "");
+  assert.equal(saves.load(dir).keys.trail, "one", "a damaged file never replaces the good copy");
+  fs.rmSync(dir, { recursive: true });
 });
 
 if (process.exitCode) {

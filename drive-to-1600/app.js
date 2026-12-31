@@ -914,8 +914,10 @@ function confirmAction(title, body, confirmLabel, onConfirm, cancelLabel = "Canc
   modal(
     title,
     body +
-      `<div class=tools>${button(confirmLabel, "runConfirm(true)").replace("<button ", "<button class=gold ")}${button(cancelLabel, "runConfirm(false)")}</div>`,
+      `<div class=tools>${button(confirmLabel, "runConfirm(true)").replace("<button ", "<button class=gold autofocus ")}${button(cancelLabel, "runConfirm(false)")}</div>`,
   );
+  // autofocus works only when the window is newly opened.
+  $("dialog [autofocus]")?.focus?.();
 }
 function runConfirm(ok) {
   const cb = confirmCallback;
@@ -3999,6 +4001,7 @@ function night() {
     left = sum(ps, (r) => r.left),
     unclaimed = 538 - sum(totals, (x) => x);
   if (finished) pause();
+  nightSound(ps.filter((r) => r.called).length, finished, finished && (g.settings[7] === 1 ? nationalWinner() : score() >= 270));
   let forecast =
     Array.from({ length: 200 }, (_, k) =>
       sum(ps, (r) => {
@@ -4830,9 +4833,7 @@ function mainMenu() {
                 : "Primaries";
   reelPhotos = newReel();
   frame = 0;
-  const reduced = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
+  const reduced = calmMotion();
   $("main").innerHTML = `<section class="startScreen driveMenu">
  <div id=reel aria-hidden="true">${reelPhotos.map(([file, , , place, x, y], i) => `<img class="${i === 0 ? "lit" : ""} ${portraits.includes(reelPhotos[i]) ? "portrait" : "scene"}" style="--fx:${x}%;--fy:${y}%" ${i < 2 ? 'src="' + file + '"' : ""} ${i === 0 ? 'fetchpriority="high" decoding="sync"' : ""} alt="">`).join("")}</div>
  <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
@@ -4849,8 +4850,9 @@ function mainMenu() {
  <button onclick="menuHelp()">How to play</button>
  </div></div></div>
  <div class=driveBottom><div class=driveLinks>
- <button class=link onclick="setup(true)">Settings</button>
- <button class=link onclick="campaignLibrary()">Saves &amp; more</button></div>
+ <button class=link onclick="gameOptions()">Settings</button>
+ <button class=link onclick="setup(true)">Campaign rules</button>
+ <button class=link onclick="campaignLibrary()">Saves &amp; more</button>${inApp() ? "<button class=link onclick=\"desktopApp.quit()\">Quit</button>" : ""}</div>
  <div><div id=reelCaption>${captionFor(0)}</div>
  <div class=reelButtons><button aria-label="Previous photograph" onclick="photoAt(frame-1);if(reelTimer)playReel()">←</button><span id=frameCount>1 / ${reelPhotos.length}</span><button aria-label="Next photograph" onclick="photoAt(frame+1);if(reelTimer)playReel()">→</button><button id=pauseReel onclick="toggleReel()">${reduced ? "Play" : "Pause"}</button></div></div></div></section>`;
   stopReel();
@@ -5005,7 +5007,8 @@ if (window.bootPick) {
   window.bootPick = null;
   if (pick === "resume" && g.people) openingQuote(resumeRun);
   else if (pick === "create") setup();
-  else if (pick === "settings") setup(true);
+  else if (pick === "settings") gameOptions();
+  else if (pick === "rules") setup(true);
   else if (pick === "help") menuHelp();
   else if (pick === "saves") campaignLibrary();
   else if (pick === "quick") quickStart();
