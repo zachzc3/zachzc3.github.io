@@ -225,7 +225,8 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 #tabs button:before{display:block;content:attr(data-icon);font-size:18px;line-height:1.15}
 #tabs button[hidden],.bar[hidden]{display:none}
 #tabs button[aria-selected=true]{background:#ffbd4514;border-radius:10px 10px 0 0}
-#fold{display:none}
+#tags{display:contents}
+#fold,#hud .more{display:none}
 #profile input,#report{font:inherit;color:#fff4d7;background:#28170c;border:1px solid #ab804d;border-radius:9px;padding:8px;width:100%}
 #profile input[type=color]{width:56px;height:42px;vertical-align:middle}
 #profile label{display:block;margin:8px 0}
@@ -241,7 +242,17 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
  #stage{height:42dvh;min-height:295px}
  #stage.compact{height:200px;min-height:0}
  #stage.compact #ticker,#stage.compact #tut{display:none}
- #fold{display:block;position:absolute;right:6px;bottom:32px;z-index:4;background:#26180ee8;color:#ffe8b2;border:1px solid #996a38;border-radius:10px;padding:9px}
+ #fold{display:grid;place-items:center;position:absolute;right:6px;bottom:34px;z-index:4;width:44px;height:44px;padding:0;background:#26180ecc;border:1px solid #996a38;border-radius:12px}
+ #fold:before{content:'';width:10px;height:10px;border:solid #ffe8b2;border-width:3px 0 0 3px;transform:translateY(3px) rotate(45deg)}
+ #stage.compact #fold{bottom:6px}#stage.compact #fold:before{transform:translateY(-3px) rotate(225deg)}
+ #stage #toasts,#stage.rb #toasts{right:56px;max-width:calc(100% - 64px)}
+ /* small screens keep the goal and anything urgent; the rest waits behind one tap */
+ #hud .info{display:none}#hud.all .info{display:block}
+ #hud .more:not([hidden]){display:block;align-self:flex-start;pointer-events:auto;min-height:44px;margin:-7px 0;padding:0;background:none;border:0}
+ #hud .more span{display:inline-block;background:rgba(26,15,8,.78);color:#ffe1a6;border-radius:10px;padding:4px 9px;font-size:12px;font-weight:700}
+ #list .lead{display:none}
+ @media(max-width:350px){.chip.big span{font-size:9px}}
+ .war .go{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:3;box-shadow:0 0 0 6px #2d1c10}
  #stage:has(#tut:not([hidden])):not(.compact) #fold{bottom:106px}
  #tabs{position:fixed;inset:auto 0 0;z-index:6;border-top:1px solid #765332;padding:0 0 env(safe-area-inset-bottom);box-shadow:0 -4px 16px #160c0766}
  #tabs button{font-size:clamp(10px,3vw,13px);padding:6px 0;min-height:56px}
@@ -259,7 +270,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 }
 #tabs button[hidden]{display:none}
 #inherit{color:#ffda8a;background:#392313;max-width:100%}
-#stage.compact #hud .tag:nth-child(n+3){display:none}
+#stage.compact #hud .more,#stage.compact #hud .info{display:none}
  .war{font-size:14px;margin:8px 0}
 .fork{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0}
 .fork button{background:#261809;border:1px solid #775235;color:#fce6c5;padding:8px 1px;border-radius:10px;font-weight:800;min-height:48px;font-size:clamp(12px,3vw,14px)}
@@ -292,7 +303,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
  <section id="stage">
   <canvas id="cv" tabindex="0" aria-label="Your ant colony. Tap to gather crumbs."></canvas>
   <div id="rivalbar" hidden></div>
-  <button id="fold" aria-expanded="true">Shrink view</button><div id="hud"></div>
+  <button id="fold" aria-expanded="true" aria-label="Shrink view" title="Shrink view"></button><div id="hud"><div id="tags"></div><button class="more" id="hudMore" aria-expanded="false" hidden><span></span></button></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="tut" hidden><span id="tutx"></span><button id="tutgo" hidden>Show me</button><button id="tutskip">Skip tips</button></div>
   <div id="ticker" aria-hidden="true"><span id="tick">Breaking: a lone ant queen moves in behind the garden shed</span></div>
@@ -886,7 +897,7 @@ function warUpdate(L){
  write('stakes',owned?'<strong>'+esc(perk)+' active</strong>':'<strong>Win · '+esc(perk)+'</strong><br>Spend '+fmt(b.budget)+' crumbs, bring back '+fmt(b.prize)+'.<hr><em>Defeat · lose '+fmt(b.fine)+' crumbs and '+casualties(b)+' troops</em>');
  const btn=L.querySelector('[data-conquer]');
  const wait=regroup();btn.disabled=!!owned||!b.might||S.crumbs<b.budget||wait>0;
- btn.textContent=owned?'Held by your colony':!b.might?'Hire a soldier first':wait?'Troops regrouping · '+secs(wait):S.crumbs<b.budget?'Need '+fmt(b.budget-S.crumbs)+' more crumbs':'Review attack · '+fmt(b.budget)+' crumbs';
+ btn.textContent=owned?'Held by your colony':!b.might?'Hire a soldier first':wait?'Troops regrouping · '+secs(wait):S.crumbs<b.budget?'Need '+fmt(b.budget-S.crumbs)+' more crumbs':'Attack · '+b.odds+'% odds · '+fmt(b.budget)+' crumbs';
  write('prep',owned?'Guard orders prevent capture.':(b.odds>=95-5*b.k?'Your colony is as ready as it gets.':warTips(b)?'Raise your odds: '+warTips(b)+'.':'More might raises your odds: hire fighters or buy upgrades.')+' Bolder tactics bring back more crumbs, but you win less often.');
 }
 function review(){
@@ -1323,14 +1334,14 @@ function build(){
    h+='<div data-location="'+i+'" class="stage '+cls+'"><h3>'+(i<=S.stage?'':'')+esc(st.name)+(i<S.stage?' (yours)':i===S.stage?' (you are here)':'')+'</h3><p>'+esc(st.where)+'</p><small class="cost">'+(i<=S.stage?'✓ ':'')+territory[i]+'</small>';
    if(i===S.stage+1){const hd=S.held[i]?RV(S.held[i]):null;
     if(hd)h+='<p style="color:'+hd.col+';font-weight:800">'+esc(hd.q)+"'s "+esc(hd.crew)+' got here first. Their defenses are stronger. Scouting helps.</p>';
-    h+=battlePanel()+'<div class="note" data-trail></div><div class="prog"><i data-road></i></div><details class="owned"><summary>How the trail works</summary><p class="note">Scouting is optional and adds up to 10 points to your win chance. Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
+    h+=battlePanel()+'<div class="note" data-trail></div><div class="prog"><i data-road></i></div><details class="owned"><summary>How the trail works</summary><p class="note">Scouting is optional and adds up to 20 points to your win chance. Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
     if(pop(S)>=5){riv='<div class="sec">'+(hd?'Your rivals':'The race for '+esc(st.name))+'</div>';
      for(const r of RIVALS)riv+='<div class="rv"><div class="rvh"><span class="portrait" aria-hidden="true" style="background:'+r.col+'">'+({blaze:'🔥',sugar:'🍬'}[r.id]||'🌿')+'</span><b style="color:'+r.col+'">'+esc(r.q)+'</b> <span class="mood" data-mood="'+r.id+'"></span><small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="note">Race</div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><div class="note">Mood</div><div class="prog"><i class="mbar" data-mb="'+r.id+'"></i></div><div class="acts"><button data-dip="gift" data-r="'+r.id+'"></button><button data-dip="truce" data-r="'+r.id+'"></button><button data-dip="insult" data-r="'+r.id+'">Insult her</button><button data-dip="trade" data-r="'+r.id+'"></button><button data-dip="raid" data-r="'+r.id+'"></button><button data-spy="'+r.id+'"></button></div></div>';}
     else riv='<p class="note">Rival colonies will start racing you once you have 5 recruits.</p>';}
    h+='</div>';
    if(i<S.stage)owned.push(h);else if(i===S.stage)here=h;else if(i===S.stage+1)next=h;else later.push(h);
   });
-  h+='<p class="note">Take the main front to expand, or seize an outpost for a bonus. A bigger stake means more loot, worse odds and heavier losses.</p>'+next+top+'<div class="sec">Colony orders</div>'+ord+here+'<details><summary>Rivals & diplomacy</summary>'+riv+'</details>'+'<button class="hb" data-guide>Field guide & history</button>'+(later.length?'<div class="sec">Farther out</div>'+later.join(''):'')+(owned.length?'<details class="owned"><summary>Places you own ('+owned.length+')</summary>'+owned.join('')+'</details>':'');
+  h+='<p class="note lead">Take the main front to expand, or seize an outpost for a bonus. A bigger stake means more loot, worse odds and heavier losses.</p>'+next+top+'<div class="sec">Colony orders</div>'+ord+here+'<details><summary>Rivals & diplomacy</summary>'+riv+'</details>'+'<button class="hb" data-guide>Field guide & history</button>'+(later.length?'<div class="sec">Farther out</div>'+later.join(''):'')+(owned.length?'<details class="owned"><summary>Places you own ('+owned.length+')</summary>'+owned.join('')+'</details>':'');
   const ct=Object.keys(S.court);if(ct.length)h+='<div class="sec">Your court</div>'+ct.map(id=>'<div class="feat got"><b>'+esc(RV(id).q)+'</b>'+esc(RV(id).join.replace(RV(id).q+' joins your court as ','').replace(/\.$/,''))+'. +10% crumbs.</div>').join('');
   if(S.stage>=6)h+='<div class="stage now"><h3>The multiverse</h3><p>Your ant scientists built a portal. Jump to a new universe from the Science tab.</p></div>';
  }else if(t==='rooms'){
@@ -1384,9 +1395,10 @@ function rivalBar(){const el=$('rivalbar'),on=S.stage<STAGES.length-1&&pop(S)>=5
  const h=RIVALS.map(r=>{const v=S.rv[r.id],own=S.held[S.stage+1]===r.id,boss=own&&S.bossDown!==S.stage+1,pc=own?(boss?'👑 holds it':'holds it'):Math.floor(v.p*100)+'%';
   return '<span class="rb"><span class="dot" style="background:'+r.col+'"></span><span class="nm">'+esc(r.q.split(' ').pop())+'</span><span class="bar"><i style="width:'+Math.round((own?1:v.p)*100)+'%;background:'+r.col+'"></i></span><span class="pc">'+pc+'</span></span>';}).join('');
  if(h!==rbSig){rbSig=h;el.innerHTML=h;el.setAttribute('aria-label','Race for '+(STAGES[S.stage+1]?STAGES[S.stage+1].name:'the next place'));}}
+$('hudMore').onclick=()=>{$('hudMore').setAttribute('aria-expanded',$('hud').classList.toggle('all'));render();};
 $('fold').onclick=()=>{
  const mini=$('stage').classList.toggle('compact');
- $('fold').textContent=mini?'Expand view':'Shrink view';
+ const lb=mini?'Expand view':'Shrink view';$('fold').setAttribute('aria-label',lb);$('fold').title=lb;
  $('fold').setAttribute('aria-expanded',!mini);
 };
 [...$('tabs').children].forEach((el,i)=>el.dataset.icon=['🐜','⚡','🚩','⚗️','🏠','🏆','•••'][i]);
@@ -1445,7 +1457,7 @@ function update(){
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&readyForWar(r);const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
  const rb=document.querySelector('#tabs [data-tab=rooms]'),rh='Rooms'+(cardsWaiting()||ROOMS.some(rm=>canSpec(rm.id)&&S.crumbs>=specCost(rm.id))?'<span class="dot"></span>':'');if(rb.innerHTML!==rh)rb.innerHTML=rh;
  // hud
- const tags=['<div class="tag">'+esc(S.queen?'Queen '+S.queen:STAGES[S.stage].name)+' · '+fmt(pop(S))+(pop(S)===1?' recruit · ':' recruits · ')+esc(hillName())+'</div>'];
+ const tags=['<div class="tag info">'+esc(S.queen?'Queen '+S.queen:STAGES[S.stage].name)+' · '+fmt(pop(S))+(pop(S)===1?' recruit · ':' recruits · ')+esc(hillName())+'</div>'];
  if(nx){
   let title,ratio,reward;
   if(!pop(S)&&!ch('notap')){
@@ -1463,14 +1475,15 @@ function update(){
  }
  if(streak&&performance.now()-lastPress<850)tags.push('<div class="tag goal">Overdrive · '+streak+'/15<i style="--p:'+100*streak/15+'%"></i></div>');
  for(const[k,l]of[['charge','Overdrive ×2'],['rush','Sugar rush x7'],['frenzy','Tap frenzy x15'],['sugar','Sugar crate: crumbs x2'],['hot','Hot sauce: taps x3'],['dizzy','Dizzy ants: crumbs halved']])if(fxOn(k))tags.push('<div class="tag '+(k==='dizzy'?'warn':'good')+'">'+l+' · '+secs(S.fx[k]-now())+'</div>');
- for(const h of S.heroes||[])if(h.trip)tags.push(waiting(h)?'<div class="tag good">Postcard from '+esc(h.n)+' · Rooms tab</div>':'<div class="tag">'+esc(h.n)+' is exploring · '+dur(Math.max(0,(h.trip.until-now())/1000))+'</div>');
- {const f=festNow();if(f&&S.fest&&S.taps>=30)tags.push('<div class="tag">'+f.e+' '+esc(f.n)+(S.fest.done?'':' · '+fmt(festGot(f))+'/'+fmt(f.need))+'</div>');}
- tags.push('<div class="tag">'+SEASONS[season()].n+(isNight()?' night':'')+(rules().length?' · '+esc(rules().length>2?rules().length+' weird rules':rulesTxt()):'')+'</div>');
+ for(const h of S.heroes||[])if(h.trip)tags.push(waiting(h)?'<div class="tag good">Postcard from '+esc(h.n)+' · Rooms tab</div>':'<div class="tag info">'+esc(h.n)+' is exploring · '+dur(Math.max(0,(h.trip.until-now())/1000))+'</div>');
+ {const f=festNow();if(f&&S.fest&&S.taps>=30)tags.push('<div class="tag info">'+f.e+' '+esc(f.n)+(S.fest.done?'':' · '+fmt(festGot(f))+'/'+fmt(f.need))+'</div>');}
+ tags.push('<div class="tag info">'+SEASONS[season()].n+(isNight()?' night':'')+(rules().length?' · '+esc(rules().length>2?rules().length+' weird rules':rulesTxt()):'')+'</div>');
  const hd=S.held[S.stage+1];if(hd)tags.push('<div class="tag warn">'+esc(RV(hd).q)+' holds '+esc(STAGES[S.stage+1].name)+' · crumbs -10%</div>');
- else if(S.stage<STAGES.length-1){const lead=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0];const lp=S.rv[lead.id].p;if(lp>=.5)tags.push('<div class="tag warn">'+esc(lead.q)+' is '+Math.floor(lp*100)+'% of the way to '+esc(STAGES[S.stage+1].name)+'</div>');}
+ else if(S.stage<STAGES.length-1){const lead=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0];const lp=S.rv[lead.id].p;if(lp>=.5)tags.push('<div class="tag info warn">'+esc(lead.q)+' is '+Math.floor(lp*100)+'% of the way to '+esc(STAGES[S.stage+1].name)+'</div>');}
  for(const r of RIVALS){const tr=S.rv[r.id].truce-now();if(tr>0)tags.push('<div class="tag good">Truce with '+esc(r.q)+' · '+secs(tr)+'</div>');}
  if(OB&&!OB.done){const left=OB.kind==='swarm'?OB.foes.filter(f=>!f.dead).length+' left':OB.hits+'/'+OB.need+' taps';tags.push('<div class="tag warn">'+esc(OB.name)+' · '+left+' · '+secs(OB.until-now())+'</div>');}
- const hh=tags.join('');if($('hud').innerHTML!==hh)$('hud').innerHTML=hh;
+ const hh=tags.join('');if($('tags').innerHTML!==hh)$('tags').innerHTML=hh;
+ const n=tags.filter(x=>x.startsWith('<div class="tag info')).length,all=$('hud').classList.contains('all'),mt=all?'Show less':'+'+n+' more',mb=$('hudMore');mb.hidden=!n||pop(S)<5;if(mb.textContent!==mt)mb.firstChild.textContent=mt;
 }
 $('list').addEventListener('change',e=>{if(e.target.id==='batch'){S.mode=+e.target.value||e.target.value;render();return;}const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;setJob(hr,sl.value);});
 $('list').addEventListener('click',e=>{
