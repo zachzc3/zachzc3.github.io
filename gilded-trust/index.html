@@ -157,7 +157,6 @@ aside{display:flex;flex-direction:column;gap:12px}
 .scnres{border:2px solid #6b5a2e;border-radius:6px;padding:8px 10px;margin:10px 0;background:#e6d6a8}.scnres.won{border-color:#2f7a45;background:#d8e8c8}.scnres.lost{border-color:#8a2f22;background:#f0d2c4}
 .musbtn{background:transparent;border:1px solid #6b5a2e;color:#e8c766;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer;margin-left:2px}
 .musbtn[aria-pressed="false"]{color:#9a8a66}
-.mute2{position:absolute;top:10px;right:130px;z-index:3;background:#000a;border:1px solid #e8c76688;color:#f3e6c4;border-radius:20px;padding:5px 12px;font:inherit;font-size:12px;cursor:pointer}
 @media(max-width:700px){
  header{flex-wrap:wrap;gap:8px;padding:8px 10px}
  header .mat h1{font-size:22px}header .tag{display:none}
@@ -172,7 +171,6 @@ aside{display:flex;flex-direction:column;gap:12px}
  .modal{padding:8px}
  .btn{min-height:44px}
  .legend{font-size:11px;gap:4px 10px}
- .mute2{right:auto;left:10px}
  .musbtn{padding:6px 8px}
 }
 .wages{display:inline-flex;gap:2px;margin-left:auto}.wbtn{font:inherit;font-size:11px;padding:3px 7px;border-radius:6px;border:1px solid #6b5a2e;background:transparent;color:var(--mute);cursor:pointer;min-height:28px}.wbtn.on{background:var(--brass);color:#1b1404;font-weight:700}
@@ -181,7 +179,7 @@ aside{display:flex;flex-direction:column;gap:12px}
 .taunt.trophy{left:auto;right:16px;border-color:#a77e22}.tcup{font-size:30px}
 @media(max-width:700px){.taunt.trophy{right:auto;left:16px;bottom:96px}}
 .dynbox{border:2px solid #a77e22;border-radius:8px;padding:10px 12px;margin:10px 0;background:#e9d9a8}.dynbox .btn{margin-top:8px}
-.mute{position:absolute;top:8px;right:44px;z-index:5;background:#2a1a10cc;color:#f3e6c4;border:1px solid #a77e22;border-radius:14px;font-size:12px;font-weight:700;padding:3px 10px;cursor:pointer}.mute:hover{background:#3a2414}
+.stagebtns{position:absolute;top:10px;right:44px;z-index:5;display:flex;gap:8px}.mute,.mute2{background:#2a1a10cc;color:#f3e6c4;border:1px solid #a77e22;border-radius:16px;font:700 12px/1.5 "Libre Franklin",system-ui,sans-serif;padding:5px 12px;cursor:pointer;white-space:nowrap}.mute:hover,.mute2:hover{background:#3a2414}
 .fig svg g,.fig svg .fx{transform-box:fill-box}
 .fhead{transform-origin:50% 92%}.fhat{transform-origin:15% 100%}.fprop,.fhand{transform-origin:50% 100%}.fbody{transform-origin:50% 100%}
 .fx{opacity:0;transform-origin:50% 50%}
@@ -1261,6 +1259,20 @@ function draw(){
  </main>${phoneBar()}${tauntToast()}${modalHTML()}${trophyToastOnce()}`;
  bind();save()}
 
+// Place city names so they don't run into each other: biggest cities first, each under its town unless another spot is clearer.
+function labelSpots(left,right){
+ const hit=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
+ const rad=ct=>5+ct.size*1.6,out=new Map(),placed=[];
+ const dots=S.cities.map(ct=>{const[x,y]=center(ct.i),r=rad(ct);return{ct,b:[x-r,y-r,x+r,y+r]}});
+ for(const ct of [...S.cities].sort((a,b)=>b.size-a.size)){
+  const[x,y]=center(ct.i),r=rad(ct),hw=(ct.name.length+4)*2.85;let best=null;
+  const tries=[];for(const dx of[0,-8,8,-16,16,-24,24,-32,32]){tries.push([dx,r+17,Math.abs(dx)*.4]);tries.push([dx,-r-15,14+Math.abs(dx)*.4])}
+  tries.push([r+hw+5,3,16],[-r-hw-5,3,16]);
+  for(const[dx,dy,far]of tries){const cx=clamp(x+dx,left+hw-6,right-hw+6),b=[cx-hw,y+dy-9,cx+hw,y+dy+3];
+   let bad=far;for(const q of placed)bad+=hit(b,q)*4;for(const d of dots)bad+=hit(b,d.b)*(d.ct===ct?2:1);
+   if(!best||bad<best.bad)best={bad,x:cx,y:y+dy,b}}
+  placed.push(best.b);out.set(ct,best)}
+ return out}
 function mapSVG(){
  const me=P(),M=30,C0=openCol(),XO=(COLS-18)*W,w=(COLS-C0)*W+W/2+4,h=ROWS*1.5*R+R/2+4,TW=w+2*M,TH=h+2*M+14;
  let s=`<svg id="map" viewBox="0 0 ${TW.toFixed(0)} ${TH.toFixed(0)}" role="img" aria-label="Game board of the Northeast and Midwest">${BOARD_DEFS}`;
@@ -1304,7 +1316,7 @@ function mapSVG(){
  // tycoon pieces at headquarters
  const at={};for(const p of alive()){const ws=ownerWorks(p.id);if(!ws.length)continue;const cnt={};ws.forEach(x=>{const k=S.cities.indexOf(x.ct);cnt[k]=(cnt[k]||0)+1});const hq=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||S.cities[b].size-S.cities[a].size)[0];(at[hq]=at[hq]||[]).push(p)}
  for(const k in at){const ct=S.cities[k];const[x,y]=center(ct.i);at[k].forEach((p,j)=>{s+=standee(p.ty,p.color,x+18+j*15,y-4,.85)})}
- for(const ct of S.cities){const[x,y]=center(ct.i);const r=5+ct.size*1.6;s+=`<text class="lbl" x="${x}" y="${y+r+17}" text-anchor="middle">${esc(ct.name)} · ${ct.size}</text>`;if(isPort(ct))s+=portGlyph(x-(r+9)*.72,y-(r+9)*.72)}
+ const spots=labelSpots(C0*W,C0*W+w);for(const ct of S.cities){const[x,y]=center(ct.i);const r=5+ct.size*1.6,sp=spots.get(ct);s+=`<text class="lbl" x="${sp.x.toFixed(1)}" y="${sp.y.toFixed(1)}" text-anchor="middle">${esc(ct.name)} · ${ct.size}</text>`;if(isPort(ct))s+=portGlyph(x-(r+9)*.72,y-(r+9)*.72)}
  s+=mansionsSVG();
  s+=`</g><rect x="0" y="0" width="${TW}" height="${TH}" rx="12" fill="url(#b-vig)"/>`;
  return s+"</svg>"}
@@ -1407,7 +1419,7 @@ function renderSetup(){
  <div class="row"><h3 style="color:var(--brass);font-size:20px">Game length</h3><div class="seg2"><button class="btn ${ui.len!=="short"?"on":""}" data-act="len" data-v="full" aria-pressed="${ui.len!=="short"}">Full: 1870 to 1900</button><button class="btn ${ui.len==="short"?"on":""}" data-act="len" data-v="short" aria-pressed="${ui.len==="short"}">Short: 1870 to 1885</button></div><span class="muted">${ui.len==="short"?"8 turns, about 15 minutes. Trusts can still form in 1882 and 1884.":"16 turns, the whole Gilded Age."}</span></div>
  ${diffSeg()}
  <p class="muted">${ui.n===1?"Step into the spotlight: tap a tycoon to choose.":`Tap tycoons in order: the first tap is player 1, and so on. ${ui.picks.length} of ${ui.n} chosen.`}</p>
- <div class="theatre"><button class="mute" data-mute aria-pressed="${!SND.on}" title="Sound on or off">${SND.on?"🔊 Sound on":"🔇 Sound off"}</button>${musBtn("mute2")}<div class="stage" id="stage">${TYCOONS.map(t=>{const k=seats(t.id),on=k>=0;return`<button class="fig a-${t.id} ${on?"on":""} ${on&&ui.pop===t.id?"pop":""}" data-ty="${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}, ${IND[t.ind].name}">${on&&ui.n>1?`<span class="seat">Player ${k+1}</span>`:""}${figure(t.id,250)}<span class="plate">${esc(t.name.split(" ").pop())}<small>${IND[t.ind].name}</small></span></button>`}).join("")}</div></div>
+ <div class="theatre"><div class="stagebtns"><button class="mute" data-mute aria-pressed="${!SND.on}" title="Sound on or off">${SND.on?"🔊 Sound on":"🔇 Sound off"}</button>${musBtn("mute2")}</div><div class="stage" id="stage">${TYCOONS.map(t=>{const k=seats(t.id),on=k>=0;return`<button class="fig a-${t.id} ${on?"on":""} ${on&&ui.pop===t.id?"pop":""}" data-ty="${t.id}" aria-pressed="${on}" aria-label="${esc(t.name)}, ${IND[t.ind].name}">${on&&ui.n>1?`<span class="seat">Player ${k+1}</span>`:""}${figure(t.id,250)}<span class="plate">${esc(t.name.split(" ").pop())}<small>${IND[t.ind].name}</small></span></button>`}).join("")}</div></div>
  ${(()=>{const t=TYCOONS.find(x=>x.id===(ui.focus||ui.picks[ui.picks.length-1]))||TYCOONS[0];return`<div class="spot">${portrait(t.id,92)}<div><h3>${esc(t.name)}</h3><div class="ind">${IND[t.ind].name}</div><p>${esc(BIOS[t.id])}</p><p class="perk"><b>Edge:</b> ${esc(t.perk)}</p></div></div>`})()}
  <div class="row"><button class="btn primary" data-act="start" style="width:auto;padding-inline:28px" ${ui.picks.length===ui.n?"":"disabled"}>Start in 1870</button><button class="btn" data-act="tutorial" style="width:auto">Tutorial game</button><button class="btn" data-act="scens" style="width:auto">Scenarios</button><button class="btn" data-act="trophies" style="width:auto">Trophy room</button><span class="muted">Map seed ${ui.seed}</span><button class="btn" data-act="reseed" style="width:auto">Shuffle map</button>${saved&&!saved.over?`<button class="btn" data-act="resume" style="width:auto">Resume saved game</button>`:""}<button class="btn" data-act="notes" style="width:auto">Design notes</button></div>
  <p class="muted" style="margin-top:14px">The map is a rough sketch of the region, and each game hides the resources in new places. Games save in this browser.</p>
