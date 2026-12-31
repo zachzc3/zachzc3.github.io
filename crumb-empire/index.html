@@ -778,7 +778,9 @@ function setJob(h,v){const [k,id]=(v||'').split(':');
  if(k==='room')toast('<b>'+esc(h.n)+'</b> now runs the '+esc(ROOMS.find(r=>r.id===id).name)+'. +2 levels!');
  if(k==='run')toast('<b>'+esc(h.n)+'</b> now hires '+esc(RI[id].pl.toLowerCase())+' for you, even while you are away.');}
 function buyUp(id){const u=UP[id];if(!u||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
-const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*(1+.015*S.stage)*uniM()*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
+/* defense against the armies players really have once they can pay for a place, so preparing decides the odds */
+const DEF=[1,1.6,1.8,2.2,2,1.3,1.3,1.3,1.3,1.3];
+const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*DEF[S.stage+1]*(1+.015*S.stage)*uniM()*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
 // Scouting is optional. Orders change future work only.
 const distances=[0,400,1300,2700,3400,4500,6000,7000,9500,13000];
 const oldDistances=[0,100,450,960,1500,2250,3000,3600,4200,5100];
@@ -827,25 +829,37 @@ function raceLine(i){const e=(S.chronicle||[]).filter(x=>x&&x.i===i).pop(),t=e&&
  return '<p class="note">'+(f>=1.1?'<b class="fast">'+times(f)+' faster than last universe!</b><br>':'')+dur(t)+' this time, '+dur(p)+' last time.</p>';}
 /* All colonies share these stakes. Orders last for one engagement. */
 const sorties=[
- {name:'Probe',risk:.05,loot:.1,penalty:0},
- {name:'Assault',risk:.15,loot:.45,penalty:10},
- {name:'Blitz',risk:.30,loot:1.15,penalty:22}
+ {name:'Probe',risk:.1,loot:.05,penalty:0},
+ {name:'Assault',risk:.2,loot:.3,penalty:10},
+ {name:'Blitz',risk:.35,loot:.7,penalty:22}
 ];
 const posts=['','🌾 Granary','🛡 Watchtower'];
 let target=0,order=0;
-const readyForWar=r=>r.might>0&&S.crumbs>=Math.ceil(stCost(S.stage+1));
+/* a defeat costs two minutes, but the scouts learn from it: +6 points a time at that place, up to 30, so nobody gets stuck */
+const lessons=()=>S.fails&&S.fails.i===S.stage+1?clamp(6*(Number(S.fails.n)||0),0,30):0;
+const regroup=()=>clamp((Number(S.regroup)||0)-now(),0,120000);
+const readyForWar=r=>r.might>0&&!regroup()&&S.crumbs>=Math.ceil(stCost(S.stage+1));
 function forecast(t,k){
  const a=sorties[k],r=rates(S),enemy=needMight()*(t ? .35 : 1);
  const budget=Math.ceil(stCost(S.stage+1)*(t ? .18 : 1));
  const army=R.filter(x=>x.might&&S.own[x.id]>1);
- const bonus=['spider','frog','goat','trex'].filter(id=>S.own[id]).length*2;
- const intel=Math.floor(10*clamp(S.miles/distance(),0,1));
- const odds=Math.round(clamp(70+45*Math.log2(Math.max(.001,r.might/enemy))+intel+bonus-a.penalty,2,98-6*k));
+ const bonus=['spider','frog','goat','trex'].filter(id=>S.own[id]).length*3;
+ const learned=lessons(),intel=Math.floor(20*clamp(S.miles/distance(),0,1));
+ const odds=Math.round(clamp(35+45*Math.log2(Math.max(.001,r.might/enemy))+intel+bonus+learned-a.penalty,5,95-5*k));
  const shield=(S.own.ladybug ? .85 : 1)*(S.own.elephant ? .8 : 1);
  const lost=army.map(x=>[x,Math.ceil((S.own[x.id]-1)*a.risk*shield)]);
- return {t,k,odds,budget,enemy,intel,bonus,lost,might:r.might,
+ return {t,k,odds,budget,enemy,intel,bonus,learned,lost,might:r.might,
   prize:Math.round(budget*a.loot),fine:Math.ceil(budget*a.risk),
   title:posts[t]||STAGES[S.stage+1].name};
+}
+/* what would help right now, biggest first. Might counts by its logarithm, as in forecast() */
+function warTips(b){
+ const pts=x=>Math.round(45*Math.log2(x)),o=[];
+ if(S.plan!==2)o.push([pts(1.25),'switch orders to Guard']);
+ if(!S.posts?.[2]&&b.t!==2)o.push([pts(1.15),'take the Watchtower']);
+ if(b.intel<20)o.push([20-b.intel,'finish scouting']);
+ const x=['spider','frog','goat','trex'].find(id=>!S.own[id]&&unlocked(RI[id]));if(x)o.push([3,'recruit a '+RI[x].name.toLowerCase()]);
+ return o.sort((a,b)=>b[0]-a[0]).slice(0,3).map(x=>x[1]+' <b>+'+x[0]+'</b>').join(', ');
 }
 const casualties=b=>b.lost.reduce((sum,[x,n])=>sum+n,0);
 function battlePanel(){
@@ -856,8 +870,8 @@ function battlePanel(){
  <div data-stakes></div><button class="go" data-conquer></button>
  <div class="note" data-prep></div>
  <details><summary>Army roles & defenses</summary>
- <p>Soldiers and other recruits with might fight. Each species keeps one survivor. Workers and other civilians stay home. Ladybugs reduce casualties by 15%, Hercules beetles by 20% before rounding. Spiders trap, honeybees flank, mantises ambush and T-rexes breach walls. Each of those four species adds 2 points to your odds.</p>
- <p>Optional outposts stay yours across the campaign. A lost rival raid can capture one. Guard orders protect both. Retake a lost post to restore its bonus.</p></details></div>`;
+ <p>Soldiers and other recruits with might fight. Each species keeps one survivor. Workers and other civilians stay home. Ladybugs reduce casualties by 15%, Hercules beetles by 20% before rounding. Spiders trap, honeybees flank, mantises ambush and T-rexes breach walls. Each of those four species adds 3 points to your odds. Finished scouting adds 20.</p>
+ <p>Optional outposts stay yours across the campaign. A lost rival raid can capture one. Guard orders protect both. Retake a lost post to restore its bonus.</p><p>After a defeat, troops regroup for 2 minutes and your scouts learn: +6 points a time here, up to 30.</p></details></div>`;
 }
 function warUpdate(L){
  const b=forecast(target,order),owned=target&&S.posts?.[target];
@@ -868,16 +882,16 @@ function warUpdate(L){
  for(const el of L.querySelectorAll('[data-order]'))el.setAttribute('aria-pressed',+el.dataset.order===order);
  const perk=target===1?'+15% income':target===2?'+15% might':'Advance to '+b.title+' · +25% income';
  const write=(key,html)=>{const el=L.querySelector('[data-'+key+']');if(el.innerHTML!==html)el.innerHTML=html;};
- write('forces','<b>'+esc(b.title)+' · '+(owned?'Secured':b.might?b.odds+'% base chance':'Recruit soldiers')+'</b><br>Your might '+fmt(b.might)+' vs '+fmt(b.enemy)+' defense<br><small>Scouting +'+b.intel+' points · Specialists +'+b.bonus+'</small>');
+ write('forces','<b>'+esc(b.title)+' · '+(owned?'Secured':b.might?b.odds+'% base chance':'Recruit soldiers')+'</b><br>Your might '+fmt(b.might)+' vs '+fmt(b.enemy)+' defense<br><small>Scouting +'+b.intel+' points · Specialists +'+b.bonus+(b.learned?' · Lessons learned +'+b.learned:'')+'</small>');
  write('stakes',owned?'<strong>'+esc(perk)+' active</strong>':'<strong>Win · '+esc(perk)+'</strong><br>Spend '+fmt(b.budget)+' crumbs, bring back '+fmt(b.prize)+'.<hr><em>Defeat · lose '+fmt(b.fine)+' crumbs and '+casualties(b)+' troops</em>');
  const btn=L.querySelector('[data-conquer]');
- btn.disabled=!!owned||!b.might||S.crumbs<b.budget;
- btn.textContent=owned?'Held by your colony':!b.might?'Hire a soldier first':S.crumbs<b.budget?'Need '+fmt(b.budget-S.crumbs)+' more crumbs':'Review attack · '+fmt(b.budget)+' crumbs';
- write('prep',owned?'Guard orders prevent capture.':'Reserve '+fmt(b.budget)+' crumbs. Choose a tactic before committing. Higher risk pays more on victory.');
+ const wait=regroup();btn.disabled=!!owned||!b.might||S.crumbs<b.budget||wait>0;
+ btn.textContent=owned?'Held by your colony':!b.might?'Hire a soldier first':wait?'Troops regrouping · '+secs(wait):S.crumbs<b.budget?'Need '+fmt(b.budget-S.crumbs)+' more crumbs':'Review attack · '+fmt(b.budget)+' crumbs';
+ write('prep',owned?'Guard orders prevent capture.':(b.odds>=95-5*b.k?'Your colony is as ready as it gets.':warTips(b)?'Raise your odds: '+warTips(b)+'.':'More might raises your odds: hire fighters or buy upgrades.')+' Bolder tactics bring back more crumbs, but you win less often.');
 }
 function review(){
  const b=forecast(target,order);
- if(!b.might||S.crumbs<b.budget||(target&&S.posts?.[target]))return;
+ if(!b.might||regroup()||S.crumbs<b.budget||(target&&S.posts?.[target]))return;
  const detail=b.lost.map(([x,n])=>esc(x.name)+' × '+n).join(', ')||'No troops at risk';
  const defended=b.lost.reduce((sum,[x,n])=>sum+Math.floor(n/2),0);
  const rally=Math.min(99,b.odds+5);
@@ -887,7 +901,7 @@ function review(){
  {label:'Retreat'}]);
 }
 function resolveFront(b,rally){
- if(S.crumbs<b.budget||b.lost.some(([x,n])=>S.own[x.id]<=n)){
+ if(regroup()||S.crumbs<b.budget||b.lost.some(([x,n])=>S.own[x.id]<=n)){
   toast('Forces or funds changed. Review your attack again.');return;
  }
  const odds=rally?Math.min(99,b.odds+5):b.odds;
@@ -897,11 +911,12 @@ function resolveFront(b,rally){
   if(b.t){S.posts=S.posts||{};S.posts[b.t]=true;S.crumbs-=b.budget;}
   earn(b.prize);
  }else{
-  S.crumbs-=b.fine;
+  S.crumbs-=b.fine;S.regroup=now()+120000;
+  if(!S.fails||S.fails.i!==S.stage+1)S.fails={i:S.stage+1,n:0};S.fails.n++;
   for(const [x,n] of b.lost){const count=rally?n:Math.floor(n/2);loss+=count;S.own[x.id]-=count;}
   syncSprites();buildBg();play('bad');
  }
- const report='<div class="clash '+(S.calm?'still':'')+'"><span>🐜 '+(S.own.elephant?'🪲':S.own.frog?'🐝':'🐜')+' 🐜</span><span>🐜 🕷️ 🐜</span></div><p>'+sorties[b.k].name+' · '+(rally?'Rally':'Fortify')+' · rolled '+roll+' against '+odds+'%</p><b>'+(win?'Spent '+fmt(b.budget)+' crumbs · recovered '+fmt(b.prize)+' · no casualties':'Lost '+fmt(b.fine)+' crumbs and '+loss+' troops. Hire reinforcements or try a smaller attack.')+'</b>';
+ const report='<div class="clash '+(S.calm?'still':'')+'"><span>🐜 '+(S.own.elephant?'🪲':S.own.frog?'🐝':'🐜')+' 🐜</span><span>🐜 🕷️ 🐜</span></div><p>'+sorties[b.k].name+' · '+(rally?'Rally':'Fortify')+' · rolled '+roll+' against '+odds+'%</p><b>'+(win?'Spent '+fmt(b.budget)+' crumbs · recovered '+fmt(b.prize)+' · no casualties':'Lost '+fmt(b.fine)+' crumbs and '+loss+' troops. '+(lessons()>b.learned?'Your scouts took notes: +'+(lessons()-b.learned)+' to your odds next time. ':'')+'Troops need 2 minutes to regroup.')+'</b>';
  target=order=0;lastRender='';
  if(win&&!b.t){conquer(report);render();return;}
  else{
@@ -1169,7 +1184,7 @@ function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S))
 const noAway=()=>({s:0,g:0,m:0,h:{},l:[]});let AWAY=noAway(),hidAt=0;
 /* the best things the colony can pay for right now, each one tap away */
 function canAfford(){const o=[],nx=STAGES[S.stage+1],r=rates(S);
- if(nx&&readyForWar(r))o.push(['conquer','Take over '+nx.name,'Ready']);
+ if(nx&&readyForWar(r))o.push(['conquer','Attack '+nx.name,forecast(0,0).odds+'% odds']);
  const u=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)&&ucost(u)<=S.crumbs);if(u.length)o.push(['upgrades',u.length===1?u[0].name:u.length+' upgrades',u.length===1?fmt(ucost(u[0])):'Ready']);
  const rm=ROOMS.filter(x=>roomOn(x)&&rbase(x.id)<RMAX&&roomCost(x.id)<=S.crumbs);if(rm.length)o.push(['rooms',rm.length===1?'Level up the '+rm[0].name:'Level up '+rm.length+' rooms','Ready']);
  const b=RI[bestBuy(r)],n=b?(ch('small')?Math.min(maxN(b),60-S.own[b.id]):maxN(b)):0;if(n>0)o.push(['recruit',n===1?'1 '+b.name:n+' '+b.pl,'Best value']);
@@ -1441,7 +1456,7 @@ function update(){
    title='Build your workforce · '+S.own.worker+'/5';ratio=S.own.worker/5;reward='Five workers earn 50 crumbs';
   }else{
    const cost=stCost(S.stage+1);
-   [title,ratio]=can?['Plan attack · '+nx.name,1]:!r.might?['Hire a soldier for Conquer',0]:['Reserve '+fmt(cost)+' crumbs',S.crumbs/cost];
+   [title,ratio]=can?['Plan attack · '+nx.name,1]:!r.might?['Hire a soldier for Conquer',0]:regroup()?['Troops regrouping · '+secs(regroup()),1-regroup()/120000]:['Reserve '+fmt(cost)+' crumbs',S.crumbs/cost];
    reward=territory[S.stage+1];
   }
   tags.push('<div class="tag goal">'+esc(title)+'<i style="--p:'+clamp(Math.floor(100*ratio),0,100)+'%"></i><small>'+esc(reward)+'</small></div>');
