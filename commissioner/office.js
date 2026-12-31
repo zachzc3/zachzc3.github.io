@@ -788,7 +788,7 @@ function renderHotlineBody(ctx){
 
  return `<div class="hotline-banner ${intel.status==='active'?'':'standby'}">
   <span class="kicker">${intel.status==='active'?`DIRECT RED HOTLINE · ${G.L.name} ↔ ${intel.name}`:`RIVAL INTELLIGENCE DESK · ${G.L.name}`}</span>
-  <h3>${esc(intel.boss)}</h3>
+  <h3>${esc(intel.boss[0].toUpperCase()+intel.boss.slice(1))}</h3>
   <p>${esc(intel.line)}</p>
   <div class="hotline-vs">
    <div class="hotline-box"><span>Your league</span><b>${esc(G.L.name)} · ${G.teams(S).length} teams</b></div>
@@ -1046,7 +1046,7 @@ function renderBoardroomBody(ctx){
    <span class="vs" style="width:${(tally.swing/total*100).toFixed(1)}%"></span>
    <span class="vn" style="width:${(tally.no/total*100).toFixed(1)}%"></span>
   </div>
-  <p class="sm mut">Yes must beat No to pass (Owners +1). A failed vote costs 1 owner support, and that option is off the table here. You can still decide alone from the inbox or phone. Lobby swing or hesitant owners directly from the table (${callsLeft} free personal ${callsLeft===1?'call':'calls'} left this year).</p>
+  <p class="sm mut">Yes must beat No to pass${S.rules>=2?'. Clubs moving and league mergers always need a vote. Other motions that pass earn Owners +1.':' (Owners +1).'} A failed vote costs 1 owner support, and that option is off the table here. ${S.rules>=2?`You can still overrule the owners from the inbox or phone for ${G.overrideCost(S)} support.`:'You can still decide alone from the inbox or phone.'} Lobby swing or hesitant owners directly from the table (${callsLeft} free personal ${callsLeft===1?'call':'calls'} left this year).</p>
   <div class="board-grid">
    ${tally.rows.map(r=>`<div class="seat-card">
     <div style="display:flex;align-items:center;gap:8px;min-width:0">

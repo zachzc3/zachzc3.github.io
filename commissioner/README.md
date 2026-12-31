@@ -22,13 +22,13 @@ Historical uses the original save slots. Sandbox uses commissioner_nba_sandbox_v
 
 Run `node modes.test.js` to exercise both modes through the final season.
 
-Founding Father gives each sport a separate charter and save slot. Edit eight city and nickname pairs before starting. Seasons begin in 1900 and run through 2050 unless the owners vote you out. The engine uses the nearest available population data outside 1950–2024, simplified era-based schedules, and the original eight markets as the reach benchmark. Run node modes.test.js to test all three modes.
+Founding Father gives each sport a separate charter and save slot. Edit eight city and nickname pairs before starting. Seasons begin in 1900 and run through 2050 unless the owners vote you out. The engine uses the nearest available population data outside 1950–2024, simplified era-based schedules, and scores Reach against the share of fans a full league of that era could cover. Run node modes.test.js to test all three modes.
 
 ## Four sports
 
 Run a static HTTP server from the parent directory and visit /commissioner/. Direct paths include basketball/, football/, baseball/ and hockey/. Run `node modes.test.js` for all twelve careers at both the 3-year and 1-year pace and market tests.
 
-Rebuild leagues/records.js with `python build_sports.py` using the sibling City Title Rafters project. MLB and NHL ratings use win percentages, with hockey seasons indexed by ending year. Some franchise transitions are simplified, including Arizona to Utah. Canadian metro populations are estimates. Schedules and playoffs are approximate. Historical mode skips the 2004–05 NHL season and awards no 1994 MLB championship. MLB and NHL do not model individual player careers.
+Rebuild leagues/records.js with `python build_sports.py` using the sibling City Title Rafters project. MLB and NHL ratings use win percentages, with hockey seasons indexed by ending year. Some franchise transitions are simplified, including Arizona to Utah. Canadian metro populations are estimates. Schedules and playoffs are approximate. Historical mode skips the 2004–05 NHL season and awards no 1994 MLB championship unless the player settles those labor fights. MLB and NHL do not model individual player careers.
 
 Sports Universe reads other same-mode browser saves when you start or resume a league. The most recent recorded lineup up to the simulated opening year drives market competition. Historical lineups fill gaps before the first saved snapshot. Other saves never advance automatically.
 
@@ -36,10 +36,26 @@ The Venues tab uses primary home names by season opening year from leagues/venue
 
 ## Commissioner's Office & Calendar View
 
-`office.js` and `office.css` add an interactive Commissioner's Office room alongside the original Classic layout, plus a 1-year Calendar pace (`Office · 1-Year` vs `Classic · 3-Year` on the setup screen, and an `Office` / `Classic` toggle in the top bar). In Office view, click objects around the room to run the league: the framed Wall Map (live team pins, ★ HQ marker, expansion bids, stadiums, relocations, and an **AFL / Enemies & Rivals** map mode), the current-year Wall Calendar (12-month schedule showing only the current year), the Owners Telephone (answer urgent owner calls or dial any club owner directly), the **Red Hotline Phone** (direct Cold-War line to the rival league such as the AFL or ABA, with battleground intel and blitz/ceasefire calls), the **Owners Boardroom** (live owner-by-owner Yes/Swing/No vote tallies where phone lobbying flips swing votes; Yes must beat No for an option to pass, though you can still decide alone from the inbox or phone), the **HQ & Staff** station (relocate League Headquarters to any city for regional perks, city-specific window skylines, and 3 visual office decor tiers as you expand four staff departments), the **Office TV** (a telegraph wire desk before 1927 and a radio before 1950; season broadcast recaps, 4-year TV network contract negotiations, TV reach and standings), the **Daily Press** newspaper (dynamic front-page headlines, wire briefs and fan pulse), the **Trophy Case** (championship vault and milestone plaques), the Desk Inbox, the League Ledger and the Archives shelf. The TV, phone and window decor update as your career moves across eras and cities.
+`office.js` and `office.css` add an interactive Commissioner's Office room alongside the original Classic layout, plus a 1-year Calendar pace (`Office · 1-Year` vs `Classic · 3-Year` on the setup screen, and an `Office` / `Classic` toggle in the top bar). In Office view, click objects around the room to run the league: the framed Wall Map (live team pins, ★ HQ marker, expansion bids, stadiums, relocations, and an **AFL / Enemies & Rivals** map mode), the current-year Wall Calendar (12-month schedule showing only the current year), the Owners Telephone (answer urgent owner calls or dial any club owner directly), the **Red Hotline Phone** (direct Cold-War line to the rival league such as the AFL or ABA, with battleground intel and blitz/ceasefire calls), the **Owners Boardroom** (live owner-by-owner Yes/Swing/No vote tallies where phone lobbying flips swing votes; Yes must beat No for an option to pass, though you can overrule the board from the inbox or phone for owner support), the **HQ & Staff** station (relocate League Headquarters to any city for regional perks, city-specific window skylines, and 3 visual office decor tiers as you expand four staff departments), the **Office TV** (a telegraph wire desk before 1927 and a radio before 1950; season broadcast recaps, 4-year TV network contract negotiations, TV reach and standings), the **Daily Press** newspaper (dynamic front-page headlines, wire briefs and fan pulse), the **Trophy Case** (championship vault and milestone plaques), the Desk Inbox, the League Ledger and the Archives shelf. The TV, phone and window decor update as your career moves across eras and cities.
 
 ## Career update
 
 Run `node modes.test.js` and `node career.test.js`. The second suite covers later league starts, owner trust, forced sales, and international expansion. Career slot 1 keeps the existing keys. Slots 2 and 3 use slot2_ and slot3_ prefixes. Careers stay in local browser storage.
 
 Later starts use the previous season’s franchises, simulated finances and fan support, and first-option flags for prior rules. They do not replay the earlier years. London and Mexico City are optional fictional expansion markets with estimated populations and inset map markers. Market TV potential is a proxy based on population and fan support. Legacy cards are generated locally in the browser.
+
+## MLB and NHL events
+
+`leagues/diamond-ice-events.js` holds the hand-written events for both leagues, and the WHA as the NHL's rival from 1972–73. `at` limits an event to clubs still in their real city. `saves` in `diamond-ice.js` names the flag that rescues each strike or lockout season. Run `node events.test.js` after editing.
+
+## Balance rules (rules 2)
+
+New careers carry `rules: 2` in the save. Careers started before it finish under the old rules; `tuned(s)` in `engine.js` is the switch.
+
+- **Expansion:** at most two new clubs in any three seasons, not counting clubs that really joined that year. `seats(y)` is how many clubs the country can support (`room` in each league file, `FOUNDER_ROOM` for founder leagues). Going past it lowers every club's finances, balance and popularity.
+- **Owner votes:** new clubs, relocations and mergers need more Yes than No votes. Rescuing a broke club by moving it does not. Overruling the owners costs 6 support, plus 3 for each time you did it in the last ten years.
+- **Confidence votes:** every five seasons, on a target the owners set in advance. The first miss is a warning. A second straight miss with support under 22 (32 on Hard) ends the career.
+- **Hard:** costs take a growing share of league income, up to 40%.
+- **Scoring:** founder Reach is measured against a full league of that era. Loyalty is 15 points for stability, earned over 20 seasons, and 10 for average fan support.
+
+Run `node balance.test.js` to check these rules and simulate careless, expansion-heavy and careful careers.
