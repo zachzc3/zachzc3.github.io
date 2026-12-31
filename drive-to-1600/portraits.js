@@ -145,7 +145,7 @@ function updateRoleArt() {
   const home=states[$("#origin").selectedIndex], town=home.cs[+$("#town").value];
   const look=appearance(), age=Number($("#age").value);
   $("#identityName").textContent=clean("#who","Alex Carter");
-  $("#identityTown").textContent=[careerPath.length?"Age "+age:"",town?.name===home.name ? "" : town?.name,home.name,$("#party").value].filter(Boolean).join(" · ");
+  $("#identityTown").textContent=[careerPath.length?"Age "+age:"",town?.name===home.name ? "" : town?.name,home.name,(typeof visitedSteps==="undefined"||visitedSteps.has(3))?$("#party").value:""].filter(Boolean).join(" · ");
   $("#homeFlag").src=flagFile(home.code);
   $("#homeFlag").alt=home.name+" flag";
   document.querySelectorAll("#careerPage .roleArt").forEach(el=>{

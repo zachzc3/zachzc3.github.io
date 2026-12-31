@@ -2074,7 +2074,7 @@ function pollingChart() {
 // Ready-made candidates. Each one fills in the normal setup form, then launches.
 const quickPicks = [
   {
-    name: "Taylor Brooks",
+    name: "Alex Carter",
     party: 0,
     archetype: 1,
     career: [[0, 4]],
