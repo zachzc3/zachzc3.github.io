@@ -105,8 +105,8 @@ aside{display:flex;flex-direction:column;gap:12px}
 .theatre::before,.theatre::after{content:"";position:absolute;top:0;bottom:0;width:34px;background:repeating-linear-gradient(90deg,#8a1424 0 7px,#5a0a16 7px 13px);z-index:3;pointer-events:none;box-shadow:0 0 14px #000}
 .theatre::before{left:0}.theatre::after{right:0}
 .stage{display:flex;align-items:flex-end;gap:2px;overflow-x:auto;padding:64px 40px 0;scroll-snap-type:x proximity;background:linear-gradient(to top,#4a2e1a 0 30px,transparent 30px),repeating-linear-gradient(90deg,transparent 0 60px,#0002 60px 61px)}
-.fig{flex:0 0 auto;position:relative;background:none;border:0;padding:0 0 4px;color:inherit;filter:brightness(.36) saturate(.45);transition:filter .35s,transform .35s;z-index:1;scroll-snap-align:center}
-.fig:hover{filter:brightness(.7) saturate(.8)}
+.fig{flex:0 0 auto;position:relative;background:none;border:0;padding:0 0 4px;color:inherit;filter:brightness(.69) saturate(.8);transition:filter .35s,transform .35s;z-index:1;scroll-snap-align:center}
+.fig:hover{filter:brightness(.9)}
 .fig.on{filter:none;transform:translateY(-4px)}
 .fig::before{content:"";position:absolute;left:-28px;right:-28px;top:-66px;bottom:16px;background:linear-gradient(to bottom,rgba(255,246,205,.6),rgba(255,236,170,.1));clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);opacity:0;transition:opacity .35s;pointer-events:none;z-index:-1}
 .fig::after{content:"";position:absolute;left:0;right:0;bottom:28px;height:22px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,240,190,.7),transparent);opacity:0;transition:opacity .35s;z-index:-1}
@@ -274,6 +274,23 @@ aside{display:flex;flex-direction:column;gap:12px}
  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
  .stats .ap i{width:15px;height:15px}
 }
+ 
+.boardtools{display:flex;align-items:center;gap:6px;margin:0 0 8px;flex-wrap:wrap}
+.boardtools button,.boardtools select{font-weight:600;font-size:14px;font-family:inherit;color:inherit;background:#19444b;border:1px solid #527278;border-radius:7px;padding:7px 11px;min-height:40px}
+.boardtools select{margin-right:auto;font-size:15px}
+.boardtools button:disabled{opacity:.55}
+.mapscroll{max-height:72vh;overflow:auto}
+#map .lbl{font-size:11px;stroke-width:3.6px}
+#map .q{fill:#d7ecdf;opacity:1;font-size:16px}
+#map .hint{stroke:#ffe06b;stroke-width:4;stroke-dasharray:5 2}
+aside .card p,.setup .muted,.legend{font-size:14px;line-height:1.5}
+aside .card{padding:14px}
+aside .acts{gap:8px}
+.intro{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0}
+.intro .btn{width:auto}
+.returns{border-block:2px solid #77592e;padding:8px 0;margin-bottom:12px;line-height:1.5}
+.returns strong{display:block;font: bold 21px Georgia;color:#18513b}
+.returns.loss strong{color:#932e21}
 </style>
 </head>
 <body>
@@ -569,6 +586,14 @@ function startTurn(){
  for(const it of immigration()){items.push(it);log(it.t,it.h)}
  const dc=drawCard();if(dc){items.push({h:dc.r.h,t:dc.t,card:1,ic:dc.r.ic});log(dc.t,dc.r.h)}
  const of=aiOffer();if(of)items.push(of);
+ for(const p of alive()){
+  if(p.share<.5||p.heat<40||p.heard)continue;
+  p.heard=true;
+  const cut=Math.min(5,p.inf),loss=10-cut;
+  p.rep=Math.max(0,p.rep-loss);
+  const h=`Senate summons ${short(p)}`,t=`Reporters trace ${Math.round(p.share*100)}% of the ${IND[p.ind].name.toLowerCase()} market to ${p.name}. Workers testify before Congress. Reputation falls by ${loss}.`;
+  items.push({h,t});log(t,h);
+ }
  for(const p of alive()){let ch=p.heat/120;if(S.flags.muck&&p.share>.5)ch*=1.5;if(rand()<ch){const hl=pick(SCANDALS)(p);p.rep-=8;p.heat=Math.round(p.heat/2);const m=`${hl}. ${p.name}'s reputation drops 8.`;items.push({h:"Scandal",t:m});log(m,"Scandal")}}
  if(S.flags.sherman)for(const p of alive()){if(p.share>=.6&&rand()<(.25+p.heat/200)*(S.flags.bust?2:1)){if(p.inf>=2){p.inf-=2;const m=`${p.name} faces a federal antitrust suit. Friends in the Senate make it vanish (influence -2).`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}else{const fine=Math.round(Math.max(0,p.cash)*.15);p.cash-=fine;p.rep-=5;const m=`${p.name} is fined ${money(fine)} under the Sherman Act.`;items.push({h:"Antitrust suit",t:m});log(m,"Antitrust")}}}
  for(const p of alive())p.heat=Math.max(0,p.heat-5);
@@ -592,6 +617,10 @@ function settleStrike(choice){
  S.pendingStrike=list.filter(s=>s.o!==o);if(!S.pendingStrike.length){S.pendingStrike=null;return finishTurn()}return"strike"}
 function finishTurn(){
  produce();
+ for(const p of alive()){
+  const l=p.last;
+  if(p.firstProfit==null&&l.gross-l.upkeep+l.int+l.divIn-l.divPaid>0)p.firstProfit=S.turn;
+ }
  const Qs={oil:0,steel:0,meat:0};for(const ct of S.cities)for(const w of ct.works)if(w.o==="ind"&&PROD.includes(w.t))Qs[w.t]+=2;for(const p of alive())if(PROD.includes(p.ind))Qs[p.ind]+=p.out;
  for(const ind in Qs){const ratio=demand(ind)/Math.max(Qs[ind],1);if(ratio>1.1&&rand()<Math.min(.85,ratio/3)){const open=S.cities.filter(c=>c.works.length<c.size);if(open.length){const ct=pick(open);ct.works.push(mkWorks("ind",ind));log(`High ${IND[ind].name.toLowerCase()} prices draw a new independent ${IND[ind].works.toLowerCase()} to ${ct.name}.`,"Competition")}}}
  if(alive().some(p=>p.ind==="bank"&&p.share>.45)&&rand()<.5){const open=S.cities.filter(c=>c.works.length<c.size);if(open.length){const ct=pick(open);ct.works.push(mkWorks("ind","bank"));log(`Local merchants open an independent bank in ${ct.name}.`,"Competition")}}
@@ -696,7 +725,7 @@ function barred(p,ci){return(S.pacts||[]).some(t=>t.ci===ci&&t.from===p.id)}
 const DEAL_KINDS={truce:"A truce for 3 turns",city:"Stay out of a city",shares:"Sell me 2 of your shares"};
 function dealDesc(d){return d.kind==="truce"?`sign a truce through ${S.year+5}: no price wars, buyouts or share raids between you`:d.kind==="city"?(d.ci==null?"stay out of a city you pick":`stay out of ${S.cities[d.ci].name} for the rest of the game`):"sell 2 of their own shares"}
 function dealAsk(p,q,d){const same=p.ind===q.ind;
- if(d.kind==="truce")return Math.round((same?60:35)+260*Math.max(0,p.share-q.share+.1)+(holds(p.id,q.id)>=3?120:0));
+ if(d.kind==="truce")return premium(p,q)+Math.round((same?60:35)+260*Math.max(0,p.share-q.share+.1)+(holds(p.id,q.id)>=3?120:0));
  if(d.kind==="city"){const ct=S.cities[d.ci];const theirs=ct.works.filter(w=>w.o===q.id).length;return Math.round(40+35*ct.size+90*theirs+(same?60:0))}
  if(d.kind==="shares"){const mine=holds(p.id,q.id);if(holds(q.id,q.id)<2||mine+2>=6)return Infinity;return Math.round(price(q.id)*2*(mine+2>=4?3:1.8))}
  return Infinity}
@@ -802,7 +831,16 @@ A.mansion=function(p,k){const m=MANSIONS[k];if(!m)return false;const lvl=mansion
  p.mansions={...(p.mansions||{}),[k]:lvl+1};p.legacy+=6*(lvl+1);heat(p,4);
  if(k==="fifth")p.inf+=1;else if(k==="newport")p.rep=Math.min(100,p.rep+5);else p.free=(p.free||0)+2;
  log(lvl?`${p.name} adds a new wing to the ${m.name}.`:`${p.name} builds a ${m.name}. Society takes note.`,"Society");return true};
+function premium(p,q){
+ const g=q.grudges?.[p.id];
+ return g&&g.until>=S.turn&&q.ai?g.cost:0;
+}
 function crossed(p,v,kind){if(!S||v==null||v==="ind"||v===p.id)return;const q=S.players[v];if(!q)return;
+ if(q.ai&&kind!=="takeover"){
+  q.grudges=q.grudges||{};
+  q.grudges[p.id]={until:S.turn+2,cost:Math.min(60,premium(p,q)+20)};
+  if(!p.ai)log(`${q.name} demands an extra ${money(premium(p,q))} for peace with ${p.name} through ${S.year+4}.`,"Rivalry");
+ }
  if(!p.ai){S.taunt={by:v,v:p.id,kind}}else if(!q.ai){(S.jabs=S.jabs||[]).push({by:p.id,v,kind})}}
 const SCENARIOS=[
  {id:"panic",name:"The Panic of 1873",ty:"cooke",start:1872,end:1878,blurb:"Your railroad bonds are about to sink the firm: you owe $250k, and the Panic is about to call in half of it. Ride out the Panic, clear every dollar of debt and finish 1878 worth at least $550k.",
@@ -1051,10 +1089,10 @@ function newsItem(it){if(it.card)return`<div class="ecard"><div class="ecard-top
 function goalCard(){const me=P();if(!me.goal)return"";const ok=goalMet(me);return`<div class="card goalcard"><h3>Secret goal</h3><p><b>${esc(goalText(me))}</b></p><p class="muted">${ok?"✓ Done for now. Keep it that way until the end.":"Not yet."} Worth +${money(GOAL_BONUS)} on your final score.${multi()?" Only you can see this.":""}</p></div>`}
 // ---- tutorial ----
 const TUT=[
- {k:"survey",h:"Survey for resources",d:"Click a hex with a ? next to a city, then press Survey. Your surveyors uncover that hex and its neighbors. Oil shows as a black derrick."},
- {k:"claim",h:"Stake a claim",d:"Click a hex where your surveyors found oil and press Stake a claim. Found nothing? Survey another ? hex."},
- {k:"build",h:"Open a refinery",d:"Click a city near your claim and press Open a refinery. Refineries turn oil from connected claims into money each year."},
- {k:"track",h:"Connect it with track",d:"Press Lay up to 3 hexes of track, then click hexes from your claim toward the refinery's city. Oil only pays once it can reach a refinery."},
+ {k:"survey",h:"Survey for resources",d:"Choose the gold-outlined ? on the map, then press Survey. Your surveyors uncover that hex and its neighbors. Oil shows as a black derrick."},
+ {k:"claim",h:"Stake a claim",d:"Select the highlighted oil deposit and press Stake a claim. Found nothing? Survey another ? hex."},
+ {k:"build",h:"Open a refinery",d:"Select the highlighted city of Buffalo and press Open a refinery. Refineries turn oil from connected claims into money each year."},
+ {k:"track",h:"Connect it with track",d:"Press Lay up to 3 hexes of track, then click hexes from your claim toward the refinery's city. For the guided route, use the highlighted hex beside Buffalo. End the year to see your earnings."},
  {k:"end",h:"End the year",d:"Press the gold End button. Your rivals move, the Ledger reports the year, and you get 3 fresh actions."},
  {k:"done",h:"That's a full turn",d:"Each year: survey, claim, build and connect. Watch the stock exchange, because owning 6 of a rival's 10 shares lets you take them over. Try Propose a deal to buy a truce, and keep an eye on your secret goal for bonus points. Form a trust after 1882 or have the best score when the game ends."}];
 function tutStep(){if(ui.tut==null)return null;const d=ui.tutDone||{};return TUT.findIndex(s=>!d[s.k])}
@@ -1083,16 +1121,21 @@ function trainsSVG(){if(!S.players)return"";let s="";
  return s}
 // ---- front page ----
 const GZ_NAMES=["The Gilded Gazette"];
-function leadItem(items){const pri=it=>it.zone?5:(FIXED[S.year]||[]).some(e=>e.h===it.h)?4.5:/Panic|Sherman|Strike|Homestead|Antitrust|Fire|trust agreement/i.test(it.h)?4:it.h==="Scandal"?3:it.card?2:1;return[...items].sort((a,b)=>pri(b)-pri(a))[0]}
+function leadItem(items){const pri=it=>it.zone?5:(FIXED[S.year]||[]).some(e=>e.h===it.h)?4.5:/Senate summons|Panic|Sherman|Strike|Homestead|Antitrust|Fire|trust agreement/i.test(it.h)?4:it.h==="Scandal"?3:it.card?2:1;return[...items].sort((a,b)=>pri(b)-pri(a))[0]}
 function kicker(t){return/opens|builds/.test(t)?"New works":/stakes/.test(t)?"Claim staked":/buys out|absorbs|takes over/.test(t)?"Buyout":/slashes/.test(t)?"Price war":/shares/.test(t)?"On the exchange":/library|university|mansion|wing|cottage/.test(t)?"Society":/lobb|senator|newspaper|Washington/i.test(t)?"Politics":/truce|stay out|sells/.test(t)?"Deal":"Business"}
 function myYear(){if(multi())return[];const me=P();const y=S.year-STEP;return S.news.filter(n=>n.y===y&&n.t.startsWith(me.name)).slice(0,4).reverse()}
 function exchangeBox(){const l=alive().slice().sort((a,b)=>netWorth(b)-netWorth(a));return`<div class="gz-box"><h4>The Exchange</h4>${l.map(p=>`<div class="gz-row"><span>${esc(short(p))}</span><span>${money(netWorth(p))}</span><span>${Math.round(p.share*100)}%</span></div>`).join("")}</div>`}
 function jabsHTML(list){if(!list||!list.length)return"";return`<div class="gz-box"><h4>Overheard</h4>${list.slice(0,3).map(j=>{const p=S.players[j.by];return`<p class="gz-q">“${esc(tauntLine(p.ty,j.kind))}”<br><small>— ${esc(p.name)}</small></p>`}).join("")}</div>`}
+function earnings(){
+ if(multi()||!P().last)return "";
+ const p=P(),l=p.last,net=l.gross-l.upkeep+l.int+l.divIn-l.divPaid;
+ return `<div class="returns ${net<0?"loss":""}"><strong>${p.firstProfit===S.turn-1?"First profit!":net<0?"Net loss":"Net earnings"} ${money(net)}</strong>Revenue ${money(l.gross)} · Upkeep ${money(l.upkeep)} · Interest and dividends ${money(l.int+l.divIn-l.divPaid)}</div>`
+}
 function frontPage(m){const items=m.items||[];const lead=leadItem(items)||{h:"A quiet year",t:"Markets hold steady and the great houses watch each other."};const rest=items.filter(x=>x!==lead);const mine=myYear();const vol=S.turn+1;
  return`<div class="modal"><div class="paper gazette" role="dialog" aria-modal="true" aria-label="Front page"><div class="gz-mast">${GZ_NAMES[0]}</div><div class="gz-date"><span>Vol. ${vol}</span><span>${S.year}–${S.year+1}</span><span>One cent</span></div>
  <h2 class="gz-lead">${esc(lead.h)}</h2><p class="gz-deck">${esc(lead.t)}</p>
  <div class="gz-cols"><div>${rest.map(newsItem).join("")}${mine.length?`<h3>Your year</h3>${mine.map(n=>`<p><span class="gz-k">${kicker(n.t)}</span> ${esc(n.t)}</p>`).join("")}`:""}${m.summary?`<p class="gz-sum">${esc(m.summary)}</p>`:""}</div>
- <div>${exchangeBox()}${jabsHTML(m.jabs)}</div></div>${movesHTML()}<button class="btn" data-act="closeModal">To business</button></div></div>`}
+ <div>${earnings()}${exchangeBox()}${jabsHTML(m.jabs)}</div></div>${movesHTML()}<button class="btn" data-act="closeModal">To business</button></div></div>`}
 // ---- rival taunts ----
 const TAUNTS={
  rock:["You have mistaken luck for method. I never do.","Keep the receipt. I will be buying it back.","Patience is a weapon. You have just armed me."],
@@ -1107,7 +1150,7 @@ const TAUNTS={
  cooke:["Bonds go down. Bonds come back. So will I.","I financed a war. You are a smaller matter."]};
 const TAUNT_TAKEOVER={rock:"Take the company. You will never take the method.",flag:"Mind the books. I left a few surprises.",carn:"Fine. I was going to give it all away anyway.",frick:"You will find the workers less polite than I was.",vand:"The Commodore does not retire. He waits.",gould:"Sold to the highest fool. A pleasure.",armour:"Use the whole hog. You paid for it.",swift:"Keep the cars cold. They spoil fast.",morgan:"Remarkable. You will be calling me for a loan.",cooke:"The Panic got me first. You only got the leftovers."};
 function tauntLine(ty,kind){if(kind==="takeover"&&TAUNT_TAKEOVER[ty])return TAUNT_TAKEOVER[ty];const l=TAUNTS[ty]||["We will see."];return l[Math.floor(Math.random()*l.length)]}
-function tauntToast(){const t=S&&S.taunt;if(!t)return"";S.taunt=null;const p=S.players[t.by];if(!p)return"";return`<div class="taunt" role="status">${portrait(p.ty,52,p.color)}<div><b>${esc(p.name)}</b><p>“${esc(tauntLine(p.ty,t.kind))}”</p></div></div>`}
+function tauntToast(){const t=S&&S.taunt;if(!t)return"";S.taunt=null;const p=S.players[t.by];if(!p)return"";return`<div class="taunt" role="status">${portrait(p.ty,52,p.color)}<div><b>${esc(p.name)}</b><p>“${esc(tauntLine(p.ty,t.kind))}${premium(P(),p)?` A truce will cost you ${money(premium(P(),p))} more now.`:""}”</p></div></div>`}
 // ---- mansions ----
 function mansionGlyph(col,lvl,x,y,title){const k=.55+lvl*.2;return`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(2)})" pointer-events="none"><title>${esc(title)}</title><rect x="-9" y="-2" width="18" height="10" fill="#efe4c4" stroke="#2a1c10" stroke-width="1"/><path d="M-11 -2 L0 -10 L11 -2Z" fill="${col}" stroke="#2a1c10" stroke-width="1"/><path d="M-6 0 V8 M-2 0 V8 M2 0 V8 M6 0 V8" stroke="#8a7a5a" stroke-width="1.1"/>${lvl>=2?`<rect x="-15" y="1" width="6" height="7" fill="#e3d6b0" stroke="#2a1c10" stroke-width=".8"/><rect x="9" y="1" width="6" height="7" fill="#e3d6b0" stroke="#2a1c10" stroke-width=".8"/>`:""}${lvl>=3?`<path d="M0 -10 V-15" stroke="#2a1c10"/><path d="M0 -15 L5 -13.5 L0 -12Z" fill="${col}"/>`:""}</g>`}
 function mansionsSVG(){let s="";const spots={};for(const k in MANSIONS){const m=MANSIONS[k];let xy=null;if(m.city){const ct=S.cities.find(c=>c.name===m.city);if(ct){const[x,y]=center(ct.i);xy=[x+(k==="fifth"?-24:22),y+20]}}else if(S.cols||COLS===18)xy=lonlatXY(...m.ll);if(xy)spots[k]=xy}
@@ -1217,9 +1260,13 @@ const youTag=p=>p.ai?"":multi()?" (player)":" (you)";
 
 // The page redraws whole, so keep the map and the phone sheet scrolled where the player left them.
 function render(){
- const top=s=>app.querySelector(s),mw=top(".mapscroll"),as=top("aside");const ml=mw?mw.scrollLeft:0,at=as&&as.dataset.sheet===(ui.sheet||"")?as.scrollTop:0;
+ const top=s=>app.querySelector(s),mw=top(".mapscroll"),as=top("aside");const mt=mw?.scrollTop||0;const ml=mw?mw.scrollLeft:0,at=as&&as.dataset.sheet===(ui.sheet||"")?as.scrollTop:0;
  draw();
- const mw2=top(".mapscroll"),as2=top("aside");if(mw2)mw2.scrollLeft=ml;if(as2)as2.scrollTop=at;
+ const mw2=top(".mapscroll"),as2=top("aside");if(mw2){mw2.scrollLeft=ml;mw2.scrollTop=mt};if(as2)as2.scrollTop=at;
+ if(!ui.modal&&mw2&&tutStep()===0&&!ml){
+  const hint=mw2.querySelector(".hint");
+  if(hint)mw2.scrollLeft=hint.getBoundingClientRect().left-mw2.getBoundingClientRect().left-mw2.clientWidth/2
+ }
  if(ui.reveal){ui.reveal=false;showHex()}}
 const TABS=[["moves","Moves"],["money","Money"],["rivals","Rivals"]];
 function deskTabs(){const t=ui.tab||"moves";return`<div class="desktabs" role="group" aria-label="Panels">${TABS.map(([k,n])=>`<button class="btn ${t===k?"on":""}" data-act="tab" data-k="${k}" aria-pressed="${t===k}">${n}</button>`).join("")}</div>`}
@@ -1250,7 +1297,7 @@ function draw(){
  <div class="years" aria-label="Years">${yrs.join("")}</div>
  <main>
   <section>${ui.tut!=null?`<div class="phonetut">${tutCard()}</div>`:""}
-   <div class="mapwrap">${S.mode==="track"?`<div class="mode">Laying track: ${S.modeLeft} hex${S.modeLeft===1?"":"es"} left. Pick dashed hexes.</div>`:""}<div class="mapscroll">${mapSVG()}</div>
+   ${boardTools()}<div class="mapwrap">${S.mode==="track"?`<div class="mode">Laying track: ${S.modeLeft} hex${S.modeLeft===1?"":"es"} left. Pick dashed hexes.</div>`:""}<div class="mapscroll">${mapSVG()}</div>
    <div class="legend">${Object.keys(RES).map(k=>`<span><svg viewBox="-11 -11 22 22">${token(k,0,0)}</svg>${RES[k].name}</span>`).join("")}${["oil","steel","meat","bank","rail"].map(t=>`<span><svg viewBox="-10 -12 20 20">${building(t,"#e9dcb6",0,0)}</svg>${IND[t].works}</span>`).join("")}<span><svg viewBox="0 0 16 16"><rect width="16" height="16" fill="${TER.plains.c}" opacity=".45"/><text x="8" y="12" text-anchor="middle" font-size="11" font-weight="700" fill="#10292e">?</text></svg>Not surveyed</span>${S.cols?legendExtra():""}${S.players.map(p=>`<span><i class="dot" style="background:${p.color}"></i>${esc(short(p))}${p.alive?"":" (taken over)"}</span>`).join("")}<span><i class="dot" style="background:#8b8b86"></i>Independents</span></div>
    </div>
    <div class="card" style="margin-top:12px"><h3>The Ledger</h3><div class="news">${S.news.slice(0,40).map(n=>`<p><b>${n.y}${n.h?" · "+esc(n.h):""}</b> ${esc(n.t)}</p>`).join("")}</div></div>
@@ -1265,7 +1312,7 @@ function labelSpots(left,right){
  const rad=ct=>5+ct.size*1.6,out=new Map(),placed=[];
  const dots=S.cities.map(ct=>{const[x,y]=center(ct.i),r=rad(ct);return{ct,b:[x-r,y-r,x+r,y+r]}});
  for(const ct of [...S.cities].sort((a,b)=>b.size-a.size)){
-  const[x,y]=center(ct.i),r=rad(ct),hw=(ct.name.length+4)*2.85;let best=null;
+  const[x,y]=center(ct.i),r=rad(ct),hw=(ct.name.length+4)*3.3;let best=null;
   const tries=[];for(const dx of[0,-8,8,-16,16,-24,24,-32,32]){tries.push([dx,r+17,Math.abs(dx)*.4]);tries.push([dx,-r-15,14+Math.abs(dx)*.4])}
   tries.push([r+hw+5,3,16],[-r-hw-5,3,16]);
   for(const[dx,dy,far]of tries){const cx=clamp(x+dx,left+hw-6,right-hw+6),b=[cx-hw,y+dy-9,cx+hw,y+dy+3];
@@ -1273,9 +1320,20 @@ function labelSpots(left,right){
    if(!best||bad<best.bad)best={bad,x:cx,y:y+dy,b}}
   placed.push(best.b);out.set(ct,best)}
  return out}
+function boardTools(){
+ const zoom=ui.zoom||100;
+ return `<div class="boardtools"><select aria-label="Map layer" id="layer">${["All details","Resources","Ownership","Transport"].map((name,i)=>`<option value="${i}" ${i===(ui.layer||0)?"selected":""}>${name}</option>`).join("")}</select><button aria-label="Zoom out" data-act="zoom" data-step="-25" ${zoom<=100?"disabled":""}>−</button><button aria-label="Reset zoom" data-act="zoom" data-step="0">${zoom}%</button><button aria-label="Zoom in" data-act="zoom" data-step="25" ${zoom>=225?"disabled":""}>+</button></div>`
+}
 function mapSVG(){
+ const layer=ui.layer||0;
+ const step=tutStep(),buffalo=S.cities.find(c=>c.name==="Buffalo");
+ let hint=null;
+ if(step===0)hint=S.cells.find(c=>c.kind==="land"&&c.city<0&&!vis(c)&&c.res==="oil");
+ if(step===1)hint=S.cells[ui.discovery];
+ if(step===2&&buffalo)hint=S.cells[buffalo.i];
+ if(step===3&&buffalo&&ui.claimHex!=null)hint=nbrs(ui.claimHex).map(i=>S.cells[i]).find(c=>c.kind==="land"&&c.track==null&&nbrs(c.i).includes(buffalo.i));
  const me=P(),M=30,C0=openCol(),XO=(COLS-18)*W,w=(COLS-C0)*W+W/2+4,h=ROWS*1.5*R+R/2+4,TW=w+2*M,TH=h+2*M+14;
- let s=`<svg id="map" viewBox="0 0 ${TW.toFixed(0)} ${TH.toFixed(0)}" role="img" aria-label="Game board of the Northeast and Midwest">${BOARD_DEFS}`;
+ let s=`<svg id="map" style="width:${ui.zoom||100}%;min-width:${6.8*(ui.zoom||100)}px" viewBox="0 0 ${TW.toFixed(0)} ${TH.toFixed(0)}" role="img" aria-label="Game board of the Northeast and Midwest">${BOARD_DEFS}`;
  s+=`<rect x="2" y="2" width="${TW-4}" height="${TH-4}" rx="12" fill="#1d3a30" stroke="url(#b-frame)" stroke-width="4"/><rect x="${M-12}" y="${M-12}" width="${w+24}" height="${h+24}" fill="#d9c89c" stroke="#a77e22" stroke-width="1.5"/><rect x="${M-8}" y="${M-8}" width="${w+16}" height="${h+16}" fill="none" stroke="#a77e22" stroke-width=".6"/>`;
  for(const[cx,cy]of[[12,12],[TW-12,12],[12,TH-12],[TW-12,TH-12]])s+=`<circle cx="${cx}" cy="${cy}" r="6" fill="url(#b-frame)" stroke="#5a4210"/>`;
  // year track printed on the frame
@@ -1286,7 +1344,7 @@ function mapSVG(){
  s+=`<g transform="translate(${M-C0*W} ${M})">`;
  const can=S.mode==="track"?new Set(S.cells.filter(c=>c.kind==="land"&&c.track==null&&c.city<0&&trackOk(me,c.i)).map(c=>c.i)):null;
  for(const c of S.cells){if(c.kind==="off"||c.kind==="frontier"||c.i%COLS<C0)continue;const fill=c.kind==="water"?"url(#t-water)":vis(c)?`url(#t-${c.ter})`:"url(#t-fog)";
-  s+=`<polygon class="hex ${S.sel===c.i?"sel":""} ${can&&can.has(c.i)?"can":""}" data-i="${c.i}" points="${hexPts(c.i)}" fill="${fill}"/>`}
+  s+=`<polygon class="hex ${hint===c?"hint":""} ${S.sel===c.i?"sel":""} ${can&&can.has(c.i)?"can":""}" data-i="${c.i}" points="${hexPts(c.i)}" fill="${fill}"/>`}
  const groups={};for(const c of S.cells)if(c.kind==="land"&&c.i%COLS>=C0)(groups[c.st]=groups[c.st]||[]).push(center(c.i));
  for(const k in groups){const g=groups[k];if(g.length<2)continue;const x=g.reduce((a,b)=>a+b[0],0)/g.length,y=g.reduce((a,b)=>a+b[1],0)/g.length;s+=`<text class="st" x="${x}" y="${y}" text-anchor="middle">${k}</text>`}
  s+=riversSVG(C0,w,h);
@@ -1296,28 +1354,35 @@ function mapSVG(){
  s+=`<text x="410" y="98" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="10" fill="#7a6a44">Dominion of Canada</text>`;
  s+=`<g transform="translate(410 38)"><rect x="-104" y="-26" width="208" height="46" rx="6" fill="#efe4c4" stroke="#a77e22" stroke-width="2"/><rect x="-99" y="-21" width="198" height="36" rx="4" fill="none" stroke="#a77e22" stroke-width=".7"/><text y="-2" text-anchor="middle" font-family="'Abril Fatface',Georgia,serif" font-size="20" fill="#1d3a30">Gilded Trust</text><text y="11" text-anchor="middle" font-size="7.5" letter-spacing="1" fill="#6b5a2e">THE UNION · 1870 TO ${EY()}</text></g>`;
  s+=compass(690,322);s+="</g>";
+ if(layer!==3){
  // claims: rim in owner colour plus a flag peg
- for(const c of S.cells){if(c.claim==null)continue;if(c.claim!==me.id&&!vis(c))continue;const[x,y]=center(c.i);s+=`<polygon points="${hexPts(c.i)}" fill="none" stroke="${colorOf(c.claim)}" stroke-width="3" stroke-linejoin="round" style="transform-box:fill-box;transform-origin:center;transform:scale(.86)"/>`+flag(colorOf(c.claim),x-12,y+6)}
+ for(const c of S.cells){if(c.claim==null)continue;if(c.claim!==me.id&&!vis(c))continue;const[x,y]=center(c.i);s+=`<polygon points="${hexPts(c.i)}" fill="${colorOf(c.claim)}" fill-opacity="${layer===2?.6:.22}" stroke="${colorOf(c.claim)}" stroke-width="4" stroke-linejoin="round" style="transform-box:fill-box;transform-origin:center;transform:scale(.86)"/>`+flag(colorOf(c.claim),x-12,y+6)}
+ }
+ if(layer!==1){
  // rail lines
  const done=new Set();
  for(const c of S.cells){if(c.track==null)continue;const[x,y]=center(c.i);const col=colorOf(c.track);let links=0;
   for(const n of nbrs(c.i)){const d=S.cells[n];const key=Math.min(c.i,n)+"-"+Math.max(c.i,n);if(done.has(key))continue;
    if(d.track===c.track||d.city>=0||d.claim===c.track){done.add(key);links++;const[x2,y2]=center(n);s+=`<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="#3a2a1a" stroke-width="8" stroke-dasharray="2 3.5"/><line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="#1a1410" stroke-width="4.4" stroke-linecap="round"/><line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`}}
   if(!links)s+=`<circle cx="${x}" cy="${y}" r="4" fill="${col}" stroke="#1a1410" stroke-width="2"/>`}
- s+=bridgesSVG();s+=trainsSVG();
+ s+=bridgesSVG();if(!layer)s+=trainsSVG();}
+ if(layer<2||step===0||step===1){
  // resource tokens and face-down tiles
  for(const c of S.cells){if(c.kind!=="land"||c.city>=0)continue;const[x,y]=center(c.i);
   if(!vis(c)){s+=`<text class="q" x="${x}" y="${y+4}" text-anchor="middle">?</text>`;continue}
-  if(c.res){s+=token(c.res,x+2,y-3);for(let k=0;k<c.amt;k++)s+=`<circle cx="${x-4+k*5}" cy="${y+13}" r="1.9" fill="#e8c766" stroke="#5a4210" stroke-width=".6"/>`}}
+  if(c.res){s+=`<g transform="translate(${x} ${y-3}) scale(${layer===1?1.5:1.2})">${token(c.res,0,0)}</g>`;for(let k=0;k<c.amt;k++)s+=`<circle cx="${x-4+k*5}" cy="${y+13}" r="1.9" fill="#e8c766" stroke="#5a4210" stroke-width=".6"/>`}}
+ }
  // towns with their buildings
  for(const ct of S.cities){const[x,y]=center(ct.i);const r=5+ct.size*1.6;s+=town(ct,x,y);
   const n=Math.max(ct.size,ct.works.length,1);ct.works.forEach((wk,k)=>{const a=(-90+k*(360/n))*Math.PI/180;s+=building(wk.t,colorOf(wk.o),x+(r+7)*Math.cos(a),y+(r+7)*Math.sin(a))});
   }
+ if(!layer){
  // tycoon pieces at headquarters
  const at={};for(const p of alive()){const ws=ownerWorks(p.id);if(!ws.length)continue;const cnt={};ws.forEach(x=>{const k=S.cities.indexOf(x.ct);cnt[k]=(cnt[k]||0)+1});const hq=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||S.cities[b].size-S.cities[a].size)[0];(at[hq]=at[hq]||[]).push(p)}
  for(const k in at){const ct=S.cities[k];const[x,y]=center(ct.i);at[k].forEach((p,j)=>{s+=standee(p.ty,p.color,x+18+j*15,y-4,.85)})}
+ }
  const spots=labelSpots(C0*W,C0*W+w);for(const ct of S.cities){const[x,y]=center(ct.i);const r=5+ct.size*1.6,sp=spots.get(ct);s+=`<text class="lbl" x="${sp.x.toFixed(1)}" y="${sp.y.toFixed(1)}" text-anchor="middle">${esc(ct.name)} · ${ct.size}</text>`;if(isPort(ct))s+=portGlyph(x-(r+9)*.72,y-(r+9)*.72)}
- s+=mansionsSVG();
+ if(!layer)s+=mansionsSVG();
  s+=`</g><rect x="0" y="0" width="${TW}" height="${TH}" rx="12" fill="url(#b-vig)"/>`;
  return s+"</svg>"}
 function btn(act,label,cost,dis,extra="",cls="btn"){return`<button class="${cls}" data-act="${act}" ${extra} ${dis?"disabled":""}>${label}${cost!=null?`<small>${cost}</small>`:""}</button>`}
@@ -1375,8 +1440,8 @@ function stockPanel(){const me=P(),noAp=S.ap<=0;
   <div class="bt">${btn("buyS",q.id===me.id?"Buy back":"Buy 2",null,noAp||done||st.pool<=0||me.cash<k2,`data-t="${q.id}"`,"btn sm")}${btn("sellS","Sell 2",null,noAp||mine<=0,`data-t="${q.id}"`,"btn sm")}${q.id===me.id?"<span></span>":btn("take","Take over",null,noAp||mine<6,`data-t="${q.id}"`,"btn sm")}</div></div>`}).join("");
  return`<div class="card"><h3>Stock exchange</h3><p class="muted">Every company has ${SHARES} shares. Own 6 of a rival's and you can take over their whole company. You can buy each rival's shares once a turn, and the price climbs as your stake grows. Shares pay 20% of earnings as dividends.</p>${rows}</div>`}
 function rivalsPanel(){
- const rows=S.players.map(p=>`<div class="rival" style="grid-template-columns:44px 1fr auto">${portrait(p.ty,40,p.alive?p.color:"#555")}<span>${esc(p.name)}${youTag(p)} · ${IND[p.ind].name}<br><span class="muted">${p.alive?`${money(netWorth(p))} net worth · rep ${p.rep} · heat ${p.heat} · legacy ${p.legacy}`:"Taken over"}</span></span><b>${p.alive?Math.round(p.share*100)+"%":"–"}</b><div class="bar" style="grid-column:2/4"><i style="width:${p.alive?Math.round(p.share*100):0}%;background:${p.color}"></i></div></div>`).join("");
- return`<div class="card"><h3>Standings</h3>${rows}<p class="muted">Share of each tycoon's own industry. Hold 70% for two turns in a row, from 1882 on, to form a trust and win, or take over every rival to win on the spot. Otherwise the best final score in ${EY()} wins: net worth, plus legacy, reputation and your secret goal.</p></div>`}
+ const rows=S.players.map(p=>`<div class="rival" style="grid-template-columns:44px 1fr auto">${portrait(p.ty,40,p.alive?p.color:"#555")}<span>${esc(p.name)}${youTag(p)} · ${IND[p.ind].name}<br><span class="muted">${p.alive?`${money(netWorth(p))} net worth · rep ${p.rep} · heat ${p.heat} · legacy ${p.legacy}${premium(P(),p)?` · Truce surcharge ${money(premium(P(),p))} through ${S.year+STEP*(p.grudges[P().id].until-S.turn)}`:""}`:"Taken over"}</span></span><b>${p.alive?Math.round(p.share*100)+"%":"–"}</b><div class="bar" style="grid-column:2/4"><i style="width:${p.alive?Math.round(p.share*100):0}%;background:${p.color}"></i></div></div>`).join("");
+ return`<div class="card"><h3>Standings</h3><p>Control half your market with 40 or more press heat and the Senate calls you to testify once. Lose 10 reputation, reduced by up to 5 points of influence. Hostile moves raise a rival’s truce price by $20k each, up to $60k, through the next two turns.</p>${rows}<p class="muted">Share of each tycoon's own industry. Hold 70% for two turns in a row, from 1882 on, to form a trust and win, or take over every rival to win on the spot. Otherwise the best final score in ${EY()} wins: net worth, plus legacy, reputation and your secret goal.</p></div>`}
 
 function finalTable(){const ranked=[...S.players].sort((a,b)=>(b.alive-a.alive)||(finalScore(b)-finalScore(a)));
  return`<table><thead><tr><th>Tycoon</th><th>Net worth</th><th>Legacy</th><th>Rep</th><th>Goal</th><th>Score</th></tr></thead><tbody>${ranked.map(p=>p.alive?`<tr><td><div class="who">${portrait(p.ty,34,p.color)}<span>${esc(p.name)}<br><small>${epithet(p)}</small></span></div></td><td>${money(netWorth(p))}</td><td>+${money(p.legacy*10)}</td><td>+${money(p.rep*3)}</td><td>${goalMet(p)?"✓ +"+money(GOAL_BONUS):"✗"}<br><small>${esc(goalText(p))}</small></td><td><b>${money(finalScore(p))}</b></td></tr>`:`<tr><td>${esc(p.name)}<br><small>Taken over by ${esc(S.players[p.parent].name)}</small></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>`).join("")}</tbody></table>`}
@@ -1415,6 +1480,7 @@ function renderSetup(){
  const seats=k=>ui.picks.indexOf(k);const saved=load();const sl=document.getElementById("stage")?.scrollLeft||0;
  app.innerHTML=`<div class="setup"><div class="hero"><div><h1>Gilded Trust</h1><p>Build a monopoly of your own. It's 1870 and the Union is industrializing. Pick a tycoon, scout a map that's different every game, trade shares, buy senators, and squeeze out every rival before the trustbusters arrive.</p></div>
  </div>
+ <div class="intro"><button class="btn primary" data-act="tutorial">Learn to play</button><span>Guide Rockefeller from his first oil survey to a working refinery.</span></div>
  <div class="row" style="margin-top:18px"><h3 style="color:var(--brass);font-size:24px">Players at the table</h3><div class="seg">${[1,2,3,4].map(n=>`<button class="btn ${ui.n===n?"on":""}" data-n="${n}" aria-pressed="${ui.n===n}">${n}</button>`).join("")}</div><span class="muted">${ui.n===1?"Solo against three computer tycoons.":`Game night: ${ui.n} people share this device${ui.n<4?`, plus ${4-ui.n} computer tycoon${4-ui.n>1?"s":""}`:""}.`}</span></div>
  <div class="row"><h3 style="color:var(--brass);font-size:20px">Game length</h3><div class="seg2"><button class="btn ${ui.len!=="short"?"on":""}" data-act="len" data-v="full" aria-pressed="${ui.len!=="short"}">Full: 1870 to 1900</button><button class="btn ${ui.len==="short"?"on":""}" data-act="len" data-v="short" aria-pressed="${ui.len==="short"}">Short: 1870 to 1885</button></div><span class="muted">${ui.len==="short"?"8 turns, about 15 minutes. Trusts can still form in 1882 and 1884.":"16 turns, the whole Gilded Age."}</span></div>
  ${diffSeg()}
@@ -1428,6 +1494,8 @@ function renderSetup(){
  bind()}
 
 function bind(){
+ const layer=app.querySelector("#layer");
+ if(layer)layer.onchange=()=>{ui.layer=+layer.value;render();app.querySelector("#layer").focus({preventScroll:true})};
  if(ui.screen==="game"&&S&&ui.tut!=null)tutGlow();
  if(ui.screen==="game")app.querySelectorAll("svg.pt[data-tyinfo]").forEach(e=>{if(e.closest(".modal"))return;const t=TYCOONS.find(x=>x.id===e.dataset.tyinfo);if(!t)return;e.classList.add("ptbtn");e.removeAttribute("aria-hidden");e.setAttribute("role","button");e.setAttribute("tabindex","0");e.setAttribute("aria-label","About "+t.name);const go=ev=>{ev.stopPropagation();ui.modal={kind:"ty",id:t.id};render()};e.onclick=go;e.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();go(ev)}}});
  app.querySelectorAll("[data-ty]").forEach(b=>b.onclick=()=>{const id=b.dataset.ty;ui.focus=id;ui.pop=id;if(ui.n===1)ui.picks=[id];else{const k=ui.picks.indexOf(id);if(k>=0)ui.picks.splice(k,1);else if(ui.picks.length<ui.n)ui.picks.push(id)}render()});
@@ -1436,7 +1504,14 @@ function bind(){
  const svg=app.querySelector("#map");if(svg)svg.onclick=e=>{const t=e.target.closest("[data-i]");if(t)click(+t.dataset.i)}}
 function act(a,d){const me=S?P():null;
  switch(a){
-  case"start":ui.sheet=null;ui.tab="moves";S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
+  case"zoom":{
+   const box=app.querySelector(".mapscroll"),old=ui.zoom||100;
+   const x=box.scrollLeft+box.clientWidth/2,y=box.scrollTop+box.clientHeight/2;
+   ui.zoom=+d.step?clamp(old+Number(d.step),100,225):100;
+   render();
+   const next=app.querySelector(".mapscroll");
+   next.scrollTo(x*ui.zoom/old-next.clientWidth/2,y*ui.zoom/old-next.clientHeight/2);return}
+  case"start":ui.layer=0;ui.zoom=100;ui.sheet=null;ui.tab="moves";S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
   case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
   case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
   case"notes":ui.modal={kind:"notes"};return render();
@@ -1449,7 +1524,7 @@ function act(a,d){const me=S?P():null;
   case"toIntro":save();S=null;ui={...ui,screen:"setup",modal:null,picks:[],focus:null,tut:null};try{scrollTo(0,0)}catch(e){}return render();
   case"endNow":{const ranked=alive().sort((a,b)=>finalScore(b)-finalScore(a));S.over={kind:"called",who:ranked[0].id};S.mode=null;ui.modal=null;break}
   case"len":ui.len=d.v==="short"?"short":"full";return render();
-  case"tutorial":ui={...ui,n:1,picks:["rock"],focus:"rock",len:"short",seed:1870,tut:0,tutDone:{}};return act("start",{});
+  case"tutorial":ui={...ui,n:1,picks:["rock"],focus:"rock",len:"short",seed:1870,discovery:null,claimHex:null,tut:0,tutDone:{}};return act("start",{});
   case"tutSkip":ui.tut=null;return render();
   case"deal":{const r=alive().filter(q=>q.id!==me.id);ui.deal={t:r.length?r[0].id:null,kind:"truce",ci:null,cash:100,sh:0};ui.modal={kind:"deal"};return render()}
   case"dealT":ui.deal={...ui.deal,t:+d.t,result:null};return render();
@@ -1478,8 +1553,11 @@ function act(a,d){const me=S?P():null;
   case"closeModal":if(S&&S.offer){S.offer=null}ui.modal=null;return render();
   case"unpass":S.pass=false;return render();
   case"newgame":S=null;ui={...ui,screen:"setup",modal:null,tut:null,seed:Math.floor(Math.random()*1e6)};try{localStorage.removeItem(KEY)}catch(e){}return render();
-  case"survey":if(A.survey(me,S.sel))tutMark("survey");break;
-  case"claim":if(A.claim(me,S.sel))tutMark("claim");break;
+  case"survey":if(A.survey(me,S.sel)){
+    if(tutStep()===0)ui.discovery=[S.sel,...nbrs(S.sel)].find(i=>S.cells[i].res==="oil"&&S.cells[i].claim==null);
+    if(ui.tut!=null&&ui.discovery!=null)tutMark("survey")
+   };break;
+  case"claim":if(A.claim(me,S.sel)&&tutStep()===1&&S.cells[S.sel].res==="oil"){ui.claimHex=S.sel;tutMark("claim")};break;
   case"build":if(A.build(me,+d.ci))tutMark("build");break;
   case"buyWorks":A.buyWorks(me,+d.ci,+d.wi);break;
   case"buyClaim":A.buyClaim(me,S.sel);break;
