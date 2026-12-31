@@ -2846,6 +2846,26 @@ test("Debate choices describe the risk without giving away the score", () => {
   assert.ok(pages[1].includes("Risky") && pages[1].includes("Safe"));
 });
 
+test("Historical challenges stay hidden, while saved ones and won medals still work", () => {
+  const c = loadGame();
+  assert.equal(c.eval("historicalOn"), false);
+  c.eval("start(); award('stage'); award('challenge'); recordEraWin(2000, 'The Florida margin', 'Alex Carter', 291)");
+  const main = () => c.eval('document.querySelector("main").innerHTML'), box = () => c.eval("dialog.innerHTML");
+  c.eval("mainMenu()");
+  const pages = [main()];
+  for (const page of ["quickStart()", "campaignLibrary()", "savesDesk()", "careerLibrary()"]) {
+    c.eval(page);
+    pages.push(box());
+  }
+  for (const html of pages) assert.doesNotMatch(html, /historical challenge|timeMachine|Rewrite history/i);
+  assert.match(c.eval("scenarioForm()"), /<option>2028<\/option><option>2032/);
+  assert.match(pages[4], /1 \/ 14 honors/);
+  assert.equal(c.eval("loadHonors().eras[2000].ev"), 291, "Won medals are kept");
+  c.eval("challengeStart(5, 0)");
+  const d = loadGame(c.eval("localStorage.trail"));
+  assert.ok(d.eval("challengeBar().includes(g.scenario.title)"), "A saved challenge still loads");
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {
