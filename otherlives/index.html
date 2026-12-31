@@ -196,7 +196,7 @@ body:has(#ev:not([hidden])) #toast{display:none}
 .stp b{font-size:14px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}.stp small{color:var(--mut);font-size:13px;line-height:1.2}.stp.new small{color:#1d1b22;background:#ffd166;border-radius:9px;padding:2px 8px;font-weight:700}
 /* achievements */
 #achp{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:10;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,420px);background:#ffd166;color:#1d1b22;border-radius:16px;padding:10px 18px 10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4);pointer-events:none;animation:achin .3s ease-out}
-#achp[hidden]{display:none}#achp svg{flex:none;width:30px;height:30px}#achp small{display:block;font-size:13px}#achp b{font-size:17px;line-height:1.2}
+body:has(#sh:not([hidden])) #achp{top:auto;bottom:max(14px,env(safe-area-inset-bottom))}#achp[hidden]{display:none}#achp svg{flex:none;width:30px;height:30px}#achp small{display:block;font-size:13px}#achp b{font-size:17px;line-height:1.2}
 @keyframes achin{from{opacity:0;transform:translate(-50%,-20px)}}
 @media(prefers-reduced-motion:reduce){#achp{animation:none}}
 .ach{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:10px 14px;margin:6px 0}
@@ -688,6 +688,7 @@ header .hb{padding:6px;font-size:12px}
 .primeBall{position:relative;width:min(65vw,42svh,362px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 4px #b7faff,0 0 0 9px #48ceff55,0 0 55px #37baff99;transition:scale .22s}
 .primeBall canvas,.primeBall:after{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;transform:rotate(-13deg)}
 .primeBall:after{content:"";background:radial-gradient(circle at 38% 27%,#fffffc44,transparent 47%,#0047aa40 60%,#042569a8 75%);box-shadow:inset 6px 6px 12px #efffff88}
+#hlAny{border:2px solid #ffffff59;background:#ffffff1a;color:#fff;border-radius:40px;padding:10px 20px;min-height:44px;font:700 16px Nunito,sans-serif;cursor:pointer}#hlAny:hover{background:#ffffff33}
 #hlMain:hover .primeBall{scale:1.035}
 #hlMain b{padding:13px 26px;border-radius:40px;background:#ffda65;color:#152850;box-shadow:0 5px #cf7b26,0 9px 16px #06123577}
 #otherModes summary{text-align:center}
@@ -2365,6 +2366,25 @@ function applyColleges(L,picked){
 // ===== Helpers =====
 const rr=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
+// ===== What earlier lives have already seen =====
+// S.met = {scene: the number of the last life it came up in}, S.metAt = how many lives there've been, S.metId = whose turn it is.
+// Scenes from the last few lives are held back, so a new life doesn't open like the old one. Daily lives are left alone: they're the same for everybody.
+function metBook(L){
+  const b=S.met??={};S.metAt??=0;
+  if(S.metId!==L.id){S.metId=L.id;S.metAt++;for(const k in b)if(S.metAt-b[k]>12)delete b[k];}
+  return b;
+}
+function meet(L,k){if(!L.day)metBook(L)[k]=S.metAt;}
+function freshW(L,k){// 1 = not seen lately. Something this life has already had is up to that scene's own rules
+  if(L.day)return 1;const at=metBook(L)[k];return at==null?1:[1,0.08,0.25,0.45,0.7][S.metAt-at]??1;
+}
+function pickFresh(L,list,key){// one of the list, leaning well away from what's been seen lately
+  const w=list.map(x=>freshW(L,key(x)));let t=w.reduce((a,b)=>a+b,0)*Math.random(),i=0;
+  while(i<list.length-1&&(t-=w[i])>0)i++;
+  meet(L,key(list[i]));return list[i];
+}
+const pickStory=(L,o)=>pickFresh(L,o,e=>"st:"+(Array.isArray(e)?e[0]:e));// the next scene of a longer story: [id, ...] or just the id
+const nOf=(n,one,many)=>n+" "+(n===1?one:many||one+"s");
 const ch=p=>Math.random()<p;
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,Math.round(v)));
 const WM={};WORLDS.forEach(w=>WM[w.id]=w);
@@ -2690,7 +2710,7 @@ second:["You don't want to talk about it.","You've said 'It was only a game' nin
 last:["You've had some very nice letters.","Your coach has taken up fishing.","There's talk of new shorts.","Somebody's got to come last. You've got very good at it.","They've asked you not to tell people where you're from.","You won one. It was because they didn't come.","Your crowd's down to a woman and her sandwich. She's very loyal."],
 small:["Nobody told them.","They've asked for a cup, for effort. It's an egg cup.","One of them did it right. It was an accident, but still.","They thought that they'd won. You let them.","They all got lost on the way to one, and had a lovely day.","One of them's learned to whistle, so it's been very confusing.","They've made up a dance for when they win. They do it anyway.","They stopped in the middle of one, to look at a worm."]
 };
-function deal(L,k){const D=L.dk||(L.dk={}),n=LINES[k].length;let u=D[k]||[],o=LINES[k].map((x,i)=>i).filter(i=>!u.includes(i));if(!o.length){const l=u[u.length-1];u=[];o=LINES[k].map((x,i)=>i).filter(i=>i!==l||n===1);}const i=pick(o);D[k]=u.concat(i);return LINES[k][i];}
+function deal(L,k){const D=L.dk||(L.dk={}),n=LINES[k].length;let u=D[k]||[],o=LINES[k].map((x,i)=>i).filter(i=>!u.includes(i));if(!o.length){const l=u[u.length-1];u=[];o=LINES[k].map((x,i)=>i).filter(i=>i!==l||n===1);}const i=pickFresh(L,o,i=>"ln:"+k+i);D[k]=u.concat(i);return LINES[k][i];}
 function line(L,k,r,g,nm){const t=r?they(r):["","",""],N=nm||(r?first(r.name):"");let a="";if(LINES[k][0].includes("{any}")){let i=0;do a=first(newName(L,ch(0.5)?"m":"f"));while(i++<12&&(a===first(L.name)||L.rel.some(x=>x.alive&&first(x.name)===a)));}return deal(L,k).replace(/\{n\}/g,N).replace(/\{he\}/g,t[0]).replace(/\{He\}/g,cap1(t[0]||" ")).replace(/\{him\}/g,t[1]).replace(/\{his\}/g,t[2]).replace(/\{\$\}/g,()=>g||"").replace(/\{any\}/g,a);}
 // The four that used to come round and round: a few of each, once a life. [who's asking, button, what it pays, what it doesn't, button, walking on]
 const HELP=[["g_help","A stranger in the street asks you for help carrying heavy bags.","Help them","They turned out to be wealthy, and slipped you {g} for carrying their bags.","You carried a stranger's bags. They were full of other bags.","Walk past","You walked past somebody with heavy bags. You had places to be."],
@@ -6342,7 +6362,7 @@ function spStory(L,q){
   if(!c||L.jail)return;
   if(c.w!==L.world&&c.st){spStop(L,0);lg(L,"Nobody here's ever heard of "+c.team+".");return;}
   if(c.st&&c.city!==L.city&&c.lv<2){c.city=L.city;c.team=teamN(L,c.st===2?"kids":"a");c.opp=oppN(L);c.lv=0;lg(L,"You found a new team in "+plc(L.city)+". They're "+c.team+".");}
-  if(c.st===2){c.n++;add(L,"hap",1);const p=rr(5,10);c.pos=p;if(L.age>=82){spStop(L,0);lg(L,"You've stopped running the small ones. They ran you round the field, on their shoulders, and only dropped you once.");return;}if(c.n%3===1)lg(L,"Your small ones came "+posW(p)+" this year. "+line(L,"small"));if(q.length)return;const o=Object.keys(SPCO).filter(e=>!L.seen[e]&&SPCO[e](L,c));if(o.length&&ch(0.3)){const e=pick(o);L.seen[e]=1;q.push(spEv(L,e));}return;}
+  if(c.st===2){c.n++;add(L,"hap",1);const p=rr(5,10);c.pos=p;if(L.age>=82){spStop(L,0);lg(L,"You've stopped running the small ones. They ran you round the field, on their shoulders, and only dropped you once.");return;}if(c.n%3===1)lg(L,"Your small ones came "+posW(p)+" this year. "+line(L,"small"));if(q.length)return;const o=Object.keys(SPCO).filter(e=>!L.seen[e]&&SPCO[e](L,c));if(o.length&&ch(0.3)){const e=pickStory(L,o);L.seen[e]=1;q.push(spEv(L,e));}return;}
   if(c.st!==1){if(c.n>=5&&L.age>=60&&!L.seen.sp_old&&!q.length&&ch(0.12)){L.seen.sp_old=1;q.push(spEv(L,"sp_old"));}return;}
   if(c.lv>=2&&!(L.job&&L.job.sp)){c.lv=1;lg(L,"You're not paid for "+spN(c)+" any more. You've still got the shirt.");}
   c.n++;const mt=c.mt;c.mt=null;
@@ -6359,7 +6379,7 @@ function spStory(L,q){
   const next=c.lv+1,want={1:["sp_try",11,40],2:["sp_scout",17,32],3:["sp_call",18,34]}[next],no=next===1&&L.flags.spno1||next===2&&L.flags.spno||next===3&&L.flags.spno3;
   if(want&&!no&&c.sk>=SPNEED[next]&&a>=want[1]&&a<=want[2]&&!(next===2&&L.ed.in==="sec")&&ch(0.55)&&(c.ask||0)<a-1){c.ask=a;q.push(spEv(L,want[0]));return;}
   if(!L.seen.sp_knee&&c.lv>=1&&ch(0.05)){L.seen.sp_knee=1;q.push(spEv(L,"sp_knee"));return;}
-  const o=Object.keys(SPEV).filter(e=>!L.seen[e]&&SPEV[e](L,c));if(o.length&&ch(0.27)){const e=pick(o);L.seen[e]=1;q.push(spEv(L,e));}
+  const o=Object.keys(SPEV).filter(e=>!L.seen[e]&&SPEV[e](L,c));if(o.length&&ch(0.27)){const e=pickStory(L,o);L.seen[e]=1;q.push(spEv(L,e));}
 }
 // ----- the big match: four goes at it -----
 const MOMENTS=[["It's just started, and nobody's ready. You are.",["Take your time","Go, now","Shout 'Look behind you!'"]],["There's one of them in the way. They're about as big as a wardrobe.",["Go round","Go through","Tell the wardrobe that you like its hair"]],["It's started to rain. You can't feel your hands. Nor can they.",["Keep it simple","Use the mud","Shut your eyes, and trust it"]],["Somebody in the crowd's shouted your name. It's your old teacher.",["Don't look","Show off","Do it backwards, for her"]],["You're tired. Everybody's tired. There's a small gap.",["Save it for later","Go for the gap","Go for the gap next to it, that isn't there"]],["They've all gone to the left. You don't know why.",["Follow them","Go right","Go home, and come back on"]],["Your shoe's come off.",["Stop, and put it on","Carry on without it","Throw the other one"]],["There's a dog on. It's very good.",["Wait for the dog","Get past the dog","Pass it to the dog"]],["You've been here before. It was in a dream, and you had no trousers on. You've checked.",["Do the sensible thing","Do the big thing","Do what you did in the dream"]],["There's hardly any time left. It's gone very slow.",["The sensible one","The big one","The one that you've only ever done in the kitchen"]]];
@@ -6560,7 +6580,7 @@ function ilStory(L,q){// early every year, because some of this can't wait
     if(I.st===0){mend(L,-6);q.push(ilEv(L,kid?"il_ksay":"il_say"));return;}
     if(I.hp>0&&I.hp<100){const o=I.tr==="odd"?rr(-26,34):I.tr==="soft"?3:I.tr==="hard"?10:0;mend(L,(kid?(ch(0.68)?rr(18,50):-rr(20,45)):(ch(0.5)?rr(22,54):-rr(13,45))+(L.s.hea-60)/8-Math.max(0,L.age-58)/4)+o+(L.age-I.at>=3?(I.hp>=(kid?50:46)?1:-1)*(L.age-I.at-2)*22:0));/* after three years it makes up its mind */sick(L,I.tr==="hard"?rr(4,8):rr(2,5));add(L,"hap",kid?-2:-4);if(L.job)L.job.perf=clamp(L.job.perf-(I.tr==="hard"?8:3));}
     if(I.hp<=0){q.push(ilEv(L,kid?"il_klast":"il_last"));return;}if(I.hp>=100){q.push(ilEv(L,kid?"il_kclear":"il_clear"));return;}
-    if(q.length>1)return;const set=kid?IL_KID:IL_ADULT,o=Object.keys(set).filter(e=>!L.seen[e]&&set[e](L));if(o.length&&ch(0.8)){const e=o.includes("il_sit")&&ch(0.4)?"il_sit":pick(o);L.seen[e]=1;q.push(ilEv(L,e));}return;
+    if(q.length>1)return;const set=kid?IL_KID:IL_ADULT,o=Object.keys(set).filter(e=>!L.seen[e]&&set[e](L));if(o.length&&ch(0.8)){const e=o.includes("il_sit")&&ch(0.4)?"il_sit":pickStory(L,o);L.seen[e]=1;q.push(ilEv(L,e));}return;
   }
   const a=L.age,had=(L.ilp||[]).length,p=a<6||a>78||a<18&&L.day||had>1||L.ill||a-(L.ilAt==null?-99:L.ilAt)<10?0:a<18?0.002:a<40?(L.world==="prime"?0.0025:0.005):a<58?0.011:0.014;
   if(ch(p)){catchIt(L);q.push(ilEv(L,kid?"il_ksign":"il_sign"));return;}
@@ -6673,7 +6693,7 @@ function bdO(L){
   if(!L.bd){const x=L.age,at=12+Math.floor(mix(L,"bigday")*36);L.bd={at:x<at?at:x+1+Math.floor(mix(L,"bigday2")*5),k:null,w:null,done:0,did:"",said:[]};}
   return L.bd;
 }
-function bdPick(L){const had=L.bdx||[];if(BIGD[L.world]&&!had.includes(L.world)&&!had.length)return L.world;const l=Object.keys(ALSOD).filter(k=>!had.includes(k));return l.length?l[Math.floor(mix(L,"alsoday")*l.length)]:BIGD[L.world]&&!had.includes(L.world)?L.world:"a1";}
+function bdPick(L){const had=L.bdx||[];if(BIGD[L.world]&&!had.includes(L.world)&&!had.length&&ch(freshW(L,"bd:"+L.world))){meet(L,"bd:"+L.world);return L.world;}const l=Object.keys(ALSOD).filter(k=>!had.includes(k));return l.length?L.day?l[Math.floor(mix(L,"alsoday")*l.length)]:pickFresh(L,l,k=>"bd:"+k):BIGD[L.world]&&!had.includes(L.world)?L.world:"a1";}
 const wasThen=(L,r)=>r.age-(L.age-L.bd.at),bdAsk=(L,r)=>!!L.bd&&L.bd.done===1&&L.bd.w===L.world&&r.alive&&!r.gone&&wasThen(L,r)>=5&&!L.bd.said.some(x=>x[0]===r.id);
 function bdTell(L,r){// what somebody else remembers: always the same person, always the same story
   const D=L.bd,used=D.said.map(x=>x[2]),ok=RECALL.map((x,i)=>i).filter(i=>RECALL[i][0]<=wasThen(L,r)),l=ok.filter(i=>!used.includes(i)),p=l.length?l:ok,i=p[Math.floor(mix(L,"recall"+r.id)*p.length)];
@@ -6726,7 +6746,7 @@ function bdEv(L,id){
 function bdStory(L,q){
   const B=bdO(L);if(L.jail)return;
   if(!B.done){if(L.age>=B.at&&q.length<2){B.k=bdPick(L);B.w=L.world;q.push(bdEv(L,"bd_day"));}return;}
-  if(q.length||B.w!==L.world)return;const y=L.age-B.at,o=Object.keys(BDEV).filter(e=>!L.seen[e]&&BDEV[e](L,y)),e=o.includes("bd_kid")?"bd_kid":o.length?pick(o):null;if(e&&ch(e==="bd_kid"||e==="bd_last"?0.3:0.12)){L.seen[e]=1;q.push(bdEv(L,e));}
+  if(q.length||B.w!==L.world)return;const y=L.age-B.at,o=Object.keys(BDEV).filter(e=>!L.seen[e]&&BDEV[e](L,y)),e=o.includes("bd_kid")?"bd_kid":o.length?pickStory(L,o):null;if(e&&ch(e==="bd_kid"||e==="bd_last"?0.3:0.12)){L.seen[e]=1;q.push(bdEv(L,e));}
 }
 const bdRow=(L,m)=>{if(!L.bd||!L.bd.done)return "";m.bigday=openBd;return '<h4>Everybody remembers</h4>'+row({a:"bigday",t:cap1(bdDay(L)),d:"You were "+L.bd.at+"."});};
 function openBd(){
@@ -6850,7 +6870,7 @@ function nbStory(L,q){
   if(f&&!nbFeud(L)){const d=L.rel.find(r=>r.id===f.id&&!r.alive);O.fe=null;if(d)lg(L,"The "+hedge(L)+"'s all yours now. You cut it back, in the spring, and then you did "+first(d.name)+"'s side as well.");}
   nbs(L).forEach(r=>{if(r===nbFeud(L)){add(L,"hap",-1);return;}if(r.close<48)r.close=clamp(r.close+rr(0,4));if(L.age-r.nba>=20&&r.close>=50)prize(L,"s_nbtwenty");});
   if(q.length)return;const o=Object.keys(NBEV).filter(e=>!L.seen[e]).map(e=>[e,NBEV[e](L)]).filter(x=>x[1]);
-  const now=["nb_curt","nb_peace","nb_line","nb_new"].map(e=>o.find(x=>x[0]===e)).find(Boolean);if(o.length&&ch(now?0.45:0.2)){const [e,r]=now||pick(o);L.seen[e]=1;O.who=r.id;q.push(nbEv(L,e));}
+  const now=["nb_curt","nb_peace","nb_line","nb_new"].map(e=>o.find(x=>x[0]===e)).find(Boolean);if(o.length&&ch(now?0.45:0.2)){const [e,r]=now||pickStory(L,o);L.seen[e]=1;O.who=r.id;q.push(nbEv(L,e));}
 }
 function nbHtml(L,r,m){
   if(r.role!=="Neighbour")return "";const O=nbO(L),mad=r===nbFeud(L),N=first(r.name),t=they(r),lad=O.lad;let h='<p class="note">'+esc(cap1(HABIT[r.nk][0])+"."+(L.age-r.nba>0?" Next door for "+(L.age-r.nba)+" year"+(L.age-r.nba>1?"s":"")+".":"")+(mad?" You're not speaking. It's about the "+hedge(L)+".":"")+(r.key?" "+cap1(t[0])+"'s got your spare key.":""))+'</p>';
@@ -6969,7 +6989,7 @@ function mvStory(L,q){
   if(m.lang<100){const b=m.lang;m.lang=clamp(m.lang+(rr(2,5)+(L.age<20?5:0)+L.s.sma/40)*(1.2-m.lang/100));if(b<90&&m.lang>=90&&!same&&!m.told){m.told=1;prize(L,"s_mvlang");lg(L,"Somebody in "+plc(L.city)+" asked you the way today, and you told them, and they went. You stood there for a while.");}}
   m.sick=clamp(m.sick+(y<=2?rr(0,8):-rr(1,5))-(partner(L)?1:0));if(m.sick>=25)add(L,"hap",-Math.round(m.sick/30));if(L.job&&m.lang<35)L.job.perf=clamp(L.job.perf-3);
   if(!L.done.includes("mv:ring"))parents(L).forEach(r=>{r.close=clamp(r.close-1);});
-  if(q.length||L.age<16)return;const o=Object.keys(MVEV).filter(e=>!L.seen[e]&&MVEV[e](L,m));if(o.length&&ch(0.4)){const e=pick(o);L.seen[e]=1;q.push(mvEv(L,e));}
+  if(q.length||L.age<16)return;const o=Object.keys(MVEV).filter(e=>!L.seen[e]&&MVEV[e](L,m));if(o.length&&ch(0.4)){const e=pickStory(L,o);L.seen[e]=1;q.push(mvEv(L,e));}
 }
 const spotIn=(L,c,k)=>c[1][Math.floor(mix(L,"spot"+k+c[0]+L.age)*c[1].length)];
 function openMove(){
@@ -7113,7 +7133,7 @@ function hobEv(L,id){
 function hobStory(L,q){
   if(L.jail)return;const H=L.hob||{};Object.keys(H).forEach(k=>{const h=H[k];if(!HOBS[k]){delete H[k];return;}h.idle++;if(h.idle<=3){const t=getBetter(L,k,0.6);if(t)lg(L,cap1(hobN(L,k))+":"+t);}else if(h.idle>6)h.sk=clamp(h.sk-1);if(h.sk<30&&L.age-h.at>=20&&h.n>=8)prize(L,"s_hobbad");});
   if(q.length)return;const o=Object.keys(HOBEV).filter(e=>!L.seen[e]).map(e=>{const [own,f]=HOBEV[e];return [e,own?(H[own]&&H[own].idle<=6&&f(L,H[own])?own:null):Object.keys(H).filter(k=>H[k].idle<=6&&f(L,H[k],k)).sort((a,b)=>H[b].sk-H[a].sk)[0]];}).filter(x=>x[1]);
-  if(o.length&&ch(0.22)){const [e,k]=pick(o);L.seen[e]=1;L.hobk=k;q.push(hobEv(L,e));}
+  if(o.length&&ch(0.22)){const [e,k]=pickStory(L,o);L.seen[e]=1;L.hobk=k;q.push(hobEv(L,e));}
 }
 const hobD=(L,k)=>{const h=L.hob[k];return HOBLV[lvOf(h.sk)][1]+", since you were "+h.at+(h.idle>6?". It's got dust on it":"")+".";};
 function openHobs(){
@@ -7168,7 +7188,7 @@ function goFun(L,p,who,i){// one day out. Returns what happened, and may line up
   else if(p==="fair"){t="You went to the fair"+wi+". ";if(i===0){const w=ch(0.3);add(L,"hap",w?3:-1);t+=w?pick(["You won a bear as big as you are. It had to have its own seat on the way home.","You won a goldfish. It's outlived two kettles."]):pick(["You spent it all trying to win a comb. You've got a comb. You had a comb.","You knocked down every one, except the one that's nailed on."]);}else if(i===1)t+="You went up on the big wheel, and you could see your own roof. There's a ball on it. There's quite a big hole in it, too.";else{add(L,"hea",-1);add(L,"hap",2);t+="You ate something on a stick, and something else on a stick, and then a stick.";}}
   else if(p==="zoo")t="You went to the zoo"+wi+". "+(i?pick(["You stood in front of a brown thing in a box. It came right up to the glass. It doesn't, usually, the keeper said.","Nobody was looking at the brown thing in the box, so you did, for an hour. It did a sort of dance. You haven't told anybody."]):pick(["You saw half of something big, asleep, behind a tree. It breathed out, and everybody's hat moved.","The big one looked at you, and yawned. You could've stood up in it."]));
   else{add(L,"sma",1);t="You went to the Museum of "+cap1(oddOf(L))+wi+". "+(i?"You asked the man how it had started. It got dark. He gave you half of his sandwich. You know a great deal about "+oddOf(L)+" now.":"There were four hundred of them, and a rope. You were the only "+(nm?"ones":"one")+" there. He'd turned on the lights in each case for you.");}
-  const o=Object.keys(NEWS).filter(e=>!L.seen[e]&&NEWS[e][0]===p&&NEWS[e][1](L));if(o.length&&ch(0.7)){const e=o.includes("fn_run")&&ch(0.6)?"fn_run":pick(o);L.seen[e]=1;Q.push(funEv(L,e));}
+  const o=Object.keys(NEWS).filter(e=>!L.seen[e]&&NEWS[e][0]===p&&NEWS[e][1](L));if(o.length&&ch(0.7)){const e=o.includes("fn_run")&&ch(0.6)?"fn_run":pickStory(L,o);L.seen[e]=1;Q.push(funEv(L,e));}
   return t;
 }
 const CACTS=[["the high wire","You looked down. You'd been told one thing, and it was that."],["the clowns","You've got a bucket, and shoes that arrive before you do."],["the cannon","It's a very small cannon. You've been measured for it."]];
@@ -7389,7 +7409,7 @@ function holEv(L,id){
 }
 function holStory(L,q){// the ones when you're a child happen to you
   if(L.age<5||L.age>17||L.jail||q.length>1||!parents(L).length)return;const go=id=>{const h=holOf(L);L.seen[id]=1;h.now={p:"away",who:"par"};q.push(holEv(L,id));},no=id=>!L.seen[id];
-  if(L.age<=9&&no("o_car")&&ch(0.2))return go("o_car");if(L.age>=8&&L.age<=13&&no("o_tent")&&ch(0.2))return go("o_tent");if(L.age>=7&&L.age<=13&&no("o_kid")&&ch(0.14))return go("o_kid");if(L.age>=14&&no("o_sulk")&&ch(0.25))return go("o_sulk");
+  if(L.age<=9&&no("o_car")&&ch(0.2*freshW(L,"st:o_car"))){meet(L,"st:o_car");return go("o_car")}if(L.age>=8&&L.age<=13&&no("o_tent")&&ch(0.2*freshW(L,"st:o_tent"))){meet(L,"st:o_tent");return go("o_tent")}if(L.age>=7&&L.age<=13&&no("o_kid")&&ch(0.14*freshW(L,"st:o_kid"))){meet(L,"st:o_kid");return go("o_kid")}if(L.age>=14&&no("o_sulk")&&ch(0.25*freshW(L,"st:o_sulk"))){meet(L,"st:o_sulk");return go("o_sulk")};
 }
 // Prices are fractions of one year's local living costs.
 const familyPlans={
@@ -7483,7 +7503,7 @@ function openTrip(){
 }
 function tripWho(p){
   const L=S.cur,m={},c=W(L).cost*p.c,ks=Object.keys(WHO).filter(k=>k==="alone"||(k==="all"?heirs(L).length>0:company(L,k).length>0));
-  sheet(p.big?"The big one":p.p==="home"?"At home":p.p,'<p class="lead">Who\'s coming?</p>'+ks.map(k=>{const co=company(L,k),g=Math.round(c*WHO[k][2]),poor=g>0&&L.cash<g;m[k]=()=>vacationBudget(L,p,k,plan=>{if(L.done.includes("trip"))return after(null);const t=goAway(L,p,k)+" "+plan.name+" · "+fmt(L,plan.cost)+".";lg(L,t);const o=HOL_EV.filter(id=>holFits(L,id));if(o.length&&ch(0.8)){const id=pick(o);L.seen[id]=1;Q.unshift(holEv(L,id));closeSheet();save();render();toast(t,CHANGES);nextEv();}else after(t,openActs);});
+  sheet(p.big?"The big one":p.p==="home"?"At home":p.p,'<p class="lead">Who\'s coming?</p>'+ks.map(k=>{const co=company(L,k),g=Math.round(c*WHO[k][2]),poor=g>0&&L.cash<g;m[k]=()=>vacationBudget(L,p,k,plan=>{if(L.done.includes("trip"))return after(null);const t=goAway(L,p,k)+" "+plan.name+" · "+fmt(L,plan.cost)+".";lg(L,t);const o=HOL_EV.filter(id=>holFits(L,id));if(o.length&&ch(0.8)){const id=pickStory(L,o);L.seen[id]=1;Q.unshift(holEv(L,id));closeSheet();save();render();toast(t,CHANGES);nextEv();}else after(t,openActs);});
     return row({a:k,t:k==="alone"?WHO[k][0]:k==="all"?"Family · "+co.map(r=>first(r.name)).join(", "):"With "+(co.length>2?first(co[0].name)+" and "+(co.length-1)+" more":co.map(r=>first(r.name)).join(" and ")),d:WHO[k][1]||(k==="love"?"Just the two of you.":"What could go wrong?"),off:poor,r:g?fmt(L,g):"Free"});}).join(""),openTrip);bind(m);
 }
 
@@ -7753,7 +7773,7 @@ function cellEv(L,id){
     {l:"Say that you've left all that behind",f:L=>{o.close=clamp(o.close-30);up("hap",-7);return "You told "+O+" that you'd left all that behind. 'Good,' "+k[0]+" said. 'That's good.' "+K+" left you something on the step. It was the spoon.";}}]);
 }
 function cellStory(L,q){
-  if(L.jail){if(!q.length&&ch(0.5)){cell(L);const o=cellNext(L);if(o.length){const id=pick(o);L.seen[id]=1;q.push(cellEv(L,id));}}return;}
+  if(L.jail){if(!q.length&&ch(0.5)){cell(L);const o=cellNext(L);if(o.length){const id=pickStory(L,o);L.seen[id]=1;q.push(cellEv(L,id));}}return;}
   if(L.pr&&L.pr.in)outCell(L);
   if(L.pr&&!L.seen.p_door&&!q.length&&L.age>=L.pr.out+3&&L.age>=20&&(cellmate(L)||{close:0}).close>=50&&ch(0.2)){L.seen.p_door=1;q.push(cellEv(L,"p_door"));}
 }
@@ -7769,7 +7789,7 @@ function openCell(){
   act("learn",()=>{add(L,"sma",rr(3,6));if(L.age>=18&&L.ed.lvl<1){L.flags.cellbook=(L.flags.cellbook||0)+1;if(L.flags.cellbook>1){L.ed.in=null;L.ed.lvl=1;L.ed.hs=schN(L,2);add(L,"hap",12);return "You finished school, from a prison cell. They gave you the certificate through the hatch, and everybody banged on the pipes.";}return "You've started finishing school from your cell. One more year should do it.";}return pick(["You took a class in prison. It was map reading. It was very popular.","You took a class in prison. You can now say 'It wasn't me' in five languages."]);});
   act("write",()=>{const f=L.rel.filter(r=>r.alive&&!r.gone&&isKin(r));f.forEach(r=>{r.close=clamp(r.close+rr(4,8));});add(L,"hap",3);const v=visitor(L);return v?"You wrote home every week. "+first(v.name)+" has kept all of the letters, even the one that was mostly about soup.":"You wrote home every week.";});
   m.pjob=()=>{if(did("pjob"))return after(null);const mm={};sheet("Get a job inside",Object.entries(INSIDE).map(([k,x])=>{mm[k]=()=>{L.done.push("pjob");say(x[2](L));};return row({a:k,t:x[0],d:x[1]});}).join(""),openActs);bind(mm);};
-  m.look=()=>{if(did("look"))return after(null);L.done.push("look");const o=cellNext(L);if(!o.length)return say("You had a look round. Everything that's going to happen in here has happened. Somebody's painted a door, by itself, on a wall.");const id=pick(o);L.seen[id]=1;Q.unshift(cellEv(L,id));closeSheet();save();render();nextEv();};
+  m.look=()=>{if(did("look"))return after(null);L.done.push("look");const o=cellNext(L);if(!o.length)return say("You had a look round. Everything that's going to happen in here has happened. Somebody's painted a door, by itself, on a wall.");const id=pickStory(L,o);L.seen[id]=1;Q.unshift(cellEv(L,id));closeSheet();save();render();nextEv();};
   if(pd)m.pardon=()=>{addFavor(L,-pd.cost);letOut(L);add(L,"hap",8);say(pd.say);};
   if(mt)m.mate=()=>openPerson(mt);
   const home=L.rel.some(r=>r.alive&&!r.gone&&isKin(r));
@@ -8268,12 +8288,12 @@ function schoolYear(L,q){
   else if(c.story&&!L.seen.s_exam&&L.age===16&&mate(L,"mA")&&mate(L,"mT"))ev("s_exam");
   else if(c.x&&!c.y&&L.age===17&&mate(L,"mA")&&mate(L,"mT"))ev("s_"+c.x);
   else if(c.st>=88&&!L.seen.s_burn)ev("s_burn");
-  else if(sec&&(w5=worldLesson(L)))ev(w5.id);
-  else if(ch(sec?0.55:0.25)){const l=SCHOOL.filter(e=>e.a&&!L.seen[e.id]&&L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.req||e.req(L)));if(l.length)ev(pick(l).id);}
+  else if(sec&&(w5=worldLesson(L))){meet(L,"sc:"+w5.id);ev(w5.id);}
+  else if(ch(sec?0.55:0.25)){const l=SCHOOL.filter(e=>e.a&&!L.seen[e.id]&&L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.req||e.req(L)));if(l.length)ev(pickFresh(L,l,e=>"sc:"+e.id).id);}
 }
 // The last day: a yearbook, and classmates become friends or people you used to know.
 function leaveSchool(L,q){
-  const c=school(L);L.ed.g=c.g;c.sup=c.g>=85?"Most Likely to Correct This Yearbook":c.st>=70?"Most Likely to Be Asleep":c.on.includes("stage")?"Most Likely to Burst into Song":c.on.includes("team")?"Best at Running Away from Things":c.on.includes("job")?"Most Likely to Own the Building":L.s.rep>=70?"Most Likely to Be Forgiven":c.g<40?"Most Likely to Surprise Everybody":"Most Likely to Be Fine";
+  const c=school(L);L.ed.g=c.g;c.sup=pickFresh(L,c.g>=85?["Most Likely to Correct This Yearbook","Most Likely to Ask for More Homework","Most Likely to Be Right, Unfortunately"]:c.st>=70?["Most Likely to Be Asleep","Most Likely to Need a Sit Down","Most Likely to Have Finished It on the Bus"]:c.on.includes("stage")?["Most Likely to Burst into Song","Most Likely to Bow at a Funeral","Best Exit"]:c.on.includes("team")?["Best at Running Away from Things","Most Likely to Be Outside","Most Likely to Race a Bus"]:c.on.includes("job")?["Most Likely to Own the Building","Most Likely to Lend You Money","Most Likely to Still Be Wearing the Apron"]:L.s.rep>=70?["Most Likely to Be Forgiven","Most Likely to Know Your Mum","Most Likely to Get a Bench"]:c.g<40?["Most Likely to Surprise Everybody","Most Likely to Explain It to the Judge","Best Excuse"]:["Most Likely to Be Fine","Most Likely to Bring a Coat","Most Likely to Be Mistaken for Somebody Else","Nicest Handwriting"],t=>"sup:"+t);c.ink=pickFresh(L,[0,1,2,3,4],i=>"ink:"+i);
   if(["mA","mB","mC"].some(k=>mate(L,k)))q.push(SCHOOL.find(e=>e.id==="s_book"));
 }
 const partWays=L=>L.rel.forEach(r=>{if(r.role==="Classmate")r.role=r.close>=55?"Friend":"Old classmate";else if(r.role==="Teacher")r.role="Old teacher";});
@@ -8350,7 +8370,7 @@ const SCHOOL=[
     {l:"'No. I'd do it again.'",f:L=>{L.sc.y="again";near(L,"mA",8);add(L,"rep",3);return "You said that you'd do it again. 'At least that's an answer,' said "+mn(L,"mA")+", and took the tray somewhere else.";}},
     {l:"Look at your food",f:L=>{L.sc.y="silent";add(L,"hap",-7);return "You looked at your food until "+mn(L,"mA")+" went away. It took much longer than you'd have thought.";}}]},
   // ----- the last day, and long after -----
-  {id:"s_book",self:1,t:L=>{const k=["mA","mC","mB"].find(x=>mate(L,x)),w=L.sc.y&&mate(L,"mA")&&wrote(L);return "It's the last day of school. The yearbook has voted you '"+L.sc.sup+"'. "+(w?(w.includes("mA")||/^'/.test(w)?"From "+mn(L,"mA")+": "+w:w):mn(L,k)+" has written, 'Never change. Actually, change a bit.'")+" "+mn(L,k)+"'s own yearbook is in front of you, open, with a pen.";},c:[
+  {id:"s_book",self:1,t:L=>{const k=["mA","mC","mB"].find(x=>mate(L,x)),w=L.sc.y&&mate(L,"mA")&&wrote(L);return "It's the last day of school. The yearbook has voted you '"+L.sc.sup+"'. "+(w?(w.includes("mA")||/^'/.test(w)?"From "+mn(L,"mA")+": "+w:w):mn(L,k)+" has written, '"+["Never change. Actually, change a bit.","I'm sorry about the shed. You know which shed.","You still owe me a sandwich. I'll find you.","I've drawn you. It's the one with the hat.","See you on Monday. Oh."][L.sc.ink||0]+"'")+" "+mn(L,k)+"'s own yearbook is in front of you, open, with a pen.";},c:[
     {l:"Write something kind",f:L=>{near(L,["mA","mC","mB"].find(x=>mate(L,x)),12);add(L,"hap",5);partWays(L);return "You wrote something kind in the yearbook, ran out of room, and carried on up the side.";}},
     {l:"Draw a goose",f:L=>{near(L,"mC",10);near(L,"mB",4);add(L,"hap",6);partWays(L);return "You drew a goose in every yearbook in the room. It'll be explained at reunions for decades.";}},
     {l:"Leave it blank",f:L=>{near(L,["mA","mC","mB"].find(x=>mate(L,x)),-12);partWays(L);return "You left a blank space in the yearbook. Somebody will wonder about that one day, and it might be you.";}}]},
@@ -8546,7 +8566,7 @@ reunion:["You've been told to write an essay called 'Who I Was'. Everybody else 
   ["Read it all out",{hap:8,rep:5,st:4},"You read out your whole essay. It took until Thursday. {T} only stopped you once, to ask if you were all right."],
   ["Write 'See above'",{g:6,sma:4,hap:3},"You wrote 'See above' for your essay and got full marks. {T} has pinned it up over the door."]]]});
 Object.entries(WORLD_SCHOOL).forEach(([w,[t,cs]])=>SCHOOL.push({id:"sw_"+w+"_school",wid:w,self:1,t:L=>cast5(L,t),c:cs.map(x=>{const o=optn(x);return {l:L=>cast5(L,o.l),f:L=>cast5(L,o.f(L))};})}));
-const worldLesson=L=>{const e=SCHOOL.find(x=>x.wid===L.world);return e&&!L.seen[e.id]&&L.age>=13&&L.age<=15&&["mA","mB","mC","mT"].every(k=>mate(L,k))&&(L.world!=="spacewest"||favor(L)!=null)&&ch([0.4,0.6,1][L.age-13])?e:null;};
+const worldLesson=L=>{const e=SCHOOL.find(x=>x.wid===L.world);return e&&(L.wl??=ch(freshW(L,"sc:"+e.id))?1:0)&&!L.seen[e.id]&&L.age>=13&&L.age<=15&&["mA","mB","mC","mT"].every(k=>mate(L,k))&&(L.world!=="spacewest"||favor(L)!=null)&&ch([0.4,0.6,1][L.age-13])?e:null;};
 const sawExam=()=>{mem();S.mem.exam=1;};// the exam always happens in your first school life, and in about half of them after that
 function castOf(L){
   if(mate(L,"mA"))return;const c=school(L);mem();c.story=!S.mem.exam||ch(0.5);
@@ -10243,6 +10263,7 @@ function glumYear(L){
   if(h<30){add(L,"hea",-rr(1,2));if(L.job)L.job.perf=clamp(L.job.perf-4);if(!L.glum){L.glum=1;lg(L,"You haven't been yourself this year. It's starting to show in your health"+(L.job?" and your work":"")+".");}}
   else if(L.glum&&h>=45){L.glum=0;lg(L,"You're feeling more like yourself again.");}
 }
+const poolW=(L,e)=>!e.id||/^m_/.test(e.id)||/\d$/.test(e.id)&&!/^g_/.test(e.id)?1:e.hard?Math.max(.4,freshW(L,"ev:"+e.id)):freshW(L,"ev:"+e.id)*(L.day?1:1.35);// sequels are owed to you, so they never wait. New scenes come up a bit more, to fill the gaps the old ones leave
 function simulateYear(L){
   const w=W(L);const q=[];SNAP=null;
   L.lull=L.done.length||L.age<18?0:(L.lull||0)+1;L.age++;L.year+=w.zone===10?10:1;L.done=[];boxYear(L);
@@ -10291,7 +10312,7 @@ function simulateYear(L){
   // events
   (w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});
   const pool=(L.jail?[]:GEN.concat(w.ev||[])).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&rested(L,e)&&(!e.req||e.req(L)));
-  const hits=[];let room=2-q.length;pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<(L.age<18&&q.length?(chap?0:1):2)&&!(e.hard&&hits.some(x=>x.hard))&&ch(e.p)&&(!e.c||e.hard||/^m_/.test(e.id)||room>0)){hits.push(e);if(e.c)room--;}});// two scenes is a full year, and only a setback gets in after that
+  const hits=[];let room=2-q.length;pool.sort(()=>Math.random()-0.5).forEach(e=>{if(hits.length<(L.age<18&&q.length?(chap?0:1):2)&&!(e.hard&&hits.some(x=>x.hard))&&ch(e.p*poolW(L,e))&&(!e.c||e.hard||/^m_/.test(e.id)||room>0)){hits.push(e);if(e.c)room--;if(e.id)meet(L,"ev:"+e.id);}});// two scenes is a full year, and only a setback gets in after that
   hits.forEach(e=>{if(e.once)L.seen[e.id]=1;else if(e.id)(L.le||(L.le={}))[e.id]=L.age;if(e.c)q.push(e);else{SNAP=snap(L);lg(L,tok(L,e.f(L)));SNAP=null;}});
   if(L.age>=10&&ch(0.012)&&q.length<3)q.push(riftEvent(L));
   cellStory(L,q);laterStory(L,q);lull(L,q);// last, and only in an empty year: going through takes away things that other events count on
@@ -11789,7 +11810,7 @@ function obituary(L){
 }
 function leaves(L){
   const p=partner(L),k=heirs(L).length,f=relOf(L,r=>/Friend/.test(r.role)&&r.close>=40).length,o=[];
-  if(p)o.push(first(p.name));if(k)o.push(k>1?k+" children":"a "+heirs(L)[0].role.toLowerCase());{const g=gks(L);if(g.length)o.push(g.length>1?g.length+" grandchildren":"a "+g[0].role.toLowerCase());}if(f)o.push(f>1?f+" friends":"a good friend");
+  if(p)o.push(first(p.name));if(k)o.push(k>1?k+" children":"a "+heirs(L)[0].role.toLowerCase());{const g=gks(L);if(g.length)o.push(g.length>1?g.length+" grandchildren":"a "+g[0].role.toLowerCase());}{const pa=relOf(L,isPar).length,sb=relOf(L,r=>/Brother|Sister|sibling/i.test(r.role)).length;if(pa)o.push(pa>1?"both parents":"a parent");if(sb)o.push(sb>1?sb+" siblings":"a "+relOf(L,r=>/Brother|Sister|sibling/i.test(r.role))[0].role.toLowerCase());}if(f)o.push(f>1?f+" friends":"a good friend");
   return o.length?"Leaves behind "+(o.length>1?o.slice(0,-1).join(", ")+" and "+o[o.length-1]:o[0])+".":"";
 }
 function obitHtml(L,m){
@@ -12220,7 +12241,7 @@ function deathScreen(){
   if(L.lineage){
     h+='<details class="card"><summary>Bloodlines · Generation '+L.gen+' · '+L.lineage.awards.length+' milestones</summary><p>Wealth in years of living costs</p>'+familyChart(L.lineage.history.concat(familyPortrait(L)).reverse())+L.lineage.awards.map(k=>'<p>★ '+esc(familyAwards[k])+'</p>').join("")+'</details>';
   }
-  h=h.replace("<h4>Stamped",(dayHtml(L,m)+parkRow()+bucketDeathHtml(L)+compareHtml(finG)+obitHtml(L,m)).replace(/\$/g,"$$$$")+"<h4>Stamped");
+  h=h.replace("<h4>Stamped",(bucketDeathHtml(L)+compareHtml(finG)).replace(/\$/g,"$$$$")+"<h4>Stamped");
   m.service=planFuneral;
   const best=STATS.reduce((a,b)=>L.s[a[0]]>=L.s[b[0]]?a:b);
   m.reborn=()=>{
@@ -12232,15 +12253,14 @@ function deathScreen(){
   if(L.real?.mode===9&&S.sandboxUndo?.id===L.id){m.undoLL=undoLL;h+=row({a:"undoLL",t:"Undo last Sandbox birthday"})}
   if(L.world==="prime"){
     const d=realState(L);
-    h+=novelCard(realModes[d.mode][0]+" · "+(d.won?"Completed":"Final record"),"Dynasty score "+realScore(L)+" · "+d.places.length+" cities · "+d.wins+" sports titles");
+    h+=novelCard(realModes[d.mode][0]+" · "+(d.won?"Completed":"Final record"),"Dynasty score "+realScore(L)+" · "+nOf(d.places.length,"city","cities")+" · "+nOf(d.wins,"sports title"));
   }
   m.legacyBio=()=>bioLL(L);
   const afterSummary=h.indexOf('<div class="grid3">');
-  h=h.slice(0,afterSummary)+retrospective(L)+row({a:"card",t:"Share this life",d:"Save a portrait or challenge a friend",r:"→"})+successorMenu(L,plan,m)+row({a:"reborn",t:"Reincarnate",d:"Start on another Earth with up to +8 "+best[1],r:"→"})+h.slice(afterSummary);
+  h=h.slice(0,afterSummary)+obitHtml(L,m)+dayHtml(L,m)+parkRow()+retrospective(L)+row({a:"card",t:"Share this life",d:"Save a portrait or challenge a friend",r:"→"})+successorMenu(L,plan,m)+row({a:"reborn",t:"Reincarnate",d:"Start on another Earth with up to +8 "+best[1],r:"→"})+(L.fork?row({a:"fork",t:"What if? Return to age 2",d:"Keep this ending in Records and choose a new first memory."}):"")+'<details class="card" id="ripMore"><summary>The full record</summary>'+h.slice(afterSummary)+'</details>';
   if(L.gen>1||kids(L).length){h+=row({a:"tree",t:"Family tree",d:"Where this life fits"});m.tree=()=>{TREEBACK=deathScreen;openTree();};}
   h+='<button class="btn wide center" data-a="again">Live this birth again</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(finG,deathScreen);m.again=()=>openStart(startOf(finG),deathScreen,finG);
   if(L.fork){
-    h=row({a:"fork",t:"What if? Return to age 2",d:"Keep this ending in Records and choose a new first memory."})+h;
     m.fork=()=>{
       const next=JSON.parse(L.fork);
       next.id=Date.now()+"-"+rr(1,1e6);
@@ -12801,6 +12821,7 @@ function renderHome() {
         <span class="primeBall"><canvas width="512" height="512" aria-hidden="true"></canvas></span>
         <b>Start a new life →</b>
       </button>
+      <button type="button" id="hlAny">Surprise me · ${WORLDS.length - 1} other Earths</button>
       ${resumeCard}
     </section>
     <details id="otherModes" ${homeAll?"open":""}>
@@ -12994,6 +13015,7 @@ function renderHome() {
   };
   $("hlMixGo").onclick = () => { mixPick = [homeMix[0], homeMix[1]]; openMixer(openHome); };
   $("hlMain").onclick = primeStart;
+  $("hlAny").onclick = () => liveNow(pickFresh({id: S.metId}, WORLDS.filter(x => x.id !== "prime"), x => "earth:" + x.id).id);
   spinPrime($("hlMain").querySelector("canvas"));
   $("hlBrowse").onclick = () => browse();
   $("hlFresh").onclick = () => menuPages("Six new Earths", "", WORLDS.filter(x => x.zone >= 12).map(x => [x.name, x.short, () => browse(x.id, true)]), openHome);
@@ -13178,60 +13200,43 @@ function townChoice(L){
   }}))};
 }
 function echoChoice(L){
-  const [memory,skill]=[
-    ["The person you helped as a toddler has left you a small inheritance.","rep"],
-    ["Your childhood treasure is now a collector’s item. A museum wants to buy it.","hap"],
-    ["A sketch you made as a toddler inspired an invention. The inventor offers you royalties.","sma"]
-  ][L.childEcho-1];
+  const n=L.childEcho-1,memory=(FIRST[L.fmv]||FIRST[0])[n+1][2],skill=["rep","hap","sma"][n];
   const amount=Math.round(W(L).cost*2);
   return {id:"echoChoice",t:memory,c:[
     {l:"Take "+fmt(L,amount),f:l=>{if(l.childEcho===1)legacy(l).inherited=true;l.cash+=amount;return "You put the money in the bank.";}},
     {l:"Fund a children’s workshop",f:l=>{add(l,skill,8);addFavor(l,5);return "You spend Saturdays teaching there. Someone in the front row reminds you of yourself.";}}
   ]};
 }
+// The first thing you remember, at two. Each is [what happens, then three ways to go: help somebody, keep something, ask about it], and each way is [label, what happened, how it comes back at twenty-two].
+// L.fmv is which one this life got. New ones go on the end.
+const FIRST=[
+  [null,["Find the owner","You get a handwritten thank-you card.","The person you helped as a toddler has left you a small inheritance."],["Keep the toy","It becomes your favorite toy.","Your childhood treasure is now a collector’s item. A museum wants to buy it."],["Ask how it works","You spend all afternoon asking why.","A sketch you made as a toddler inspired an invention. The inventor offers you royalties."]],
+  ["There's an old man asleep on a bench. His hat's come off, and it's rolled all the way to your feet.",["Put it back on him","You put it on him backwards. He slept on, looking like somebody else.","The old man from the bench has died. He never knew who'd put his hat back on, but he'd asked around. He's left you something."],["Wear it","It came down to your chin. You wore it for a month.","It turns out that the hat you walked off with at two belonged to somebody famous. A museum would like it back, and they're paying."],["Look inside it","There was a sandwich in it. You had a great many questions.","You once drew a hat with a shelf for a sandwich. Somebody's found the drawing, and they're making them. They'd like to pay you."]],
+  ["You've let go of the hand you were holding. It's a very big shop. There's a lady behind the cheese, and she's crying.",["Give her your biscuit","She ate it. It had already been eaten a bit. She carried you round until somebody shouted your name.","The lady from behind the cheese owns the shop now. She owns nine of them. She's never forgotten the biscuit."],["Take some cheese","You were found with it. You wouldn't let go, so somebody had to pay.","You kept the label from that cheese. It was the last one they ever printed, and there are people who collect them."],["Ask her why","She told you. It took a long time. You nodded in all the right places.","The lady from behind the cheese wrote a book about the day a two-year-old asked her why. She says that half of it's yours."]],
+  ["There's a snail on the front step. It's been on its way somewhere since breakfast.",["Carry it there","You didn't know where it was going, so you took it to the flowers. It seemed pleased.","Your neighbour saw you carry a snail across the garden when you were two, and told people about it for twenty years. You're in the will."],["Keep it in a cup","You called it Dennis. Dennis was gone by morning. You've still got the cup.","That cup you kept a snail in is four hundred years old. Somebody ought to have said. A museum's on the phone."],["Lie down and watch","You lay down next to it all afternoon. You both got about a foot.","You drew that snail every day for a week, and somebody's based a very slow robot on it. There's a cheque."]],
+  ["Everybody's looking for the key. They've been shouting for an hour. You're sitting on it.",["Hold it up","There was a cheer. You were given a whole banana.","The key you found at two opened your great-aunt's writing desk. She's gone now, and she's left you what was in it."],["Go on sitting on it","They broke a window in the end. You've still got the key.","There's a door in a palace that nobody's been able to open. You've still got a key from when you were two. It fits, and they're grateful."],["Try it in everything","It didn't fit the dog. It didn't fit the soup.","You once drew a key that fits everything. Somebody at a lock company saw it on your grandmother's fridge. They've sent an offer."]],
+  ["The lights have gone out. It's completely dark, and everybody's stopped talking. You've got the only thing in the house that glows.",["Hold it up for them","It was a plastic duck. They all followed it downstairs.","Your grandad always said that he'd leave something to whoever was holding the duck. It's in writing."],["Hide under the table with it","You had your own small room, with a duck in it. You didn't want the lights back.","They only ever made ten of those glowing ducks. Yours has been under a bed for twenty years, and a museum would love it."],["Ask where the light went","Nobody knew. You asked everybody twice.","You asked where the light went, and your uncle never stopped thinking about it. He's invented something. He's put your name on it."]],
+  ["There's a photograph being taken. It's the whole family, and it's taken an hour to get everybody still. Something's just flown past.",["Hold your cousin's hand","He'd been about to run after it. It's the only photograph that he isn't blurred in.","Your cousin's done very well for himself. He says that somebody once held his hand when it mattered, and here's what he owes you."],["Run after it","You're a smudge, on the left. You came back with a feather.","The feather you caught at two is from a bird that nobody's seen since. A museum's offered to buy it."],["Point at it","Everybody looked. It's a photograph of nineteen people's ears.","That photograph of nineteen people looking the wrong way is on posters now, all over the world. It was your idea, so it's your money."]],
+  ["Somebody's left a piano in the street, with a sign on it. You can't read yet. You can reach four of the notes.",["Play for the man on the step","You played him all four. He asked for them again.","The man on the step remembered four notes for twenty years. He's left you a little money, and the stool."],["Take the sign home","It said 'Free'. You'd left the piano.","The piano turned out to be a great composer's, and you've got the sign, in his own handwriting. There's a museum that's got the piano."],["Find out what's inside","It was full of small hammers. You laughed until you had to be carried.","The four notes that you played at two are in an advert. Somebody had been recording. They'd like to pay you properly."]],
+  ["You've been told not to touch the cake. It's for somebody else. There's nobody in the room but you and the cake.",["Guard it","You stood in front of it for an hour with your arms out. Nobody got past, including the person whose birthday it was.","The person whose cake you guarded has never been looked after so well before or since. They've remembered you in their will."],["Take the little figure off the top","You had it in your fist for two days. They let you keep it.","That little figure off the cake was made by somebody who's very famous now. There's a museum that's only missing the one."],["See how it stands up","You found out. It doesn't, after that.","Your drawing of a cake that can't fall over has been in a baker's window for years. She's selling them now, and she wants to be fair."]],
+  ["There's a very small bird on the kitchen floor. It's looking at you, and you're looking at it.",["Open the door for it","You couldn't reach the handle, so you shouted until somebody could. It went out on foot.","Your grandmother saw you let a bird out, and changed her will that night. She never told anybody why. It's in the envelope."],["Give it a name","You called it Kevin. It came back every spring, and you kept every feather.","You've got twenty years of one bird's feathers, in order, in a shoebox. It turns out that nobody else has. A museum's very excited."],["Ask it what it wants","It told you. You couldn't get anybody to believe you.","You used to do an impression of that bird. Somebody's put it in a cartoon, and it's in every episode. They owe you for a lot of episodes."]]
+];
 function firstMemory(L) {
-  const cat = L.world === "cats",
-    w = W(L),
-    object = cat
-      ? "A visiting councillor curls up on your pillow. His whiskers twitch."
-      : "At the " +
-        w.name.replace(/^The /,"") +
-        " fair, you find a toy marked “Property of the " +
-        w.jobs[0][0] +
-        "”.";
+  const cat = L.world === "cats", w = W(L);
+  if(!cat&&!FIRST[L.fmv]){// one of the four that have been away longest, so it's at least six lives before any comes back
+    const b=metBook(L),old=FIRST.map((x,i)=>[b["fm:"+i]??-1,Math.random(),i]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).slice(0,4);L.fmv=pick(old)[2];meet(L,"fm:"+L.fmv);}
+  const m=FIRST[cat?0:L.fmv];
+  const ways=cat?[["Offer him a blanket","He stamps your blanket with a golden paw."],["Reclaim your pillow","He files a very small complaint."],["Study his badge","You spend all afternoon asking why."]]:m.slice(1);
   return {
     id: "firstMemory",
-    t: object,
-    c: [
-      {
-        l: cat ? "Offer him a blanket" : "Find the owner",
-        f: (l) => {
-          addFavor(l, 5);
-          add(l, "rep", 3);
-          l.keepsake = 1;l.childEcho=1;
-          return cat
-            ? "He stamps your blanket with a golden paw."
-            : "You get a handwritten thank-you card.";
-        },
-      },
-      {
-        l: cat ? "Reclaim your pillow" : "Keep the toy",
-        f: (l) => {
-          l.childEcho=2;add(l, "hap", 5);
-          addFavor(l, -2);
-          return cat
-            ? "He files a very small complaint."
-            : "It becomes your favorite toy.";
-        },
-      },
-      {
-        l: cat ? "Study his badge" : "Ask how it works",
-        f: (l) => {
-          l.childEcho=3;add(l, "sma", 4);
-          return "You spend all afternoon asking why.";
-        },
-      },
-    ],
+    t: cat ? "A visiting councillor curls up on your pillow. His whiskers twitch." : m[0] || "At the "+w.name.replace(/^The /,"")+" fair, you find a toy marked “Property of the "+w.jobs[0][0]+"”.",
+    c: ways.map(([l,told],i)=>({l,f:l=>{
+      l.childEcho=i+1;
+      if(i===0){addFavor(l,5);add(l,"rep",3);if(cat||!l.fmv)l.keepsake=1;}
+      else if(i===1){add(l,"hap",5);addFavor(l,-2);}
+      else add(l,"sma",4);
+      return told;
+    }}))
   };
 }
 // Journal, portrait and world-specific landmarks
@@ -13657,7 +13662,7 @@ function museum() {
     .join("");
   sheet(
     "Life museum",
-    '<details class="card"><summary>Endings · '+finaleNames.filter(n=>g.some(a=>a.ending===n)).length+'/12</summary>'+finaleNames.map(n=>'<p>'+ (g.some(a=>a.ending===n)?"✓ "+n:"○ Undiscovered")+"</p>").join("")+"</details>"+cards +
+    '<details class="card"><summary>Endings · '+finaleNames.filter(n=>g.some(a=>a.ending===n)).length+'/'+finaleNames.length+'</summary>'+finaleNames.map(n=>'<p>'+ (g.some(a=>a.ending===n)?"✓ "+n:"○ Undiscovered")+"</p>").join("")+"</details>"+cards +
       "<details><summary>Challenge history</summary>" +
       (days || "Finish a daily life to earn a result.") +
       "</details><h4>Life stories</h4>" +
@@ -14936,6 +14941,8 @@ const finaleNames = [
   "The Multiverse Traveler",
   "The Last Human",
   "The Immortal",
+  "The Local Legend",
+  "The Quiet Life",
 ];
 function finale(L) {
   const d = chapter(L);
@@ -14964,7 +14971,11 @@ function finale(L) {
                         ? 10
                         : closeCircle(L).some((r) => r.close >= 75)
                           ? 0
-                          : 1;
+                          : L.s.rep >= 65
+                            ? 12
+                            : closeCircle(L).some((r) => r.close >= 40)
+                              ? 13
+                              : 1;
   return finaleNames[i];
 }
 function finaleCard(L) {
@@ -15483,7 +15494,7 @@ function houseDesk(selected){
 function familyPaper(L){
  const d=novel(L),family=L.rel.filter(x=>x.alive&&!x.gone&&/Son|Daughter|Spouse|Brother|Sister|Mother|Father|Grand|Step|Half/.test(x.role)),people=L.rel.filter(r=>r.alive&&!r.gone).sort((x,y)=>y.close-x.close),r=people[0],regret=L.rel.find(x=>x.grudge||x.close<15);
  const attend=people.filter(x=>x.close>40).length+Math.floor(Math.sqrt(d.fans))+3*estatePlan(L).funeral.tier;
- return '<article class="card" style="font-family:Georgia,serif;border-top:4px double currentColor"><small>'+esc(L.city.toUpperCase())+' · IN MEMORIAM</small><h2>'+esc(L.name)+', '+L.age+'</h2><p>'+esc(L.cause+" · Estate "+fmt(L,netWorth(L)))+'</p><p>'+esc("Survived by "+(family.map(x=>x.name).join(", ")||"no known relatives")+".")+'</p><p>'+esc("Remembered for "+(d.office?"leading the student council":L.job?.t||L.jobsHeld.at(-1)||epitaph(L))+". "+(regret?"One regret was drifting apart from "+regret.name+".":"No lasting feuds were recorded."))+'</p><blockquote>'+esc(r?"“"+(r.close>70?"I could always count on them.":"I wish we’d had more time.")+"” — "+r.name:"“One of a kind.” — Local editor")+'</blockquote><small>'+attend+' mourners · '+(L.s.rep>=65?"A local legend":"A private legacy")+'</small></article>'
+ return '<article class="card" style="font-family:Georgia,serif;border-top:4px double currentColor"><small>'+esc(L.city.toUpperCase())+' · IN MEMORIAM</small><h2>'+esc(L.name)+', '+L.age+'</h2><p>'+esc(L.cause+" · Estate "+fmt(L,netWorth(L)))+'</p><p>'+esc("Survived by "+(family.map(x=>x.name).join(", ")||"no known relatives")+".")+'</p><p>'+esc("Remembered "+(d.office?"for leading the student council":L.job?.t||L.jobsHeld.at(-1)?"as "+an(L.job?.t||L.jobsHeld.at(-1)):"as somebody who "+epitaph(L))+". "+(regret?"One regret was drifting apart from "+regret.name+".":"No lasting feuds were recorded."))+'</p><blockquote>'+esc(r?"“"+(r.close>70?"I could always count on them.":"I wish we’d had more time.")+"” — "+r.name:"“One of a kind.” — Local editor")+'</blockquote><small>'+nOf(attend,'mourner')+' · '+(L.s.rep>=65?"A local legend":"A private legacy")+'</small></article>'
 }
 function passLegacy(L,N,k,plan){
  const source=legacy(L),next=legacy(N);
@@ -16919,7 +16930,7 @@ function legacyYear(L,q){
  if(x.history.length&&a%8===0&&L.gen>1)lg(L,"Family archives · "+pick(x.history)[1]);
  if(a>=6&&!L.jail&&!L.day&&ch(.2)){
   const valid=lifeMoments.map((m,i)=>i).filter(i=>a>=lifeMoments[i][0]&&!(x.drawn||[]).includes(i));
-  if(valid.length){const n=pick(valid);(x.drawn??=[]).push(n);q.push(momentLL(L,"living:"+n))}
+  if(valid.length){const n=pickFresh(L,valid,i=>"living:"+i);(x.drawn??=[]).push(n);q.push(momentLL(L,"living:"+n))}
  }
  if([5,16,18,22,40,65].includes(a)&&!L.jail&&!L.day)q.push(momentLL(L,"living:milestone:"+a));
 }
@@ -17211,10 +17222,15 @@ function undoLL(){
  if(!S.cur.alive){S.graves=S.graves.filter(g=>g.lid!==S.cur.id);S.mem.lives=Math.max(0,S.mem.lives-1)}
  S.cur=S.sandboxUndo;delete S.sandboxUndo;Q=[];closeSheet();save();render();
 }
+const FAREWELL=[// what the people closest to you say at the end: close, and not so close
+ ["I wish we had one more day together.","I've still got your number. I'm not taking it out.","I laughed at the funeral. You'd have started it.","I keep putting the kettle on for two.","Everything I'm good at, I got from watching you."],
+ ["I keep thinking about what we never said.","I'd always thought that there was more time.","I nearly rang, the week before.","We weren't easy. I'd have liked another go.","I found a card I never sent you. I've sent it."]];
 function retrospective(L){
- const x=legacy(L),score=L.s.rep+Object.keys(x.earned).length*10+L.gen*4+(L.got?.length||0)*3;
- const text="Peak wealth "+fmt(L,x.peak)+" · "+(L.tl?.wed||0)+" years married · "+kids(L).length+" children · "+x.visited.length+" countries · "+Object.keys(x.earned).length+" medals";
- return '<div class="llHero"><small>LIVING LEGACIES</small><h2>Legacy rating · '+(score>=160?"S+":score>=120?"S":score>=90?"A":score>=60?"B":"C")+'</h2><progress max="160" value="'+score+'"></progress><p>'+esc(text)+'</p></div>'+x.history.slice(-3).map(([year,t])=>novelCard(year,t)).join("")+familyCircle(L).slice(0,2).map(p=>novelCard(p.name,p.close>60?"I wish we had one more day together.":"I keep thinking about what we never said.")).join("")+row({a:"legacyBio",t:"Download biography",d:"Save your life story as text"});
+ const x=legacy(L),worth=netWorth(L)/Math.max(1,W(L).cost),near=closeCircle(L).filter(r=>r.close>=60).length;
+ // Standing alone fills up in most lives, so it's half of it. The rest is who's left, what you did, and what you left them.
+ const score=Math.max(0,Math.round(L.s.rep*.5+Math.min(30,near*6)+(worth<0?-15:Math.min(25,worth))+Object.keys(x.earned).length*10+L.gen*4+Math.min(30,(L.got?.length||0)*2)));
+ const text="Peak wealth "+fmt(L,x.peak)+" · "+nOf(L.tl?.wed||0,"year")+" married · "+nOf(kids(L).length,"child","children")+" · "+nOf(x.visited.length,"country","countries")+" · "+nOf(Object.keys(x.earned).length,"medal");
+ return '<div class="llHero"><small>LIVING LEGACIES</small><h2>Legacy rating · '+(score>=160?"S+":score>=120?"S":score>=90?"A":score>=60?"B":"C")+'</h2><progress max="160" value="'+score+'"></progress><p>'+esc(text)+'</p></div>'+x.history.slice(-3).map(([year,t])=>novelCard(year,t)).join("")+familyCircle(L).slice(0,2).map((p,i)=>novelCard(p.name,FAREWELL[p.close>60?0:1][(Math.floor(mix(L,"bye")*5)+i)%5])).join("")+row({a:"legacyBio",t:"Download biography",d:"Save your life story as text"});
 }
 
 // A local tradition follows the player through three stages.
@@ -17679,18 +17695,29 @@ const MOMENTS2=[
  [57,"The tree you planted when you were young has to come down. It's too big.","Keep some of the wood","hap","You had a bench made from it. You sit on it in the evening, where the tree was.","Plant another","You planted another one, in the same spot. You'll never see it big. Somebody will."],
  [61,"A child next door asks if you'll teach them something, and they don't mind what.","Teach them everything","sma","You taught them how to fix a bicycle, cook an egg and whistle. They come round every Saturday.","Teach them one thing well","You taught them chess. They beat you within a year. You've never been so pleased to lose."],
  [67,"Somebody's left flowers on your step, with no note.","Find out who","hap","It was the child from the kite. They're grown up now. They'd never forgotten.","Put them in water","You put them in water and didn't ask. They came every month after that. You never found out, and you liked it."],
- [72,"There's a photograph of you as a baby in the local paper, in a feature about 'how it was'.","Ring the paper","hap","You rang the paper. They came and took your photograph again, in the same spot. You're both in it now.","Cut it out","You cut it out and stuck it on the fridge. Visitors don't believe it's you. It's the ears."]
+ [72,"There's a photograph of you as a baby in the local paper, in a feature about 'how it was'.","Ring the paper","hap","You rang the paper. They came and took your photograph again, in the same spot. You're both in it now.","Cut it out","You cut it out and stuck it on the fridge. Visitors don't believe it's you. It's the ears."],
+ [6,"There's a letter on the mat, and it's got your name on. You've never had a letter.","Open it","sma","It was from the library. You owed them for a book about owls. You've kept the letter, and the owls.","Save it","You saved it for your birthday. It was from the library. It was still the best one you got."],
+ [6,"Somebody's painted a door on the wall behind the shops. It's very good. It's got a letterbox.","Knock","hap","You knocked, and nobody came. You went back every day for a week. On the Friday, somebody had painted it open.","Post something","You pushed a biscuit at the letterbox. The next day the biscuit had gone, and there was a painted crumb."],
+ [6,"The lady next door is a hundred today. There's cake, and she's asked for you, and you've never met.","Sit next to her","rep","She told you that you were the only person there who hadn't asked how she'd done it. Then she told you how.","Just take the cake","You took the cake. She winked at you, all the way across the room."],
+ [7,"You've been given one line in the school play. It's 'Look, a boat.' There isn't a boat.","Say it properly","loo","You said it so well that everybody looked. A man in the third row stood up.","Say something else","You said, 'Look, no boat.' It got the only laugh of the night. They've kept it in."],
+ [7,"There's a goose in the playground. It's got somebody's lunch, and nobody's brave enough.","Ask for it back","hea","You asked. The goose thought about it, and gave you half. You've been in charge of geese ever since.","Give it yours as well","You gave it your lunch, too. It walks you home now. Nobody's ever been rude to you since."],
+ [8,"You've lost a tooth, and then you've lost it again. It's somewhere in the house, and it's nearly bedtime.","Write a note to explain","sma","You wrote it all down, with a map. In the morning there was a coin, and the map had been corrected.","Look under everything","You found the tooth, two coins and a photograph of your mum with a motorbike. Nobody will talk about the motorbike."],
+ [8,"The clock at your grandparents' house has never worked. You've leaned on it, and it's started.","Tell everybody","rep","They all came to listen to it. Somebody cried, and somebody else asked what time it was.","Keep quiet about it","You didn't say. It took them four days to notice. They still think that it was the cat."],
+ [9,"You've dug a hole. It was only meant to be a small one. You can't see over the top any more.","Keep going","hea","You hit a pipe, a spoon and a very surprised mole. It's a pond now. There's a sign with your name on it.","Shout for somebody","Four people came, and all of them wanted a turn. It was dark before anybody thought about getting you out."]
 ];
 lifeMoments.push(...MOMENTS2);
 
 // Nothing that isn't part of a bigger story should come round more than twice in one life.
 const CAP_ALWAYS=/^(lf:|hx:|px:|cr:|mx:|rx:|arc:|iv:|cp_promo|hu_|living:milestone|s_|il_|duty:|serviceBudget|r_fun|r_wake|m_wed|rift|home:|firstMemory|echoChoice|hideout|apprentice|orders|draft|nov:(zone|origin|farewell|split|step|estate))/;
-const CAP_ONE=/^(nov:(intro|reunion|ex|help)|q_lull|purpleUmbrella|bankrupt|g_lostdream)/;
+const HOLD=/^(hideout|purpleUmbrella|wealth:card|nov:(reunion|steal|favorite|intro|help))/;// nothing else waits on these, so a life can go without
+const CAP_ONE=/^(nov:(intro|reunion|ex|help)|wealth:card|q_lull|purpleUmbrella|bankrupt|g_lostdream)/;
 function capKey(id){return String(id||"").replace(/:r\d+$/,"").replace(/:\d+$/,"");}
 function capRepeats(L,q){
   L.evN??={};const keep=[];
   for(const e of q){
-    const id=e&&e.id;if(!id||CAP_ALWAYS.test(id)){keep.push(e);continue;}
+    const id=e&&e.id;
+    if(id&&HOLD.test(id)){const k="q:"+capKey(id).replace(/:r?\d+$/,"");if(!ch(freshW(L,k)))continue;meet(L,k);}
+    if(!id||CAP_ALWAYS.test(id)){keep.push(e);continue;}
     const k=capKey(id),n=L.evN[k]||0,cap=CAP_ONE.test(k)?1:2;
     if(n>=cap)continue;L.evN[k]=n+1;keep.push(e);
   }
@@ -18368,6 +18395,7 @@ function mxYear(L,q){
   const forced=o.find(z=>z[1]==="first"||z[1]==="crash");if(!forced&&(busy||!ch(0.38)))return;
   let k=forced?forced[1]:null;if(!k){let t=o.reduce((s,z)=>s+z[0],0)*Math.random();for(const z of o){t-=z[0];if(t<=0){k=z[1];break;}}k=k||o[0][1];}
   if(k==="home"){const h=mxEv(L,"mx:home");const down=Math.round(x.hl.v*0.1);if(L.cash<down){x.hl=null;return;}}
+  if(!forced&&!/^(card|home|retire)$/.test(k)){if(!ch(freshW(L,"mx:"+k)))return;meet(L,"mx:"+k);}
   const ev=mxEv(L,"mx:"+k);if(!ev)return;x.n[k]=(x.n[k]||0)+1;if(k==="crash")x.n["crash"+L.year]=1;q.push(ev);
 }
 // ----- life awards, on the last page -----
