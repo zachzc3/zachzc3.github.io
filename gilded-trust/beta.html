@@ -236,6 +236,9 @@ aside{display:flex;flex-direction:column;gap:12px}
 .notes h3{font-size:22px;margin:18px 0 6px}
 .notes li{margin-bottom:4px}
 @media (prefers-reduced-motion:no-preference){.hex{transition:fill .25s}}
+/* ---- desktop: the turn button stays at the foot of the side column ---- */
+.deskbar{position:sticky;bottom:0;z-index:5;display:grid;gap:6px;margin-top:-4px;padding:10px 0 12px;background:var(--bg);border-top:2px solid var(--brass2)}
+@media(min-width:901px){.taunt.trophy{bottom:96px}}
 /* ---- phone and narrow tablet: action sheet over a fixed bar ---- */
 .phonebar,.sheethead,.phonetut{display:none}
 .pane{display:contents}
@@ -250,7 +253,7 @@ aside{display:flex;flex-direction:column;gap:12px}
  aside[data-sheet="hex"] .pane-hex,aside[data-sheet="moves"] .pane-moves,aside[data-sheet="money"] .pane-money,aside[data-sheet="rivals"] .pane-rivals{display:flex;flex-direction:column;gap:10px}
  aside .tutcard{display:none}
  .pane-moves .goalcard{order:2}
- .pane-moves .endbtn{display:none}
+ .deskbar{display:none}
  .sheethead{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2;margin:0 -10px 8px;padding:6px 8px 6px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
  .sheethead b{margin-right:auto;color:var(--brass)}
  .sheethead button{min-width:44px;min-height:44px;background:transparent;border:1px solid var(--line);border-radius:8px;font-size:18px}
@@ -1219,6 +1222,8 @@ const SHEETS={hex:"This hex",moves:"Moves",money:"Money and shares",rivals:"Stan
 function showHex(){const as=app.querySelector("aside.open"),h=app.querySelector(".hex.sel");if(!as||!h||getComputedStyle(as).position!=="fixed")return;const over=h.getBoundingClientRect().bottom+24-as.getBoundingClientRect().top;if(over>0)scrollBy(0,over)}
 function phoneBar(){if(S.over)return"";const me=P();if(S.mode==="track")return`<nav class="phonebar" aria-label="Turn">${btn("trackDone",`Finish laying track (${S.modeLeft} left)`,null,false,"","btn primary")}</nav>`;
  return`<nav class="phonebar" aria-label="Turn">${[["moves","Moves"],["money","Money"],["rivals","Rivals"]].map(([k,n])=>`<button class="btn ${ui.sheet===k?"on":""}" data-act="sheet" data-k="${k}" aria-pressed="${ui.sheet===k}">${n}</button>`).join("")}<button class="btn primary endbtn" data-act="end">${multi()?"End turn":`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap} action${S.ap===1?"":"s"} left</small></button></nav>`}
+function endBtn(){const me=P();return`<button class="btn primary endbtn" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>`}
+function deskBar(){return S.over?"":`<div class="deskbar">${S.mode==="track"?btn("trackDone",`Finish laying track (${S.modeLeft} left)`,null,false,"","btn on"):""}${endBtn()}</div>`}
 function draw(){
  if(ui.screen==="setup")return renderSetup();
  if(S.cur<0||!P()){S.cur=S.humans.find(h=>S.players[h].alive)??S.humans[0]}
@@ -1244,7 +1249,7 @@ function draw(){
    </div>
    <div class="card" style="margin-top:12px"><h3>The Ledger</h3><div class="news">${S.news.slice(0,40).map(n=>`<p><b>${n.y}${n.h?" · "+esc(n.h):""}</b> ${esc(n.t)}</p>`).join("")}</div></div>
   </section>
-  <aside class="${ui.sheet?"open":""}" data-sheet="${ui.sheet||""}"><div class="sheethead"><b>${SHEETS[ui.sheet]||""}</b><span>${money(me.cash)} · ${S.ap} action${S.ap===1?"":"s"}</span><button data-act="sheet" data-k="" aria-label="Close">✕</button></div>${tutCard()}<div class="pane pane-rivals">${scenCard()}</div><div class="pane pane-hex">${selPanel()}</div><div class="pane pane-moves">${goalCard()}${globalPanel()}</div><div class="pane pane-money">${moneyPanel()}${stockPanel()}</div><div class="pane pane-rivals">${rivalsPanel()}</div></aside>
+  <aside class="${ui.sheet?"open":""}" data-sheet="${ui.sheet||""}"><div class="sheethead"><b>${SHEETS[ui.sheet]||""}</b><span>${money(me.cash)} · ${S.ap} action${S.ap===1?"":"s"}</span><button data-act="sheet" data-k="" aria-label="Close">✕</button></div>${tutCard()}<div class="pane pane-rivals">${scenCard()}</div><div class="pane pane-hex">${selPanel()}</div><div class="pane pane-moves">${goalCard()}${globalPanel()}</div><div class="pane pane-money">${moneyPanel()}${stockPanel()}</div><div class="pane pane-rivals">${rivalsPanel()}</div>${deskBar()}</aside>
  </main>${phoneBar()}${tauntToast()}${modalHTML()}${trophyToastOnce()}`;
  bind();save()}
 
@@ -1331,7 +1336,6 @@ function globalPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>
  ${me.papers.length?`<div class="muted">Plant a story in ${esc(me.papers[0])} (${money(COSTS.story)}): +25 heat to</div><div class="targets">${rivals.map(q=>btn("story",esc(short(q)),null,noAp||me.cash<COSTS.story,`data-t="${q.id}"`,"btn sm")).join("")}</div>`:""}
  ${btn("phil","Fund a library (+8 rep, legacy)",money(COSTS.phil),noAp||me.cash<COSTS.phil)}
  ${btn("uni","Found a university (+15 rep, big legacy)",money(COSTS.uni),noAp||me.cash<COSTS.uni)}${btn("mansions","Build or expand a mansion (legacy and a perk)","from "+money(90),noAp)}${btn("invents","Back an invention (a lasting edge)",INVENTIONS.some(invOpen)?"patents open":"none open yet",noAp||!INVENTIONS.some(invOpen))}
- <button class="btn primary endbtn" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>
  </div><div class="row" style="margin-top:8px"><button class="btn" data-act="notes" style="width:auto">Design notes</button><button class="btn" data-act="menu" style="width:auto">Menu</button></div></div>`}
 function moneyPanel(){const me=P(),noAp=S.ap<=0;const rivals=alive().filter(q=>q.id!==me.id);
  const lender=me.debt>0?me.lender:lenderFor(me);const lname=lender!=null?S.players[lender].name:"Wall Street";
