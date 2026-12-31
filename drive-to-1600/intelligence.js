@@ -489,17 +489,19 @@ function publicBlend(reports) {
   );
   return { v, n: 1, q: v[0] };
 }
-function colbaltForecast(us, stateOdds = []) {
+function colbaltForecast(us, stateOdds = [],model="blend") {
   const races = states.map((s) => {
     const fixed = (general() ? g.final : g.primary)[s.code];
     if (fixed) return { fixed };
     const reports = surveyWave(s).reports;
     const base = reports.length
       ? publicBlend(reports)
-      : general()
+      : general() && model!=="poll"
         ? usualResult(s, us)
         : us;
-    return { v: base.v, scale: reports.length ? 0.06 : 0.14 };
+    const prior=fundamentalBase(s,base.v.length);
+    const weight=model==="poll"?1:model==="fundamentals"?0:reports.length?.8:.45;
+    return { v: base.v.map((x,j)=>x*weight+prior[j]*(1-weight)), scale: model==="fundamentals"?.12:reports.length ? 0.06 : 0.14 };
   });
   races.forEach(({ fixed, scale }, i) => {
     if (!fixed)
@@ -575,10 +577,10 @@ function colbaltList() {
   <div class=listRow><b>Candidate</b><b>Poll</b><b>Odds¹</b></div>
   ${order.map(({ name, i }) => `<div class=listRow><span>${name}${!general() && i ? `<small>${pressName(g.people[i - 1])}</small>` : ""}</span><b>${pct(us.v[i])}</b><b>${pct(wins[i] / 200)}</b></div>`).join("")}
   ${g.lastRecap?.debateLine ? `<h3>Debate watch</h3><p>${g.lastRecap.debateLine} I’ll wait for the next survey before I call it a bounce.</p>` : ""}
-  <details><summary>State predictions · ${picks.length} left</summary>
+  ${threeModels(us,wins)}<details><summary>State predictions · ${picks.length} left</summary>
   <p>Chance of leading the statewide vote. States with local polling appear first.</p>
   ${picks.map(({ i, polled, best, chance }) => `<div class="row line"><button class=link onclick="forecasts(${i})">${states[i].name}</button><span>${names()[best]} · ${pct(chance)}<small class=inactivePoll>${polled ? "State polls" : "National fallback"}</small></span></div>`).join("")}</details>
-  <p>¹ Chance of finishing first in ${general() ? (g.settings[7] === 1 ? "the popular vote" : "electoral votes") : "delegates before convention bargaining"}. Public polls only, adjusted for house effects and weighted by sample size and grade. Unpolled states use national estimates${general() ? " with historical lean for major-party races" : ""} and wider uncertainty. Statewide approximation.</p>
+  <p>¹ Chance of finishing first in ${general() ? (g.settings[7] === 1 ? "the popular vote" : "electoral votes") : "delegates before convention bargaining"}. Public surveys and fundamentals. Surveys are adjusted for house effects and weighted by sample size and grade. Unpolled states use national estimates${general() ? " with historical lean for major-party races" : ""} and wider uncertainty. Statewide approximation.</p>
   <div class=tools><button onclick="forecasts()">Read the polls</button><button onclick="firmGuide()">Pollster grades</button>${general() ? "" : '<button onclick="raceDesk()">Party lanes</button>'}</div></article>`,
   );
 }

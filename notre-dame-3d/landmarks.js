@@ -450,7 +450,7 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
   ];
   for (const name of pitchedNames) {
     const b = byName(name);
-    if (!b || !b.o || b.o.length < 4) continue;
+    if (!b || !b.o || b.o.length < 4 || b._roof) continue; // _roof: already roofed from roofs.json
     const ob = orientedBBox(b.o);
     if (!ob) continue;
     const rise = Math.min(5.6, Math.max(2.6, Math.min(ob.w, ob.d) * 0.22));

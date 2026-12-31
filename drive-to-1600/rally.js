@@ -53,13 +53,15 @@ function rallyResult(v, s, c, interest) {
 }
 const rallyAllowed = (v) => !!venues[v] && !(general() ? g.final : g.primary)[codes[stateIndex]] && !!g.ap && !g.done && !g.watch && !g.convention && g.cash >= venueCost(v);
 // Draws the crowd and applies its effects. Rallies you hold and rallies in the weekly plan both use this.
-function rallyNow(v, s, c, day = null) {
+function rallyNow(v, s, c, day = null, topic=-1) {
   const venue = venues[v],
     storm = venue.outdoor && rallyStorm(s, day),
     luck = 1 + (Math.random() * 2 - 1) * rallyRules.luck,
-    { crowd, gain, news } = rallyResult(v, s, c, rallyInterest(s, c) * luck * (storm ? rallyRules.storm : 1)),
+    { crowd, gain:baseGain, news } = rallyResult(v, s, c, rallyInterest(s, c) * luck * (storm ? rallyRules.storm : 1)),
+    gain=baseGain*(topic<0?1:1+clamp((speechWeights(s,c)[topic]-1)*.3,-.2,.2)),
     key = c?.id || s.code,
     place = c ? c.name + ", " + s.code : s.name;
+  logOutlay(s,"Rallies",venueCost(v));
   g.m += news;
   g.boost[key] = (g.boost[key] || 0) + gain;
   if (g.rallied?.turn !== g.t) g.rallied = { turn: g.t, states: [] };
@@ -73,7 +75,9 @@ function holdRally(v) {
   g.cash -= venueCost(v);
   g.ap--;
   g.fatigue += venues[v].fatigue;
-  const { crowd, gain, news, place, storm } = rallyNow(v, s, s.cs[county]);
+  const topic=($("#speechTopic")?.selectedIndex||0)-1;
+  const { crowd, gain, news, place, storm } = rallyNow(v, s, s.cs[county],null,topic);
+  if(topic>=0)g.clips.unshift([dates[g.t],"Speech",localTopics[topic]+" in "+place+" · +"+(gain*100).toFixed(2)+" support points"]);
   const mood = news > 0 ? "A full house" : news < 0 ? "Empty seats" : "",
     line = `${fmt(crowd)} people came to see you in ${place}${storm ? ` despite ${storm}` : ""} · ${plusMinus(gain * 100, 1)} points${mood ? ` · ${mood}, ${plusMinus(news, 0)} momentum` : ""}`;
   // Crowds are a gamble, so a rally can't be taken back.
@@ -94,7 +98,7 @@ function rallyDesk() {
   modal(
     "Plan a rally",
     `<div class=invitation><small>${c ? c.name + ", " + s.code : s.name} · ${g.ap} action${g.ap === 1 ? "" : "s"} left · ${money(g.cash)}</small><h2>${people(interest * (1 - rallyRules.luck), interest * (1 + rallyRules.luck))} people want to come</h2><p>${Math.round(chance * 100)}% chance of ${kind}, which would halve an outdoor crowd. Crowds grow with population, your support here and your momentum.</p></div>
- <div class=venues>${venues
+ ${speechPicker(s,c)}<div class=venues>${venues
    .map((venue, v) => {
      const low = rallyResult(v, s, c, interest * (1 - rallyRules.luck)),
        high = rallyResult(v, s, c, interest * (1 + rallyRules.luck)),

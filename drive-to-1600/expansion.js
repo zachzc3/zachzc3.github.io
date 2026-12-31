@@ -55,7 +55,7 @@ function expandedForm() {
     )
     .join(
       "",
-    )}</div><p>National plurality overrides ranked transfers. District and caucus rules are approximations.</p></details>`;
+    )}<label>Population scenario<select id=growthPath>${options(growthPaths)}</select></label></div><p>National plurality overrides ranked transfers. District and caucus rules are approximations.</p></details>`;
 }
 const selections = (s) =>
   Array.from(document.querySelectorAll(s), (e) => e.selectedIndex);
@@ -71,6 +71,7 @@ function rateSkills(input) {
 function configureMore() {
   return {
     skills: selections(".rating"),
+    growthPath: $("#growthPath")?.selectedIndex || 0,
     settings: selections(".setting"),
     trait: $("#trait").selectedIndex,
     role: $("#role").selectedIndex,
@@ -142,14 +143,17 @@ function applyBaseline(c, i) {
     -0.06,
     0.06,
   );
+  const localRate=evolveCounty(c,i,cycles);
   let factor = Math.pow(
     clamp(
-      1 + delta * g.settings[6] + (g.settings[1] - 1) * (c.demo.u - 0.5) * 0.14,
+      1 + localRate + delta * g.settings[6] + (g.settings[1] - 1) * (c.demo.u - 0.5) * 0.14,
       0.8,
       1.2,
     ),
     cycles,
   );
+  const censusCycles=Math.max(0,(Math.floor((g.year-2)/10)*10-g.startYear)/4);
+  c.censusPop=c.pop*(cycles?factor**(censusCycles/cycles):1);
   c.pop = Math.round(c.pop * factor);
   c.n = Math.max(1, Math.round(c.n * factor));
 }
@@ -778,6 +782,8 @@ function moreTools() {
       : "",
   ].join("");
   const pollsItems = [
+    hqItem("Research department","County maps, political twins & Swingometer","researchDesk()"),
+    g.done?hqItem("Campaign autopsy","Review results, spending and polling misses","autopsy()"):"",
     !general() && !g.scenario ? hqItem("Race overview","Party lanes & internal analytics","raceDesk()") : "",
     hqItem("The Colbalt List","Ian’s public forecast","colbaltList()"),
     hqItem("Pollster report card","32 simulated grades & house leans","firmGuide()"),
