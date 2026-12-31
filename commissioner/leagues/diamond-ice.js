@@ -28,8 +28,24 @@
    [2002,'Unequal local TV deals','Small markets want a share of the biggest local contracts.','Expand revenue sharing','Keep the money local',{bal:8,sup:-3},'share'],
    [2023,'The pitch clock','Long pauses between pitches are driving families home early.','Put pitchers on a timer','Leave the pace to the umpire',{tv:4,pop:5}]
   ];
+  // What really happened, by the year of each vote above
+  const history=ice?{
+   1956:'Montreal’s Jean Béliveau scored three times in 44 seconds on one power play in November 1955. Owners changed the rule in June 1956, with only Montreal voting no.',
+   1967:'The league went from six teams to twelve in 1967–68. Each of the original clubs could protect one goalie and eleven skaters to start the expansion draft.',
+   1979:'Helmets became mandatory for players who signed after June 1, 1979. Craig MacTavish, the last to play without one, retired in 1997.',
+   1983:'The league had dropped regular-season overtime in 1942 because of wartime travel limits. Five minutes of it came back in 1983–84.',
+   2005:'The deal that ended the lockout in July 2005 set a cap of $39 million a team, tied to league revenue.',
+   2015:'Owners approved three-on-three overtime in June 2015. It replaced four-on-four, and a shootout still settles games that stay tied.'
+  }:{
+   1965:'Owners approved the draft in December 1964. The first one was held in June 1965, and the Athletics took Rick Monday with the first pick.',
+   1969:'Both leagues agreed to split in 1968, and the first League Championship Series were played in 1969. The Mets and Orioles won them.',
+   1973:'American League owners voted 8–4 for the designated hitter in January 1973. The National League didn’t adopt it for good until 2022.',
+   1995:'Owners approved the wild card in September 1993. The 1994 strike wiped out its first October, so it began in 1995 with the Yankees and Rockies.',
+   2002:'The August 2002 labor deal raised the share of local revenue that clubs pool from 20 percent to 34 percent.',
+   2023:'The clock was approved in September 2022 over the players’ votes. In 2023 the average game got about 24 minutes shorter.'
+  };
   const events=extra[id].concat(votes.map(([year,title,text,yes,no,fx,flag])=>({
-   s:year+off,id:'vote'+year,title,text,really:`${year} decision — ${yes}.`,
+   s:year+off,id:'vote'+year,title,text,really:history[year],
    opts:[{t:yes,say:yes+'.',fx,flag},{t:no,say:no+'.',fx:{sup:3}}]
   }))).sort((a,b)=>a.s-b.s);
   const names={};
