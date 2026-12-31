@@ -195,26 +195,16 @@ function forecastDraft(args){
     if(g.people)world();
   }
 }
-// Review step: label every fact so the summary reads in plain words, not a bare list of picks.
-function reviewFacts(rows){
-  return `<p>${rows.filter(([,v])=>v).map(([k,v])=>`${k}: <b>${v}</b>`).join("<br>")}</p>`;
-}
-function reviewBio(d){
-  if(!d)return "";
-  const b=d.brand;
-  return `<h3>${b.nickname||"Campaign identity"} · ${b.slogan}</h3>${reviewFacts([["Message",b.message],["Headquarters",b.hq],["Campaign manager",b.manager]])}
-    <h3>Life before politics</h3>${reviewFacts([["Born in",d.birthplace],["School",d.school],["Studied",d.degree],["Worked as",d.occupation],["Military",d.service],["Family money",d.family],["Speaking",d.speaking]])}
-    ${join(d.records.map(r=>`<h3>${resumes[r.job][0]}</h3>`+reviewFacts([...r.fields,["Strategy",strategies[r.strategy].split(" · ")[0]]])))}`;
-}
 function reviewDraft(){
   const args=draftChoices(), cfg=args.at(-1), d=cfg.dossier, forecast=forecastDraft(args);
   return `${campaignArt(cfg.name,cfg.look,cfg.firstAge,d.brand,cfg.year-(args[5]?8:0),args[5]?cfg.localOffice:"President")}
     <h2>${cfg.name} · Age ${cfg.firstAge} · ${selectedText("party")} · ${selectedText("origin")}</h2>
     <div class=forecast><div>Opening cash<b>${money(forecast.cash)}</b></div><div>${forecast.label}<b>${pct(forecast.poll)}</b></div>
       <div>${forecast.weak?"Strongest state":"Home state"}<b>${forecast.region}</b></div>${forecast.weak?"<div>Weakest state<b>"+forecast.weak+"</b></div>":""}</div>
-    ${reviewFacts([["Standing",selectedText("standing")],["Views",selectedText("ideology")],["Education",selectedText("education")],["Before politics",selectedText("background")],["Signature issues",issuePicks.map(sideName).join(", ")||"Balanced"]])}
-    <h3>Money choices</h3>${reviewFacts(cfg.launchPlan.money.map((v,i)=>[moneyPolicies[i].title,moneyPolicies[i].options[v][1]]))}
-    ${reviewBio(d)}${homeLife(cfg.person,cfg.firstAge,cfg.look,cfg.year-cfg.age+cfg.firstAge)}${readiness(cfg.launchPlan,forecast.cash,d)}
+    <p>${selectedText("standing")} · ${selectedText("ideology")} · ${selectedText("education")} · ${selectedText("background")}</p>
+    <p>Signature issues · ${issuePicks.map(sideName).join(", ")||"Balanced"}</p>
+    <p>${cfg.launchPlan.money.map((v,i)=>moneyPolicies[i].options[v][0]).join(" · ")}</p>
+    ${publicBio(d)}${homeLife(cfg.person,cfg.firstAge,cfg.look,cfg.year-cfg.age+cfg.firstAge)}${readiness(cfg.launchPlan,forecast.cash,d)}
     <div class=tools>${join(steps.slice(0,6).map((step,i)=>button("Edit "+step,"setupPage("+i+")")))}</div>`;
 }
 function refreshBuilder(funds){
