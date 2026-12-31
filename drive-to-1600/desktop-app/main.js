@@ -12,7 +12,7 @@ const windowFile = path.join(app.getPath("userData"), "window.json");
 const home = "game://drive/index.html";
 let win = null;
 
-protocol.registerSchemesAsPrivileged([{ scheme: "game", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: "game", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // Serves files from the game folder and nowhere else. The page can't reach the network.
 const policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";

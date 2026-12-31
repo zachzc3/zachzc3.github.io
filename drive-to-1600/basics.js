@@ -2,10 +2,11 @@
 // desktopApp exists only inside the installed app (see desktop-app/preload.js). Everything here also works in a browser.
 const inApp = () => (typeof desktopApp === "undefined" ? null : desktopApp);
 const gameOptionsSaved = (() => {
-  const basic = { volume: 40, motion: "auto", scale: 100 };
+  const basic = { volume: 40, music: 35, motion: "auto", scale: 100 };
   try {
     const x = JSON.parse(localStorage.driveSettings || "{}");
     if (Number.isFinite(x.volume)) basic.volume = Math.min(100, Math.max(0, x.volume));
+    if (Number.isFinite(x.music)) basic.music = Math.min(100, Math.max(0, x.music));
     if (["auto", "less"].includes(x.motion)) basic.motion = x.motion;
     if ([80, 90, 100, 110, 125, 150].includes(x.scale)) basic.scale = x.scale;
   } catch {}
@@ -135,13 +136,16 @@ function gameOptions() {
     padHelpPart = `<h3>Controller</h3>${pad.on ? "" : "<p>Plug one in and press any button to start.</p>"}<div class="keyList padHelp">${padHelpList()}</div>`;
   modal(
     "Settings",
-    `<div class=optionCols><div><h3>Sound</h3><label class=optionRow><span>Volume</span><input type=range min=0 max=100 step=5 value=${o.volume} aria-label="Volume" oninput="setOption('volume',+this.value);$('#volumeNow').textContent=this.value==0?'Off':this.value+'%'" onchange="sound('act')"><b id=volumeNow>${o.volume ? o.volume + "%" : "Off"}</b></label>
+    `<div class=optionCols><div><h3>Sound</h3><label class=optionRow><span>Music</span><input type=range min=0 max=100 step=5 value=${o.music} aria-label="Music volume" oninput="setOption('music',+this.value);$('#musicVolume').textContent=this.value==0?'Off':this.value+'%';musicLabel()"><b id=musicVolume class=levelNow>${o.music ? o.music + "%" : "Off"}</b></label>
+    <div class=optionRow><span><small id=pieceNow></small></span>${button("Next piece", "nextPiece()")}${button("Credits", "musicCredits()")}</div>
+    <label class=optionRow><span>Effects</span><input type=range min=0 max=100 step=5 value=${o.volume} aria-label="Effects volume" oninput="setOption('volume',+this.value);$('#volumeNow').textContent=this.value==0?'Off':this.value+'%'" onchange="sound('act')"><b id=volumeNow class=levelNow>${o.volume ? o.volume + "%" : "Off"}</b></label>
     <h3>Display</h3><div class=optionRow><span>Full screen</span>${button("Turn on or off", "toggleFull()")}</div>
     ${inApp() ? `<label class=optionRow><span>Interface size</span><select onchange="setOption('scale',+this.value)">${[80, 90, 100, 110, 125, 150].map((x) => `<option value=${x} ${x === o.scale ? "selected" : ""}>${x}%</option>`).join("")}</select></label>` : "<p>To make everything larger or smaller, use your browser’s zoom.</p>"}
     <label class=optionRow><span>Less movement<small>Stops the menu slideshow and animations</small></span><input type=checkbox ${o.motion === "less" ? "checked" : ""} onchange="setOption('motion',this.checked?'less':'auto')"></label>
     <h3>Game</h3><div class=tools>${button("Campaign rules", "dialog.close();setup(true)")}${button("Saves", "savesDesk()")}</div></div>
     <div>${pad.on ? padHelpPart : ""}<h3>Keyboard</h3><div class=keyList>${shortcuts.map(([key, what]) => `<kbd>${key}</kbd><span>${what}</span>`).join("")}<kbd>← →</kbd><span>Change tabs in the War Room or White House</span><kbd>Esc</kbd><span>Close a window</span></div>${pad.on ? "" : padHelpPart}</div></div>`,
   );
+  musicLabel();
 }
 
 // Save files. One file holds either the campaign you're playing or everything: campaign, slots, honors and settings.

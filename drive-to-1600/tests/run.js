@@ -51,6 +51,7 @@ const scripts = [
   "desktop.js",
   "basics.js",
   "controller.js",
+  "music.js",
   "app.js",
 ];
 
@@ -195,7 +196,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 42, "Expected 42 versioned assets in index.html");
+  assert.equal(matches.length, 43, "Expected 43 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -3089,6 +3090,18 @@ test("The controller highlight moves to the closest control in line", () => {
   assert.equal(c.eval("padNearest(from, grid, 'up')"), null);
   assert.equal(c.eval("padNearest(from, grid, 'left')"), null);
   assert.equal(c.eval("[padKind('Xbox 360 Controller'), padKind('DualSense (Vendor: 054c)'), padKind('Pro Controller (Vendor: 057e)')].join()"), "xbox,sony,nintendo");
+});
+
+test("Music fits the moment, and every piece has a file and a credit", () => {
+  const c = loadGame();
+  const used = c.eval("JSON.stringify(Object.values(moods).flatMap((x) => x[0]))"), known = c.eval("JSON.stringify(Object.keys(pieces))");
+  assert.deepEqual([...new Set(JSON.parse(used))].sort(), JSON.parse(known).sort());
+  assert.deepEqual(fs.readdirSync(path.join(root, "music")).sort(), JSON.parse(known).map((x) => x + ".mp3").sort());
+  c.eval("start(0,0,0,15,0,0,1,1,false); document.querySelector = () => null");
+  assert.equal(c.eval("musicMood()"), "plan");
+  assert.equal(c.eval("g.night = 3; musicMood()"), "night");
+  assert.equal(c.eval("g.night = null; g.done = true; g.won = true; musicMood()"), "win");
+  assert.equal(c.eval("g.won = false; musicMood()"), "plan");
 });
 
 if (process.exitCode) {

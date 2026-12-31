@@ -299,6 +299,7 @@ function padDraw() {
 
 function padOn() {
   pad.on = true;
+  if (typeof musicStart !== "undefined") musicStart();
   pad.scene = "";
   document.documentElement.classList.add("usePad");
   layoutDesk();
