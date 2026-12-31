@@ -216,6 +216,7 @@ function nameCabinet(job, kind) {
   d.tried[job] = true;
   if (Math.random() < confirmOdds(job, kind)) {
     d.cabinet[job] = { kind, name };
+    if (Object.keys(cabinetJobs).every((x) => d.cabinet[x])) award("fullCabinet");
     if (kind === 2) shiftDesk({ a: -1 });
     deskLog(`${name} becomes ${cabinetTitle(job)}`);
   } else {
@@ -333,6 +334,7 @@ function voteBill() {
     shiftDesk({ a, l });
     if (signature) {
       (g.sigEnacted ??= []).push(b.issue);
+      award("priority");
       text += " · Signature priority (+4 approval)";
     }
     for (const d of commitments())
@@ -622,6 +624,7 @@ function legacyPanel() {
 }
 function government() {
   if (!g.desk) openDesk();
+  if (g.termYear > 4) termMedals();
   const d = g.desk,
     over = g.termYear > 4,
     sigs = (g.signatures || []).filter((x) => !x.broken),

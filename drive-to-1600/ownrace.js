@@ -178,6 +178,7 @@ function finishOwnRace() {
   g.m += own.momentum || 0;
   if (own.margin != null) {
     const s = states[g.origin];
+    if (own.won && !g.midterm.auto) award("homeSeat");
     if (!own.won) g.boost[s.code] = (g.boost[s.code] || 0) + ownRules.lostHome;
     g.history.push(`${midtermYear()} · ${own.won ? "Won" : "Lost"} the ${s.name} ${ownRaceName()} race by ${Math.abs(own.margin).toFixed(1)} points`);
   }

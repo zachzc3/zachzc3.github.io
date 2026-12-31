@@ -821,7 +821,8 @@ function moreTools() {
     g.insider?.done ? hqItem("Party rules", "Calendar, convention city and debates", "insiderResults()") : "",
     g.surprise ? hqItem("October surprise", g.surprise.answer ? "What happened & your response" : "Waiting for your response", "surpriseDesk()") : "",
     g.midterm?.done ? hqItem(g.midterm.year + " midterms", "Who won Congress and the governors", "midtermArchive()") : "",
-    hqItem("Presidential library","Election returns, approval & achievements","careerLibrary()"),
+    hqItem("Achievements", `${honorsEarned({ ...loadHonors().medals, ...(g.medals || {}) })} of ${openHonors().length} earned`, "achievementsPage()"),
+    hqItem("Presidential library","Election returns & approval","careerLibrary()"),
     hqItem("Save slots","Keep up to 3 separate careers locally","savesDesk()"),
     hqItem("Campaign history", "Timeline, past maps & vote export", "historyBook()"),
     hqItem("Encyclopedia", "1788–2024 presidential election archive", "encyclopedia()"),
@@ -2171,6 +2172,7 @@ function quickPrimaries(...args) {
   start(...args);
   dialog.onclose = null;
   if (beginMidterm()) {
+    g.midterm.auto = true;
     playMidterm(true);
     finishMidterm();
   }

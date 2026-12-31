@@ -52,6 +52,7 @@ const scripts = [
   "basics.js",
   "controller.js",
   "music.js",
+  "achievements.js",
   "app.js",
 ];
 
@@ -196,7 +197,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 43, "Expected 43 versioned assets in index.html");
+  assert.equal(matches.length, 44, "Expected 44 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -2871,7 +2872,7 @@ test("Historical challenges stay hidden, while saved ones and won medals still w
   }
   for (const html of pages) assert.doesNotMatch(html, /historical challenge|timeMachine|Rewrite history/i);
   assert.match(c.eval("scenarioForm()"), /<option>2028<\/option><option>2032/);
-  assert.match(pages[4], /1 \/ 14 honors/);
+  assert.match(pages[4], /1 \/ 27 achievements/);
   assert.equal(c.eval("loadHonors().eras[2000].ev"), 291, "Won medals are kept");
   c.eval("challengeStart(5, 0)");
   const d = loadGame(c.eval("localStorage.trail"));
@@ -3102,6 +3103,34 @@ test("Music fits the moment, and every piece has a file and a credit", () => {
   assert.equal(c.eval("g.night = 3; musicMood()"), "night");
   assert.equal(c.eval("g.night = null; g.done = true; g.won = true; musicMood()"), "win");
   assert.equal(c.eval("g.won = false; musicMood()"), "plan");
+});
+
+test("Every achievement is listed once, awarded somewhere, and earned at the right moment", () => {
+  const c = loadGame(), known = JSON.parse(c.eval("JSON.stringify(Object.keys(honors))"));
+  assert.deepEqual(JSON.parse(c.eval("JSON.stringify(honorGroups.flatMap((x) => x[1]))")).sort(), known.slice().sort());
+  const code = fs.readdirSync(root).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+  for (const id of known) assert.ok(code.includes(`"${id}"`) && new RegExp(`award\\([^)]*"${id}"`).test(code), id);
+  const has = (id) => c.eval(`!!g.medals?.${id}`), fresh = (extra = "") => c.eval(`start(0,0,0,15,0,0,1,1,false,{seed:5}); g.medals = {}; ${extra}`);
+  fresh(); c.eval("primaryMedals(3, 4)"); assert.ok(has("firstWin") && !has("bigNight"));
+  fresh(); c.eval("primaryMedals(0, 9)"); assert.ok(!has("firstWin") && !has("bigNight"));
+  fresh(); c.eval("primaryMedals(4, 4)"); assert.ok(!has("bigNight"));
+  c.eval("primaryMedals(5, 5)"); assert.ok(has("bigNight"));
+  fresh("g.standing = 2"); c.eval("nominationMedals(true)"); assert.ok(has("nominee") && has("underdog") && !has("floor"));
+  fresh("g.standing = 1"); c.eval("nominationMedals(false)"); assert.ok(!has("underdog") && has("floor"));
+  // November: every state is a 60-40 win or loss, set by hand.
+  const fall = (won, ev, mine, challenge = 2) => {
+    fresh(`g.won = ${won}; g.challenge = ${challenge}; g.final = {}`);
+    c.eval(`for (const s of states) { const mine = (${mine})(s); g.final[s.code] = { v: names().map((_, i) => (i === 0 ? (mine ? 60 : 40) : i === 1 ? (mine ? 40 : 60) : 0)) }; } electionMedals(${ev})`);
+  };
+  fall(true, 285, "(s) => partyLean(s) > 0.5 || s.code === 'PA'"); assert.ok(has("victory") && has("photoFinish") && !has("sweep") && !has("crossover") && !has("iron"));
+  fall(true, 286, "(s) => true", 4); assert.ok(!has("photoFinish") && has("crossover") && has("iron") && !has("splitVote"));
+  fall(true, 300, "(s) => ['CA', 'NY'].includes(s.code)"); assert.ok(has("splitVote"));
+  fall(false, 260, "(s) => true", 4); assert.ok(!has("victory") && !has("photoFinish") && !has("iron") && has("crossover"));
+  fresh("g.approval = 60; g.legacyPoints = 80; g.judges = 0"); c.eval("termMedals()"); assert.ok(!has("legacy"));
+  c.eval("g.legacyPoints = 85; termMedals()"); assert.ok(has("legacy"));
+  fresh("g.midterm = { auto: true, own: { won: true, margin: 6 } }"); c.eval("finishOwnRace()"); assert.ok(!has("homeSeat"), "A quick start plays the midterms for you");
+  fresh("g.midterm = { own: { won: true, margin: 6 } }"); c.eval("finishOwnRace()"); assert.ok(has("homeSeat"));
+  fresh("g.watch = true"); c.eval("primaryMedals(5, 5)"); assert.ok(!has("bigNight"), "Watched races don't count");
 });
 
 if (process.exitCode) {

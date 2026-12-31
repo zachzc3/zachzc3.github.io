@@ -177,6 +177,19 @@ const honors = {
   challenge:["Rewrite history","Win a historical challenge and its target state."],
   law:["Signed into law","Pass legislation as president."],
   encore:["Second term","Take office twice."],
+  climb:["From the ground up","Win a local office and then a statewide one before running for president."],
+  homeSeat:["Local favorite","Win your own race in the midterms."],
+  firstWin:["On the board","Win your first primary or caucus."],
+  bigNight:["Clean sweep","Win every contest on a night when at least five states vote."],
+  underdog:["Nobody saw it coming","Win the nomination after starting as an insurgent."],
+  floor:["Floor fight","Win the nomination at a contested convention."],
+  photoFinish:["Photo finish","Win the presidency with 285 electoral votes or fewer."],
+  splitVote:["The map, not the math","Win the presidency while losing the popular vote."],
+  crossover:["Across the aisle","In November, win a state where at least 57% of voters lean toward the other party."],
+  iron:["No second chances","Win the presidency on Ironman or Real world."],
+  fullCabinet:["Fully staffed","Fill every Cabinet post."],
+  priority:["Promise kept","Pass a law on one of your campaign priorities."],
+  legacy:["One for the history books","Finish a term with a legacy score of at least 145."],
 };
 // Honors a player can earn right now, and how many of them these medals cover.
 const openHonors = () => Object.entries(honors).filter(([id]) => historicalOn || id !== "challenge");
@@ -215,6 +228,7 @@ function award(id) {
   if (!h.medals[id]) {
     h.medals[id] = year;
     saveHonors(h);
+    medalNotice(id);
   }
 }
 function loadSlots() {
@@ -271,9 +285,9 @@ function savesDesk() {
   const h = loadHonors();
   const earned = honorsEarned({ ...h.medals, ...(g.medals || {}) });
   const eraDone = challenges.filter(([y]) => h.eras[y]).length;
-  modal("Save slots & honors", `<p>Store up to 3 separate careers locally so you can try ${historicalOn ? "Historical challenges or " : ""}alternate worlds without losing your main run.</p>
+  modal("Save slots", `<p>Store up to 3 separate careers locally so you can try ${historicalOn ? "Historical challenges or " : ""}alternate worlds without losing your main run.</p>
     ${join(slots.map((s, i) => `<div class=recapRow><div><b>Slot ${i + 1}${s ? " · " + s.name : " · Empty"}</b><p>${s ? s.year + " · " + s.party + " · Saved " + s.savedAt : "No campaign saved here yet."}</p></div><div class=tools>${g.people ? button(s ? "Overwrite" : "Save current", "saveToSlot(" + i + ")") : ""}${s ? button("Load", "loadFromSlot(" + i + ")") + button("Clear", "clearSlot(" + i + ")") : ""}</div></div>`))}
-    <hr><p><b>All-time progress:</b> ${earned} / ${openHonors().length} career honors${historicalOn ? ` · ${eraDone} / ${challenges.length} historical challenges` : ""}.</p>
+    <hr><p><b>All-time progress:</b> ${earned} / ${openHonors().length} achievements${historicalOn ? ` · ${eraDone} / ${challenges.length} historical challenges` : ""}.</p>
     <div class=tools>${button("Open Presidential library", "careerLibrary()")}${button("Close", "dialog.close()")}</div>${saveFileTools()}`);
 }
 function careerLibrary() {
@@ -283,14 +297,13 @@ function careerLibrary() {
   const earned = honorsEarned(mergedMedals);
   const eraDone = challenges.filter(([y]) => meta.eras[y]).length;
   const hasCampaign = !!g.people;
-  modal("Presidential library", `<div class=edition><small>Career collection · ${earned} / ${openHonors().length} honors${historicalOn ? ` · ${eraDone} / ${challenges.length} eras` : ""}</small>
-    <h2>${hasCampaign ? g.name : "All-time archive"}</h2><p>${hasCampaign ? `${entries.length} certified election${entries.length===1?"":"s"} · ${g.terms||0} term${g.terms===1?"":"s"} · ${g.judges||0} judicial appointments` : `Honors${historicalOn ? " and historical challenge medals" : ""} persist across every campaign in this browser.`}</p></div>
+  modal("Presidential library", `<div class=edition><small>Career collection · ${earned} / ${openHonors().length} achievements${historicalOn ? ` · ${eraDone} / ${challenges.length} eras` : ""}</small>
+    <h2>${hasCampaign ? g.name : "All-time archive"}</h2><p>${hasCampaign ? `${entries.length} certified election${entries.length===1?"":"s"} · ${g.terms||0} term${g.terms===1?"":"s"} · ${g.judges||0} judicial appointments` : `Achievements${historicalOn ? " and historical challenge medals" : ""} persist across every campaign in this browser.`}</p></div>
     ${hasCampaign && g.dossier ? campaignArt(g.name, g.look, currentAge(), g.dossier.brand, g.year, "President") : ""}
     ${hasCampaign ? `<h3>Election returns</h3>${join(entries.map((e,i)=>button(e.year+" · "+e.ev+" EV · "+pct(e.q)+(e.challenge?" · "+e.challenge:""),"recordBook("+i+")")))||"<p>Certify a general election to open its returns.</p>"}
     <h3>Years in office</h3>${join(years.map(y=>`<div class=rollRow><b>${y.year}</b><meter min=0 max=100 value="${y.rating}"></meter><span>${y.rating}% approval</span></div><p>${y.note}</p>`))||"<p>Annual approval and policy decisions appear here as you govern.</p>"}
     <p>Legislation · ${(g.laws||[]).join(", ")||"No laws signed yet"}</p>` : ""}
-    <h3>Career achievements (${earned} / ${openHonors().length})</h3><div class=honorGrid>${join(openHonors().map(([id,[name,desc]])=>
-      `<div class="${mergedMedals[id]?"earned":""}"><small>${mergedMedals[id]?"★ "+mergedMedals[id]:"Locked"}</small><h3>${name}</h3>${desc}</div>`))}</div>
+    <h3>Achievements</h3><p>${button(`See all · ${earned} of ${openHonors().length} earned`,"achievementsPage()")}</p>
     ${historicalOn ? `<h3>Historical challenge medals (${eraDone} / ${challenges.length})</h3><div class=honorGrid>${join(challenges.map(([y,title,,code])=>{
       const win = meta.eras[y];
       return `<div class="${win?"earned":""}"><small>${win?"★ Won · "+win.ev+" EV":"Locked · "+code}</small><h3>${y} · ${title}</h3>${win?win.name+" carried "+code:"Win the presidency and "+code+"."}</div>`;

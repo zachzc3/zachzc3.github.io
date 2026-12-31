@@ -1459,6 +1459,7 @@ function career(preview=false) {
       g.stage = local ? 2 : 0;
       if (local && g.localOffice === "State legislature") g.cash += scaleCash(300);
       if (!local) {
+        award("climb");
         g.cash += scaleCash(g.senate ? 500 : 1000);
         if (g.senate) g.m = 4;
         announceRun();
@@ -2984,6 +2985,7 @@ function settle() {
     let wins = list.filter((s) => primaryWinner(g.primary[s.code]) === 0).length;
     if (localProfile(g.launchPlan)) g.mayorWins=(g.mayorWins||0)+wins;
     recap.wins = wins;
+    primaryMedals(wins, list.length);
     recap.totalContests = list.length;
     recap.totalDel = score();
     recap.delDelta = recap.totalDel - startScore;
@@ -3873,7 +3875,7 @@ function nominate(i, auto = false) {
     g.m = clamp(g.m, -5, 6);
     if (!auto && !g.watch) {
       conventionBenefit();
-      award("nominee");
+      nominationMedals(clinched);
     }
     g.m += change;
     g.dealAttack = null;
@@ -4096,8 +4098,7 @@ function certify() {
   if (g.won) vacateOwnSeat();
   downBallot();
   historicRecord();
-  if (g.won) award("victory");
-  if (ev>=400) award("sweep");
+  electionMedals(ev);
   if (g.scenario?.year===g.year) {
     const r=g.final[g.scenario.code];
     g.scenario.complete=g.won && r.v[0]>Math.max(...r.v.slice(1));
@@ -5027,7 +5028,8 @@ function campaignLibrary() {
     "Saves & more",
     `<div class=libraryCards>
       <button class=libraryCard onclick="savesDesk()"><b>Save slots</b><span>${slots.length} / 3 used · ${slotDesc}</span></button>
-      <button class=libraryCard onclick="careerLibrary()"><b>Honors & library</b><span>${honorCount} / ${totalHonors} career honors${historicalOn ? ` · ${eraDone} / ${challenges.length} historical challenges` : ""}</span></button>
+      <button class=libraryCard onclick="achievementsPage()"><b>Achievements</b><span>${honorCount} of ${totalHonors} earned</span></button>
+      <button class=libraryCard onclick="careerLibrary()"><b>Presidential library</b><span>Election returns and years in office${historicalOn ? ` · ${eraDone} / ${challenges.length} historical challenges` : ""}</span></button>
       <button class=libraryCard onclick="photoCredits()"><b>Photo archive & sources ↗</b><span>Browse all ${catalog.length} historical campaign photographs and credits</span></button>
     </div>`,
   );
