@@ -294,11 +294,40 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 .war strong{color:#ade999}.war em{color:#ffa596;font-style:normal;font-weight:700}
 .war hr{border:0;border-top:1px solid #574128}
 .war .go{width:100%;margin:8px 0}
-.clash{overflow:hidden;display:flex;justify-content:space-between;padding:16px 4px;background:linear-gradient(#465a42 60%,#865634 60%);border-radius:10px;font-size:20px}
-.clash span:first-child{transform:scaleX(-1)}
-@media(prefers-reduced-motion:no-preference){.clash:not(.still) span{animation:chargeLine .6s alternate 3 forwards}}
-@keyframes chargeLine{to{translate:var(--charge,45%) -3px}}
-.clash span+span{--charge:-45%}
+.oddsbar{margin:10px 0 4px}
+.oddsbar .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.oddsbar .top b{font:700 30px/1 Fredoka,sans-serif;color:var(--honey)}
+.oddsbar .bar{position:relative;height:22px;margin-top:6px;border-radius:11px;background:#7a2f22}
+.oddsbar .bar i,.oddsbar .bar u{position:absolute;top:0;bottom:0;left:0;border-radius:11px;background:#ade999}
+.oddsbar .bar u{background:repeating-linear-gradient(135deg,#ade999 0 5px,#5f8a4f 5px 10px)}
+.oddsbar .bar em{position:absolute;top:-5px;bottom:-5px;width:6px;margin-left:-3px;left:clamp(3px,var(--at),calc(100% - 3px));border-radius:3px;background:#fff;box-shadow:0 0 0 2px #1a0f08}
+.stakes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.stakes>div{padding:8px 10px;border-radius:10px;background:#1a0f08;border-left:4px solid #ade999;line-height:1.35}
+.stakes>div+div{border-color:#e0694c}
+.clash{position:relative;overflow:hidden;height:112px;background:radial-gradient(circle at 50% 118%,#5f7a4a 58%,transparent 58.5%) 0 0/100% 72% no-repeat,linear-gradient(#e9a45c,#f3cf8a 72%,#865634 72%);border-radius:10px}
+.clash .army,.clash .foe{position:absolute;bottom:14px;display:flex;align-items:flex-end}
+.clash .army{left:8px}.clash .foe{right:8px;font-size:30px;line-height:1}
+.clash .army>*{width:36px;height:36px;margin-right:-6px;flex:none}
+.clash .army>.lead{width:64px;height:64px}
+.clash .foe .place{font-size:46px}
+.clash .eek,.clash .pow{position:absolute;opacity:0}
+.clash .eek{right:52px;top:6px;font-size:22px}.clash .pow{left:50%;bottom:20px;margin-left:-24px;font-size:48px;line-height:1}
+.clash.won .foe .mob{display:none}.clash.won .army{left:40%}
+.clash.lost .army{left:-14px;opacity:.75}.clash.lost .army>*{transform:scaleX(-1)}
+.clash.go .army{animation:armyGo 2.4s both}
+.clash.go .army>*{animation:trot .2s alternate infinite}
+.clash.go .foe .mob{animation:trot .26s alternate infinite}
+.clash.go .eek{animation:eekUp 1.3s .2s both}
+.clash.go .pow{animation:powUp 1s 1.3s both}
+.go+.oddsbar .bar em{animation:rollTo 2.2s cubic-bezier(.3,.1,.2,1) both}
+@keyframes armyGo{0%{left:-34%}25%{left:8px}50%{left:4px}66%,100%{left:36%}}
+@keyframes trot{to{translate:0 -5px}}
+@keyframes eekUp{0%{opacity:0;translate:0 8px}20%,85%{opacity:1;translate:0}100%{opacity:0}}
+@keyframes powUp{0%{opacity:0;scale:.3}30%,80%{opacity:1;scale:1.15}100%{opacity:1;scale:1}}
+@keyframes rollTo{0%{left:0}30%{left:100%}58%{left:8%}80%{left:min(100%,calc(var(--at) + 9%))}100%{left:clamp(3px,var(--at),calc(100% - 3px))}}
+/* the page behind already knows the result, so hide it until the charge is over */
+#modal:has(.clash.go){background:#140a05}
+.gerald{padding:8px 10px;border-radius:10px;background:#3a2412;line-height:1.35}
 </style>
 </head>
 <body>
@@ -736,7 +765,7 @@ const secs=ms=>Math.max(0,Math.ceil(ms/1000))+'s';
 
 /* ---------- toasts & modal ---------- */
 /* keep: a message shown only once. Phones show just the newest message, so its clock runs only while it can be seen. */
-function toast(html,bad,keep){const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.innerHTML=html;$('toasts').prepend(d);if(keep){d.dataset.keep=1;let left=5200;const iv=setInterval(()=>{if(d.offsetParent)left-=200;if(left<=0||!d.isConnected){clearInterval(iv);d.remove();}},200);}else setTimeout(()=>d.remove(),5200);
+function toast(html,bad,keep){if(SCENE){SCENE.push([html,bad,keep]);return;}const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.innerHTML=html;$('toasts').prepend(d);if(keep){d.dataset.keep=1;let left=5200;const iv=setInterval(()=>{if(d.offsetParent)left-=200;if(left<=0||!d.isConnected){clearInterval(iv);d.remove();}},200);}else setTimeout(()=>d.remove(),5200);
  const T=$('toasts');while(T.children.length>4)([...T.children].reverse().find(x=>!x.dataset.keep)||T.lastChild).remove();}
 /* auto: a pop-up the player did not ask for. It waits its turn, and its buttons wake up after a moment so a stray tap can't pick an answer. */
 const MQ=[];
@@ -935,13 +964,41 @@ function warUpdate(L){
  btn.textContent=owned?'Held by your colony':!b.might?'Hire a soldier first':wait?'Troops regrouping · '+secs(wait):S.crumbs<b.budget?'Need '+fmt(b.budget-S.crumbs)+' more crumbs':'Attack · '+b.odds+'% odds · '+fmt(b.budget)+' crumbs';
  write('prep',owned?'Guard orders prevent capture.':(b.odds>=95-5*b.k?'Your colony is as ready as it gets.':warTips(b)?'Raise your odds: '+warTips(b)+'.':'More might raises your odds: hire fighters or buy upgrades.')+' Bolder tactics bring back more crumbs, but you win less often.');
 }
+/* ---- battles you can watch ---- */
+const MOBS=['','🐔','🐈','🐕','🐿️','🦅','🤖','👽','🛸','☄️'];
+/* what happened, as a picture: '' waiting, 'go' charging, 'won' or 'lost' */
+function clash(b,state){
+ const own=R.filter(x=>x.might&&S.own[x.id]>0).reverse(),w=b.fear&&weakness(),lead=b.lead||(w?w.r:own[0]||RI.soldier);b.lead=lead;
+ b.crew=b.crew||[...own.filter(x=>x!==lead).slice(0,2),RI.worker];b.mob=b.mob||MOBS[S.stage+1]||'🐜';b.place=b.place||(b.t?['','🌾','🛡️'][b.t]:landmarks[S.stage+1]);
+ return '<div class="clash '+state+'" aria-hidden="true"><div class="army">'+b.crew.map(icon).join('')+icon(lead).replace(/^<(svg|img)/,'<$1 class="lead"')+'</div>'+(b.fear?'<span class="eek">😱</span>':'')+'<div class="foe"><span class="mob">'+b.mob+b.mob+'</span><span class="place">'+b.place+'</span></div><span class="pow">💥</span></div>';
+}
+/* green is a win. The white marker is where the roll landed */
+function oddsBar(odds,extra,roll){
+ return '<div class="oddsbar"><div class="top"><b>'+odds+'%</b><span>'+(roll?'chance to win':extra?'to win · '+extra+'% with Rally':'chance to win')+'</span></div><div class="bar" role="img" aria-label="'+odds+'% chance to win">'+(extra?'<u style="width:'+extra+'%"></u>':'')+'<i style="width:'+odds+'%"></i>'+(roll?'<em style="--at:'+(roll-.5)+'%"></em>':'')+'</div></div>';
+}
+const GERALD={
+ win:['Victory. I have filed it under G, for Good.','We won. I will need everyone to sign for their helmets.','Splendid. Nobody tell them we were lost for the first ten minutes.','I counted everyone twice. We somehow have more ants than before.','A clean win. The battlefield, less so. Who is sweeping?','They surrendered to the paperwork. I brought a lot of paperwork.'],
+ fear:['They saw the #, screamed, and handed me the keys.','One look at the # and they remembered an appointment elsewhere.','I told you the # would work. It is on page nine of my report.'],
+ lose:['We did not lose. We advanced in the other direction.','I have filed this one under L. It is a thick folder.','The plan was perfect. The battle was not following the plan.','On the bright side, everyone got some exercise.','I would like it noted that I packed the snacks, not the strategy.','Technically we came second.'],
+ close:['So close! If one ant had sneezed less, we had it.','One more ant. That is all. I said bring one more ant.','I had already ordered the victory cake. We are eating it anyway.']
+};
+let lastGerald='';
+function gerald(kind,name){const l=GERALD[kind].filter(x=>x!==lastGerald),x=l[Math.floor(Math.random()*l.length)]||l[0];lastGerald=x;return '<p class="gerald"><b>Gerald:</b> “'+esc(x.replace('#',name||''))+'”</p>';}
+/* the result is already saved when this plays, so skipping or reloading changes nothing. News waits so it can't spoil the ending */
+let SCENE=null;
+function watch(b,odds,roll,next){
+ if(S.calm||matchMedia('(prefers-reduced-motion:reduce)').matches){$('modal').hidden=true;next();return;}
+ let done=false;
+ const end=()=>{if(done)return false;done=true;clearTimeout(t);const held=SCENE||[],here=$('mbody').querySelector('.clash.go');SCENE=null;if(here)$('modal').hidden=true;held.forEach(x=>toast(...x));next();return false;};
+ SCENE=[];const t=setTimeout(end,2700);
+ modal('<h2>'+esc(b.title)+'</h2>'+clash(b,'go')+oddsBar(odds,0,roll)+'<p>The marker needs to stop in the green…</p>',[{label:'Skip',fn:end}]);play('alarm');
+}
 function review(){
  const b=forecast(target,order);
  if(!b.might||regroup()||S.crumbs<b.budget||(target&&S.posts?.[target]))return;
- const detail=b.lost.map(([x,n])=>esc(x.name)+' × '+n).join(', ')||'No troops at risk';
- const defended=b.lost.reduce((sum,[x,n])=>sum+Math.floor(n/2),0);
+ const all=casualties(b),defended=b.lost.reduce((sum,[x,n])=>sum+Math.floor(n/2),0);
  const rally=Math.min(99,b.odds+5);
- modal('<h2>'+esc(b.title)+'</h2><div class="clash '+(S.calm?'still':'')+'"><span>🐜 '+(S.own.elephant?'🪲':S.own.frog?'🐝':'🐜')+' 🐜</span><span>🐜 🕷️ 🐜</span></div><b>'+sorties[b.k].name+' · '+b.odds+'% base chance</b><p>Win costs '+fmt(b.budget)+' crumbs and returns '+fmt(b.prize)+'. No casualties.</p><p>Defeat costs '+fmt(b.fine)+' crumbs. Losses · '+detail+'.</p><p>Rally raises your odds. Fortify cuts defeat losses to '+defended+' troops. Retreat is free.</p>',[
+ modal('<h2>'+esc(b.title)+'</h2>'+clash(b,'')+oddsBar(b.odds,rally)+'<div class="stakes"><div><b>If you win</b><br>Pay '+fmt(b.budget)+', get '+fmt(b.prize)+' back. Nobody is lost.</div><div><b>If you lose</b><br>Pay '+fmt(b.fine)+' and lose '+fmt(all)+' troops, or '+fmt(defended)+' with Fortify.</div></div>'+(b.lost.length?'<details><summary>Who could be lost</summary><small>'+b.lost.map(([x,n])=>esc(x.name)+' × '+n).join(', ')+'</small></details>':'')+'<p><small>'+sorties[b.k].name+' tactics. Retreat is free.</small></p>',[
  {label:'Rally · '+rally+'%',cls:'pri',fn:()=>resolveFront(b,true)},
  {label:'Fortify · '+b.odds+'%',fn:()=>resolveFront(b,false)},
  {label:'Retreat'}]);
@@ -952,6 +1009,7 @@ function resolveFront(b,rally){
  }
  const odds=rally?Math.min(99,b.odds+5):b.odds;
  const roll=1+Math.floor(Math.random()*100),win=roll<=odds;
+ clash(b,'');
  let loss=0;
  if(win){
   if(b.t){S.posts=S.posts||{};S.posts[b.t]=true;S.crumbs-=b.budget;}
@@ -960,18 +1018,18 @@ function resolveFront(b,rally){
   S.crumbs-=b.fine;S.regroup=now()+120000;
   if(!S.fails||S.fails.i!==S.stage+1)S.fails={i:S.stage+1,n:0};S.fails.n++;
   for(const [x,n] of b.lost){const count=rally?n:Math.floor(n/2);loss+=count;S.own[x.id]-=count;}
-  syncSprites();buildBg();play('bad');
+  syncSprites();buildBg();
  }
- const report='<div class="clash '+(S.calm?'still':'')+'"><span>🐜 '+(S.own.elephant?'🪲':S.own.frog?'🐝':'🐜')+' 🐜</span><span>🐜 🕷️ 🐜</span></div><p>'+sorties[b.k].name+' · '+(rally?'Rally':'Fortify')+' · rolled '+roll+' against '+odds+'%</p><b>'+(win?'Spent '+fmt(b.budget)+' crumbs · recovered '+fmt(b.prize)+' · no casualties':'Lost '+fmt(b.fine)+' crumbs and '+loss+' troops. '+(lessons()>b.learned?'Your scouts took notes: +'+(lessons()-b.learned)+' to your odds next time. ':'')+'Troops need 2 minutes to regroup.')+'</b>';
+ const report=clash(b,win?'won':'lost')+oddsBar(odds,0,roll)+'<p><small>'+sorties[b.k].name+' · '+(rally?'Rally':'Fortify')+' · rolled '+roll+', needed '+odds+' or less</small></p>'+gerald(win?(b.fear?'fear':'win'):roll-odds<=5?'close':'lose',b.lead.pl.toLowerCase())+'<b>'+(win?'Spent '+fmt(b.budget)+' crumbs · recovered '+fmt(b.prize)+' · no casualties':'Lost '+fmt(b.fine)+' crumbs and '+loss+' troops. '+(lessons()>b.learned?'Your scouts took notes: +'+(lessons()-b.learned)+' to your odds next time. ':'')+'Troops need 2 minutes to regroup.')+'</b>';
  target=order=0;lastRender='';
- if(win&&!b.t){conquer(report);render();return;}
+ if(win&&!b.t)conquer(report,next=>watch(b,odds,roll,next));
  else{
   save();
-  modal('<h2>'+(win?'Captured ':'Defeat at ')+esc(b.title)+'</h2>'+report,[{label:'Back to campaign',cls:'pri'}]);
+  watch(b,odds,roll,()=>{play(win?'gold':'bad');modal('<h2>'+(win?'Captured ':'Defeat at ')+esc(b.title)+'</h2>'+report,[{label:'Back to campaign',cls:'pri'}],true);});
  }
  render();return false;
 }
-function conquer(report){
+function conquer(report='',first=f=>f()){
  const nx=STAGES[S.stage+1];if(!nx)return;
  const holder=S.held[S.stage+1];
  S.crumbs-=Math.ceil(stCost(S.stage+1));S.stage++;
@@ -984,9 +1042,11 @@ function conquer(report){
  if(holder){const rv=RV(holder),first=!S.court[holder];S.court[holder]=1;S.rv[holder].beat++;
   extra='<p><b>Showdown won!</b> You chased '+esc(rv.q)+"'s "+esc(rv.crew)+' out. '+(first?esc(rv.join)+' All crumbs +10%.':'She swore revenge and is already racing for the next place.')+'</p>';}
  const show=()=>{play('fanfare');shake();modal('<h2>You took over '+esc(nx.name)+'!</h2>'+report+cwin+extra+'<p>'+esc(nx.line)+'</p><p>'+(S.stage>=7?'All crumbs +25%, and zero gravity adds another 15%.':'All crumbs +25%.')+' New recruits and new trouble are waiting.</p>'+raceLine(S.stage),[{label:'Onward',cls:'pri'}],true);};
- save();if(S.stage>=7){ROCKET={b:performance.now()};play('alarm');toast('<b>3, 2, 1, liftoff!</b> The colony is heading for '+esc(nx.name)+'.');setTimeout(()=>{buildBg();syncSprites();show();},2600);return;}
+ save();first(()=>{
+ if(S.stage>=7){ROCKET={b:performance.now()};play('alarm');toast('<b>3, 2, 1, liftoff!</b> The colony is heading for '+esc(nx.name)+'.');setTimeout(()=>{buildBg();syncSprites();show();},2600);return;}
  show();
  buildBg();syncSprites();
+ });
 }
 function rivalTick(dt){
  const t=now();for(const r of RIVALS){const v=S.rv[r.id];v.mood-=Math.sign(v.mood)*Math.min(Math.abs(v.mood),dt*.1);}
