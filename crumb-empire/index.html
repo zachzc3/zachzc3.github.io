@@ -288,6 +288,9 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 .fork .ours:after{content:' ✓';color:#abec93}
 .war [data-forces] b{color:#ffce72;font-size:16px}
 .war [data-stakes]{padding:10px;background:#231609;border-radius:10px}
+.war .fear{margin:8px 0;padding:8px 10px;border-radius:10px;background:#3a2412;line-height:1.35}
+.war .fear:empty{display:none}
+.item .scare{color:#ffcf69;font-weight:700}
 .war strong{color:#ade999}.war em{color:#ffa596;font-style:normal;font-weight:700}
 .war hr{border:0;border-top:1px solid #574128}
 .war .go{width:100%;margin:8px 0}
@@ -661,7 +664,7 @@ const TUT=[
  {t:'Workers gather crumbs on their own. Get 5 of them.',ok:s=>s.own.worker>=5},
  {t:'Buy your first upgrade in the Upgrades tab.',ok:s=>Object.keys(s.ups).length>=1},
  {t:'Hire a soldier ant. Soldiers add might, which you need to take over new places.',ok:s=>s.own.soldier>=1},
- {t:'Open Conquer. Probe risks fewer troops. Blitz pays more if you win. Scouting improves the odds.',ok:s=>s.tab==='conquer'},
+ {t:'Open Conquer. Probe risks fewer troops. Blitz pays more if you win. Scouts find out what each place is afraid of.',ok:s=>s.tab==='conquer'},
  {t:'When trouble shows up, tap it fast. Golden crumbs are the good kind of trouble, so tap those too. Have fun!',ok:s=>s.tutT&&now()-s.tutT>12000}];
 const inc=(k,n)=>{S.st=S.st||{};S.st[k]=(S.st[k]||0)+(n||1);};
 /* ---------- state ---------- */
@@ -818,7 +821,9 @@ function trailSpeed(){
 }
 function scout(seconds){
  if(!pop(S)||S.miles>=distance())return;
+ const knew=fearKnown();
  S.miles=Math.min(distance(),S.miles+Math.max(0,seconds)*trailSpeed());
+ if(!knew&&fearKnown()){const w=weakness();if(w)toast('Your scouts report: <b>'+esc(STAGES[S.stage+1].name)+'</b> is afraid of <b>'+esc(w.r.pl.toLowerCase())+'</b>! Bring '+fmt(w.n)+' for +15 to your odds.',false,true);}
  if(S.miles===distance())toast('<b>Trail complete!</b> The supply line is open: crumbs +50% until you take over '+esc(STAGES[S.stage+1].name)+'. Time for new orders?');
 }
 function campaignCard(){
@@ -859,16 +864,35 @@ let target=0,order=0;
 const lessons=()=>S.fails&&S.fails.i===S.stage+1?clamp(6*(Number(S.fails.n)||0),0,30):0;
 const regroup=()=>clamp((Number(S.regroup)||0)-now(),0,120000);
 const readyForWar=r=>r.might>0&&!regroup()&&S.crumbs>=Math.ceil(stCost(S.stage+1));
+/* every place is scared of one recruit. Scouting halfway reveals it, and bringing enough of them is worth 15 points.
+   The number asked for follows the price of the place, so it sits a little above what a colony usually owns there. */
+const FEARS={worker:'So many of them. So polite. It is unsettling.',soldier:'Nobody told them there would be marching.',ladybug:'They heard the spots count victims.',hopper:'You never know where they will land.',spider:'Eight legs is two legs too many.',frog:'It is not the sting. It is the buzzing.',squirrel:'They saw what happened to the curtains.',raccoon:'Those jaws open every jar in town.',pigeon:'It can fly backwards. Backwards!',goat:'It looks like it is praying for you.',cow:'Too pretty. It must be a trap.',bear:'It explodes. On purpose.',bison:'They have very nice lawns.',eagle:'The word "giant" did most of the work.',elephant:'It can carry their whole town hall.',whale:'They cannot work out how it got here.',trex:'They have seen the movie.',astro:'If ants can do that, what is next?',waterbear:'Nothing kills it. They have tried.',squid:'Ten arms. All of them waving hello.'};
+const FIRSTFEAR=['','ladybug','hopper','frog','goat','spider','pigeon','cow','bear','astro'];
+let WC={k:''};
+function weakness(){
+ const i=S.stage+1,st=STAGES[i];if(!st)return null;
+ const c=stCost(i),k=[i,S.universe,Math.round(100*Math.log(c)),S.chal].join();if(WC.k===k)return WC.v;
+ const goal=(x,j)=>Math.min(ch('small')?60:1e9,5*Math.ceil((Math.log(stCost(j)*.05/x.cost)/Math.log(1.15)-(j<4?9:3))/5));
+ let x=null;
+ /* walk up from the first place, so no two in a row are scared of the same recruit */
+ for(let j=1;j<=i;j++){
+  const list=R.filter(y=>y.st<j&&y.id!=='soldier'&&y!==x&&goal(y,j)>=10);
+  x=S.universe===1?RI[FIRSTFEAR[j]]:list[((Math.imul(S.universe,2654435761)>>>8)%97+j*3)%list.length]||RI[x===RI.ladybug?'worker':'ladybug'];
+ }
+ WC={k,v:{r:x,n:Math.max(10,goal(x,i))}};return WC.v;
+}
+const fearKnown=()=>S.miles>=distance()/2;
+const feared=()=>{const w=weakness();return !!w&&fearKnown()&&S.own[w.r.id]>=w.n;};
 function forecast(t,k){
  const a=sorties[k],r=rates(S),enemy=needMight()*(t ? .35 : 1);
  const budget=Math.ceil(stCost(S.stage+1)*(t ? .18 : 1));
  const army=R.filter(x=>x.might&&S.own[x.id]>1);
  const bonus=['spider','frog','goat','trex'].filter(id=>S.own[id]).length*3;
- const learned=lessons(),intel=Math.floor(20*clamp(S.miles/distance(),0,1));
- const odds=Math.round(clamp(35+45*Math.log2(Math.max(.001,r.might/enemy))+intel+bonus+learned-a.penalty,5,95-5*k));
+ const learned=lessons(),intel=Math.floor(10*clamp(S.miles/distance(),0,1)),fear=feared()?15:0;
+ const odds=Math.round(clamp(37+45*Math.log2(Math.max(.001,r.might/enemy))+intel+bonus+learned+fear-a.penalty,5,95-5*k));
  const shield=(S.own.ladybug ? .85 : 1)*(S.own.elephant ? .8 : 1);
  const lost=army.map(x=>[x,Math.ceil((S.own[x.id]-1)*a.risk*shield)]);
- return {t,k,odds,budget,enemy,intel,bonus,learned,lost,might:r.might,
+ return {t,k,odds,budget,enemy,intel,bonus,learned,fear,lost,might:r.might,
   prize:Math.round(budget*a.loot),fine:Math.ceil(budget*a.risk),
   title:posts[t]||STAGES[S.stage+1].name};
 }
@@ -877,7 +901,8 @@ function warTips(b){
  const pts=x=>Math.round(45*Math.log2(x)),o=[];
  if(S.plan!==2)o.push([pts(1.25),'switch orders to Guard']);
  if(!S.posts?.[2]&&b.t!==2)o.push([pts(1.15),'take the Watchtower']);
- if(b.intel<20)o.push([20-b.intel,'finish scouting']);
+ if(b.intel<10&&fearKnown())o.push([10-b.intel,'finish scouting']);
+ const w=weakness();if(w&&!b.fear)o.push([15,fearKnown()?'get '+fmt(w.n-S.own[w.r.id])+' more '+w.r.pl.toLowerCase():'scout halfway to learn their weakness']);
  const x=['spider','frog','goat','trex'].find(id=>!S.own[id]&&unlocked(RI[id]));if(x)o.push([3,'recruit a '+RI[x].name.toLowerCase()]);
  return o.sort((a,b)=>b[0]-a[0]).slice(0,3).map(x=>x[1]+' <b>+'+x[0]+'</b>').join(', ');
 }
@@ -885,12 +910,12 @@ const casualties=b=>b.lost.reduce((sum,[x,n])=>sum+n,0);
 function battlePanel(){
  return `<div class="war">
  <div class="fork">${['🚩 Main front',...posts.slice(1)].map((n,i)=>'<button data-front="'+i+'">'+n+'</button>').join('')}</div>
- <div data-forces></div>
+ <div data-forces></div><div class="fear" data-fear></div>
  <div class="fork">${sorties.map((a,i)=>'<button data-order="'+i+'">'+a.name+'<small>'+Math.round(100*a.risk)+'% stake</small></button>').join('')}</div>
  <div data-stakes></div><button class="go" data-conquer></button>
  <div class="note" data-prep></div>
  <details><summary>Army roles & defenses</summary>
- <p>Soldiers and other recruits with might fight. Each species keeps one survivor. Workers and other civilians stay home. Ladybugs reduce casualties by 15%, Hercules beetles by 20% before rounding. Spiders trap, honeybees flank, mantises ambush and T-rexes breach walls. Each of those four species adds 3 points to your odds. Finished scouting adds 20.</p>
+ <p>Soldiers and other recruits with might fight. Each species keeps one survivor. Workers and other civilians stay home. Ladybugs reduce casualties by 15%, Hercules beetles by 20% before rounding. Spiders trap, honeybees flank, mantises ambush and T-rexes breach walls. Each of those four species adds 3 points to your odds. Finished scouting adds 10. Bringing enough of the recruit a place is afraid of adds 15.</p>
  <p>Optional outposts stay yours across the campaign. A lost rival raid can capture one. Guard orders protect both. Retake a lost post to restore its bonus.</p><p>After a defeat, troops regroup for 2 minutes and your scouts learn: +6 points a time here, up to 30.</p></details></div>`;
 }
 function warUpdate(L){
@@ -902,7 +927,8 @@ function warUpdate(L){
  for(const el of L.querySelectorAll('[data-order]'))el.setAttribute('aria-pressed',+el.dataset.order===order);
  const perk=target===1?'+15% income':target===2?'+15% might':'Advance to '+b.title+' · +25% income';
  const write=(key,html)=>{const el=L.querySelector('[data-'+key+']');if(el.innerHTML!==html)el.innerHTML=html;};
- write('forces','<b>'+esc(b.title)+' · '+(owned?'Secured':b.might?b.odds+'% base chance':'Recruit soldiers')+'</b><br>Your might '+fmt(b.might)+' vs '+fmt(b.enemy)+' defense<br><small>Scouting +'+b.intel+' points · Specialists +'+b.bonus+(b.learned?' · Lessons learned +'+b.learned:'')+'</small>');
+ write('forces','<b>'+esc(b.title)+' · '+(owned?'Secured':b.might?b.odds+'% base chance':'Recruit soldiers')+'</b><br>Your might '+fmt(b.might)+' vs '+fmt(b.enemy)+' defense<br><small>Scouting +'+b.intel+' points · Specialists +'+b.bonus+(b.fear?' · Weakness +'+b.fear:'')+(b.learned?' · Lessons learned +'+b.learned:'')+'</small>');
+ const w=weakness();write('fear',owned||!w?'':!fearKnown()?'🔍 <b>Weakness unknown.</b> Scout halfway to find out what scares them.':(b.fear?'✅':'🎯')+' <b>Afraid of '+esc(w.r.pl.toLowerCase())+'.</b> “'+esc(FEARS[w.r.id])+'”<br><small>You have '+fmt(S.own[w.r.id])+' of '+fmt(w.n)+(b.fear?' · +15 to your odds':'. Reach it for +15 to your odds.')+'</small>');
  write('stakes',owned?'<strong>'+esc(perk)+' active</strong>':'<strong>Win · '+esc(perk)+'</strong><br>Spend '+fmt(b.budget)+' crumbs, bring back '+fmt(b.prize)+'.<hr><em>Defeat · lose '+fmt(b.fine)+' crumbs and '+casualties(b)+' troops</em>');
  const btn=L.querySelector('[data-conquer]');
  const wait=regroup();btn.disabled=!!owned||!b.might||S.crumbs<b.budget||wait>0;
@@ -1322,7 +1348,7 @@ function build(){
    else if(free)h+='<div class="bar">'+esc(free.n)+' could hire recruits for you.<button data-job>Give '+esc(free.n)+' a job</button></div>';}
   let shown=0;
   for(const r of R){
-   if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+' <span class="best" hidden>Best value</span></b><small>'+esc(r.d)+'</small><small data-rate></small>'+(boss(r.id)?'<small class="boss">'+esc(boss(r.id).n)+(boss(r.id).trip?' is exploring, hiring waits':S.mgrOff?' is on a break':' hires these for you')+'</small>':'')+'<span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
+   if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+' <span class="best" hidden>Best value</span></b><small>'+esc(r.d)+'</small><small data-rate></small><small class="scare" data-scare hidden></small>'+(boss(r.id)?'<small class="boss">'+esc(boss(r.id).n)+(boss(r.id).trip?' is exploring, hiring waits':S.mgrOff?' is on a break':' hires these for you')+'</small>':'')+'<span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
    else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Someone new</b><small>Take over '+esc(STAGES[r.st].name)+', or own 25 '+esc(prevOf(r).pl.toLowerCase())+', to recruit them.</small></span><span></span></div>';}
   }
  }else if(t==='upgrades'){
@@ -1347,7 +1373,7 @@ function build(){
    h+='<div data-location="'+i+'" class="stage '+cls+'"><h3>'+(i<=S.stage?'':'')+esc(st.name)+(i<S.stage?' (yours)':i===S.stage?' (you are here)':'')+'</h3><p>'+esc(st.where)+'</p><small class="cost">'+(i<=S.stage?'✓ ':'')+territory[i]+'</small>';
    if(i===S.stage+1){const hd=S.held[i]?RV(S.held[i]):null;
     if(hd)h+='<p style="color:'+hd.col+';font-weight:800">'+esc(hd.q)+"'s "+esc(hd.crew)+' got here first. Their defenses are stronger. Scouting helps.</p>';
-    h+=battlePanel()+'<div class="note" data-trail></div><div class="prog"><i data-road></i></div><details class="owned"><summary>How the trail works</summary><p class="note">Scouting is optional and adds up to 20 points to your win chance. Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
+    h+=battlePanel()+'<div class="note" data-trail></div><div class="prog"><i data-road></i></div><details class="owned"><summary>How the trail works</summary><p class="note">Scouting is optional and adds up to 10 points to your win chance. Halfway there, your scouts find out which recruit scares this place. Scouts start with your first hire and keep going while you are away. Finish the trail early to open a supply line: crumbs +50% until you take this place. Each species with 25 recruits adds 0.05 m/s (max +0.8). Each level 3 room adds 0.1 m/s (max +0.5). Lucky x3 taps add one second of travel and obstacle wins add 22. Quantum crumbs and council seats speed up future campaigns.</p></details>';
     if(pop(S)>=5){riv='<div class="sec">'+(hd?'Your rivals':'The race for '+esc(st.name))+'</div>';
      for(const r of RIVALS)riv+='<div class="rv"><div class="rvh"><span class="portrait" aria-hidden="true" style="background:'+r.col+'">'+({blaze:'🔥',sugar:'🍬'}[r.id]||'🌿')+'</span><b style="color:'+r.col+'">'+esc(r.q)+'</b> <span class="mood" data-mood="'+r.id+'"></span><small>'+esc(r.crew)+'. '+esc(r.style)+'</small></div><div class="note">Race</div><div class="prog"><i data-rp="'+r.id+'" style="background:'+r.col+'"></i></div><div class="note">Mood</div><div class="prog"><i class="mbar" data-mb="'+r.id+'"></i></div><div class="acts"><button data-dip="gift" data-r="'+r.id+'"></button><button data-dip="truce" data-r="'+r.id+'"></button><button data-dip="insult" data-r="'+r.id+'">Insult her</button><button data-dip="trade" data-r="'+r.id+'"></button><button data-dip="raid" data-r="'+r.id+'"></button><button data-spy="'+r.id+'"></button></div></div>';}
     else riv='<p class="note">Rival colonies will start racing you once you have 5 recruits.</p>';}
@@ -1441,7 +1467,7 @@ function update(){
   const rc=RI[el.dataset.buy];const n=Math.max(1,buyN(rc)),full=ch('small')&&S.own[rc.id]>=60,c=costOf(rc,n);const ok=c<=S.crumbs&&!full;
   el.style.setProperty('--saved',full?'0%':Math.min(100,100*S.crumbs/c)+'%');el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=(n>1?'x'+n+' for ':'')+fmt(c)+' crumbs'+eta(c,r);if(full)ce.textContent='Full: 60 at most in this challenge';ce.classList.toggle('no',!ok);
   el.querySelector('[data-own]').textContent=S.own[rc.id];
-  el.querySelector('[data-rate]').textContent=fmt(r.per[rc.id].c*r.g)+' crumbs a second each'+(rc.might?', '+fmt(r.per[rc.id].m*r.mg)+' might':'');el.querySelector('.best').hidden=rc.id!==best;
+  el.querySelector('[data-rate]').textContent=fmt(r.per[rc.id].c*r.g)+' crumbs a second each'+(rc.might?', '+fmt(r.per[rc.id].m*r.mg)+' might':'');el.querySelector('.best').hidden=rc.id!==best;{const w=fearKnown()&&weakness(),sc=el.querySelector('[data-scare]'),on=!!w&&w.r===rc;sc.hidden=!on;if(on){const tx='🎯 Scares '+STAGES[S.stage+1].name+' · '+fmt(S.own[rc.id])+' of '+fmt(w.n)+(S.own[rc.id]>=w.n?' ✓':'');if(sc.textContent!==tx)sc.textContent=tx;}}
  }
  for(const el of L.querySelectorAll('[data-up]')){const u=UP[el.dataset.up];const ok=S.crumbs>=ucost(u);el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=fmt(ucost(u))+' crumbs'+eta(ucost(u),r);ce.classList.toggle('no',!ok);}
  const dp=L.querySelector('[data-dp]');if(dp&&S.daily){const dc=DAILY.find(x=>x.id===S.daily.id);const pr=Math.min(dc.n,dc.src(S)-S.daily.base);dp.style.width=clamp(pr/dc.n*100,0,100)+'%';L.querySelector('[data-dt]').textContent=fmt(Math.max(0,pr))+' of '+fmt(dc.n);}
