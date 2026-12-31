@@ -189,11 +189,10 @@ function launchPage() {
           (x.trust ? line(x.trust < 0 ? `Your party’s senators and governors need ${-x.trust} less trust to endorse you in the primaries` : `Rivals reach your party’s officials first, so they need ${x.trust} more trust to endorse you in the primaries`, x.trust < 0 ? "good" : "bad") : ""));
     })
     .join("");
-  $("main").innerHTML = `<section class=insider><div class=hero><div class=label>${g.year - 1} · ${g.partyLabel} primary</div><h1>Launch day</h1></div>
- <article class=pad><p>You get one first impression. Choose the setting, the state and the moment.</p>
-</article>
+  $("main").innerHTML = `<section class="insider launchDay"><div class=hero><div class=label>${g.year - 1} · ${g.partyLabel} primary</div><h1>Launch day</h1></div>
+ <article class=pad><p>You get one first impression. Choose the setting, the state and the moment.</p></article>
  <div class=insiderBar><div aria-live=polite><small>Your launch</small><b class=launchPick>${launchSites[day.site].name}, ${c.name}, ${s.code} · ${launchDate(day.timing)}</b></div><button class=gold onclick="announceNow()">Announce your run →</button></div>${runupOpen() ? `<p>${button("← Not yet", "cancelRunupLaunch()")}</p>` : ""}
- <article class=pad><h2>Setting</h2><p>Voter effects last through the primaries. A big moment adds ${launchRules.big} momentum and a flop costs ${-launchRules.flat}. Charisma improves your odds.</p><div class=launchCards>${siteCards}</div></article>
- <article class=pad><h2>State</h2><p>+${launchRules.state * 100} points in the state and ${launchRules.county * 100} more in the county you visit. Launching away from home costs you ${-launchRules.skipHome * 100} point in ${states[g.origin].name}.</p><div class="launchCards places">${placeCards}</div></article>
- <article class=pad><h2>Timing</h2><div class=launchCards>${timeCards}</div></article></section>`;
+ <div class=launchGrid><article class=pad><h2>Setting</h2><p>Voter effects last through the primaries. A big moment adds ${launchRules.big} momentum and a flop costs ${-launchRules.flat}. Charisma improves your odds.</p><div class=launchCards>${siteCards}</div></article>
+ <div><article class=pad><h2>State</h2><p>+${launchRules.state * 100} points in the state and ${launchRules.county * 100} more in the county you visit. Launching away from home costs you ${-launchRules.skipHome * 100} point in ${states[g.origin].name}.</p><div class="launchCards places">${placeCards}</div></article>
+ <article class=pad><h2>Timing</h2><div class=launchCards>${timeCards}</div></article></div></div></section>`;
 }

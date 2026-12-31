@@ -264,7 +264,7 @@ function allyPage(){
  const achieved=[false,a.post===0,a.post>0,!a.late&&!!a.list&&a.next==null,a.fame>=5,a.offer===14||a.log.some(x=>x.includes("platform priority")),a.won][g.goal||0];
  $("main").innerHTML=`<div class=hero><div class=label>${g.year} · ${g.partyLabel} · Ally of ${p.name}</div><h1>${title}</h1></div>
  <article class="pad allyPage"><div class=row>${playerPortrait()}<div><h2>${g.name}</h2><b>${ambitions[g.goal||0]}${achieved?" ✓":""}</b><p>Rapport ${p.relation} · Influence ${a.impact} · Visibility ${a.fame}</p></div></div>
- <p class=allyLink>${a.log[0]}</p>${body}
- <hr><h3>Political record</h3>${a.log.slice(1).map(x=>"<p>"+x+"</p>").join("")}
- ${button("Saves & honors","savesDesk()")}${button("History","historyBook()")}${button("Main menu","mainMenu()")}</article>`;
+ <div class=allyCols><div><p class=allyLink>${a.log[0]}</p>${body}</div>
+ <div><h3>Political record</h3>${a.log.slice(1).map(x=>"<p>"+x+"</p>").join("")}
+ ${button("Saves & honors","savesDesk()")}${button("History","historyBook()")}${button("Main menu","mainMenu()")}</div></div></article>`;
 }

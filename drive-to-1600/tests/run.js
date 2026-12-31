@@ -3004,6 +3004,25 @@ test("The Oval Office shows the cabinet and Congress, and its screens are White 
   for (const [label, html] of tabs) assert.ok(html.includes("White House") && html.includes(`aria-current="page"`), label);
 });
 
+test("The run-up year, launch day and party rules keep their panels inside the desktop columns", () => {
+  const c = loadGame();
+  const page = () => c.eval('document.querySelector("main").innerHTML');
+  const balanced = (html) => assert.equal((html.match(/<div[ >]/g) || []).length, (html.match(/<\/div>/g) || []).length);
+  c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, launchPlan: { resume: 0, place: 15, county: 0, timing: 1, money: [1, 1, 0, 1, 0], savings: 170 } }); if (midtermOpen()) { playMidterm(true); finishMidterm(); } if (insiderOpen()) render()`);
+  if (c.eval("insiderOpen()")) {
+    assert.match(page(), /class=voteCols/);
+    balanced(page());
+    c.eval("holdVotes()");
+  }
+  c.eval("if (!g.runup) beginRunup(); render()");
+  const year = page();
+  assert.ok(year.indexOf("Build your campaign") < year.indexOf("runupSide") && year.indexOf("runupSide") < year.indexOf("The field"));
+  balanced(year);
+  c.eval("g.runup.event = null; launchRunup(); render()");
+  assert.match(page(), /class=launchGrid/);
+  balanced(page());
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {
