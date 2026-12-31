@@ -274,7 +274,7 @@ aside{display:flex;flex-direction:column;gap:12px}
  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
  .stats .ap i{width:15px;height:15px}
 }
- 
+
 .boardtools{display:flex;align-items:center;gap:6px;margin:0 0 8px;flex-wrap:wrap}
 .boardtools button,.boardtools select{font-weight:600;font-size:14px;font-family:inherit;color:inherit;background:#19444b;border:1px solid #527278;border-radius:7px;padding:7px 11px;min-height:40px}
 .boardtools select{margin-right:auto;font-size:15px}
@@ -333,10 +333,20 @@ const TYCOONS=[
  {id:"morgan",name:"J. Pierpont Morgan",ini:"JM",ind:"bank",perk:"Rescues in a panic win one extra share. Banks earn 25% more."},
  {id:"cooke",name:"Jay Cooke",ini:"JC",ind:"bank",perk:"Charges 16% interest instead of 12%, but the Panic of 1873 hits you twice as hard."}];
 const COLORS=["#e0b13a","#e0604f","#5b9bea","#b67be0"];
+// Coordinates use the eastern 18 columns so old maps keep their place names.
+const ONTARIO={
+ "2,8":"Bruce County","2,9":"Grey County","2,10":"Simcoe County","2,11":"Victoria County",
+ "3,8":"Waterloo County","3,9":"Toronto","4,7":"Lambton County","4,8":"London",
+ "4,9":"Niagara Peninsula","5,7":"Essex County"
+};
+const ON_CITIES={Toronto:3,London:1};
+const tileKey=i=>Math.floor(i/COLS)+","+(i%COLS-COLS+18);
+const isCanadian=i=>S.cells[i].st==="ON";
+const DUTY=.10;
 const CITIES=[["New York",-74.0,40.7,5],["Philadelphia",-75.2,40.0,4],["Chicago",-87.6,41.9,4],["Boston",-71.1,42.4,3],["Pittsburgh",-80.0,40.4,3],["Baltimore",-76.6,39.3,3],["Cincinnati",-84.5,39.1,3],["Cleveland",-81.7,41.5,2],["Detroit",-83.0,42.3,2],["Buffalo",-78.9,42.9,2],["Milwaukee",-87.9,43.0,2],["Albany",-73.8,42.7,2],["Indianapolis",-86.2,39.8,1],["Columbus",-83.0,40.0,1],["Toledo",-83.6,41.7,1],["St. Louis",-90.2,38.6,3]];
 const BOOM=["Iron Falls","Coalport","Prairie Crossing","Derrick City","Halsey Junction","Millbrook","Ashby","New Hollis","Kettle Run","Stockton Mills","Garnet","Port Lyle"];
 const PAPERS=["The Evening Clarion","The Daily Sentinel","The Morning Herald-Star","The Union Courier","The Lakeshore Gazette","The Commercial Bulletin","The Weekly Tribune-Post","The Penny Inquirer"];
-const STATE_W={coal:{PA:3,WV:3,OH:2,IL:2,IN:1.5,KY:2},iron:{MI:3,WI:2,NY:2,PA:1,NJ:1,VT:.5},oil:{PA:3,OH:2,WV:2,IN:1,NY:1,KY:.5},cattle:{IL:3,IN:2,WI:2,OH:2,MI:1,NY:.5,KY:1}};
+const STATE_W={coal:{PA:3,WV:3,OH:2,IL:2,IN:1.5,KY:2},iron:{ON:1,MI:3,WI:2,NY:2,PA:1,NJ:1,VT:.5},oil:{ON:2,PA:3,OH:2,WV:2,IN:1,NY:1,KY:.5},cattle:{ON:2,IL:3,IN:2,WI:2,OH:2,MI:1,NY:.5,KY:1}};
 const COSTS={survey:20,works:150,depot:100,lobby:80,bribe:100,paper:120,story:30,phil:100,uni:300,war:40,loan:200};
 
 // ================= rng & helpers =================
@@ -377,17 +387,20 @@ function newGame(picks,seed){
  rand=rng(seed);COLS=28;
  const cells=[];
  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
-  const m=MASK[r][c],lon=lonOf(r,c),lat=latOf(r),st=stateOf(lon,lat);
+  const ont=ONTARIO[tileKey(idx(r,c))],m=ont?"L":MASK[r][c],lon=lonOf(r,c),lat=latOf(r),st=ont?"ON":stateOf(lon,lat);
   const cell={i:idx(r,c),kind:m==="L"?"land":m==="W"?"water":"off",st,ter:"plains",res:null,amt:0,claim:null,track:null,city:-1,sm:0};
+  const stateFix={"5,2":"IL","5,5":"OH","9,0":"MO","9,4":"KY","9,5":"KY"};
+  cell.st=stateFix[tileKey(cell.i)]||st;
   if(cell.kind==="land"){const hilly=["PA","WV","NY","VT","NH","KY","MA","CT","ME"].includes(st),woody=["ME","NH","VT"].includes(st)||(["MI","WI"].includes(st)&&lat>44);const x=rand();cell.ter=woody?(x<.6?"forest":x<.8?"hills":"plains"):hilly?(x<.55?"hills":x<.8?"forest":"plains"):(x<.78?"plains":x<.9?"forest":"hills")}
   cells.push(cell)}
  terrainSetup(cells);
  const land=cells.filter(c=>c.kind==="land");
  const cities=[];
  const place=(name,i,size,boom)=>{cells[i].city=cities.length;cities.push({name,i,size,boom:!!boom,works:[]})};
- for(const[n,lon,lat,sz]of CITIES){let best=null,bd=1e9;for(const c of land){if(c.city>=0)continue;const r=Math.floor(c.i/COLS),cc=c.i%COLS;const d=(lonOf(r,cc)-lon)**2+((latOf(r)-lat)*1.3)**2;if(d<bd){bd=d;best=c}}place(n,best.i,clamp(sz+(rand()<.3?1:0)-(rand()<.3?1:0),1,5))}
+ for(const[n,lon,lat,sz]of CITIES){let best=null,bd=1e9;for(const c of land){if(c.city>=0||c.st==="ON")continue;const r=Math.floor(c.i/COLS),cc=c.i%COLS;const d=(lonOf(r,cc)-lon)**2+((latOf(r)-lat)*1.3)**2;if(d<bd){bd=d;best=c}}place(n,best.i,clamp(sz+(rand()<.3?1:0)-(rand()<.3?1:0),1,5))}
+ for(const c of land){const name=ONTARIO[tileKey(c.i)];if(ON_CITIES[name])place(name,c.i,ON_CITIES[name])}
  const booms=[...BOOM].sort(()=>rand()-.5);let nb=0,tries=0;
- while(nb<3&&tries<400){tries++;const c=pick(land);if(c.city>=0)continue;if(cities.some(ct=>dist(ct.i,c.i)<3))continue;place(booms[nb],c.i,1,true);nb++}
+ while(nb<3&&tries<400){tries++;const c=pick(land);if(c.city>=0)continue;if(c.st==="ON"||cities.some(ct=>dist(ct.i,c.i)<3))continue;place(booms[nb],c.i,1,true);nb++}
  for(const c of land){if(c.city>=0)continue;const hill=c.ter==="hills"?1.4:c.ter==="mountain"?1.8:1;if(rand()>.5)continue;let tot=0;const w={};for(const k in STATE_W){w[k]=(STATE_W[k][c.st]||.15)*((k==="coal"||k==="iron")?hill:1);tot+=w[k]}let x=rand()*tot;for(const k in w){x-=w[k];if(x<=0){c.res=k;break}}if(!c.res)c.res="coal";c.amt=1+Math.floor(rand()*3)}
  const future=frontierSetup(cells);
  const tys=lineup(picks);
@@ -427,7 +440,7 @@ const trackCount=o=>S.cells.filter(c=>c.track===o).length;
 const claimCount=o=>S.cells.filter(c=>c.claim===o).length;
 function route(start,owner,targetFn){
  const dq=[start],cost=new Map([[start,0]]),prev=new Map([[start,-1]]);
- while(dq.length){const x=dq.shift();const cx=S.cells[x];if(x!==start&&cx.city>=0&&targetFn(cx.city)){const riv={};let y=x;while(y!==-1){const t=S.cells[y].track;if(t!=null&&t!==owner)riv[t]=(riv[t]||0)+1;y=prev.get(y)}return{to:cx.city,riv}}
+ while(dq.length){dq.sort((a,b)=>cost.get(a)-cost.get(b)||Number(isCanadian(a)!==isCanadian(start))-Number(isCanadian(b)!==isCanadian(start)));const x=dq.shift();const cx=S.cells[x];if(x!==start&&cx.city>=0&&targetFn(cx.city)){const riv={};let y=x;while(y!==-1){const t=S.cells[y].track;if(t!=null&&t!==owner)riv[t]=(riv[t]||0)+1;y=prev.get(y)}return{to:cx.city,riv,foreign:isCanadian(start)!==isCanadian(x)}}
   for(const n of hops(x)){const c=S.cells[n];if(c.kind!=="land")continue;if(c.track==null&&c.city<0)continue;const w=(c.track!=null&&c.track!==owner)?1:0;const nc=cost.get(x)+w;if(!cost.has(n)||nc<cost.get(n)){cost.set(n,nc);prev.set(n,x);w?dq.push(n):dq.unshift(n)}}}
  return null}
 function railNet(o){
@@ -459,7 +472,7 @@ function heat(p,n){p.heat=clamp(p.heat+Math.round(n*(p.papers.length?.5:1)),0,10
 // ================= production =================
 function produce(){
  const tolls=S.flags.ica?.12:.25;
- const res=S.players.map(()=>({rev:0,toll:0,raw:0,bank:0,int:0,div:0,outBy:{}}));
+ const res=S.players.map(()=>({rev:0,toll:0,raw:0,customs:0,bank:0,int:0,div:0,outBy:{}}));
  const Q={oil:0,steel:0,meat:0};
  for(const ct of S.cities)for(const w of ct.works)if(w.o==="ind"&&PROD.includes(w.t))Q[w.t]+=w.war!=null?0:2;
  const plans=[];
@@ -473,10 +486,11 @@ function produce(){
    for(const c of S.cells){if(c.claim!==p.id||used.has(c.i)||!IND[X].needs.includes(c.res))continue;const r=route(c.i,p.id,ci=>cs.has(ci));if(r){used.add(c.i);(parts[c.res]=parts[c.res]||[]).push({u:claimUnits(p,c),r})}}
    let sup;if(X==="steel"){const iron=(parts.iron||[]).reduce((a,b)=>a+b.u,0),coal=(parts.coal||[]).reduce((a,b)=>a+b.u,0);sup=Math.min(iron,coal)*2}else sup=(parts[IND[X].needs[0]]||[]).reduce((a,b)=>a+b.u,0);
    const out=Math.min(sup,cap);Q[X]+=out;plans.push({p,X,out,parts})}
-  for(const c of S.cells){if(c.claim!==p.id||used.has(c.i))continue;const rr=route(c.i,p.id,()=>true);if(!rr)continue;let v=claimUnits(p,c)*10;const ks=Object.keys(rr.riv);if(ks.length){const t=v*tolls;v-=t;if(ks[0]!=="ind")res[+ks[0]].toll+=t}res[p.id].raw+=v}}
+  for(const c of S.cells){if(c.claim!==p.id||used.has(c.i))continue;const rr=route(c.i,p.id,()=>true);if(!rr)continue;let v=claimUnits(p,c)*10;if(rr.foreign)res[p.id].customs+=v*DUTY;const ks=Object.keys(rr.riv);if(ks.length){const t=v*tolls;v-=t;if(ks[0]!=="ind")res[+ks[0]].toll+=t}res[p.id].raw+=v}}
  for(const{p,X,out,parts}of plans){const r=res[p.id];const share=Q[X]?out/Q[X]:0;
   const pr=IND[X].base*clamp(demand(X)/Math.max(Q[X],1),.6,1.8)*(1+.6*share*share);let rev=out*pr;
   const all=Object.values(parts).flat();const tot=all.reduce((a,b)=>a+b.u,0)||1;
+  for(const pt of all)if(pt.r.foreign)r.customs+=rev*pt.u/tot*DUTY;
   for(const pt of all){const ks=Object.keys(pt.r.riv);if(!ks.length)continue;const ow=ks.sort((a,b)=>pt.r.riv[b]-pt.r.riv[a])[0];const t=rev*(pt.u/tot)*tolls;rev-=t;if(ow!=="ind")res[+ow].toll+=t}
   r.rev+=rev;r.outBy[X]=(r.outBy[X]||0)+out}
  for(const p of alive()){const r=res[p.id];
@@ -489,9 +503,9 @@ function produce(){
   let gross=(r.rev+r.toll+r.raw+r.bank)*patMult(p);
   if(S.flags.panic===S.turn)gross*=p.ty==="gould"?1.2:(p.ty==="cooke"&&S.year===1872)?.4:.7;
   const upkeep=ownerWorks(p.id).reduce((a,x)=>a+wageOf(x.w).up,0)+trackCount(p.id);{const wr=ownerWorks(p.id).reduce((a,x)=>a+wageOf(x.w).rep,0);if(wr)p.rep=clamp(Math.round(p.rep+clamp(wr,-6,4)),0,100)}
-  p.cash+=Math.round(gross-upkeep);
+  const customs=Math.round(r.customs);p.cash+=Math.round(gross-upkeep)-customs;
   const st=S.stock[p.id];let paid=0;for(const h in st.h){const hid=+h;if(hid===p.id||!S.players[hid].alive)continue;const d=Math.round(gross*.2*st.h[h]/SHARES);if(d>0){S.players[hid].cash+=d;res[hid].div+=d;paid+=d}}p.cash-=paid;
-  p.last={gross:Math.round(gross),upkeep,int:r.int,divPaid:paid,divIn:0}}
+  p.last={customs,gross:Math.round(gross)-customs,upkeep,int:r.int,divPaid:paid,divIn:0}}
  for(const p of alive())p.last.divIn=res[p.id].div;
  for(const ct of S.cities)for(const w of ct.works){if(w.war!=null)w.weak=S.turn+1;w.war=null;w.strike=false}
  return res}
@@ -500,16 +514,16 @@ function produce(){
 function canAct(p,cost){return (p.ai||S.ap>0)&&p.cash>=cost}
 function spend(p,cost){p.cash-=cost;if(!p.ai)S.ap--}
 const A={
- survey(p,i){const c=S.cells[i];if(c.kind!=="land"||vis(c,p.id))return false;if(!canAct(p,COSTS.survey))return false;spend(p,COSTS.survey);reveal(i,p.id);const found=[i,...nbrs(i)].map(n=>S.cells[n]).filter(x=>x.res&&x.city<0);if(!p.ai)log(found.length?`Surveyors report ${found.map(x=>RES[x.res].name.toLowerCase()).join(", ")} near ${nearCity(i)}.`:`Surveyors found nothing near ${nearCity(i)}.`);return true},
- claim(p,i){const c=S.cells[i];if(!c.res||c.claim!=null||c.city>=0)return false;if(!p.ai&&!vis(c,p.id))return false;const k=claimCost(i);if(!canAct(p,k))return false;spend(p,k);c.claim=p.id;log(`${p.name} stakes ${/^[aeiou]/i.test(RES[c.res].name)?"an":"a"} ${RES[c.res].name.toLowerCase()} claim near ${nearCity(i)}.`);return true},
+ survey(p,i){const c=S.cells[i];if(c.kind!=="land"||vis(c,p.id))return false;if(!canAct(p,COSTS.survey))return false;spend(p,COSTS.survey);reveal(i,p.id);const found=[i,...nbrs(i)].map(n=>S.cells[n]).filter(x=>x.res&&x.city<0);if(!p.ai)log(found.length?`Surveyors report ${found.map(x=>RES[x.res].name.toLowerCase()).join(", ")} at ${placeName(i)}.`:`Surveyors found nothing at ${placeName(i)}.`);return true},
+ claim(p,i){const c=S.cells[i];if(!c.res||c.claim!=null||c.city>=0)return false;if(!p.ai&&!vis(c,p.id))return false;const k=claimCost(i);if(!canAct(p,k))return false;spend(p,k);c.claim=p.id;log(`${p.name} stakes ${/^[aeiou]/i.test(RES[c.res].name)?"an":"a"} ${RES[c.res].name.toLowerCase()} claim at ${placeName(i)}.`);return true},
  build(p,ci){const ct=S.cities[ci];if(ct.works.length>=ct.size||barred(p,ci))return false;
   if(p.ind==="rail"){if(ct.works.some(w=>w.o===p.id))return false;if(!railNet(p.id).some(g=>g.includes(ci)))return false;if(!canAct(p,COSTS.depot))return false;spend(p,COSTS.depot)}
   else{if(p.ind==="bank"&&ct.works.some(w=>w.o===p.id&&w.t==="bank"))return false;if(!canAct(p,COSTS.works))return false;spend(p,COSTS.works)}
   ct.works.push(mkWorks(p.id,p.ind));log(`${p.name} opens a ${IND[p.ind].works.toLowerCase()} in ${ct.name}.`);return true},
  track(p,i){const c=S.cells[i];if(c.kind!=="land"||c.track!=null||c.city>=0)return false;if(!trackOk(p,i))return false;const k=p.free>0?0:trackCost(p,i);if(p.cash<k)return false;p.cash-=k;if(p.free>0)p.free--;c.track=p.id;return true},
- buyClaim(p,i){const c=S.cells[i];if(c.claim==null||c.claim===p.id||truce(p.id,c.claim))return false;const k=buyCost(p,{kind:"claim",i});if(!canAct(p,k))return false;const from=c.claim;spend(p,k);payTo(from,k);c.claim=p.id;if(from!=="ind"){p.rep-=4;heat(p,8)}crossed(p,from,"buyout");log(`${p.name} buys out ${ownerName(from)}'s ${RES[c.res].name.toLowerCase()} claim near ${nearCity(i)}.`);return true},
+ buyClaim(p,i){const c=S.cells[i];if(c.claim==null||c.claim===p.id||truce(p.id,c.claim))return false;const k=buyCost(p,{kind:"claim",i});if(!canAct(p,k))return false;const from=c.claim;spend(p,k);payTo(from,k);c.claim=p.id;if(from!=="ind"){p.rep-=4;heat(p,8)}crossed(p,from,"buyout");log(`${p.name} buys out ${ownerName(from)}'s ${RES[c.res].name.toLowerCase()} claim at ${placeName(i)}.`);return true},
  buyWorks(p,ci,wi){const ct=S.cities[ci],w=ct.works[wi];if(!w||w.o===p.id||w.t!==p.ind||truce(p.id,w.o)||barred(p,ci))return false;const k=buyCost(p,{kind:"works",ci,wi});if(!canAct(p,k))return false;const from=w.o;spend(p,k);payTo(from,k);w.o=p.id;w.weak=-1;if(from!=="ind"){p.rep-=6;heat(p,10)}crossed(p,from,"buyout");log(`${p.name} absorbs ${ownerName(from)}'s ${IND[w.t].works.toLowerCase()} in ${ct.name}.`);return true},
- buyLine(p,i){const c=S.cells[i];if(c.track==null||c.track===p.id||truce(p.id,c.track))return false;const from=c.track;const line=lineOf(i);const k=buyCost(p,{kind:"line",i});if(!canAct(p,k))return false;spend(p,k);payTo(from,k);line.forEach(n=>S.cells[n].track=p.id);if(from!=="ind"){p.rep-=5;heat(p,8)}crossed(p,from,"line");log(`${p.name} takes over ${line.length} hexes of ${ownerName(from)} track near ${nearCity(i)}.`);return true},
+ buyLine(p,i){const c=S.cells[i];if(c.track==null||c.track===p.id||truce(p.id,c.track))return false;const from=c.track;const line=lineOf(i);const k=buyCost(p,{kind:"line",i});if(!canAct(p,k))return false;spend(p,k);payTo(from,k);line.forEach(n=>S.cells[n].track=p.id);if(from!=="ind"){p.rep-=5;heat(p,8)}crossed(p,from,"line");log(`${p.name} takes over ${line.length} hexes of ${ownerName(from)} track at ${placeName(i)}.`);return true},
  war(p,ci){const ct=S.cities[ci];if(barred(p,ci)||!ct.works.some(w=>w.o===p.id&&w.t===p.ind))return false;const tg=ct.works.filter(w=>w.o!==p.id&&w.t===p.ind&&w.war==null&&!truce(p.id,w.o));if(!tg.length)return false;const k=p.ty==="rock"?COSTS.war/2:COSTS.war;if(!canAct(p,k))return false;spend(p,k);tg.forEach(w=>{w.war=p.id;crossed(p,w.o,"war")});p.rep-=3;heat(p,8);log(`${p.name} slashes prices in ${ct.name}. Competitors there sell at a loss this year.`,"Price war");return true},
  lobby(p){if(!canAct(p,COSTS.lobby))return false;spend(p,COSTS.lobby);p.inf++;if(!p.ai)log(`${p.name} dines with senators in Washington. Influence is now ${p.inf}.`);return true},
  bribe(p){if(!canAct(p,COSTS.bribe))return false;spend(p,COSTS.bribe);p.inf+=2;heat(p,15);if(!p.ai)log(`An envelope changes hands in a Senate cloakroom. ${p.name}'s influence is now ${p.inf}.`);return true},
@@ -549,7 +563,21 @@ function buyCost(p,t){let base;
  return Math.round(base*buyMult(p))}
 function payTo(o,k){if(o!=="ind"&&o!=null)S.players[o].cash+=Math.round(k*.8)}
 function ownerName(o){return o==="ind"?"an independent":S.players[o].name}
-function nearCity(i){let b=null,bd=99;for(const ct of S.cities){const d=dist(ct.i,i);if(d<bd){bd=d;b=ct}}return b?b.name:"the frontier"}
+const LOCAL_NAMES={
+ "7,4":"Whitewater Valley","7,5":"Miami Valley","7,6":"Scioto Valley",
+ "8,4":"Dearborn County","8,6":"Clermont County","9,4":"Boone County","9,5":"Campbell County",
+ "6,5":"Mad River Valley","6,6":"Union County","8,7":"Shawnee Hills"
+};
+function placeName(i){
+ const c=S.cells[i],key=tileKey(i);
+ if(c.city>=0)return S.cities[c.city].name;
+ if(c.st==="ON")return ONTARIO[key];
+ if(LOCAL_NAMES[key])return LOCAL_NAMES[key];
+ const roots="Ash Briar Cedar Dover Elm Flint Glen Hazel Ivy Juniper Kings Laurel Maple North Oak Pine Queens Red Silver Thorn Union Vale West York".split(" ");
+ const ends="Crossing Grove Ridge Run Mills Junction Hollow Creek Bend Ford Springs Prairie".split(" ");
+ const n=((Math.floor(i/COLS)*28+i%COLS+28-COLS)*101+13)%288;
+ return roots[n%24]+" "+ends[Math.floor(n/24)];
+}
 
 // ================= events =================
 function callLoans(){for(const p of alive()){if(p.debt<=0)continue;const ln=p.lender;const due=Math.round(p.debt/2);const pay=Math.max(0,Math.min(due,p.cash));p.cash-=pay;p.debt-=pay;if(ln!=null)S.players[ln].cash+=pay;let short=due-pay;let lost=0;while(short>0&&holds(p.id,p.id)>0){S.stock[p.id].h[p.id]--;if(ln!=null&&S.players[ln].alive)S.stock[p.id].h[ln]=holds(ln,p.id)+1;else S.stock[p.id].pool++;short-=60;p.debt-=60;lost++}p.debt=Math.max(0,p.debt);if(!p.debt)p.lender=null;const who=ln!=null?S.players[ln].name:"Wall Street";log(lost?`${who} calls in ${p.name}'s loans. Short of cash, ${p.name} hands over ${lost} shares.`:`${who} calls in half of ${p.name}'s loans. ${money(pay)} is paid.`,"Credit");if(lost)shareAlarm(p)}}
@@ -566,10 +594,10 @@ const FIXED={
  1892:[{h:"Homestead and the Panic of 1893",t:"A bloody strike at a steel works shocks the nation, then railroads go bankrupt. Earnings fall 30%, banks call in half of every loan, and shares and buyouts cost half for two turns.",f(){S.flags.panic=S.turn;S.panicUntil=S.turn+1;S.flags.steelStrike=S.turn;callLoans()}}],
  1896:[{h:"The election of 1896",t:"Business money floods the campaign. Every point of influence pays out $40k.",f(){alive().forEach(p=>p.cash+=p.inf*40)}}]};
 const RANDOM=[
- {h:"Gusher!",f(){const c=S.cells.filter(c=>c.kind==="land"&&!c.res&&c.city<0&&["PA","OH","WV","NY","IN"].includes(c.st));if(!c.length)return"";const x=pick(c);x.res="oil";x.amt=3;reveal(x.i,-1);return`A wildcatter strikes oil near ${nearCity(x.i)}. The field is open to whoever claims it first.`}},
+ {h:"Gusher!",f(){const c=S.cells.filter(c=>c.kind==="land"&&!c.res&&c.city<0&&["PA","OH","WV","NY","IN"].includes(c.st));if(!c.length)return"";const x=pick(c);x.res="oil";x.amt=3;reveal(x.i,-1);return`A wildcatter strikes oil at ${placeName(x.i)}. The field is open to whoever claims it first.`}},
  {h:"Boom town",f(){const c=pick(S.cities.filter(c=>c.size<5));if(!c)return"";c.size++;return`Settlers pour into ${c.name}. It grows to size ${c.size}, with room for another works.`}},
  {h:"Immigrant ships arrive",f(){const big=[...S.cities].sort((a,b)=>b.size-a.size).slice(0,2);big.forEach(c=>c.size=Math.min(5,c.size+1));return`New arrivals swell ${big.map(c=>c.name).join(" and ")}. Demand rises everywhere.`}},
- {h:"Mine disaster",f(){const c=S.cells.filter(c=>c.res==="coal"&&c.claim!=null&&c.claim!=="ind"&&S.players[c.claim].alive);if(!c.length)return"A shaft collapses at an independent mine. No tycoon is blamed.";const x=pick(c);x.amt=Math.max(1,x.amt-1);const p=S.players[x.claim];p.rep-=5;heat(p,15);return`A shaft collapses at ${p.name}'s coal claim near ${nearCity(x.i)}. Output falls and the papers are furious.`}},
+ {h:"Mine disaster",f(){const c=S.cells.filter(c=>c.res==="coal"&&c.claim!=null&&c.claim!=="ind"&&S.players[c.claim].alive);if(!c.length)return"A shaft collapses at an independent mine. No tycoon is blamed.";const x=pick(c);x.amt=Math.max(1,x.amt-1);const p=S.players[x.claim];p.rep-=5;heat(p,15);return`A shaft collapses at ${p.name}'s coal claim at ${placeName(x.i)}. Output falls and the papers are furious.`}},
  {h:"Drought on the prairie",f(){S.flags.drought=S.turn;return"Pastures dry up. Cattle claims ship half as many head this year."}},
  {h:"Bumper year",f(){S.flags.bumper=S.turn;return"Rain comes on time. Every cattle claim ships an extra head."}},
  {h:"Congress grants land",f(){alive().filter(p=>p.rails).forEach(p=>p.free+=4);return"Every railroad gets 4 free hexes of track to lay."}},
@@ -625,7 +653,7 @@ function finishTurn(){
  for(const ind in Qs){const ratio=demand(ind)/Math.max(Qs[ind],1);if(ratio>1.1&&rand()<Math.min(.85,ratio/3)){const open=S.cities.filter(c=>c.works.length<c.size);if(open.length){const ct=pick(open);ct.works.push(mkWorks("ind",ind));log(`High ${IND[ind].name.toLowerCase()} prices draw a new independent ${IND[ind].works.toLowerCase()} to ${ct.name}.`,"Competition")}}}
  if(alive().some(p=>p.ind==="bank"&&p.share>.45)&&rand()<.5){const open=S.cities.filter(c=>c.works.length<c.size);if(open.length){const ct=pick(open);ct.works.push(mkWorks("ind","bank"));log(`Local merchants open an independent bank in ${ct.name}.`,"Competition")}}
  if(alive().some(p=>p.ind==="rail"&&p.share>.45)&&rand()<.6){for(let t=0;t<60;t++){const x=pick(S.cities),y=pick(S.cities);if(x===y)continue;const d=dist(x.i,y.i);if(d<2||d>4)continue;const pa=pathLand(x.i,y.i,"ind");if(!pa||!pa.length||pa.some(i=>S.cells[i].track!=null))continue;pa.forEach(i=>S.cells[i].track="ind");log(`Local investors build an independent line between ${x.name} and ${y.name}.`,"Competition");break}}
- for(const h of S.humans){const p=S.players[h];if(p.alive&&p.last)log(`${p.name}: earned ${money(p.last.gross)}, upkeep ${money(p.last.upkeep)}${p.last.int?`, interest ${money(-p.last.int)}`:""}${p.last.divIn?`, dividends in ${money(p.last.divIn)}`:""}. ${IND[p.ind].name} share ${Math.round(p.share*100)}%.`,"Ledger")}
+ for(const h of S.humans){const p=S.players[h];if(p.alive&&p.last)log(`${p.name}: earned ${money(p.last.gross)}${p.last.customs?" after "+money(p.last.customs)+" customs":""}, upkeep ${money(p.last.upkeep)}${p.last.int?`, interest ${money(-p.last.int)}`:""}${p.last.divIn?`, dividends in ${money(p.last.divIn)}`:""}. ${IND[p.ind].name} share ${Math.round(p.share*100)}%.`,"Ledger")}
  S.history.push(S.players.map(p=>netWorth(p)));
  for(const p of alive())if(p.cash<-150){p.cash+=200;p.debt+=260;p.rep-=5;log(`${p.name} is forced into an emergency loan at ruinous rates.`,"Credit")}
  if(S.flags.trusts){for(const p of alive()){const was=p.streak||0;p.streak=(p.share>=.7&&p.out>0)?was+1:0;if(p.streak===1)log(`${p.name} controls ${Math.round(p.share*100)}% of ${IND[p.ind].name.toLowerCase()}. Hold it one more turn to form a trust.`,"Trust watch")}const w=alive().filter(p=>p.streak>=2).sort((a,b)=>b.share-a.share)[0];if(w){S.over={kind:"trust",who:w.id};return"over"}}
@@ -716,7 +744,7 @@ const NEWCARDS=[
  {h:"Price fixing exposed",ic:"⚠",f(){const l=alive().filter(p=>p.share>.45);if(!l.length)return"";l.forEach(p=>heat(p,15));return`Reporters find secret price agreements. ${l.map(p=>short(p)).join(" and ")} take the heat.`}},
  {h:"Senate shake-up",ic:"⚑",f(){const l=alive().filter(p=>p.inf>0);if(!l.length)return"";l.forEach(p=>p.inf--);return"Friendly senators lose their seats. Every tycoon with influence loses a point."}},
  {h:"Telegraph boom",ic:"⌁",f(){const l=alive().filter(p=>p.ind==="bank"||p.rails);l.forEach(p=>p.cash+=40);return`Wires reach every town. Railroads and banks book an extra $40k.`}},
- {h:"Coal seam found",ic:"◆",f(){const c=S.cells.filter(c=>c.kind==="land"&&!c.res&&c.city<0&&c.claim==null&&["PA","WV","OH","IL","KY"].includes(c.st));if(!c.length)return"";const x=pick(c);x.res="coal";x.amt=3;reveal(x.i,-1);return`Prospectors open a rich coal seam near ${nearCity(x.i)}. It's free to whoever claims it first.`}}];
+ {h:"Coal seam found",ic:"◆",f(){const c=S.cells.filter(c=>c.kind==="land"&&!c.res&&c.city<0&&c.claim==null&&["PA","WV","OH","IL","KY"].includes(c.st));if(!c.length)return"";const x=pick(c);x.res="coal";x.amt=3;reveal(x.i,-1);return`Prospectors open a rich coal seam at ${placeName(x.i)}. It's free to whoever claims it first.`}}];
 RANDOM.push(...NEWCARDS);
 function drawCard(){for(let t=0;t<4;t++){if(!S.deck||!S.deck.length){const ix=RANDOM.map((_,i)=>i);for(let i=ix.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[ix[i],ix[j]]=[ix[j],ix[i]]}S.deck=ix}const r=RANDOM[S.deck.pop()];const t2=r.f();if(t2)return{r,t:t2}}return null}
 // ---- deals ----
@@ -796,7 +824,7 @@ function frontierSetup(cells){const fut=[];
   for(const[n,lon,lat,sz]of ZONE_CITIES[z]){let best=null,bd=1e9;for(const c of zl){if(c.fcity)continue;if(fut.some(f=>dist(f.i,c.i)<2))continue;const r=Math.floor(c.i/COLS),cc=c.i%COLS;const d=(lonOf(r,cc)-lon)**2+((latOf(r)-lat)*1.3)**2;if(d<bd){bd=d;best=c}}if(best){best.fcity=1;fut.push({name:n,i:best.i,size:sz,zone:z})}}
   for(const c of zl){if(c.fcity||rand()>.56)continue;const hill=c.ter==="hills"?1.4:c.ter==="mountain"?1.8:1;let tot=0;const w={};for(const k in STATE_W2){w[k]=(STATE_W2[k][c.st]||.15)*((k==="coal"||k==="iron")?hill:1);tot+=w[k]}let x=rand()*tot;for(const k in w){x-=w[k];if(x<=0){c.fres=k;break}}if(!c.fres)c.fres="cattle";c.famt=1+Math.floor(rand()*3)+(c.fres==="cattle"&&z==="west"&&rand()<.4?1:0)}}
  return fut}
-function isPort(ct){if(ct.port==null){const lake=nbrs(ct.i).some(n=>{const c=S.cells[n];if(c.kind!=="water")return false;const r=Math.floor(n/COLS);return lonOf(r,n%COLS)<-75.8&&latOf(r)>41.2});ct.port=lake||ct.name==="Albany"||ct.name==="New York"}return ct.port}
+function isPort(ct){if(ct.port==null){const lake=ct.name==="Toronto"||nbrs(ct.i).some(n=>{const c=S.cells[n];if(c.kind!=="water")return false;const r=Math.floor(n/COLS);return lonOf(r,n%COLS)<-75.8&&latOf(r)>41.2});ct.port=lake||ct.name==="Albany"||ct.name==="New York"}return ct.port}
 function portCells(){return S.cities.filter(isPort).map(ct=>ct.i)}
 function hops(x){const c=S.cells[x];if(c.city<0||!isPort(S.cities[c.city]))return nbrs(x);return nbrs(x).concat(portCells().filter(i=>i!==x))}
 function reachSet(set){if(![...set].some(ci=>isPort(S.cities[ci])))return set;return new Set([...set,...S.cities.map((ct,k)=>isPort(ct)?k:-1).filter(k=>k>=0)])}
@@ -1129,7 +1157,7 @@ function jabsHTML(list){if(!list||!list.length)return"";return`<div class="gz-bo
 function earnings(){
  if(multi()||!P().last)return "";
  const p=P(),l=p.last,net=l.gross-l.upkeep+l.int+l.divIn-l.divPaid;
- return `<div class="returns ${net<0?"loss":""}"><strong>${p.firstProfit===S.turn-1?"First profit!":net<0?"Net loss":"Net earnings"} ${money(net)}</strong>Revenue ${money(l.gross)} · Upkeep ${money(l.upkeep)} · Interest and dividends ${money(l.int+l.divIn-l.divPaid)}</div>`
+ return `<div class="returns ${net<0?"loss":""}"><strong>${p.firstProfit===S.turn-1?"First profit!":net<0?"Net loss":"Net earnings"} ${money(net)}</strong>${l.customs?"Revenue after "+money(l.customs)+" customs":"Revenue"} ${money(l.gross)} · Upkeep ${money(l.upkeep)} · Interest and dividends ${money(l.int+l.divIn-l.divPaid)}</div>`
 }
 function frontPage(m){const items=m.items||[];const lead=leadItem(items)||{h:"A quiet year",t:"Markets hold steady and the great houses watch each other."};const rest=items.filter(x=>x!==lead);const mine=myYear();const vol=S.turn+1;
  return`<div class="modal"><div class="paper gazette" role="dialog" aria-modal="true" aria-label="Front page"><div class="gz-mast">${GZ_NAMES[0]}</div><div class="gz-date"><span>Vol. ${vol}</span><span>${S.year}–${S.year+1}</span><span>One cent</span></div>
@@ -1232,7 +1260,7 @@ function portGlyph(x,y){return`<g transform="translate(${x.toFixed(1)} ${y.toFix
 function frontierTeaser(TW,TH,M){if(!S.cols)return"";const o=S.opened||{};let z=null;if(!o.plains&&zoneYear("plains")<=EY())z="plains";else if(o.plains&&!o.west&&zoneYear("west")<=EY())z="west";if(!z)return"";
  const t=z==="plains"?`THE PLAINS OPEN IN ${zoneYear(z)}`:`THE WEST OPENS IN ${zoneYear(z)}`;return`<text x="${M/2+3}" y="${TH/2}" transform="rotate(-90 ${M/2+3} ${TH/2})" text-anchor="middle" font-size="8" font-weight="700" letter-spacing="1.5" fill="#e8c766">◂ ${t}</text>`}
 function landText(c,me){let t=TER[c.ter].name;if(c.river)t+=`, ${c.river}`;if(c.city<0&&c.track==null)t+=` · track ${money(trackCost(me,c.i))} a hex${c.river?" with the bridge":""}`;return t}
-function legendExtra(){return`<span><svg viewBox="0 0 20 20"><rect width="20" height="20" rx="3" fill="url(#t-mountain)"/></svg>Mountains (costly track)</span><span><svg viewBox="0 0 20 20"><path d="M1 14 Q7 4 12 10 T19 6" fill="none" stroke="#2f5f80" stroke-width="4"/><path d="M1 14 Q7 4 12 10 T19 6" fill="none" stroke="#86b7d4" stroke-width="1.6"/></svg>River (bridge cost)</span><span><svg viewBox="-10 -10 20 20">${portGlyph(0,0)}</svg>Lake port</span>`}
+function legendExtra(){return`${S.cells.some(c=>c.st==="ON")?'<span style="color:#ffbda3">┄ U.S.–Canada border · 10% import duty</span>':""}<span><svg viewBox="0 0 20 20"><rect width="20" height="20" rx="3" fill="url(#t-mountain)"/></svg>Mountains (costly track)</span><span><svg viewBox="0 0 20 20"><path d="M1 14 Q7 4 12 10 T19 6" fill="none" stroke="#2f5f80" stroke-width="4"/><path d="M1 14 Q7 4 12 10 T19 6" fill="none" stroke="#86b7d4" stroke-width="1.6"/></svg>River (bridge cost)</span><span><svg viewBox="-10 -10 20 20">${portGlyph(0,0)}</svg>Lake port</span>`}
 
 const BOARD_DEFS=`<defs>
 <pattern id="t-plains" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#cdbd8a"/><path d="M2 4 l2 -2 M8 10 l2 -2 M10 3 l1.5 -1.5" stroke="#a99659" stroke-width="1"/></pattern>
@@ -1344,15 +1372,23 @@ function mapSVG(){
  s+=`<g transform="translate(${M-C0*W} ${M})">`;
  const can=S.mode==="track"?new Set(S.cells.filter(c=>c.kind==="land"&&c.track==null&&c.city<0&&trackOk(me,c.i)).map(c=>c.i)):null;
  for(const c of S.cells){if(c.kind==="off"||c.kind==="frontier"||c.i%COLS<C0)continue;const fill=c.kind==="water"?"url(#t-water)":vis(c)?`url(#t-${c.ter})`:"url(#t-fog)";
-  s+=`<polygon class="hex ${hint===c?"hint":""} ${S.sel===c.i?"sel":""} ${can&&can.has(c.i)?"can":""}" data-i="${c.i}" points="${hexPts(c.i)}" fill="${fill}"/>`}
+  s+=`<polygon class="hex ${hint===c?"hint":""} ${S.sel===c.i?"sel":""} ${can&&can.has(c.i)?"can":""}" data-i="${c.i}" points="${hexPts(c.i)}" fill="${fill}">${c.kind==="land"?"<title>"+esc(placeName(c.i))+" · "+c.st+"</title>":""}</polygon>`}
  const groups={};for(const c of S.cells)if(c.kind==="land"&&c.i%COLS>=C0)(groups[c.st]=groups[c.st]||[]).push(center(c.i));
  for(const k in groups){const g=groups[k];if(g.length<2)continue;const x=g.reduce((a,b)=>a+b[0],0)/g.length,y=g.reduce((a,b)=>a+b[1],0)/g.length;s+=`<text class="st" x="${x}" y="${y}" text-anchor="middle">${k}</text>`}
  s+=riversSVG(C0,w,h);
+ for(const c of S.cells)if(c.st==="ON"){
+  const [x,y]=center(c.i);
+  s+=`<polygon points="${hexPts(c.i)}" fill="#ad3931" opacity=".12" pointer-events="none"/>`;
+  for(const n of nbrs(c.i))if(!isCanadian(n)&&S.cells[n].kind==="land"){
+   const [a,b]=center(n),mx=(x+a)/2,my=(y+b)/2,dx=(b-y)*R/(2*W),dy=(x-a)*R/(2*W);
+   s+=`<path d="M${mx-dx} ${my-dy}L${mx+dx} ${my+dy}" stroke="#932e29" stroke-width="2.6" stroke-dasharray="5 2" pointer-events="none"/>`;
+  }
+ }
  // printed labels and ornaments
  s+=`<g transform="translate(${XO} 0)">`;
  s+=`<g fill="#2f5566" font-style="italic" font-size="9" font-family="Georgia,serif"><text x="148" y="120" transform="rotate(-90 148 120)" text-anchor="middle">Lake Michigan</text><text x="300" y="100" text-anchor="middle">Lake Huron</text><text x="330" y="210" text-anchor="middle">Lake Erie</text><text x="465" y="137" text-anchor="middle">L. Ontario</text><text x="672" y="262" text-anchor="middle" font-size="12">Atlantic Ocean</text></g>`;
- s+=`<text x="410" y="98" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="10" fill="#7a6a44">Dominion of Canada</text>`;
- s+=`<g transform="translate(410 38)"><rect x="-104" y="-26" width="208" height="46" rx="6" fill="#efe4c4" stroke="#a77e22" stroke-width="2"/><rect x="-99" y="-21" width="198" height="36" rx="4" fill="none" stroke="#a77e22" stroke-width=".7"/><text y="-2" text-anchor="middle" font-family="'Abril Fatface',Georgia,serif" font-size="20" fill="#1d3a30">Gilded Trust</text><text y="11" text-anchor="middle" font-size="7.5" letter-spacing="1" fill="#6b5a2e">THE UNION · 1870 TO ${EY()}</text></g>`;
+ s+=`<text x="410" y="74" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="10" fill="#7a6a44">${groups.ON?"ONTARIO · CANADA":"Dominion of Canada"}</text>`;
+ s+=`<g transform="translate(410 38)"><rect x="-104" y="-26" width="208" height="46" rx="6" fill="#efe4c4" stroke="#a77e22" stroke-width="2"/><rect x="-99" y="-21" width="198" height="36" rx="4" fill="none" stroke="#a77e22" stroke-width=".7"/><text y="-2" text-anchor="middle" font-family="'Abril Fatface',Georgia,serif" font-size="20" fill="#1d3a30">Gilded Trust</text><text y="11" text-anchor="middle" font-size="7.5" letter-spacing="1" fill="#6b5a2e">${groups.ON?"U.S. & CANADA":"THE UNION"} · 1870 TO ${EY()}</text></g>`;
  s+=compass(690,322);s+="</g>";
  if(layer!==3){
  // claims: rim in owner colour plus a flag peg
@@ -1389,9 +1425,9 @@ function btn(act,label,cost,dis,extra="",cls="btn"){return`<button class="${cls}
 function selPanel(){
  const me=P();if(S.sel<0)return`<div class="card"><div class="who">${portrait(me.ty,54,me.color)}<h3>${esc(short(me))}'s move</h3></div><p class="muted">Click any hex on the map to see what's there and what you can do. Start by surveying near a big city, staking claims, and opening your first ${IND[me.ind].works.toLowerCase()}.</p>${guide()}</div>`;
  const c=S.cells[S.sel],noAp=S.ap<=0;
- if(c.kind!=="land")return`<div class="card"><h3>${c.kind==="water"?"Open water":"Beyond the map"}</h3><p class="muted">${c.kind==="water"?"Great Lakes freighters link every lake port, from Chicago and Milwaukee to Buffalo, and the Erie Canal carries goods on to Albany and New York. A claim that reaches any port ships free by boat to your works in another port.":"This land isn't open yet."}</p></div>`;
- let h=`<div class="card"><h3>${c.city>=0?esc(S.cities[c.city].name):"Near "+esc(nearCity(c.i))}</h3><dl class="kv"><dt>State</dt><dd>${c.st}</dd><dt>Land</dt><dd>${landText(c,me)}</dd>`;
- if(c.city>=0){const ct=S.cities[c.city];h+=`<dt>Size</dt><dd>${ct.size} (works slots ${ct.works.length}/${ct.size})</dd>${isPort(ct)?"<dt>Shipping</dt><dd>Lake port. Any of your claims that reach a port ship free by boat to your works in every other port.</dd>":""}</dl>`;
+ if(c.kind!=="land")return`<div class="card"><h3>${c.kind==="water"?"Open water":"Beyond the map"}</h3><p class="muted">${c.kind==="water"?"Great Lakes freighters link every lake port, from Chicago and Milwaukee to Buffalo, and the Erie Canal carries goods on to Albany and New York. A claim that reaches any port ships to your works in another port without a lake toll. Imports pay 10% customs.":"This land isn't open yet."}</p></div>`;
+ let h=`<div class="card"><h3>${esc(placeName(c.i))}</h3><dl class="kv"><dt>${c.st==="ON"?"Province":"State"}</dt><dd>${c.st==="ON"?"Ontario, Canada":c.st}</dd>${c.st==="ON"||nbrs(c.i).some(isCanadian)?'<dt>Customs</dt><dd>10% on cross-border freight by rail or lake. Domestic routes are duty-free.</dd>':""}<dt>Land</dt><dd>${landText(c,me)}</dd>`;
+ if(c.city>=0){const ct=S.cities[c.city];h+=`<dt>Size</dt><dd>${ct.size} (works slots ${ct.works.length}/${ct.size})</dd>${isPort(ct)?"<dt>Shipping</dt><dd>Lake port. Any of your claims that reach a port ship by boat to works in other ports. No rail toll at sea. Imports pay 10% customs.</dd>":""}</dl>`;
   h+=`<div class="acts">`+ct.works.map((w,wi)=>{const mine=w.o===me.id;const label=`${IND[w.t].works} · ${mine?"yours":esc(ownerName(w.o))}${w.weak>=S.turn?" (weakened)":""}${w.strike?" (on strike)":""}`;
    if(mine||w.t!==me.ind)return`<div class="muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><i class="dot" style="background:${colorOf(w.o)}"></i>${label}${mine?wageCtl(c.city,wi,w):""}</div>`;
    const k=buyCost(me,{kind:"works",ci:c.city,wi});return btn("buyWorks",`Buy out: ${label}`,money(k),noAp||me.cash<k,`data-ci="${c.city}" data-wi="${wi}"`)}).join("")+(ct.works.some(w=>w.o===me.id)?wageNote():"");
@@ -1469,7 +1505,7 @@ function modalHTML(){
  if(ui.modal&&ui.modal.kind==="notes")return`<div class="modal"><div class="paper notes" role="dialog" aria-modal="true" style="max-width:760px"><h2>Design notes</h2><div class="date">Version 7</div>${NOTES}<button class="btn" data-act="closeModal">Back</button></div></div>`;
  return""}
 
-const NOTES=`<h3>Version 7: deeper strategy</h3><p>Back inventions, from the stock ticker and the air brake to the Bessemer process, the refrigerated car, the telephone, electric light and, in the new century, the motor car. Each patent has one owner and a lasting edge, so rivals race you for them. Set wages at each of your works: low pay saves money but invites strikes and costs reputation, high pay does the opposite. Immigration waves in 1872, 1880, 1888 and 1896 grow the cities they reach, with a warning a turn ahead. Pick Easy, Normal or Ruthless rivals on the intro. A trophy room tracks fifteen achievements and a hall of your best solo scores in this browser. And when a full game ends in 1900, your heirs can play on to 1930 through an oil boom, the motor car, a court-ordered breakup, a central bank, war orders, a roaring market and the crash.</p><h3>Version 6: a livelier board</h3><p>Little trains now run along every network, carrying ore, oil, coal or cattle from your claims to your works. Each year opens with a front page of the Gilded Gazette: the lead story, the event card, your own moves, the standings on the Exchange and what your rivals were overheard saying about you. Cross a rival and they answer you with a line of their own. Build a Fifth Avenue mansion, a Newport cottage or a Prairie Avenue house and expand each up to three levels: every level adds legacy and a perk, and the house grows on the board. Four short scenarios (the Panic of 1873, Break the Commodore, the Kerosene King and Beef for the Nation) start you in a historical spot with a goal judged at the end. An original ragtime-style tune now plays in the background, with its own Music button, and the layout fits a phone screen.</p><h3>Version 5: terrain and the westward push</h3><p>Mountains along the Appalachians, the Adirondacks and the New England ranges cost $45k a hex for track, three times open plains, but they hold more coal and iron. The Hudson, Ohio, Mississippi and Missouri rivers add a $35k bridge to any hex they cross. Cities on the Great Lakes and the Erie Canal are lake ports: a claim that reaches any port ships free by boat to your works in another port, so Michigan or Minnesota iron can feed a Cleveland mill. St. Louis now sits on the Mississippi. The Plains (Minnesota, Iowa and Missouri) open in 1880, or 1878 in the short game, and the West (Kansas, Nebraska and Dakota Territory) opens in 1890. Each adds new towns, cheap prairie for track, and rich cattle and iron, and the board grows to show them. Computer rivals now route track around mountains, ship by lake, and race into the new land.</p><h3>The pitch</h3><p>You are a Gilded Age tycoon on a fresh, randomly seeded map of the Northeast and Midwest. Nobody knows where the oil, coal, iron and cattle are until they pay to survey. Each two-year turn you get three moves. Hold 70% of your industry for two turns in a row after 1882 and you form a trust and win. Take over every rival and you win on the spot. Otherwise the best final score in 1900 wins.</p>
+const NOTES=`<h3>Ontario opens for trade</h3><p>Start a new map to survey southern Ontario or build in Toronto and London. The dashed red line marks the border. Claims supplying a foreign market or works pay 10% of their share of sales before rail tolls. Keep supply and production in the same country to avoid customs.</p><h3>Version 7: deeper strategy</h3><p>Back inventions, from the stock ticker and the air brake to the Bessemer process, the refrigerated car, the telephone, electric light and, in the new century, the motor car. Each patent has one owner and a lasting edge, so rivals race you for them. Set wages at each of your works: low pay saves money but invites strikes and costs reputation, high pay does the opposite. Immigration waves in 1872, 1880, 1888 and 1896 grow the cities they reach, with a warning a turn ahead. Pick Easy, Normal or Ruthless rivals on the intro. A trophy room tracks fifteen achievements and a hall of your best solo scores in this browser. And when a full game ends in 1900, your heirs can play on to 1930 through an oil boom, the motor car, a court-ordered breakup, a central bank, war orders, a roaring market and the crash.</p><h3>Version 6: a livelier board</h3><p>Little trains now run along every network, carrying ore, oil, coal or cattle from your claims to your works. Each year opens with a front page of the Gilded Gazette: the lead story, the event card, your own moves, the standings on the Exchange and what your rivals were overheard saying about you. Cross a rival and they answer you with a line of their own. Build a Fifth Avenue mansion, a Newport cottage or a Prairie Avenue house and expand each up to three levels: every level adds legacy and a perk, and the house grows on the board. Four short scenarios (the Panic of 1873, Break the Commodore, the Kerosene King and Beef for the Nation) start you in a historical spot with a goal judged at the end. An original ragtime-style tune now plays in the background, with its own Music button, and the layout fits a phone screen.</p><h3>Version 5: terrain and the westward push</h3><p>Mountains along the Appalachians, the Adirondacks and the New England ranges cost $45k a hex for track, three times open plains, but they hold more coal and iron. The Hudson, Ohio, Mississippi and Missouri rivers add a $35k bridge to any hex they cross. Cities on the Great Lakes and the Erie Canal are lake ports: a claim that reaches any port ships free by boat to your works in another port, so Michigan or Minnesota iron can feed a Cleveland mill. St. Louis now sits on the Mississippi. The Plains (Minnesota, Iowa and Missouri) open in 1880, or 1878 in the short game, and the West (Kansas, Nebraska and Dakota Territory) opens in 1890. Each adds new towns, cheap prairie for track, and rich cattle and iron, and the board grows to show them. Computer rivals now route track around mountains, ship by lake, and race into the new land.</p><h3>The pitch</h3><p>You are a Gilded Age tycoon on a fresh, randomly seeded map of the Northeast and Midwest. Nobody knows where the oil, coal, iron and cattle are until they pay to survey. Each two-year turn you get three moves. Hold 70% of your industry for two turns in a row after 1882 and you form a trust and win. Take over every rival and you win on the spot. Otherwise the best final score in 1900 wins.</p>
 <h3>New in version 4</h3><ul><li><b>Event cards:</b> each year draws a card from a shuffled deck of 23, from gushers and boom towns to wildcat strikes, bankruptcies, fires, exposés and train wrecks. No card repeats until the deck runs out.</li><li><b>Deals:</b> propose a deal to any rival. Buy a 3-turn truce (no price wars, buyouts, share raids or planted stories either way), pay them to stay out of a city for good, or buy 2 of their own shares. Pay in cash or your own shares. Computer rivals name their price, and players at the table accept or refuse on the spot. Rivals behind you may offer you a truce too.</li><li><b>Secret goals:</b> every tycoon draws a hidden goal, like owning 2 works in Pittsburgh or linking two cities by rail. Meeting it at the end adds $200k to your score.</li><li><b>Tutorial game:</b> a short game as Rockefeller with a coach that walks you through surveying, claiming, building, laying track and ending the year.</li><li><b>Short game:</b> 1870 to 1885 in 8 turns, about 15 minutes.</li><li><b>Tycoon cards and Menu:</b> tap any portrait to see that tycoon's story and ability. The Menu in the top bar goes back to the intro, ends the game early or starts over.</li></ul>
 <h3>New in version 3</h3><ul><li><b>A real board:</b> the map sits in a framed board on a wooden table, with face-down tiles to survey, printed terrain, rail lines with ties, little buildings for every works, resource tokens, claim flags and a year track around the edge.</li><li><b>Choose on a stage:</b> the ten tycoons stand on a theater stage as full figures, each with a prop from their trade, and a spotlight falls on the one you pick.</li><li><b>Tycoon portraits and pieces:</b> all ten tycoons have their own drawn portrait and a standing game piece that sits on their headquarters city.</li><li><b>Rival moves:</b> each new year shows what every rival did, with their portrait.</li></ul><h3>Added in version 2</h3><ul><li><b>Stock exchange:</b> every company has 10 shares. Founders start with 4 and the market holds 6, so anyone can raid you. Each rival's shares can be bought once a turn, 2 at a time, and cost 25% more for each one you already hold. Own 6 and you can take over the whole company, with all its works, claims, track and cash. Buy back your own shares to defend, or sell them to raise money. Shares pay 20% of earnings as dividends.</li><li><b>Bankers:</b> J. Pierpont Morgan and Jay Cooke run banks in cities, lend to rivals at interest, and in the Panics of 1873 and 1893 can rescue a struggling tycoon in exchange for founder shares, up to a stake of 4. In a panic, half of every loan is called in, and anyone short pays in shares.</li><li><b>Press and politics:</b> price wars, hostile buyouts, strikebreaking and bribes raise your press heat. High heat brings muckraker scandals and makes antitrust suits after 1890 more likely. Buy a newspaper to halve heat gains and plant stories about rivals. Bribe senators for fast influence at the cost of heat.</li><li><b>Game night:</b> up to four players can share one device. A pass screen hides each player's map between turns, and each player only sees what they've surveyed.</li><li><b>Legacy:</b> libraries and universities add legacy. The 1900 score is net worth, plus $10k per legacy point and $3k per reputation point, and the final Ledger says how history remembers each tycoon.</li></ul>
 <h3>What each classic game lends</h3><ul><li><b>Territory game feel:</b> one owner per track hex, so rail lines block and wall off rivals. Crossing someone's line costs a toll.</li><li><b>Life-path feel:</b> reputation, strikes, scandals, philanthropy and a legacy score, with history hitting on a fixed timeline.</li><li><b>Property-trading feel:</b> scarce works slots in each city, buyouts, and squeezing rivals until they're cheap to take.</li></ul>
