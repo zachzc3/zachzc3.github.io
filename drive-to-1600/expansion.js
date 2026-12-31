@@ -610,11 +610,7 @@ function forecasts(i = stateIndex) {
   }
   modal(
     "Polling desk",
-    `<div class=tools><button onclick="firmGuide()">Pollster report card</button><button onclick="colbaltList()">The Colbalt List</button></div>${pollingChart()}${matchupPanel()}<hr><h2>State polling</h2><select onchange="forecasts(this.selectedIndex)">${options(
-      states.map((s) => s.name),
-      i,
-    )}</select>
- ${surveyList(i, r)}<hr>
+    `${warCols(`${pollingChart()}${matchupPanel()}
  <h2>${pct(wins / 300)} chance of ${general() ? "winning" : "a delegate majority"}</h2><p>Unpolled states use ${general() ? "their usual party lean" : "national support"} as a placeholder. 300 trials with shared national and regional errors · Mean ${fmt(mean / 300)} ${general() ? "EV" : "delegates"}. District scenarios use a statewide estimate in this forecast.</p>
 <h3>Closest uncalled contests</h3>${join(
       ps
@@ -635,6 +631,11 @@ function forecasts(i = stateIndex) {
           ),
         ),
     )}`,
+    `<h2>State polling</h2><select onchange="forecasts(this.selectedIndex)">${options(
+      states.map((s) => s.name),
+      i,
+    )}</select>
+ ${surveyList(i, r)}`, "pollCols")}`,
   );
 }
 function profiles(tab = 0) {
@@ -763,7 +764,6 @@ function moreTools() {
         )
       : "",
     hqItem("Campaign staff" + (teamSize() ? " · " + teamSize() : ""), "Press secretary, political director & liaisons", "staffDesk()"),
-    hqItem("War room", "Operations, research, fatigue & polls", "war()"),
     springOpen() ? hqItem("Primary budget" + (springCost() ? ` · ${money(springCost())} this turn` : " · Not set"), "State teams & contest-day ads, without actions", "springDesk()", springCost() ? "" : "hqUrgent") : "",
     fallOpen() ? hqItem("Fall budget" + (fallCost() ? ` · ${money(fallCost())} a turn` : " · Not set"), "Ads, turnout & replies that run every turn", "fallDesk()", fallCost() ? "" : "hqUrgent") : "",
     fundsOpen() ? hqItem("Campaign money" + (g.funds?.loan ? " · Loan" : ""), "Personal money, loans & donor events", "fundsDesk()") : "",
@@ -782,20 +782,11 @@ function moreTools() {
       : "",
   ].join("");
   const pollsItems = [
-    hqItem("Research department","County maps, political twins & Swingometer","researchDesk()"),
+    hqItem("War Room", "Forecast, polls, lanes, counties & operations", "openWar()"),
     g.done?hqItem("Campaign autopsy","Review results, spending and polling misses","autopsy()"):"",
-    !general() && !g.scenario ? hqItem("Race overview","Party lanes & internal analytics","raceDesk()") : "",
-    hqItem("The Colbalt List","Ian’s public forecast","colbaltList()"),
-    hqItem("Pollster report card","32 simulated grades & house leans","firmGuide()"),
-    hqItem(
-      general() ? "Polls & forecast" : "Polls & electability",
-      "State surveys, trend lines & November matchups",
-      "forecasts()",
-    ),
     focusOpen() ? hqItem("Focus groups" + (focusMessages().length ? " · " + focusMessages().length : ""), "Study voter groups & run messages", "focusDesk()") : "",
     g.mood ? hqItem("National mood", "President’s approval & your distance", "moodDesk()") : "",
     hqItem("Results & calendar", "Completed returns & full contest schedule", "results()"),
-    hqItem("Votes & migration", "2020/2024 county data & interstate moves", "dataDesk()"),
     hqItem("World atlas", "Compare regions, cities & world shifts", "atlas()"),
   ].join("");
   const coalitionItems = [
@@ -837,6 +828,7 @@ function moreTools() {
   ].join("");
   return `<div class=desk>
     <button class=hqPrimary onclick="openWeek()">Weekly plan · ${g.plans.length}</button>
+    <button class="hqPrimary warOpen" onclick="openWar()">War Room</button>
     ${moodChip()}
     ${hasCrisis ? `<button class=hqAlert onclick="newsroom()">● Breaking news</button>` : ""}
     ${needBallot ? `<button class=hqAlert onclick="ballotDesk()">File for ballot</button>` : ""}

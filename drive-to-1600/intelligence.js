@@ -90,9 +90,7 @@ function firmGuide() {
     "Pollster report card",
     `<p>All grades and biases are fictional game settings. Grades describe consistency. Lean is the usual shift in the D–R margin, not a guarantee for any poll.</p>
   <p>Latest release per firm this phase · your raw → adjusted share. Expand a release to see its estimated bias and crosstabs.</p>
-  ${section("National firms", ids.slice(0, 12))}
-  ${section("State partners", ids.slice(12))}
-  <button onclick="forecasts()">Polling desk</button>`,
+  ${warCols(section("National firms", ids.slice(0, 12)), section("State partners", ids.slice(12)))}`,
   );
 }
 // Separate the estimable house effect from shared turnout error and release noise.
@@ -410,8 +408,7 @@ function raceDesk(i = -1) {
   const national = laneEstimate();
   modal(
     "Race overview",
-    `<div class=tools><button onclick="colbaltList()">The Colbalt List</button><button onclick="forecasts()">Polling desk</button><button onclick="field()">Rival profiles</button></div>
-  <h3>${g.partyLabel} primary electorate</h3>
+    `${warCols(`<h3>${g.partyLabel} primary electorate</h3>
   <select aria-label="Electorate" onchange="raceDesk(this.selectedIndex-1)">${options(["National", ...states.map((s) => s.name)], i + 1)}</select>
   <p>${analystLevels[level]} · estimated mix · roughly ±${([10, 7, 4, 3, 2][level] * (g.staff.includes(1) ? 0.8 : 1)).toFixed(1)} pts. Voters can cross lanes.</p>
   ${lanes
@@ -425,7 +422,7 @@ function raceDesk(i = -1) {
   <small>${people.map(({ i, p }) => (i ? pressName(p) : "You")).join(" · ") || "Uncontested"}</small></div>`,
     )
     .join("")}
-  <p>${open ? "No one owns the " + campaignTypes[g.p][open.j][0] + " lane." : "Every lane has a contender."} Candidates in the same lane split their advantage.</p>
+  <p>${open ? "No one owns the " + campaignTypes[g.p][open.j][0] + " lane." : "Every lane has a contender."} Candidates in the same lane split their advantage.</p>`, `<button onclick="field()">Rival profiles</button>
   ${
     !g.scenario && !g.watch && !g.done
       ? `<details><summary>Give a rival a nickname</summary>
@@ -473,7 +470,7 @@ function raceDesk(i = -1) {
           .join("")
       : ""
   }
-  ${level === 4 ? `<p>With 20% higher turnout in your lane alone, its share rises to ${pct((shares[you] * 1.2) / (1 + shares[you] * 0.2))}.</p>` : ""}`,
+  ${level === 4 ? `<p>With 20% higher turnout in your lane alone, its share rises to ${pct((shares[you] * 1.2) / (1 + shares[you] * 0.2))}.</p>` : ""}`)}`,
   );
 }
 
@@ -572,15 +569,13 @@ function colbaltList() {
   const edge = second ? (us.v[leader.i] - us.v[second.i]) * 100 : 0;
   modal(
     "The Colbalt List",
-    `<article class=colbalt><div class=ianByline>${portrait("Ian Colbalt", 48)}<small>IAN COLBALT · ${launchWindow() ? "LAUNCH" : dates[g.t]} · ${g.year}</small></div>
+    `<article class=colbalt>${warCols(`<div class=ianByline>${portrait("Ian Colbalt", 48)}<small>IAN COLBALT · ${launchWindow() ? "LAUNCH" : dates[g.t]} · ${g.year}</small></div>
   <h2>${title}</h2><p>${leader.name} finishes first in ${wins[leader.i]} of my 200 simulations.${second ? ` In the adjusted national average, that’s a ${Math.abs(edge).toFixed(1)}-point ${edge < 0 ? "deficit against" : "lead over"} ${second.name}.` : ""} ${general() ? "Watch the states with thin polling." : "A delegate lead and a majority are two different things. I have a feeling I’ll be repeating this."}</p>
   <div class=listRow><b>Candidate</b><b>Poll</b><b>Odds¹</b></div>
   ${order.map(({ name, i }) => `<div class=listRow><span>${name}${!general() && i ? `<small>${pressName(g.people[i - 1])}</small>` : ""}</span><b>${pct(us.v[i])}</b><b>${pct(wins[i] / 200)}</b></div>`).join("")}
   ${g.lastRecap?.debateLine ? `<h3>Debate watch</h3><p>${g.lastRecap.debateLine} I’ll wait for the next survey before I call it a bounce.</p>` : ""}
-  ${threeModels(us,wins)}<details><summary>State predictions · ${picks.length} left</summary>
+  <p>¹ Chance of finishing first in ${general() ? (g.settings[7] === 1 ? "the popular vote" : "electoral votes") : "delegates before convention bargaining"}. Public surveys and fundamentals. Surveys are adjusted for house effects and weighted by sample size and grade. Unpolled states use national estimates${general() ? " with historical lean for major-party races" : ""} and wider uncertainty. Statewide approximation.</p>`, `${threeModels(us,wins)}<details ${innerWidth >= deskWide ? "open" : ""}><summary>State predictions · ${picks.length} left</summary>
   <p>Chance of leading the statewide vote. States with local polling appear first.</p>
-  ${picks.map(({ i, polled, best, chance }) => `<div class="row line"><button class=link onclick="forecasts(${i})">${states[i].name}</button><span>${names()[best]} · ${pct(chance)}<small class=inactivePoll>${polled ? "State polls" : "National fallback"}</small></span></div>`).join("")}</details>
-  <p>¹ Chance of finishing first in ${general() ? (g.settings[7] === 1 ? "the popular vote" : "electoral votes") : "delegates before convention bargaining"}. Public surveys and fundamentals. Surveys are adjusted for house effects and weighted by sample size and grade. Unpolled states use national estimates${general() ? " with historical lean for major-party races" : ""} and wider uncertainty. Statewide approximation.</p>
-  <div class=tools><button onclick="forecasts()">Read the polls</button><button onclick="firmGuide()">Pollster grades</button>${general() ? "" : '<button onclick="raceDesk()">Party lanes</button>'}</div></article>`,
+  <div class=stateOdds>${picks.map(({ i, polled, best, chance }) => `<div class="row line"><button class=link onclick="forecasts(${i})">${states[i].name}</button><span>${names()[best]} · ${pct(chance)}<small class=inactivePoll>${polled ? "State polls" : "National fallback"}</small></span></div>`).join("")}</div></details>`)}</article>`,
   );
 }

@@ -48,6 +48,7 @@ const scripts = [
   "spring.js",
   "presidency.js",
   "insider.js",
+  "desktop.js",
   "app.js",
 ];
 
@@ -192,7 +193,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 39, "Expected 39 versioned assets in index.html");
+  assert.equal(matches.length, 40, "Expected 40 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -2942,6 +2943,21 @@ test("Election research freezes public odds and leaves officeholders alone durin
   c.eval("g.night=20;certify();autopsy()");
   assert.match(c.eval("dialog.innerHTML"),/Pollster accuracy/);
   assert.doesNotMatch(c.eval("dialog.innerHTML"),/NaN|undefined/);
+});
+
+test("Every analysis screen opens as a War Room tab, and only the ones that apply are offered", () => {
+  const c = loadGame();
+  c.eval("start(); render()");
+  const open = () => c.eval("warTabs.filter(warTabReady).map((x) => { globalThis[x[2]](); return [x[0], warTab, dialog.innerHTML.includes('aria-current=\"page\" onclick=\"' + x[2] + '()\"'), dialog.classList.contains('warRoom')]; })");
+  for (const [label, tab, current, wide] of open()) {
+    assert.equal(tab, label);
+    assert.ok(current && wide, label);
+  }
+  assert.ok(!c.eval("warTabs.filter(warTabReady).some((x) => x[0] === 'Autopsy')"), "The autopsy waits for a result");
+  c.eval("warTab = 'Party lanes'; g.t = 12; openWar()");
+  assert.equal(c.eval("warTab"), "Forecast", "A tab that no longer applies falls back to the first one");
+  c.eval("modal('Anything else', '')");
+  assert.ok(!c.eval("dialog.classList.contains('warRoom')"), "Other windows keep their size");
 });
 
 if (process.exitCode) {

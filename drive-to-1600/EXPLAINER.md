@@ -28,6 +28,9 @@ Live game: https://zachzc3.github.io/drive-to-1600/
 - campaign73: historical challenges are off. `historicalOn` in `campaign.js` hides the menu button, medals, the "Rewrite history" honor and the 2008 and 2016 scenarios. The code and any medals already won are kept, and saved challenges still load and finish. Set it to true to bring everything back.
 - Previous version before campaign74: `backup-campaign73.html`, using `backup-campaign73/` (`app.js`, `expansion.js`) with the current versions of the rest, saves under `drive1600-backup73:`.
 - campaign74: the launch message says how many delegates win the nomination; `coach()` picks advice from what the first state still needs and what you can afford, never from moves left alone; the starter menu in `index.html` has the same layout as `mainMenu()` so nothing moves when the game is ready; phones show one End turn button, stats on one row (two rows under 375px) and a shorter toolbar.
+- campaign75 and campaign76 (summary only): party lanes, 32 pollsters and forecasts in `intelligence.js`; county research, census shifts and the autopsy in `research.js`.
+- Previous version before campaign77: `backup-campaign76.html`, using `backup-campaign76/` (`app.js`, `expansion.js`, `intelligence.js`, `research.js`) with the current versions of the rest, saves under `drive1600-backup76:`.
+- campaign77: the game is designed for desktop first. From 1200px wide, HQ fills the window and `layoutDesk()` in `desktop.js` sizes the map to the height that's left. Every analysis screen is a tab in one full-window War Room: `modal()` looks its title up in `warTabs`, so a new screen needs only a new row there. Use `warCols(left, right)` for two columns. Election night keeps the map on the left and the calls on the right.
 
 To run it, start a server in the repository root, then open http://localhost:8000/drive-to-1600/
 

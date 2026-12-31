@@ -150,21 +150,6 @@ function logOutlay(s, type, amount) {
   const entry = (ledger[s.code] ??= {});
   entry[type] = (entry[type] || 0) + amount;
 }
-function researchNav() {
-  return `<div class="tools labNav">${[
-    ["County atlas", "researchDesk()"],
-    ["Population", "populationDesk()"],
-    ...(g.done
-      ? []
-      : [
-          ["Swingometer", "swingDesk()"],
-          ["Forecasts", "colbaltList()"],
-        ]),
-    ...(g.done ? [["Campaign autopsy", "autopsy()"]] : []),
-  ]
-    .map(([label, act]) => button(label, act))
-    .join("")}</div>`;
-}
 function populationDesk() {
   const a = g.apportionment,
     prior = a?.before || votes;
@@ -178,9 +163,8 @@ function populationDesk() {
     .sort((x, y) => y.growth - x.growth);
   modal(
     "Population & electoral power",
-    researchNav() +
-      `<h3>${growthPaths[g.growthPath || 0]} · ${g.year}</h3><p>Simulated population change since ${g.startYear}. ${a ? `Seat changes since the previous allocation, using the ${a.year} population model.` : "No new census allocation yet."} The model uses net moves and local growth. Party preferences evolve separately.</p>
- ${rows.map(({ s, i, growth, delta }) => `<div class="row line"><button class=link onclick="researchDesk(${i},0)">${s.name}</button><span>${fmt(s.pop)} · ${signedPoint(100 * growth)}%</span><b>${s.ev} EV ${delta ? "(" + plusMinus(delta, 0) + ")" : ""}</b></div>`).join("")}${sourceLinks}`,
+    `<h3>${growthPaths[g.growthPath || 0]} · ${g.year}</h3><p>Simulated population change since ${g.startYear}. ${a ? `Seat changes since the previous allocation, using the ${a.year} population model.` : "No new census allocation yet."} The model uses net moves and local growth. Party preferences evolve separately.</p>
+ <div class=popRows>${rows.map(({ s, i, growth, delta }) => `<div class="row line"><button class=link onclick="researchDesk(${i},0)">${s.name}</button><span>${fmt(s.pop)} · ${signedPoint(100 * growth)}%</span><b>${s.ev} EV ${delta ? "(" + plusMinus(delta, 0) + ")" : ""}</b></div>`).join("")}</div>${sourceLinks}`,
   );
 }
 function countyPast(c, k = 1) {
@@ -310,8 +294,7 @@ function researchDesk(i = stateIndex, j = Math.max(0, county), mode = 2) {
     .join("");
   modal(
     "Research department",
-    researchNav() +
-      `<div class=labPick>${select(
+    `<div class=labPick>${select(
         "State",
         states.map((x) => x.name),
         i,
@@ -329,8 +312,8 @@ function researchDesk(i = stateIndex, j = Math.max(0, county), mode = 2) {
  <p>${mode === 2 ? (general() && g.role !== 3 ? "Margin compared with your party baseline." : "Support compared with your statewide share.") : mode === 4 ? "Statewide share change. Requires two state releases." : mode === 3 ? "Two-party margin change for your party." : ""} ${(general() ? g.final : g.primary)[s.code] ? "Counted support" : missing ? "National fallback" : "State survey model"} · ${pct(q)}. County estimates are modeled, not local polls.</p>
  <b>Top local topic · ${localTopics[topic]}</b>
  <p>Rent ${f.rent ? "$" + fmt(f.rent) : "—"} · burdened renters ${f.burden == null ? "—" : pct(f.burden)} · commute ${f.travel ? f.travel + " min" : "—"} · unemployment ${pct(c.demo.unemployment)}</p><p>State GDP · manufacturing ${pct(sectorGDP[i][1])} · farming, forestry and mining ${pct(sectorGDP[i][0])}</p>
- ${button("Focus campaign here", `dialog.close();choose(${i},${j})`)} ${button("Election history", `dataDesk(${i},${j})`)}</div></div>
- <h3>Political twins</h3><p>Similar counties outside ${s.name} by voting history, growth, education, density, age, income, work and housing. More research improves the match.</p>${politicalTwins(i, c, mode)}
+ ${button("Focus campaign here", `dialog.close();choose(${i},${j})`)} ${button("Election history", `dataDesk(${i},${j})`)}
+ <h3>Political twins</h3><p>Similar counties outside ${s.name} by voting history, growth, education, density, age, income, work and housing. More research improves the match.</p>${politicalTwins(i, c, mode)}</div></div>
  <p>State Atlas · ACS 2020–24 and 2025 sector GDP. Housing and labor trends after ${g.startYear} are simulated. Persuasion and turnout estimates are proxies.</p>${sourceLinks}`,
   );
   const svg = $("#labMap"),
@@ -431,10 +414,9 @@ function swingDesk() {
   swingBase = null;
   modal(
     "Swingometer",
-    researchNav() +
-      `<p>What if your support changed by up to 15 points in each group? Overlapping shifts are averaged within counties. This exercise never spends money or changes votes.</p>
+    `<div class="warCols swingCols"><div><p>What if your support changed by up to 15 points in each group? Overlapping shifts are averaged within counties. This exercise never spends money or changes votes.</p>
  <div class=labPick>${swingGroups.map((t, j) => `<label>${t} <output id=labVal${j}>0</output><input type=range id=labRange${j} min=-15 max=15 value=0 oninput="refreshSwing()"></label>`).join("")}</div>
- <div id=labOutcome></div>${button("Reset sliders", "swingDesk()")}`,
+ ${button("Reset sliders", "swingDesk()")}</div><div id=labOutcome></div></div>`,
   );
   refreshSwing();
 }
@@ -520,7 +502,7 @@ function fundamentalBase(s, len) {
 function threeModels(us, picks) {
   const poll = colbaltForecast(us, [], "poll"),
     prior = colbaltForecast(us, [], "fundamentals");
-  return `<details><summary>Compare forecast models</summary><p>First-place odds in 200 trials per model. Fundamentals use party history, the economy and incumbency in November, or home states and ideology in primaries. The blend gives released state polls more weight.</p>
+  return `<details ${innerWidth >= deskWide ? "open" : ""}><summary>Compare forecast models</summary><p>First-place odds in 200 trials per model. Fundamentals use party history, the economy and incumbency in November, or home states and ideology in primaries. The blend gives released state polls more weight.</p>
  <div class=tabScroll><table><tr><th>Candidate</th><th>Polls</th><th>Fundamentals</th><th>Colbalt</th></tr>${names()
    .map((x, j) =>
      !general() && j && !g.people[j - 1].active
@@ -769,8 +751,7 @@ function autopsy() {
   );
   modal(
     "Campaign autopsy",
-    researchNav() +
-      `<div class=labLead><small>${g.year} · ${gen ? "Election" : "Primary"} results</small><h2>${g.name} · ${fmt(score())} ${gen ? "EV" : "delegates"}</h2>
+    warCols(`<div class=labLead><small>${g.year} · ${gen ? "Election" : "Primary"} results</small><h2>${g.name} · ${fmt(score())} ${gen ? "EV" : "delegates"}</h2>
  <p>${snap ? `Colbalt gave you ${pct(snap.wins[0] / 200)} odds of finishing first.` : ""} ${gen ? `You won a majority in ${counties.filter((x) => x.flipped).length} counties where your party trailed in 2024.` : "County performance is relative to your state results."}</p></div>
  <h3>What stood out</h3><p>Biggest share changes vs ${gen ? "2024 party share" : "statewide share"}</p>${best(counties[0])} ${best(counties.at(-1))}
  <p>${closestPath(rows)}</p>
@@ -782,7 +763,7 @@ function autopsy() {
    )
    .join("")}
  ${gen ? controlBars(controlCounts(), snap?.control) : ""}
- <details><summary>Coalition shifts</summary><p>County results weighted by each group’s presence. These estimates cannot identify individual votes.</p>${shifts.map((x) => `<p>${x.label} · ${signedPoint(x.shift * 100)} pts</p>`).join("")}</details>
+`, ` <details open><summary>Coalition shifts</summary><p>County results weighted by each group’s presence. These estimates cannot identify individual votes.</p>${shifts.map((x) => `<p>${x.label} · ${signedPoint(x.shift * 100)} pts</p>`).join("")}</details>
  <details><summary>Where the money went</summary><p>Recorded rally venues, direct TV buys and offices across the campaign. Large margins can flag money worth reconsidering. Spending alone cannot establish impact.</p>${investmentRead(spending)}
  ${
    spending
@@ -797,7 +778,7 @@ function autopsy() {
      .join("") || "No tracked purchases."
  }</details>
  ${pollAudit(rows)}${alternateTicket(rows)}
- ${button("Back to results", "nextChapter()")}`,
+ ${button("Back to results", "nextChapter()")}`),
   );
 }
 

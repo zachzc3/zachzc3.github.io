@@ -651,21 +651,25 @@ function render() {
     !gen && !locked
       ? g.people.filter((p) => p.active && p.target === s.code)
       : [];
+  const panelTop = $("main > .grid > article:last-child")?.scrollTop || 0;
   $("main").innerHTML =
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? (launchTimes[g.launchPlan?.timing] ? launchDate(g.launchPlan.timing) : "Launch, " + g.year) : dates[g.t] + ", " + g.year}</b><p>${g.done || g.watch ? "" : `<span class=moveCount>${g.ap} move${g.ap === 1 ? "" : "s"} left · </span>`}${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
 ${g.done ? allyLink() : ""}${todoStrip()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national) + pollChange(), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "Party lean", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex,county)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article><div class=underMap>${briefing(ps)}${campaignDesk()}</div></div>
-<article><aside class=pad><div class=row><small>Campaign focus</small><span class=badge>${gen ? s.ev + " EV" : s.del + " delegates"}</span></div>
+<article><aside class="pad focusPanel"><div><div class=row><small>Campaign focus</small><span class=badge>${gen ? s.ev + " EV" : s.del + " delegates"}</span></div>
 <select id=stateSelect style="font-size:17px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
 <select id=countySelect onchange="choose(stateIndex,+this.value)"><option value=-1>All counties (${s.cs.length})</option>${s.cs.map((x, i) => "<option value=" + i + " " + (i === county ? "selected" : "") + ">" + x.name + "</option>").join("")}</select>
 ${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)">★ Home · ${s.cs[g.town].name} · +6 local pts</button>` : ""}${rivalsHere.length ? `<p class=rivalHere>Also campaigning here: <b>${rivalsHere.map((p) => p.name).join(", ")}</b></p>` : ""}<p>${gen ? g.rival + " · " + s.ev + " EV" : format(s).access + " " + (format(s).caucus ? "caucus" : "primary") + " · " + format(s).rule}</p><button class=link onclick="demographics()">Electorate →</button> ${locked ? '<button class=link onclick="ledger()">Compare counties →</button>' : ""}<hr><div class=row><h3>Campaign actions</h3><span class=badge>${g.done ? "Race over" : `${g.ap} / ${g.staff.includes(0) ? 5 : 4} left${g.plans.length ? " · " + g.plans.length + " planned" : ""}`}</span></div><div class=actions>
-${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { return `<button onclick="${i ? `action(${i})` : "rallyDesk()"}" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${["Choose a venue. Bigger crowds move more voters", tvInfo(s, null), c ? "Mobilize " + Math.round((g.bg === 0 ? 11 : 8) + teamBonus("field") * 100) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : (i ? "" : "from ") + money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
-${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a, !locked)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}</aside></article></section>
+${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { return `<button onclick="${i ? `action(${i})` : "rallyDesk()"}" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${["Choose a venue. Bigger crowds move more voters", tvInfo(s, null), c ? "Mobilize " + Math.round((g.bg === 0 ? 11 : 8) + teamBonus("field") * 100) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : (i ? "" : "from ") + money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr></div><div><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
+${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a, !locked)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}</div></aside></article></section>
 <footer class=row><b>${ps.some((r) => r.missing) ? `Projection using ${gen ? "the usual party lean" : "national support"} in unpolled states` : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
   localStorage.trail = JSON.stringify(g);
   draw(ps);
+  layoutDesk();
+  const panel = $("main > .grid > article:last-child");
+  if (panel) panel.scrollTop = panelTop;
 }
 const geographicColors = [
   "#e1edea",
@@ -921,11 +925,15 @@ function runConfirm(ok) {
 }
 function modal(title, body) {
   dialog.onchange = null;
-  dialog.innerHTML =
-    "<div class=row><h2>" +
-    title +
-    '</h2><button onclick="dialog.close()">×</button></div><hr>' +
-    body;
+  // Only the campaign itself has a War Room, so the same screens opened elsewhere stay ordinary windows.
+  const tab = $("main > .desk") && warTabOf(title);
+  dialog.classList.toggle("warRoom", !!tab);
+  dialog.innerHTML = tab
+    ? warFrame(tab, body)
+    : "<div class=row><h2>" +
+      title +
+      '</h2><button onclick="dialog.close()">×</button></div><hr>' +
+      body;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -2817,9 +2825,11 @@ function war() {
   modal(
     "War room",
     `<p>${money(g.cash)} · ${g.ap} action${g.ap === 1 ? "" : "s"} · Fatigue ${g.fatigue}. Each rally adds 1 or 2, and ${fatigueRules.rest} wear off each turn. At turn end, ${fatigueRules.tired} fatigue costs 1 momentum and ${fatigueRules.tired + fatigueRules.step} costs 2. Being tired never pulls momentum below zero.</p><p>${g.pollText || "Commission a poll for a snapshot of local support."}</p>` +
-      `<h3>Campaign staff</h3><div class=warGrid>${join([0, 1, 2].map(warBtn))}</div>${button("Press secretary, political director & liaisons →", "staffDesk()")}` +
-      (pollBlock ? `<hr>${pollBlock}` : "") +
-      `<hr><h3>Operations &amp; fundraising</h3><div class=warGrid>${join([4, 5, 6, 7, 8, 9].map(warBtn))}</div>`,
+      warCols(
+        `<h3>Campaign staff</h3><div class=warGrid>${join([0, 1, 2].map(warBtn))}</div>${button("Press secretary, political director & liaisons →", "staffDesk()")}` +
+          (pollBlock ? `<hr>${pollBlock}` : ""),
+        `<h3>Operations &amp; fundraising</h3><div class=warGrid>${join([4, 5, 6, 7, 8, 9].map(warBtn))}</div>`,
+      ),
   );
 }
 const refusesPacs = () => g.launchPlan?.money?.[0] === 0;
