@@ -4,11 +4,11 @@ try{slot=[2,3].includes(+localStorage.commissionerSlot)?+localStorage.commission
 function careerOptions(){
  const select=(id,label,value,options)=>`<label>${label}<select id="${id}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${String(value)===k?'selected':''}>${v}</option>`).join('')}</select></label>`;
  return `<div class="career-options">
- ${founder?'':select('opening','Opening year',opening,{1950:1950,1970:1970,1985:1985,2000:2000,2010:2010})}
+ ${founder?'':select('opening','Opening year',opening,{1950:1950,1966:1966,1967:1967,1970:1970,1994:1994,2004:2004,1985:1985,2000:2000,2010:2010})}
  ${select('hard','Difficulty',+settings.hard,{0:'Standard',1:'Hard · $18M start, rising costs, tougher owner demands, support ≥22'})}
  <label><input type="checkbox" id="international" ${settings.international?'checked':''}> International bids from 1985 · London and Mexico City (inset markers, estimated populations, travel penalty)</label>
  ${select('charter' ,'Constitution',settings.charter,{open:'Open rules',cap:'Salary cap · better finances, −5 popularity',share:'Revenue sharing · smaller market gap, −6 support'})}
- ${select('challenge','Challenge',settings.challenge,{none:'Free play',home:'Keep all original clubs at home',...(!sandbox&&!founder&&G.L.rival&&G.L.rival.close>=G.L.first?{independent:'Avoid a rival merger'}:{})})}
+ ${settings.assignment?'':select('challenge','Career goal',settings.challenge,{none:'Free play',home:'Keep all original clubs at home',...(!sandbox&&!founder&&G.L.rival&&G.L.rival.close>=G.L.first?{independent:'Avoid a rival merger'}:{})})}
  </div>`;
 }
 function mission(){
@@ -23,16 +23,18 @@ function demandLine(){
 }
 function briefing(){
  const open=S.inbox.map((it,i)=>({it,i})).filter(x=>!x.it.done);
- const next=open.find(x=>x.it.k==='broke')||open.find(x=>x.it.k==='rival')||open[0];
+ const first=!S.term&&open.length===S.inbox.length&&open.length;
+ const next=open.find(x=>x.it.e&&x.it.e===assignments[S.settings?.assignment]?.[4])||open.find(x=>x.it.k==='broke')||open.find(x=>x.it.k==='rival')||open[0];
  const crisis=next?.it.k==='broke',n=open.filter(x=>x.it.k==='broke').length;
  const title=next?G.describe(S,next.it).title:'All decisions settled';
  const extra=!S.tvDeal&&G.cal(S.season)>=1927?'<button data-station="tv">Review broadcast offers</button>':'';
  return `<section class="brief">
- <div><small>${crisis?'URGENT':'COMMISSIONER’S BRIEFING'} · ${open.length} REQUIRED · $${S.fund}M AVAILABLE</small>
+ <div>${first?`<small>YOUR FIRST DAY · ${G.teams(S).length} CLUBS · ${M(S.fund)} AVAILABLE</small><p>Start with this decision. You can explore the office after you answer.</p>`:`<small>${crisis?'URGENT':'COMMISSIONER’S BRIEFING'} · ${open.length} REQUIRED · $${S.fund}M AVAILABLE</small>`}
  <h2>${esc(title)}</h2>
  ${S.sup<35?`<p>Confidence vote at term end · Keep support at ${S.settings?.hard?22:12} or higher.</p>`:''}
  ${crisis?`<p>${n} ${n===1?'club needs':'clubs need'} help. A bailout buys time. Owners will review the recovery.</p>`:''}
- ${demandLine()}
+ ${first?'':demandLine()}
+ ${assignmentStatus()?`<p>${esc(assignmentStatus())}</p>`:''}
  ${mission()?`<p>${mission()}</p>`:''}
  ${S.report?.news?.length?`<button data-station="press">${esc(S.report.news[0])} →</button>`:''}
  </div><div><button class="go" ${next?'data-next="'+next.i+'"':'data-play'}>${next?(crisis?'Decide '+esc(S.teams[next.it.t].city)+'’s future':'Review decision'):'Play '+G.slab(S.season)} →</button>

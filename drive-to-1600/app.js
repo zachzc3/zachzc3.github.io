@@ -654,7 +654,7 @@ function render() {
     `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? (launchTimes[g.launchPlan?.timing] ? launchDate(g.launchPlan.timing) : "Launch, " + g.year) : dates[g.t] + ", " + g.year}</b><p>${g.done || g.watch ? "" : `<span class=moveCount>${g.ap} move${g.ap === 1 ? "" : "s"} left · </span>`}${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
 ${g.done ? allyLink() : ""}${todoStrip()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national) + pollChange(), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "Party lean", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
-${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
+${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex,county)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
 <div class=legend>${layer >= 3 && layer !== 6 ? layerLegend() : ` ${layer === 2 ? "Other party" : opponent()} <span>${colors.map((x) => '<i style="background:' + x + '"></i>').join("")}</span> ${layer === 2 ? "Your party" : g.name + " (You)"}`}</div>${[1, 6].includes(layer) ? `<details class=pad><summary style="cursor:pointer">${layer === 6 ? "Circle area = delegates · Color = polling margin" : "Delegates by state"} · How counts work</summary><p>${delegateNote()}</p><div class=tools>${states.map((s, i) => '<button onclick="choose(' + i + ')">' + s.code + " · " + s.del + "</button>").join("")}</div></details>` : ""}</article><div class=underMap>${briefing(ps)}${campaignDesk()}</div></div>
 <article><aside class=pad><div class=row><small>Campaign focus</small><span class=badge>${gen ? s.ev + " EV" : s.del + " delegates"}</span></div>
 <select id=stateSelect style="font-size:17px" onchange="choose(+this.value)">${states.map((x, i) => "<option value=" + i + " " + (i === stateIndex ? "selected" : "") + ">" + x.name + (gen ? "" : " · " + x.del + " delegates") + "</option>").join("")}</select>
@@ -978,8 +978,8 @@ function detail(i, primary) {
       button("View current map", "dialog.close();choose(" + i + ")"),
   );
 }
-function resultRow(s, r) {
-  return `<button class="row line" style="width:100%" onclick="${r ? "detail(" + codes.indexOf(s.code) + "," + (r === g.primary[s.code]) + ")" : "dialog.close();choose(" + codes.indexOf(s.code) + ")"}">${s.name}<span>${r ? pct(r.q) + " · " + r.won + " won" : general() ? s.ev + " EV" : s.del + " delegates"}</span></button>`;
+function resultRow(s, r, isGen = general()) {
+  return `<button class="row line" style="width:100%" onclick="${r ? "detail(" + codes.indexOf(s.code) + "," + (r === g.primary[s.code]) + ")" : "dialog.close();choose(" + codes.indexOf(s.code) + ")"}">${s.name}<span>${r ? pct(r.q) + " · " + r.won + " won" : isGen ? s.ev + " EV" : s.del + " delegates"}</span></button>`;
 }
 function results(tab = 0) {
   if (g.stage) return profile();
@@ -1019,7 +1019,7 @@ function results(tab = 0) {
   const generalRows = states
     .map((s) => ({ s, r: g.final[s.code] }))
     .filter((x) => (tab === 1 ? !!x.r : tab === 2 ? !x.r : true))
-    .map((x) => resultRow(x.s, x.r))
+    .map((x) => resultRow(x.s, x.r, true))
     .join("");
   modal(
     "Results & calendar",
@@ -1195,8 +1195,8 @@ function setup(settings = false) {
   stopReel();
   pause();
   dialog.close();
-  $("main").innerHTML = `<section class=setupScreen><div id=setupForm>
- <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1 id=setupTitle tabindex=-1>Design your candidate</h1><div class=tools>
+  $("main").innerHTML = `<section class="setupScreen${settings ? " standaloneSettings" : ""}"><div id=setupForm>
+ <div class=setupTop><button class=backHome onclick="mainMenu()">← Main menu</button><h1 id=setupTitle tabindex=-1>${settings ? "Campaign settings" : "Design your candidate"}</h1><div class=tools${settings ? " hidden" : ""}>
  ${join(steps.map((label,i)=>`<button id="step${i}" onclick="setupPage(${i})">${i<7?i+1+" · ":""}${label}</button>`))}</div></div>
  <div id=candidatePage>
  <div class=surpriseMe><div><b>In a hurry?</b> Get a random candidate, ready to launch. You can still change anything.</div><button type=button onclick="randomCandidate()">${dieSvg}Random candidate</button></div>
@@ -1581,10 +1581,11 @@ function universe(config) {
     archive: [],
     ...config,
   });
+  const playerLast = ((g.name || "").split(/\s+/).pop() || "").toLowerCase();
   g.people = [
     "Morgan Ellis",
     "Sam Rivera",
-    "Dana Brooks",
+    playerLast === "brooks" ? "Dana Cole" : "Dana Brooks",
     "Robin Patel",
     "Lee Walker",
     "Chris Bell",
@@ -4821,7 +4822,7 @@ function mainMenu() {
     "(prefers-reduced-motion: reduce)",
   ).matches;
   $("main").innerHTML = `<section class="startScreen driveMenu">
- <div id=reel aria-hidden="true">${reelPhotos.map(([file, , , place, x, y], i) => `<img class="${i === 0 ? "lit" : ""} ${portraits.includes(reelPhotos[i]) ? "portrait" : "scene"}" style="--fx:${x}%;--fy:${y}%" ${i < 2 ? 'src="' + file + '"' : ""} ${i === 0 ? 'fetchpriority="high"' : ""} alt="">`).join("")}</div>
+ <div id=reel aria-hidden="true">${reelPhotos.map(([file, , , place, x, y], i) => `<img class="${i === 0 ? "lit" : ""} ${portraits.includes(reelPhotos[i]) ? "portrait" : "scene"}" style="--fx:${x}%;--fy:${y}%" ${i < 2 ? 'src="' + file + '"' : ""} ${i === 0 ? 'fetchpriority="high" decoding="sync"' : ""} alt="">`).join("")}</div>
  <div class=driveTop><span>★ ★ ★</span> Presidential campaign simulator</div>
  <div class=drivePanel>${$("header .seal1600")?.outerHTML.replaceAll("reach1600", "menuReach") || ""}
  <h1><span>The Drive to</span>1600</h1>
@@ -4891,6 +4892,7 @@ function setupNext() {
 function setupPage(page) {
   page=Number(page);
   if(page===7 && setupStep!==7)settingsReturn=setupStep;
+  if(page<7)document.querySelector(".setupScreen")?.classList.remove("standaloneSettings"),document.querySelector(".setupTop .tools")?.removeAttribute("hidden");
   if(page>2 && page<7 && $("#branch").hidden && !careerPath.length)return focusResume();
   if(page>2 && page<7 && validatePath())page=2;
   if(page===6 && !$("#age").checkValidity())page=2;
@@ -4906,6 +4908,11 @@ function setupPage(page) {
   $("#setupTitle").textContent=["Design your candidate","Your background","Build your career","Set your platform","Fund your campaign","Campaign branding","Review your campaign","Campaign settings"][page];
   $("#setupBack").hidden=page===0||page===7;
   previewCandidate();
+  if(page===7 && document.querySelector(".standaloneSettings")){
+    $("#launchSummary").textContent="Campaign rules & defaults";
+    $("#launchHint").textContent="Changes apply when you start a new campaign.";
+    $("#announce").textContent="Create a Politician →";
+  }
   $("#setupTitle").focus({preventScroll:true});
   window.scrollTo(0,0);
 }
@@ -4994,6 +5001,18 @@ if (window.bootPick) {
 function campaignLibrary() {
   const meta = loadHonors();
   const honorCount = Object.keys({ ...meta.medals, ...(g.medals || {}) }).length;
-  const slotCount = loadSlots().filter(Boolean).length;
-  modal("Saves & more", `<div class=driveLinks><button class=link onclick="photoCredits()">Photo archive & sources ↗</button><button class=link onclick="careerLibrary()">Honors & library · ${honorCount}/${Object.keys(honors).length}</button><button class=link onclick="savesDesk()">Save slots${slotCount ? " · " + slotCount : ""}</button></div>`);
+  const totalHonors = Object.keys(honors).length;
+  const slots = loadSlots().filter(Boolean);
+  const eraDone = challenges.filter(([y]) => meta.eras[y]).length;
+  const slotDesc = slots.length
+    ? slots.map((s) => `${s.name} (${s.year})`).join(" · ")
+    : "Up to 3 local careers saved in this browser";
+  modal(
+    "Saves & more",
+    `<div class=libraryCards>
+      <button class=libraryCard onclick="savesDesk()"><b>Save slots</b><span>${slots.length} / 3 used · ${slotDesc}</span></button>
+      <button class=libraryCard onclick="careerLibrary()"><b>Honors & library</b><span>${honorCount} / ${totalHonors} career honors · ${eraDone} / ${challenges.length} historical challenges</span></button>
+      <button class=libraryCard onclick="photoCredits()"><b>Photo archive & sources ↗</b><span>Browse all ${catalog.length} historical campaign photographs and credits</span></button>
+    </div>`,
+  );
 }

@@ -26,7 +26,7 @@ function timeMachine(i = 5) {
     <p>${third ? "Three tickets" : "Two tickets"} · ${money(scenarioBudget(year))} war chest · ${m} momentum · ${tilt ? Math.abs(tilt*100).toFixed(1)+" point "+(tilt>0?"Democratic":"Republican")+" advantage" : "Standard national conditions"}</p>
     ${button("Democratic · Alex Carter","challengeStart("+i+",0)")}
     ${button("Republican · Morgan Hale","challengeStart("+i+",1)")}
-    <p>${button("Back to quick election","quickStart()")}${g.people ? " " + button("Save slots","savesDesk()") : ""}</p>`);
+    <div class=tools>${button("Close", "dialog.close()")}${button("Quick election", "quickStart()")}${g.people ? button("Save slots","savesDesk()") : ""}</div>`);
 }
 function scenarioBudget(year) {
   return scaleCash([1980,2016].includes(year) ? 14000 : 25000, year);

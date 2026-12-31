@@ -17,9 +17,14 @@ function turnNote() {
   const tired = fatigueNote(weekFatigue());
   const left = 18 - g.t,
     label = general() ? (left === 1 ? "Last turn before Election Day" : `${left} turns to Election Day`) : roundTitle(g.t);
-  return label + (!g.watch && debateSlots.includes(g.t) && g.debated !== g.t ? " · Debate first" : "") + (tired ? ` · <b class=tiredNote>Tired: ${tired}</b>` : "");
+  return label + (tired ? ` · <b class=tiredNote>Tired: ${tired}</b>` : "");
 }
-const turnLabel = () => (g.done ? "Next chapter" : "End turn");
+const turnLabel = () =>
+  g.done
+    ? "Next chapter"
+    : !g.watch && !launchWindow() && debateSlots.includes(g.t) && g.debated !== g.t
+      ? "Start debate"
+      : "End turn";
 // Player-facing end turn. advance() itself never asks, so simulations and debates can call it directly.
 function endTurn() {
   if (g.done || g.watch || !g.ap || g.skipMoveCheck || g.onStage != null) return advance();
