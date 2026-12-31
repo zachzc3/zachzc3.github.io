@@ -146,6 +146,11 @@ body.cleanui #stage,body.cleanui #labels{top:0}
 body.cleanui #showui{display:inline-flex;top:14px}
 body.goog #modes,body.goog #tourbar,body.goog #compass,body.goog #dpad{display:none!important}
 @media(max-width:760px){#modes{top:62px;padding:3px 5px}#modes button{padding:6px 9px;font-size:12px}#modes kbd{display:none}#tourhint{display:none}#compass{bottom:92px}}
+#views #film{background:#102941;color:#ffdf94;border-color:#e9c680}
+#views #film:hover{background:#214564}
+body.goog #film,body.goog #history,body.goog #present{display:none}
+#side,#tl,#views button{backdrop-filter:blur(14px);box-shadow:0 4px 18px #081d311a}
+#views button[aria-pressed=true]{background:#f1d28e}
 </style>
 <script defer src="/projects.js" data-project="Nd"></script>
 </head>
@@ -195,7 +200,10 @@ body.goog #modes,body.goog #tourbar,body.goog #compass,body.goog #dpad{display:n
 </aside>
 <div id="grow" hidden><button id="gbtn" aria-pressed="false">See real 3D (Google)</button><div id="gst">Photo-real buildings from Google Maps</div></div>
 <section id="info" aria-live="polite"><button id="close" aria-label="Close">×</button><div class="top"><h2 id="iname"></h2><div class="cat" id="icat"></div></div><div class="body" id="ibody"></div></section>
-<nav id="views" aria-label="Fly to"></nav>
+<nav id="views" aria-label="Fly to">
+<button id="film">▶ Cinematic tour</button>
+<button id="present">Explore</button>
+<button id="history">History</button></nav>
 <section id="route" hidden aria-label="Walking directions"><div class="rh"><b>Walking directions</b><button id="rclose" aria-label="Close directions">×</button></div>
 <div class="rr"><span class="dot a">A</span><span id="rfrom" class="empty">Pick a start</span></div>
 <div class="rr"><span class="dot b">B</span><span id="rto" class="empty">Pick where you're going</span></div>
@@ -350,7 +358,7 @@ function textured(mat, amp, scale) {
 // ground
 const gGeo = new THREE.PlaneGeometry(14000, 14000);
 const gGrassMap = grassTex.map.clone(); gGrassMap.needsUpdate = true; gGrassMap.repeat.set(900, 900);
-const ground = new THREE.Mesh(gGeo, textured(new THREE.MeshStandardMaterial({ color: 0xc8d9a6, map: gGrassMap, roughness: 0.96 }), 0.14, 0.018));
+const ground = new THREE.Mesh(gGeo, textured(new THREE.MeshStandardMaterial({ color: 0xb6c79c, map: gGrassMap, roughness: 0.96 }), 0.23, 0.018));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
 // ---------- helpers (with world-space UVs for crisp close-up textures)
@@ -385,7 +393,7 @@ addFlat(D.areas.grass, 0.06, { color: 0xc2d8a0, map: grassTex.map, bumpMap: gras
 addFlat(D.areas.wood, 0.08, { color: 0x8ea674, map: grassTex.map, roughness: 0.98 }, 0.18, 0.04, 18);
 addFlat(D.areas.pave, 0.14, { color: 0xe6e1d7, map: concreteTex.map, bumpMap: concreteTex.bumpMap, bumpScale: 0.04, roughness: 0.9 }, 0.06, 0.18, 5.2);
 addFlat(D.areas.sport, 0.16, { color: 0x9fd088, map: grassTex.map, roughness: 0.94 }, 0.08, 0.1, 16);
-const water = addFlat(D.areas.water, 0.12, { color: 0x1d4766, roughness: 0.06, metalness: 0.28, envMapIntensity: 1.45 }, 0, 0, 40);
+const water = addFlat(D.areas.water, 0.12, { color: 0x204f56, roughness: 0.06, metalness: 0.28, envMapIntensity: 1.45 }, 0, 0, 40);
 if (water) {
   water.material.onBeforeCompile = sh => {
     sh.uniforms.uTime = U.uTime;
@@ -393,7 +401,7 @@ if (water) {
     sh.fragmentShader = 'uniform float uTime;\nvarying vec3 vWPw;\n' + NOISE + '\n' +
       sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         float w1 = vn(vWPw.xz * 0.24 + vec2(uTime * 0.18, uTime * 0.09));
-        float w2 = vn(vWPw.xz * 0.55 - vec2(uTime * 0.14, -uTime * 0.16));
+        float w2 = vn(vWPw.xz * vec2(0.68,2.4) - vec2(uTime * 0.14, -uTime * 0.16));
         normal = normalize(normal + vec3((w1 - 0.5) * 0.075 + (w2 - 0.5) * 0.04, 0.0, (w2 - 0.5) * 0.075));`);
   };
   water.material.customProgramCacheKey = () => 'lakeWater';
@@ -582,6 +590,13 @@ function patchBuild(mat, full) {
       float mullion = win * step(abs(fu - 0.5), 0.025);
       float cornice = wall * (step(vInfo.z - 0.65, vWP.y) + step(0.94, fv) * inFloors * 0.45);
       float groundAO = mix(1.0, 0.82 + 0.18 * smoothstep(0.0, 2.8, hh), wall);
+      // Stagger masonry and fade subpixel mortar joints.
+      vec2 courses = vec2(uu / .235, vWP.y / .093);
+      float detail = 1.0-smoothstep(.12,.65,fwidth(courses.y));
+      courses.x += .5 * mod(floor(courses.y),2.);
+      vec2 joint = smoothstep(vec2(.018,.04),vec2(.075,.16),fract(courses));
+      float block = .82 + .32*h21(floor(courses));
+      diffuseColor.rgb *= mix(1.,mix(.68,block,joint.x*joint.y),wall*detail);
       float brick = vn(vec2(uu * 4.2, vWP.y * 9.5)) * 0.55 + vn(vec2(uu * 0.65, vWP.y * 0.85)) * 0.45;
       diffuseColor.rgb *= mix(1.0, 0.89 + brick * 0.2, wall) * groundAO;
       diffuseColor.rgb *= mix(1.0, 0.92 + 0.14 * vn(vWP.xz * 0.7), 1.0 - wall);
@@ -594,6 +609,11 @@ function patchBuild(mat, full) {
       diffuseColor.rgb *= mix(1.0, course * (0.9 + 0.2 * mix(0.5, tileT, aaR)), slope);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.91, 0.83), clamp(sill * 0.65 + cornice * 0.5, 0.0, 0.75));
       vec3 glass = fl > 1.5 && fl < 2.5 ? vec3(0.42, 0.58, 0.72) : vec3(0.11, 0.16, 0.22);
+      float pane = h21(floor(vec2(uu/3.1,hh/3.7))+vInfo.w);
+      float reveal = smoothstep(.28,.34,fu)*(1.-smoothstep(.74,.84,fv));
+      float glint = pow(1.-abs(dot(nn,normalize(cameraPosition-vWP))),3.);
+      glass = glass*(.48+.63*pane)*(.52+.48*reveal)+vec3(.22,.31,.38)*glint;
+      mullion = max(mullion,win*step(abs(fv-.62),.014));
       diffuseColor.rgb = mix(diffuseColor.rgb, glass, (win - mullion * 0.7) * 0.92);
       if (fl > 1.5 && fl < 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.92, 0.98), 0.35);
       if (uHist > 0.5 && fl > 0.5 && fl < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78), 0.7);
@@ -752,7 +772,7 @@ const cones = new THREE.InstancedMesh(conifGeo, leafMat, conif.length);
   const place = (mesh, list) => list.forEach(([x, y, k], i) => {
     const sc = k * (0.88 + ((i * 7919) % 100) / 280);
     q.setFromAxisAngle(up, (i * 2.399) % 6.283);
-    m.compose(new THREE.Vector3(x, 0, -y), q, sv.set(sc, sc * (0.9 + ((i * 31) % 20) / 100), sc));
+    m.compose(new THREE.Vector3(x, 0, -y), q, sv.set(sc, sc * (0.83 + ((i * 31) % 36) / 100), sc * (0.84 + ((i * 47) % 33) / 100)));
     mesh.setMatrixAt(i, m); trunks.setMatrixAt(ti++, m);
   });
   place(crowns, decid); place(cones, conif);
@@ -1004,7 +1024,7 @@ function setSun(hr, presetKey = null) {
 
   sun.color.setRGB(1.0, 1.0 - 0.32 * low, 1.0 - 0.6 * low);
   sun.intensity = 3.8 * day + 0.65 * golden;
-  hemi.intensity = 0.28 + 1.15 * day + 0.2 * golden;
+  hemi.intensity = 0.28 + 1.04 * day + 0.11 * golden;
   hemi.color.setRGB(0.66 + 0.28 * day + 0.06 * golden, 0.74 + 0.18 * day, 0.96 - 0.14 * golden);
   hemi.groundColor.setRGB(0.32 + 0.14 * golden, 0.34 + 0.06 * day, 0.24);
 
@@ -1022,7 +1042,7 @@ function setSun(hr, presetKey = null) {
     0.16 + 0.54 * day + 0.12 * golden,
     0.29 + 0.56 * day - 0.08 * golden
   );
-  scene.fog = new THREE.FogExp2(sky.clone(), 0.00018 + golden * 0.00011 + night * 0.00012);
+  scene.fog = new THREE.FogExp2(sky.clone(), 0.00023 + golden * 0.00016 + night * 0.00012);
   renderer.toneMappingExposure = 0.72 + day * 0.12 + golden * 0.06;
 
   // Sync clouds, subtle bloom & campus lamps
@@ -1081,6 +1101,8 @@ function setShadows(on) { renderer.shadowMap.enabled = on; sun.castShadow = on; 
 // ---------- years
 let curYear = 2026, playing = false, playT = 0;
 function setYear(y) {
+  $('history').setAttribute('aria-pressed', String(Math.round(y) !== 2026));
+  $('present').setAttribute('aria-pressed', String(Math.round(y) === 2026));
   curYear = Math.round(y); U.uYear.value = y; U.uHist.value = curYear !== 2026 ? 1 : 0;
   $('year').value = curYear; $('yr').textContent = curYear;
   for (const m of extras) m.visible = !m.userData.yr || m.userData.yr <= curYear;
@@ -1135,7 +1157,49 @@ for (const bt of $('modes').querySelectorAll('button[data-mode]')) {
 $('tview').onclick = () => explorer.toggleThirdPerson();
 $('tspd').onclick = () => explorer.toggleSpeed();
 $('tquad').onclick = () => explorer.returnToGodQuad();
-function toggleCleanUI() { document.body.classList.toggle('cleanui'); resize(); }
+// Follow the lakeshore to the Dome, then arc east over the stadium.
+const shots = [
+  [-315,155,12,625,.53,2.78], [-152,94,20,456,.42,2.12],
+  [-18,12,30,290,.32,1.06], [2,0,32,188,.23,.12],
+  [24,-52,23,262,.38,-.54], [360,-312,15,560,.56,-.82],
+  [560,-530,10,490,.52,.18], [95,-225,0,1170,.73,.52]
+];
+const tracks = [0,3].map(i => new THREE.CatmullRomCurve3(
+  shots.map(row => new THREE.Vector3(...row.slice(i,i+3))),false,'catmullrom',.42));
+let filmStart = null;
+function shot(progress) {
+  const [target,polar] = tracks.map(track => track.getPoint(progress));
+  camera.position.setFromSphericalCoords(polar.x, Math.PI/2-polar.y, polar.z).add(target);
+  controls.target.copy(target);
+  dirty = true;
+}
+function finishFilm() {
+  if (filmStart === null) return;
+  filmStart = null;
+  document.body.classList.remove('cleanui');
+  $('showui').textContent = 'Show controls (H)';
+  resize(); dirty = true;
+}
+function visitYear(year) {
+  $('play').textContent = '▶'; playing = false;
+  $('play').setAttribute('aria-label','Play the years');
+  setYear(year);
+}
+$('history').onclick = () => { visitYear(1900); flyTo(4,-95,560,.68,.18); $('year').focus(); };
+$('present').onclick = () => { visitYear(2026); flyTo(2,-25,220,.38,.14); };
+$('film').onclick = () => {
+  if (gOn) return;
+  explorer.setMode('map'); select(null); visitYear(2026);
+  anim = null; filmStart = performance.now();
+  document.body.classList.add('cleanui');
+  $('showui').textContent = 'End tour (Esc)';
+  resize(); shot(0);
+};
+controls.addEventListener('start', finishFilm);
+addEventListener('keydown', e => { if (e.key.toLowerCase() !== "h") finishFilm(); }, true);
+function toggleCleanUI() {
+  if (filmStart !== null) return finishFilm();
+ document.body.classList.toggle('cleanui'); resize(); }
 $('qclean').onclick = toggleCleanUI;
 $('showui').onclick = toggleCleanUI;
 addEventListener('keydown', e => {
@@ -1169,11 +1233,16 @@ function start(st) {
   fallenLeaves.visible = season === 'autumn' && trunks.visible;
   const sh = st.sh ?? (innerWidth > 760); $('shad').checked = sh; setShadows(sh);
   if (st.c && st.t) { camera.position.fromArray(st.c); controls.target.fromArray(st.t); }
-  else { controls.target.set(6, 0, 120); camera.position.set(165, 290, 520); }
+  else { controls.target.set(-112, 16, -78); camera.position.set(-398, 245, 386); }
   if (st.cat && st.cat !== 'all') setCat(st.cat);
   if (st.sel) { const l = L.find(x => x.t === st.sel); if (l) select(l, false); }
   try { window.claude?.hot?.snapshot?.(snap); } catch (e) {}
-  if (!st.c) setTimeout(() => flyTo(4, -95, 290, 0.44, 0.1), 350);
+  if (!st.c) {
+    flyTo(2, -14, 238, .32, -.12);
+    controls.target.y = 24;
+    if (anim) { controls.target.y = anim.t0.y; anim.t1.y = 24; anim.p1.y += 24; anim.duration = 6; }
+    else camera.position.y += 24;
+  }
 }
 
 // ---------- Real 3D from Google (Maps JavaScript API, 3D map). Nothing is requested from Google until a visitor presses the button.
@@ -1486,7 +1555,11 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const exploring = explorer.getMode() !== 'map';
-  if (exploring && !gOn) {
+  if (filmStart !== null) {
+    const p = Math.min(1, Math.max(0, (now - filmStart) / 42000));
+    shot(p - Math.sin(2*Math.PI*p)*.11);
+    if (p === 1 || exploring || gOn) finishFilm();
+  } else if (exploring && !gOn) {
     const expMoved = explorer.update(dt, U.uNight.value);
     if (expMoved) {
       const yaw = explorer.getYaw();
@@ -1495,7 +1568,7 @@ function frame(now) {
       dirty = true;
     }
   } else if (anim) {
-    anim.t = Math.min(1, anim.t + dt / 1.4); const k = ease(anim.t);
+    anim.t = Math.min(1, anim.t + dt / (anim.duration || 1.8)); const k = ease(anim.t);
     controls.target.lerpVectors(anim.t0, anim.t1, k);
     const mid = anim.p0.clone().lerp(anim.p1, k); const lift = Math.sin(Math.PI * k) * anim.p0.distanceTo(anim.p1) * 0.15; mid.y += lift;
     camera.position.copy(mid); if (anim.t >= 1) anim = null; dirty = true;
