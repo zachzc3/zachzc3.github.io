@@ -572,15 +572,15 @@ function cabinetDesk(note = "") {
   if (!deskOpen()) return;
   modal(
     "Your cabinet",
-    `<div class=invitation><small>${Object.keys(g.desk.cabinet).length} of ${Object.keys(cabinetJobs).length} posts filled</small><h2>${note || "Who do you want in the room?"}</h2><p>Hiring costs no moves. An empty post means ${Math.round(-cabinetVacant * 100)}% worse odds on its decisions.</p></div>${Object.entries(cabinetJobs)
+    `<div class=invitation><small>${Object.keys(g.desk.cabinet).length} of ${Object.keys(cabinetJobs).length} posts filled</small><h2>${note || "Who do you want in the room?"}</h2><p>Hiring costs no moves. An empty post means ${Math.round(-cabinetVacant * 100)}% worse odds on its decisions.</p></div><div class=cabPosts>${Object.entries(cabinetJobs)
       .map(([job, [title, area]]) => {
         const x = cabinetAt(job);
-        if (x) return `<h3>${title}</h3><p><b>${x.name}</b> · ${cabinetKinds[x.kind].name} · ${cabinetKinds[x.kind].good}</p>`;
-        return `<h3>${title}</h3><p>Handles ${area}.${g.desk.tried[job] ? " The Senate said no. Try again next turn." : ""}</p>${g.desk.tried[job] ? "" : `<div class=venues>${cabinetKinds
+        if (x) return `<section><h3>${title}</h3><p><b>${x.name}</b> · ${cabinetKinds[x.kind].name} · ${cabinetKinds[x.kind].good}</p></section>`;
+        return `<section><h3>${title}</h3><p>Handles ${area}.${g.desk.tried[job] ? " The Senate said no. Try again next turn." : ""}</p>${g.desk.tried[job] ? "" : `<div class=venues>${cabinetKinds
           .map((k, n) => deskCard(cabinetName(job, n), `<p>${k.name}</p><p class=good>${k.good}</p><p class=bad>${k.bad}</p><p>${job === "chief" ? "No Senate vote" : `${Math.round(confirmOdds(job, n) * 100)}% chance the Senate agrees`}</p>`, "Choose", `nameCabinet('${job}',${n})`, false, `Choose ${cabinetName(job, n)} for ${title}`))
-          .join("")}</div>`}`;
+          .join("")}</div>`}</section>`;
       })
-      .join("")}<div class=tools>${button("Back to the Oval Office →", "dialog.close()")}</div>`,
+      .join("")}</div><div class=tools>${button("Back to the Oval Office →", "dialog.close()")}</div>`,
   );
 }
 function decisionPanel() {
@@ -627,11 +627,31 @@ function government() {
     sigs = (g.signatures || []).filter((x) => !x.broken),
     filled = Object.keys(d.cabinet).length,
     stat = (name, value) => `<div><small>${name}</small><b>${value}</b></div>`;
-  $("main").innerHTML = `<div class=insider><div class=hero><div class=label>Term ${g.terms} · ${over ? "Final day" : `${deskSeasons[d.season]} ${g.year + g.termYear}`}</div>${playerPortrait()}<h1>President ${g.name}</h1></div>
- ${over ? "" : `<div class="insiderBar deskBar"><span><small>Capital</small><b>${d.capital}</b></span><span><small>Moves</small><b>${d.moves}</b></span>${button(d.event ? "Decide first" : "End turn →", "endSeason()", !!d.event)}</div>`}
- <article class=pad><div class=deskStats>${stat("Approval", g.approval + "%")}${stat("Growth", g.growth + "%")}${stat("House", `${g.house}/435`)}${stat("Senate", `${g.senators}/100`)}${stat("Legacy", g.legacyPoints || 0)}</div>${d.note && !over ? `<p class=deskNote><b>Latest:</b> ${d.note}</p>` : ""}${sigs.length ? `<div class=sigPriorities><b>Campaign priorities:</b> ${sigs.map((x) => `<span class="${(g.sigEnacted || []).includes(x.issue) ? "done" : ""}">${issues[x.issue][0]}${(g.sigEnacted || []).includes(x.issue) ? " ✓" : ""}</span>`).join("")}</div>` : ""}<div class=tools>${over ? "" : button(filled < 5 ? `Choose your cabinet · ${5 - filled} empty` : "Your cabinet", "cabinetDesk()").replace("<button", `<button class="${filled < 5 ? "deskGo" : ""}"`)}${button("Congress", "legislature()")}${button("Promises", "dealBook()")}${button("History", "historyBook()")}</div></article>
- ${over ? legacyPanel() : decisionPanel() + billPanel() + movesPanel()}
- <article class=pad><h2>Presidential record</h2>${g.history.slice(-7).reverse().map((h) => `<p>${h}</p>`).join("")}${over ? "" : `<div class=tools>${button("Let staff finish the year", "askFinishYear()")}</div>`}</article></div>`;
+  const since = g.approval - (d.from?.approval ?? g.approval);
+  $("main").innerHTML = `<div class="insider oval"><div class=ovalTop><div class=hero><div class=label>Term ${g.terms} · ${over ? "Final day" : `${deskSeasons[d.season]} ${g.year + g.termYear}`}</div>${playerPortrait()}<h1>President ${g.name}</h1></div>
+ <div class=deskStats>${stat("Approval", `${g.approval}%${since ? ` <em>${plusMinus(since)} this term</em>` : ""}`)}${stat("Growth", g.growth + "%")}${stat("House", `${g.house}/435`)}${stat("Senate", `${g.senators}/100`)}${stat("Legacy", g.legacyPoints || 0)}</div>
+ ${over ? "" : `<div class="insiderBar deskBar"><span><small>Capital</small><b>${d.capital}</b></span><span><small>Moves</small><b>${d.moves}</b></span>${button(d.event ? "Decide first" : "End turn →", "endSeason()", !!d.event)}</div>`}</div>
+ <div class=ovalTools><p>${over ? "Your term is over. Here’s how it went." : d.note ? `<b>Latest:</b> ${d.note}` : `Turn ${(g.termYear - 1) * 3 + d.season + 1} of 12`}</p><div class=tools>${over ? "" : button(filled < 5 ? `Choose your cabinet · ${5 - filled} empty` : "Your cabinet", "cabinetDesk()").replace("<button", `<button class="${filled < 5 ? "deskGo" : ""}"`)}${button("Congress", "legislature()")}${button("Promises", "dealBook()")}${button("History", "historyBook()")}${over ? "" : button("Let staff finish the year", "askFinishYear()")}</div></div>
+ <div class=ovalGrid><div class=ovalMain>${over ? legacyPanel() : decisionPanel() + billPanel() + movesPanel()}</div>
+ <aside class=ovalSide>${over ? "" : cabinetPanel()}${congressPanel()}${sigs.length ? `<article class=pad><h2>Campaign priorities</h2><div class=sigPriorities>${sigs.map((x) => `<span class="${(g.sigEnacted || []).includes(x.issue) ? "done" : ""}">${issues[x.issue][0]}${(g.sigEnacted || []).includes(x.issue) ? " ✓" : ""}</span>`).join("")}</div></article>` : ""}
+ <article class="pad ovalRecord"><h2>Presidential record</h2>${g.history.slice(-7).reverse().map((h) => `<p>${h}</p>`).join("")}</article></aside></div></div>`;
+}
+// Who holds each post, and what that does to the odds on their decisions.
+function cabinetPanel() {
+  const event = deskEvent();
+  return `<article class="pad ovalCabinet"><h2>Cabinet</h2>${Object.entries(cabinetJobs)
+    .map(([job, [title]]) => {
+      const x = cabinetAt(job),
+        odds = Math.round(cabinetOdds(job) * 100);
+      return `<button class="ovalPost${event?.job === job ? " now" : ""}" onclick="cabinetDesk()"><span><small>${title}${event?.job === job ? " · This decision" : ""}</small><b>${x ? x.name : "Empty"}</b></span><em class="${odds < 0 ? "bad" : "good"}">${plusMinus(odds)}% odds</em></button>`;
+    })
+    .join("")}</article>`;
+}
+function congressPanel() {
+  const bar = (name, n, all, need) =>
+    `<div class="deskVote ${n >= need ? "enough" : ""}"><span>${name}</span><i><i style="width:${(n / all) * 100}%"></i><em style="left:${(need / all) * 100}%"></em></i><b>${n}, needs ${need}</b></div>`;
+  const need = g.desk.simple ? 50 : 60;
+  return `<article class="pad ovalCongress"><h2>Your party in Congress</h2>${bar("House", g.house, 435, 218)}${bar("Senate", g.senators, 100, need)}${need === 60 ? "<p>One money bill a year needs only 50 senators.</p>" : ""}</article>`;
 }
 function askFinishYear() {
   confirmAction("Let staff finish the year?", `<p>They take the safest choices and make no moves for you, so you lose ${deskRules.idle} approval each turn. Any bill still waiting dies.</p>`, "Finish the year", () => finishYear());

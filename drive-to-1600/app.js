@@ -926,8 +926,7 @@ function runConfirm(ok) {
 }
 function modal(title, body) {
   dialog.onchange = null;
-  // Only the campaign itself has a War Room, so the same screens opened elsewhere stay ordinary windows.
-  const tab = $("main > .desk") && warTabOf(title);
+  const tab = roomTab(title);
   dialog.classList.toggle("warRoom", !!tab);
   dialog.innerHTML = tab
     ? warFrame(tab, body)
@@ -4168,7 +4167,7 @@ function inaugurate(startYear = 1) {
 function legislature() {
   modal(
     "Congress · last roll call",
-    `<p>Simulated legislators · ${g.house} allied representatives and ${g.senators} allied senators. Select a chamber.</p><select id=chamber onchange="roster()"><option>House</option><option>Senate</option></select><div id=roll></div>`,
+    `<p>Simulated legislators · ${g.house} allied representatives and ${g.senators} allied senators. Select a chamber.</p><select id=chamber aria-label=Chamber onchange="roster()"><option>House</option><option>Senate</option></select><div id=roll class=rollCall></div>`,
   );
   roster();
 }

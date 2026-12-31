@@ -2993,6 +2993,17 @@ test("Speech topics help or hurt, and repeating one wears it out", () => {
   assert.match(c.eval("speechPicker(s0, null)"), /%/);
 });
 
+test("The Oval Office shows the cabinet and Congress, and its screens are White House tabs", () => {
+  const c = loadGame();
+  c.eval("start(); g.t = 18; beginNight(); certify(); g.won = true; inaugurate(); dialog.close(); render()");
+  const page = c.eval('document.querySelector("main").innerHTML');
+  assert.equal(page.match(/class="ovalPost/g).length, 5);
+  assert.match(page, /Your party in Congress/);
+  // The test page has no real selectors for this, so stand in for the screen behind the window.
+  const tabs = c.eval(`(() => { const real = document.querySelector; document.querySelector = (q) => (q === "main > .oval" ? {} : q === "main > .desk" ? null : real.call(document, q)); try { return ovalTabs.map((x) => { globalThis[x[2]](); return [x[0], dialog.innerHTML]; }); } finally { document.querySelector = real; } })()`);
+  for (const [label, html] of tabs) assert.ok(html.includes("White House") && html.includes(`aria-current="page"`), label);
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {

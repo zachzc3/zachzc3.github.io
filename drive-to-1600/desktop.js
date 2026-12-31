@@ -1,4 +1,4 @@
-// Desktop layout: Campaign HQ fits the window, and every analysis screen is a tab in one full-window War Room.
+// Desktop layout: Campaign HQ and the Oval Office fit the window. Their screens are tabs in one full-window War Room or White House.
 // Each tab has its label, the window title it replaces, the function that opens it and when it's available.
 const warTabs = [
   ["Forecast", "The Colbalt List", "colbaltList"],
@@ -20,13 +20,26 @@ function openWar() {
   const tab = warTabs.find((x) => x[0] === warTab && warTabReady(x)) || warTabs.find(warTabReady);
   globalThis[tab[2]]();
 }
-// modal() uses this for any window that belongs to the War Room.
+// The same for a president, over the Oval Office.
+const ovalTabs = [
+  ["Bills", "Send Congress a bill", "billDesk", () => deskOpen()],
+  ["Executive orders", "Sign an executive order", "ordersDesk", () => deskOpen()],
+  ["Cabinet", "Your cabinet", "cabinetDesk", () => deskOpen()],
+  ["Congress", "Congress · last roll call", "legislature"],
+  ["Promises", "Campaign promises", "dealBook"],
+  ["History", "Political history", "historyBook"],
+];
+// The tab a window belongs to, if the screen behind it has a room for it. Opened anywhere else, it stays an ordinary window.
+const roomTab = (title) => ($("main > .desk") && warTabOf(title)) || ($("main > .oval") && ovalTabs.find((x) => x[1] === title));
+// modal() uses this for any window that belongs to a room.
 function warFrame(tab, body) {
-  warTab = tab[0];
-  return `<div class=warHead><h2>War Room</h2><div class=warTabs>${warTabs
+  const war = warTabs.includes(tab),
+    room = war ? "War Room" : "White House";
+  if (war) warTab = tab[0];
+  return `<div class=warHead><h2>${room}</h2><div class=warTabs>${(war ? warTabs : ovalTabs)
     .filter(warTabReady)
     .map((x) => `<button ${x === tab ? 'class=on aria-current="page"' : ""} onclick="${x[2]}()">${x[0]}</button>`)
-    .join("")}</div><button class=warClose aria-label="Close the War Room" onclick="dialog.close()">×</button></div><div class=warBody>${body}</div>`;
+    .join("")}</div><button class=warClose aria-label="Close the ${room}" onclick="dialog.close()">×</button></div><div class=warBody>${body}</div>`;
 }
 // Two columns on wide screens, one on narrow ones.
 const warCols = (left, right, cls = "") => `<div class="warCols ${cls}"><div>${left}</div><div>${right}</div></div>`;
