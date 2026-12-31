@@ -2376,7 +2376,7 @@ function metBook(L){
 }
 function meet(L,k){if(!L.day)metBook(L)[k]=S.metAt;}
 function freshW(L,k){// 1 = not seen lately. Something this life has already had is up to that scene's own rules
-  if(L.day)return 1;const at=metBook(L)[k];return at==null?1:[1,0.08,0.25,0.45,0.7][S.metAt-at]??1;
+  if(L.day)return 1;const at=metBook(L)[k];return at==null?1:[1,0.04,0.35,0.75][S.metAt-at]??1;
 }
 function pickFresh(L,list,key){// one of the list, leaning well away from what's been seen lately
   const w=list.map(x=>freshW(L,key(x)));let t=w.reduce((a,b)=>a+b,0)*Math.random(),i=0;
@@ -2826,15 +2826,15 @@ function fx(L,o,t){
 const optn=a=>({l:a[0],f:L=>typeof a[1]!=="number"?fx(L,a[1],a[2]):ch(a[1])?fx(L,a[2],a[3]):fx(L,a[4],a[5])});
 // Rows: [id, from age, to age, yearly chance, rules, prompt, choices], or [id, from, to, chance, rules, effects, text] when nothing is asked.
 // Rules: need = flag from an earlier choice, job = title being offered, cash = years of living costs you must have, again = can repeat. years = [first, last] year it can happen.
-function addEvents(wid,news,rows){
-  const w=WM[wid];w.news=w.news.concat(news);
-  w.ev=(w.ev||[]).concat(rows.map(([id,from,to,p,o,x,y])=>{
+function addEvents(wid,news,rows){const w=WM[wid];w.news=w.news.concat(news);w.ev=(w.ev||[]).concat(rows.map(evRow(wid)));}
+function evRow(wid){// one row, as a scene. Leave wid out for scenes that can happen on any Earth
+  return ([id,from,to,p,o,x,y])=>{
     const e={id,a:[from,to],p,req:L=>!L.jail&&(!o.need||!!L.flags[o.need])&&(!o.cash||L.cash>=W(L).cost*o.cash)&&(!o.job||(!L.retired&&L.ed.in!=="uni"&&L.ed.in!=="trade"&&(!L.job||L.job.t!==o.job)))};
     e.self=1;if(!o.again)e.once=1;if(o.years)e.y=o.years;
     if(typeof x==="string"){e.t=x;e.c=y.map(optn);}else e.f=L=>fx(L,x,y);
-    if(o.need&&e.c)e.c.forEach(c=>{const f=c.f;c.f=L=>{(L.tales=L.tales||[]).push(wid);return f(L);};});// a story seen through, for achievements
+    if(o.need&&e.c)e.c.forEach(c=>{const f=c.f;c.f=L=>{if(wid)(L.tales=L.tales||[]).push(wid);return f(L);};});// a story seen through on its own Earth, for achievements
     return e;
-  }));
+  };
 }
 addEvents("prime",["A celebrity apologised for their previous apology.","Coffee is good for you again, according to a new study.","Coffee is bad for you again, according to a newer study.","A streaming service raised its prices and cancelled your favourite show.","A cat ran onto the pitch during the final and got a standing ovation.","The internet spent a week arguing about the colour of a jacket."],[
   ["pm_viral",12,45,0.05,{},"A video of you falling into a fountain has eleven million views.",[
@@ -4740,6 +4740,184 @@ const HARD=[
 ];
 HARD.forEach(e=>{const q=e.req;Object.assign(e,{self:1,once:1,hard:1,req:L=>!L.jail&&L.age-(L.hurt||0)>=3&&(!q||!!q(L))});e.c.forEach(c=>{const f=c.f;c.f=L=>{L.hurt=L.age;return f(L);};});});
 GEN.push(...HARD,...OLDONES);
+// ===== More ordinary years, for any Earth =====
+// The same rows as addEvents, mostly for the ages that had the least going on: under twelve, and over fifty. Ids that end in a number answer an earlier choice.
+GEN.push(...[
+  // small
+  ["nw_tooth",5,9,0.05,{},"There's a new child in your class. They haven't said anything since Monday. They've just put half a biscuit on your desk.",[
+    ["Eat it",{hap:5,rep:2},"The new child gave you half a biscuit, and you ate it. They gave you half of everything until the summer. You still don't know what their voice is like."],
+    ["Give them half of yours",{rep:5,hap:3,flag:"nwhalf"},"The new child gave you half a biscuit, so you gave back half of yours. You both ended up with one biscuit. It felt like more."]]],
+  ["nw_half2",28,70,0.1,{need:"nwhalf"},"Somebody's sat down next to you, and put half a biscuit on the arm of your chair. They haven't said anything.",[
+    ["Give them half of yours",{hap:12},"Somebody gave you half a biscuit, all those years after the first one. You gave back half of yours. 'I'd have known you anywhere,' they said. It was a very ordinary voice."],
+    ["Ask where they've been",{hap:9,sma:1},"The child with the biscuits has grown up, and you asked where they'd been. They talked for four hours. They'd been saving it."]]],
+  ["nw_king",5,10,0.05,{},"You've been made king of the wall. There's a stick that goes with it. Two people have already come to you with a problem.",[
+    ["Hear them both out",0.7,{rep:6,sma:2},"You were king of the wall for a day, and you heard everybody out. It was all about one marble. You're still asked about it.",{hap:-3},"You were king of the wall, and you heard everybody out. By four o'clock there were two walls."],
+    ["Ban problems",{hap:6,rep:-2},"You were king of the wall, and you banned problems. It was the best afternoon that anybody could remember. It all came out at bath time."]]],
+  ["nw_seed",5,11,0.05,{},"You've swallowed a pip. Somebody's told you what happens next.",[
+    ["Drink a lot of water",{hap:5,hea:2},"You swallowed a pip, and thought that you'd better look after it. You stood in the sun for most of June."],
+    ["Say your goodbyes",{hap:3,rep:3},"You swallowed a pip, and said goodbye to everybody, one at a time. You left your aunt your shoes. She's kept the note."]]],
+  ["nw_tell",6,11,0.05,{},"You've broken the blue bowl. Nobody saw. The cat's just walked in.",[
+    ["Say that it was you",{rep:5,hap:-2},"You owned up about the blue bowl. There was a long quiet. 'I never liked that bowl,' somebody said."],
+    ["Look at the cat",{hap:-3,flag:"nwbowl"},"You let the cat take the blame for the blue bowl. The cat looked at you all through supper."]]],
+  ["nw_bowl2",30,85,0.09,{need:"nwbowl"},"The family's telling the one about the cat and the blue bowl. They tell it every year. It's been a very long time since that cat.",[
+    ["Tell them",{hap:9,rep:4},"You told everybody that it was you who broke the blue bowl. Nobody spoke. 'We know,' they all said. 'We've been waiting.'"],
+    ["Raise a glass to the cat",{hap:4},"The family told the one about the blue bowl, and you drank to the cat. You meant it more than any of them."]]],
+  ["nw_moon",5,10,0.05,{},"You've been sent to bed, and it's still light. You can hear everybody laughing downstairs. They're having a much better time than they said.",[
+    ["Sit on the stairs",{hap:6,sma:2},"You sat on the stairs and listened to the grown-ups. You learned four new words and something about your uncle. You fell asleep there, and woke up in bed."],
+    ["Go down and ask for some water",0.6,{hap:7},"You went down and asked for some water. You were on somebody's knee until eleven, being shown a trick with a coin.",{hap:-1},"You went down and asked for some water. You got some water."]]],
+  ["nw_swap",7,12,0.05,{},"Somebody at school will swap you a compass for your lunch. It's a real one. It points at the teacher.",[
+    ["Swap",{sma:3,hea:-1,flag:"nwcompass"},"You swapped your lunch for a compass that doesn't point north. You've followed it home twice. It's never been your home."],
+    ["Keep your lunch",{hea:2,hap:2},"You kept your lunch, and somebody else got the compass. They weren't seen again until Thursday."]]],
+  ["nw_compass2",35,80,0.09,{need:"nwcompass"},"You've found that old compass, the one you swapped your lunch for. The needle's moving. It's never done that by itself.",[
+    ["Follow it",{hap:10,hea:2},"You followed the old compass across the whole town. It stopped at a bench. There was somebody on it, eating a sandwich. 'I've felt bad about your lunch for years,' they said, and gave you half."],
+    ["Put it back in the drawer",{hap:2,sma:1},"You put the old compass back in the drawer. You can hear it in there, some nights, changing its mind."]]],
+  ["nw_choir",8,13,0.05,{},"You're in the choir. The teacher's asked if you'd mind just moving your mouth.",[
+    ["Just move your mouth",{hap:-2,loo:3},"You moved your mouth in the choir, and didn't make a sound. Three people told you that you'd been the best one."],
+    ["Sing anyway",0.5,{hap:8,rep:2},"You were asked not to sing in the choir, and you sang anyway. It turned out that you'd been right, and everybody else had been flat.",{hap:4,rep:-3},"You were asked not to sing in the choir, and you sang anyway. A window's been replaced."]]],
+  ["nw_den",7,12,0.05,{},"There's a sheet, and there are four chairs, and nobody's using the front room until Sunday.",[
+    ["Let everybody in",{hap:7,rep:3},"You built a den, and let everybody in. By teatime there were nine of you, and somebody's grandad, who wouldn't leave."],
+    ["Make up a password",{hap:5,sma:2},"You built a den with a password. You forgot it. You had to wait outside until somebody else worked it out."]]],
+  // the middle
+  ["nw_key",22,50,0.045,{},"You've been given somebody else's coat by mistake. It fits better than yours did. There's a key in the pocket, with an address on.",[
+    ["Take it back",{rep:4,hap:5},"You took the wrong coat back to the address on the key. They were wearing yours. You both looked very good, and neither of you mentioned it."],
+    ["Keep the coat, and post the key",{loo:5,rep:-1},"You kept the wrong coat, and posted the key back. You've had more compliments this year than in all the others."]]],
+  ["nw_quiz",24,60,0.045,{},"Your team needs one more point to win the quiz. Everybody's looking at you. You know this one. You've known it all your life. It's gone.",[
+    ["Say the first thing you think of",0.4,{hap:9,rep:4},"You said the first thing that came into your head, and won the quiz. You've no idea what it means.",{hap:-2},"You said 'Belgium', and lost the quiz. The question was how many legs."],
+    ["Say that you don't know",{hap:1,sma:1},"You lost the quiz by a point. You sat up in bed at three in the morning and shouted the answer. So did somebody next door."]]],
+  ["nw_speech",25,60,0.045,{},"You've been asked to say a few words. You weren't told. There are two hundred people, and somebody's tapped a glass.",[
+    ["Say four words",{rep:6,hap:4},"You were asked to say a few words, and you said four. 'Well, here we are.' There was a cheer. Somebody's had it printed on a tea towel."],
+    ["Get going, and see what happens",0.5,{rep:8,hap:6},"You were asked to say a few words, and got going. You cried, they cried, and you never did find out whose party it was.",{rep:-4,hap:-3},"You were asked to say a few words. You said about nine thousand. They'd started to stack the chairs."]]],
+  ["nw_shoes",22,55,0.045,{},"Somebody's sold you a pair of shoes that have only ever been worn by a dancer. They're walking a bit ahead of you.",[
+    ["Let them lead",{hap:8,hea:3},"You let the dancer's shoes lead. You were in a competition by nine o'clock, and came third."],
+    ["Take them back",{hap:-1,sma:1},"You took the dancer's shoes back to the shop. You had to go the long way. They wanted to say goodbye to somebody."]]],
+  ["nw_train",20,60,0.045,{},"You're on the wrong one. You've been on it for an hour, and it's going very fast, and it's lovely out there.",[
+    ["Stay on to the end",{hap:10,rep:-1},"You got on the wrong one, and stayed on it to the end. There was a small town there, and a very good soup. You've told people that you were ill."],
+    ["Get off, and go back",{hap:-2,rep:2},"You got on the wrong one, and got off, and went back. You were four hours late. Nobody'd noticed. You think about that town."]]],
+  ["nw_plant",26,65,0.045,{},"You've been asked to look after a plant for a week. It's done nothing. It was meant to do something.",[
+    ["Talk to it",0.6,{hap:7,flag:"nwplant"},"You talked to somebody's plant for a week, and it flowered. They say that it won't do it for them. They've asked what you said.",{hap:-2,flag:"nwplant"},"You talked to somebody's plant for a week. It's leaning away. They let you keep it."],
+    ["Buy one that looks happier",{cash:-0.01,hap:-1},"You killed somebody's plant, and bought another one for {$}. 'Hasn't it grown,' they said. They looked at you for quite a long time."]]],
+  ["nw_plant2",50,90,0.1,{need:"nwplant"},"That plant's got as far as the ceiling, and it's turned round. It's on its way back down. It's older than some of your friends.",[
+    ["Cut it up, and give everybody a bit",{rep:6,hap:7},"You cut up the old plant, and gave a bit to everybody you know. There's one in every window on the road now, all leaning towards your house."],
+    ["Move your chair",{hap:6},"The old plant wanted your corner, so you moved your chair. It's nice over here. You don't know why you didn't do it before."]]],
+  ["nw_list",30,60,0.045,{},"You've found a shopping list in somebody else's writing. It says: bread, string, candles, and then, underlined twice, 'Tell her.'",[
+    ["Buy it all, and leave it there",{hap:7,cash:-0.005},"You found a stranger's shopping list, and bought all of it, and left it where the list had been. You couldn't do the last one. In the morning somebody'd written 'I did.'"],
+    ["Pin it up where they'll see it",{rep:3,hap:4},"You found a stranger's shopping list, and pinned it up. Eleven people stopped to look at it that day. Nine of them went and rang somebody."]]],
+  ["nw_haircut",20,65,0.04,{},"The barber's stopped. He's put down the scissors, and he's walked round to the front to have a look. He's said, 'Right.'",[
+    ["Tell him to keep going",0.5,{loo:8,hap:4},"You told the barber to keep going, and it was the best haircut of your life. You've never been able to describe it to anybody else.",{loo:-7,hap:-2},"You told the barber to keep going. You've got a hat now. You've got several."],
+    ["Stop there",{loo:-3,hap:3},"You stopped the barber half way. You told everybody that it was meant. By the spring there were four people with the same one."]]],
+  ["nw_echo",28,60,0.045,{},"Somebody's got your name. It's all of it, the middle one as well. You've had their post for a month, and their life looks better than yours.",[
+    ["Take it round",{hap:7,rep:2},"You took the post round to the other person with your name. They'd got a pile of yours. They'd thought that you were having all the fun."],
+    ["Answer one of the invitations",0.6,{hap:10,loo:2},"You went to a party that was meant for the other person with your name. Nobody'd met them, either. You were a great success. You've been asked back, as them.",{rep:-4},"You went to a party that was meant for the other person with your name. They were there. You both said 'Hello, I'm...' at once."]]],
+  ["nw_sofa",24,60,0.045,{},"You're half way up the stairs with a sofa. It won't go up. It won't come down. Somebody on the other end's gone quiet.",[
+    ["Sit on it, and have a think",{hap:7},"You got a sofa stuck on the stairs, so you sat on it. It's still there. People say that it's the best seat in the house."],
+    ["Push",0.4,{hap:5,hea:2},"You pushed the sofa, and it went. So did a bit of the wall. There's a picture over it.",{hea:-6,hap:-3},"You pushed the sofa, and it came back. You've got a shape on you like an arm rest."]]],
+  ["nw_swan",30,75,0.045,{},"There's a very large bird in the middle of the road. Nobody can get past. Somebody's got to have a word with it, and they've all taken one step back.",[
+    ["Have a word with it",0.6,{rep:7,hap:5},"You had a word with a very large bird, and it walked off with you as if you'd known each other for years. There was clapping.",{hea:-5,rep:3},"You had a word with a very large bird. It had one with you. You can still bend that arm most of the way."],
+    ["Sit down and wait",{hap:5},"A very large bird stopped all the traffic, so you sat on the kerb with everybody else. Somebody had sandwiches. You were sorry when it went."]]],
+  ["nw_photo",35,70,0.045,{},"You're in the background of somebody else's photograph. It's up in a café, and it's been there for years. You're having an argument with a pigeon.",[
+    ["Ask if you can have a copy",{hap:7},"You asked for a copy of the photograph of you and the pigeon. The café's kept theirs up. They've put a light on it."],
+    ["Stand like that again",{hap:6,rep:2},"You stood in front of the photograph of you and the pigeon, and did it again. Nobody in the café said a word. A pigeon came in."]]],
+  // fifty and over
+  ["nw_specs",48,80,0.05,{},"You've lost your glasses. You've been looking for an hour. A child's looking at the top of your head, and hasn't said anything.",[
+    ["Ask what's funny",{hap:6},"You looked for your glasses for an hour, and a child told you that they were on your head. You found your other pair up there as well."],
+    ["Keep looking",{hap:3,hea:1},"You kept looking for your glasses, and they were on your head. You did find a ring, a letter and the end of the sticky tape."]]],
+  ["nw_dance",50,85,0.05,{},"They're playing the one that you used to dance to. You're in the middle of a shop. Your foot's started.",[
+    ["Dance",0.8,{hap:10,hea:2},"You danced in the middle of a shop, and somebody your age came round from behind the fish, and joined in. You both knew all of it.",{hap:7,hea:-5},"You danced in the middle of a shop. You did the big spin at the end. You did it into the tins."],
+    ["Only the foot",{hap:4},"You stood in a shop, and let your foot do the whole dance. The rest of you was choosing an onion."]]],
+  ["nw_bench",52,90,0.05,{},"Somebody's on your bench. It isn't yours. You've sat on it every day for six years.",[
+    ["Sit down next to them",{hap:8,rep:2,flag:"nwbench"},"Somebody was on your bench, so you sat down next to them. You didn't speak until the Friday. It was about the ducks."],
+    ["Stand near it",{hap:-1,rep:-1},"Somebody was on your bench, so you stood near it, breathing. They moved up. You've felt bad about it since, but you've got the bench."]]],
+  ["nw_bench2",60,97,0.12,{need:"nwbench"},"Your friend from the bench wasn't there yesterday, or the day before. There's an envelope stuck under the seat, just where you'd put your hand.",[
+    ["Open it",{hap:9},"There was an envelope under the bench. 'Gone to my sister's for a week,' it said. 'Didn't want you to worry. Didn't know your name.' You've told each other now."],
+    ["Leave one of your own",{hap:7,rep:2},"You found an envelope under the bench, and left one next to it. You've got to eleven each. You still talk about the ducks when you're there. The rest goes in the envelopes."]]],
+  ["nw_recipe",50,88,0.05,{},"Somebody young wants to know how you make it. You've never measured anything. You've told them 'until it looks right', and they've written that down.",[
+    ["Make it together",{hap:8,sma:1},"You taught somebody young to make it. You both stood there and looked at it. 'Now,' they said, and they were right."],
+    ["Leave something out",{hap:5,rep:-2},"You told somebody young how to make it, and left one thing out. They rang you up. Theirs was better. You've been leaving it out ever since."]]],
+  ["nw_stairs",58,92,0.05,{},"You've come upstairs for something. You're in the room. You're looking at all of it, and it's looking at you.",[
+    ["Go back down and start again",{hea:2,hap:2},"You went upstairs for something, and forgot, and went back down to remember. You did it six times. The doctor says that your heart's wonderful."],
+    ["Take something anyway",{hap:5},"You went upstairs for something, and forgot what, so you came down with a trumpet. Everybody was very pleased. It had been a quiet afternoon."]]],
+  ["nw_boots",55,85,0.05,{},"They've closed the path that you always walk down. There's a sign, and a fence, and a gap in the fence that's about your size.",[
+    ["Go through the gap",0.8,{hap:8,hea:3},"You went through the gap in the fence. There were nine other people your age in there, walking up and down, saying good morning.",{hea:-7,hap:3},"You went through the gap in the fence. You found out why they'd closed the path. You were in it up to the knee."],
+    ["Write a letter",{rep:5,sma:1},"You wrote a letter about the path, and they opened it again. It's got your name on it now. It's spelt wrong, so you've written another one."]]],
+  ["nw_young",55,88,0.05,{},"Somebody's asked what it was like, back then. You've opened your mouth, and you've realised that you could say anything.",[
+    ["Tell the truth",{sma:2,hap:4},"Somebody asked what it was like back then, and you told them the truth. 'Oh,' they said. 'The same, then.'"],
+    ["Say that there were wolves",{hap:8,rep:-1,flag:"nwwolf"},"Somebody asked what it was like back then, and you said that there were wolves. It's in a school project. You've been asked to come in."]]],
+  ["nw_wolf2",60,96,0.12,{need:"nwwolf"},"There's going to be a statue. It's of the wolves. Somebody's found eleven other people who remember them.",[
+    ["Unveil it",{hap:10,rep:5},"You unveiled the statue of the wolves. One of the eleven winked at you. You've no idea any more who started it."],
+    ["Own up",{hap:5,rep:2},"You owned up about the wolves. Nobody'd have it. 'It comes with age,' somebody said, about you, very kindly. The statue's up."]]],
+  ["nw_nap",60,95,0.05,{},"You've woken up in a chair, and there's a blanket on you that wasn't there before. The room's full of people being quiet.",[
+    ["Keep your eyes shut",{hap:8},"You woke up in your chair, and kept your eyes shut, and listened to everybody being fond of you. You had to cough in the end. Somebody had started on your singing."],
+    ["Ask what you've missed",{hap:5},"You woke up in your chair, and asked what you'd missed. It took them two hours to tell you. You'd been asleep for ten minutes."]]],
+  ["nw_tree",56,90,0.05,{},"The tree you planted has started to drop things on the neighbours. They're quite nice things. They've sent a note.",[
+    ["Take them a pie",{rep:5,hap:6},"Your tree dropped its fruit all over next door, so you took them a pie. The note was only to say thank you. You hadn't got as far as the second page."],
+    ["Have a word with the tree",{hap:5},"You had a word with your tree about next door. You went out in your slippers to do it. It's dropped everything on your side since, mostly at night, mostly on you."]]],
+  ["nw_lesson",50,80,0.05,{},"There's a class on Tuesdays. Everybody in it's about nineteen, and the teacher's asked if you're the new teacher.",[
+    ["Sit at the front",{sma:6,hap:4},"You joined a class full of nineteen-year-olds, and sat at the front. You asked all the questions that they were too frightened to. They've made you a badge."],
+    ["Say yes",0.5,{rep:7,hap:8},"Somebody asked if you were the new teacher, and you said yes. It went very well. You did four weeks before anybody checked.",{rep:-3,hap:3},"Somebody asked if you were the new teacher, and you said yes. It was Advanced Physics. You did the first ten minutes on hats."]]],
+  ["nw_medal",62,95,0.05,{},"There's a letter to say that you've won a medal. It's for something that you did forty years ago. You didn't do it.",[
+    ["Go and get it",{hap:6,rep:5},"You got a medal for something that you'd never done. The one who had was sitting behind you. 'Keep it,' they whispered. 'I got yours.'"],
+    ["Find out who did",{hap:7,sma:2,rep:3},"You found out who'd really earned your medal, and took it round. They'd forgotten all about it. You told them the whole story, and they thought that they'd been very brave."]]],
+  ["nw_bed",64,96,0.05,{},"It's four in the morning, and you're wide awake. You've been up at four a lot, lately. There's one other light on, right across the town.",[
+    ["Flash yours",{hap:8,flag:"nwlight"},"You flashed your light at four in the morning, and somebody across the town flashed theirs. Neither of you knows any code. You say good night every night."],
+    ["Make some toast",{hap:4,hea:1},"You were up at four, so you made some toast. It's better at four. You've never been able to explain it."]]],
+  ["nw_light2",66,98,0.14,{need:"nwlight"},"The light across the town's done something new. It's gone on, and off, and on, eleven times. It's four in the morning. You've put your coat on.",[
+    ["Go and see",{hap:11,rep:2},"You walked across the town at four in the morning, to see about the light. There was somebody at the window in a paper hat. 'It's my birthday,' they said. 'I wanted to tell somebody.'"],
+    ["Do eleven back",{hap:7},"The light across the town flashed eleven times, and you did eleven back. It went mad. You both kept it up until it got light, and you couldn't see each other any more."]]],
+  ["nw_song",60,94,0.05,{},"You've been humming something all week. Somebody's asked what it is. You think that you might have made it up, when you were very small, in a bath.",[
+    ["Teach it to them",{hap:8,rep:3},"You taught somebody the song that you'd made up in the bath. You heard it go past the window last week. It's got a second verse."],
+    ["Keep it",{hap:5},"You didn't tell anybody about the song from the bath. It's had one person in the audience for its whole life, and it's never had a bad night."]]],
+  ["nw_box",66,96,0.05,{},"You're having a clear-out. There's a box marked 'Important'. It's in your writing. It's got one sock in it.",[
+    ["Keep it",{hap:6},"You found one sock in a box marked 'Important', and you kept it. You trust yourself. You must have had a reason."],
+    ["Wear it",{hap:7,loo:-1},"You found one sock in a box marked 'Important', so you put it on. It was important. It's the warmest thing you've ever had on your foot. You're looking for the other one."]]],
+  ["nw_chess",58,92,0.05,{},"You've been playing the same game against the same person since the spring. They've been about to move for eleven days.",[
+    ["Wait",{hap:5,sma:3},"You waited eleven days for somebody to make a move. It was the wrong one. You let them have it back. You've both got nowhere to be."],
+    ["Move for them",0.5,{hap:7},"You got tired of waiting, and made their move for them. You lost, in four. It's the best game you've ever played.",{hap:3,rep:-1},"You got tired of waiting, and made their move for them. They've put it back. It's been another eleven days."]]],
+  ["nw_door",50,86,0.05,{},"Somebody's knocked, and asked if they can have a look round. They were born in your front bedroom.",[
+    ["Show them all of it",{hap:8,rep:3},"You showed somebody round the house that they'd been born in. They knew which floorboard. There was a tin soldier under it. They left it where it was."],
+    ["Let them go round by themselves",{hap:5},"You let somebody look round the house that they'd been born in. They were up there for an hour. They'd made the bed."]]],
+  ["nw_hat",54,92,0.05,{},"The wind's got your hat. It's put it down again, just out of reach. It's waiting for you.",[
+    ["Go after it",0.75,{hap:7,hea:3},"You chased your hat for a mile and a half. By the end there were eleven people helping. You've all been for a drink since.",{hap:4,hea:-3},"You chased your hat as far as the pond. It's a very good pond. A duck's got the hat."],
+    ["Let it go",{hap:5,flag:"nwhat"},"The wind took your hat, and you let it go. You lifted a hand to it. It did a sort of loop."]]],
+  ["nw_hat2",60,97,0.13,{need:"nwhat"},"Your hat's come back. It's on the gatepost. It's been a few years. It's got a feather in it now, and a ticket from somewhere hot.",[
+    ["Put it on",{hap:9,loo:3},"Your hat came back after years away, and you put it on. It doesn't fit quite the way it did. It's seen things."],
+    ["Leave it by the gate, in case",{hap:7},"Your hat came back, and you left it by the gate, in case it wanted to be off again. It stayed until the spring. You were glad to have had it."]]],
+  ["nw_soup",52,90,0.05,{},"You've made far too much soup. You always do. You've still got the big pan, from when there were more of you.",[
+    ["Put a sign outside",{hap:8,rep:5,cash:-0.01},"You'd made too much soup, so you put a sign outside. Fourteen people came. You've had to buy a bigger pan."],
+    ["Eat it all week",{hea:3,hap:1},"You'd made too much soup, and you ate it all week. By Friday it was the best thing that you'd ever made. There was only one spoon of it."]]],
+  ["nw_voice",56,94,0.05,{},"You've opened your mouth, and your mother's come out. It was about shutting the door.",[
+    ["Say it again",{hap:7},"You sounded exactly like your mother, so you said it again, to hear it. You shut every door in the house. It was a lovely evening."],
+    ["Say sorry",{hap:3,rep:2},"You sounded exactly like your mother, and said sorry. That was your father."]]],
+  ["nw_race",60,90,0.05,{},"Somebody your age has just walked past you, quite fast. They didn't look round. They didn't have to.",[
+    ["Speed up",0.6,{hap:8,hea:4},"Somebody your age walked past you, so you walked past them. It went on for two miles. You were both late for the same doctor.",{hea:-4,hap:4},"Somebody your age walked past you, and you went after them. You had to sit on a wall. They came back, and sat on it as well."],
+    ["Take the short cut",{hap:7,rep:-1},"Somebody your age walked past you, so you took the short cut, and were sitting on the bench when they got there. You said that it was a nice day."]]],
+  ["nw_name",58,95,0.05,{},"Somebody's stopped you in the street, and they're so pleased to see you. You've no idea who they are.",[
+    ["Be pleased as well",{hap:7,rep:2},"You were very pleased to see somebody that you didn't know. You had lunch. You still don't know. You're going again on Thursday."],
+    ["Ask them",0.5,{hap:8},"You asked somebody in the street who they were. They'd got no idea who you were, either. They'd just thought that you looked nice.",{hap:-1,rep:-2},"You asked somebody in the street who they were. They were at your wedding. They'd done the flowers."]]],
+  ["nw_map",50,84,0.05,{},"There's an old map of your town in a shop window. Your road isn't on it. There's a lake there, and somebody's drawn a boat.",[
+    ["Buy it",{cash:-0.02,hap:5,sma:3},"You paid {$} for an old map with a lake where your road is. It explains the cellar."],
+    ["Go home, and listen to the floor",{hap:6,sma:1},"You saw a lake on an old map, just where your house is, so you went home and listened to the floor. You sleep very well there. You've always said that it rocks."]]],
+  ["nw_kettle",62,97,0.05,{},"You've been brought a new kettle. It's got nine buttons. The old one's still on the side, looking at you.",[
+    ["Learn all the buttons",{sma:4,hap:3},"You learned all nine buttons on the new kettle. One of them does the lights next door."],
+    ["Hide the new one when they've gone",{hap:6,flag:"nwkettle"},"You were given a new kettle, and you hid it as soon as they'd gone. You get it out for visits. The old one goes in the oven."]]],
+  ["nw_kettle2",66,99,0.14,{need:"nwkettle"},"They've come early. The new kettle's in the cupboard, and the old one's on, and it's just started to sing.",[
+    ["Sing over it",{hap:9},"They came early, and the old kettle was on, so you sang over it. They joined in. It was the best visit you've ever had. Nobody's said a word about it."],
+    ["Own up about the kettle",{hap:7,rep:2},"You owned up about the kettle. They were quiet, and then they said that they'd got the scarf that you knitted in a drawer. You've called it even."]]],
+  ["nw_star",64,98,0.05,{},"There's a chair out in the garden, and it's a very clear night. Everybody's told you to be in bed by nine.",[
+    ["Sit out until it gets cold",{hap:9,hea:-2},"You sat out in the garden until two in the morning, looking up. You'd forgotten how many there were. You were told off by three different people."],
+    ["Ten minutes",{hap:6},"You sat out in the garden and looked up for ten minutes. You've done it every clear night since. You've started to say good evening to one of them."]]],
+  ["nw_team",50,80,0.05,{},"They've asked if you'd like to be on the team. It's the over-fifties. They've shown you the shirt. It's got somebody else's name on.",[
+    ["Wear it",{hap:7,hea:4,rep:2},"You joined the over-fifties, in somebody else's shirt. You answer to Gordon on Saturdays. You lost nine-nil, and went for a curry."],
+    ["Do the oranges",{hap:6,rep:3},"You said that you'd do the oranges for the over-fifties. Everybody says that you're the reason they turn up. They do mostly go home at half time."]]],
+  ["nw_pen",56,93,0.05,{},"You've had a letter from yourself. You wrote it at school, to be opened when you were old. Somebody's kept it all this time. It starts, 'Dear Old Person.'",[
+    ["Read all of it",{hap:8,sma:2},"You read a letter from yourself, from when you were at school. It asked if you'd got a horse. It said not to worry about the horse."],
+    ["Write back",{hap:9},"You wrote back to yourself, at school. You said that it had mostly been all right, and to be nicer to the one with the glasses. You posted it. You don't know why. You felt better."]]],
+  ["nw_queue",52,90,0.05,{},"There's a queue. You've joined it. You've been in it for twenty minutes, and you've just thought to wonder what it's for.",[
+    ["Ask the person in front",{hap:6,rep:2},"You asked the person in front what the queue was for. They'd thought that you knew. It went all the way down. Everybody went home, and it was quite a nice walk."],
+    ["Stay in it",0.5,{hap:8,cash:0.02},"You stayed in a queue without knowing what it was for. They gave you {$} and a balloon at the end. You said thank you.",{hap:3,hea:2},"You stayed in a queue without knowing what it was for. It was for giving blood. You had two biscuits."]]],
+  ["nw_last",70,98,0.05,{},"You've been asked for some advice. It's a proper question, from somebody who's really going to do whatever you say.",[
+    ["Give them some",{rep:5,hap:5},"Somebody asked you for advice, and you gave them some. They did it. It worked. You've been trying to remember what you said."],
+    ["Ask what they'd like it to be",{hap:7,sma:2},"Somebody asked you for advice, and you asked what they'd like it to be. They told you, and you said that. They've told everybody how wise you are."]]]
+].map(evRow()));
 
 // ===== Raising children =====
 // k.kd = {n: nature, sm: smarts, co: confidence, be: behaviour, mem: [[what you did, good?, your age]], job, how: how they turned out}. L.par = how strict the house is, 0 to 2.
