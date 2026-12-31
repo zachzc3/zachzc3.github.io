@@ -25,7 +25,7 @@ button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 .btn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px;text-align:left;display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%}
 .btn:hover:not(:disabled){border-color:var(--brass)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-.btn small{color:var(--mute);white-space:nowrap}
+.btn small{color:var(--mute);white-space:nowrap;flex:none}
 .btn.primary{background:var(--brass);color:#1b1404;border-color:var(--brass);font-weight:800;justify-content:center}
 .btn.primary small{color:#3a2a06}
 .btn.on{border-color:var(--brass);box-shadow:inset 0 0 0 2px var(--brass)}
@@ -239,6 +239,13 @@ aside{display:flex;flex-direction:column;gap:12px}
 /* ---- desktop: the turn button stays at the foot of the side column ---- */
 .deskbar{position:sticky;bottom:0;z-index:5;display:grid;gap:6px;margin-top:-4px;padding:10px 0 12px;background:var(--bg);border-top:2px solid var(--brass2)}
 @media(min-width:901px){.taunt.trophy{bottom:96px}}
+/* ---- desktop: the hex panel stays put, the rest of the column is tabbed ---- */
+.desktabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.desktabs .btn{justify-content:center;font-weight:600}
+@media(min-width:901px){
+ aside .pane-moves,aside .pane-money,aside .pane-rivals{display:none}
+ aside[data-tab="moves"] .pane-moves,aside[data-tab="money"] .pane-money,aside[data-tab="rivals"] .pane-rivals,aside .pane-scen{display:contents}
+}
 /* ---- phone and narrow tablet: action sheet over a fixed bar ---- */
 .phonebar,.sheethead,.phonetut{display:none}
 .pane{display:contents}
@@ -253,7 +260,7 @@ aside{display:flex;flex-direction:column;gap:12px}
  aside[data-sheet="hex"] .pane-hex,aside[data-sheet="moves"] .pane-moves,aside[data-sheet="money"] .pane-money,aside[data-sheet="rivals"] .pane-rivals{display:flex;flex-direction:column;gap:10px}
  aside .tutcard{display:none}
  .pane-moves .goalcard{order:2}
- .deskbar{display:none}
+ .deskbar,.desktabs{display:none}
  .sheethead{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2;margin:0 -10px 8px;padding:6px 8px 6px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
  .sheethead b{margin-right:auto;color:var(--brass)}
  .sheethead button{min-width:44px;min-height:44px;background:transparent;border:1px solid var(--line);border-radius:8px;font-size:18px}
@@ -1057,7 +1064,7 @@ function tutStep(){if(ui.tut==null)return null;const d=ui.tutDone||{};return TUT
 function tutMark(k){if(ui.tut!=null){ui.tutDone=ui.tutDone||{};ui.tutDone[k]=true}}
 function tutCard(){const i=tutStep();if(i==null||i<0)return"";const s=TUT[i];const out=S.ap<=0&&i<4;
  return`<div class="card tutcard"><div class="tut-top"><span>Tutorial · step ${i+1} of ${TUT.length}</span><button class="linkbtn" data-act="tutSkip">Skip</button></div><h3>${esc(s.h)}</h3><p>${esc(s.d)}</p>${out?`<p><b>You're out of actions this year.</b> Press End to get three more, then pick up here.</p>`:""}${s.k==="done"?`<button class="btn primary" data-act="tutSkip">Finish the tutorial</button>`:""}</div>`}
-function tutGlow(){const i=tutStep();if(i==null||i<0)return;const k=S.ap<=0&&i<4?"end":TUT[i].k;const sel=k==="track"?'[data-act="track"],[data-act="trackDone"],.phonebar [data-k="moves"]':`[data-act="${k}"]`;app.querySelectorAll(sel).forEach(e=>e.classList.add("tutglow"))}
+function tutGlow(){const i=tutStep();if(i==null||i<0)return;const k=S.ap<=0&&i<4?"end":TUT[i].k;const sel=k==="track"?'[data-act="track"],[data-act="trackDone"],.phonebar [data-k="moves"],.desktabs [data-k="moves"]:not(.on)':`[data-act="${k}"]`;app.querySelectorAll(sel).forEach(e=>e.classList.add("tutglow"))}
 
 
 // ===== version 5 board pieces: rivers, ports, frontier, legend =====
@@ -1217,11 +1224,13 @@ function render(){
  draw();
  const mw2=top(".mapscroll"),as2=top("aside");if(mw2)mw2.scrollLeft=ml;if(as2)as2.scrollTop=at;
  if(ui.reveal){ui.reveal=false;showHex()}}
+const TABS=[["moves","Moves"],["money","Money"],["rivals","Rivals"]];
+function deskTabs(){const t=ui.tab||"moves";return`<div class="desktabs" role="group" aria-label="Panels">${TABS.map(([k,n])=>`<button class="btn ${t===k?"on":""}" data-act="tab" data-k="${k}" aria-pressed="${t===k}">${n}</button>`).join("")}</div>`}
 const SHEETS={hex:"This hex",moves:"Moves",money:"Money and shares",rivals:"Standings"};
 // On a phone the sheet covers the lower half of the screen: lift the tapped hex clear of it.
 function showHex(){const as=app.querySelector("aside.open"),h=app.querySelector(".hex.sel");if(!as||!h||getComputedStyle(as).position!=="fixed")return;const over=h.getBoundingClientRect().bottom+24-as.getBoundingClientRect().top;if(over>0)scrollBy(0,over)}
 function phoneBar(){if(S.over)return"";const me=P();if(S.mode==="track")return`<nav class="phonebar" aria-label="Turn">${btn("trackDone",`Finish laying track (${S.modeLeft} left)`,null,false,"","btn primary")}</nav>`;
- return`<nav class="phonebar" aria-label="Turn">${[["moves","Moves"],["money","Money"],["rivals","Rivals"]].map(([k,n])=>`<button class="btn ${ui.sheet===k?"on":""}" data-act="sheet" data-k="${k}" aria-pressed="${ui.sheet===k}">${n}</button>`).join("")}<button class="btn primary endbtn" data-act="end">${multi()?"End turn":`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap} action${S.ap===1?"":"s"} left</small></button></nav>`}
+ return`<nav class="phonebar" aria-label="Turn">${TABS.map(([k,n])=>`<button class="btn ${ui.sheet===k?"on":""}" data-act="sheet" data-k="${k}" aria-pressed="${ui.sheet===k}">${n}</button>`).join("")}<button class="btn primary endbtn" data-act="end">${multi()?"End turn":`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap} action${S.ap===1?"":"s"} left</small></button></nav>`}
 function endBtn(){const me=P();return`<button class="btn primary endbtn" data-act="end">${multi()?`End ${esc(short(me))}'s turn`:`End ${S.year}–${String(S.year+1).slice(2)}`}<small>${S.ap?S.ap+" action"+(S.ap>1?"s":"")+" unused":""}</small></button>`}
 function deskBar(){return S.over?"":`<div class="deskbar">${S.mode==="track"?btn("trackDone",`Finish laying track (${S.modeLeft} left)`,null,false,"","btn on"):""}${endBtn()}</div>`}
 function draw(){
@@ -1249,7 +1258,7 @@ function draw(){
    </div>
    <div class="card" style="margin-top:12px"><h3>The Ledger</h3><div class="news">${S.news.slice(0,40).map(n=>`<p><b>${n.y}${n.h?" · "+esc(n.h):""}</b> ${esc(n.t)}</p>`).join("")}</div></div>
   </section>
-  <aside class="${ui.sheet?"open":""}" data-sheet="${ui.sheet||""}"><div class="sheethead"><b>${SHEETS[ui.sheet]||""}</b><span>${money(me.cash)} · ${S.ap} action${S.ap===1?"":"s"}</span><button data-act="sheet" data-k="" aria-label="Close">✕</button></div>${tutCard()}<div class="pane pane-rivals">${scenCard()}</div><div class="pane pane-hex">${selPanel()}</div><div class="pane pane-moves">${goalCard()}${globalPanel()}</div><div class="pane pane-money">${moneyPanel()}${stockPanel()}</div><div class="pane pane-rivals">${rivalsPanel()}</div>${deskBar()}</aside>
+  <aside class="${ui.sheet?"open":""}" data-sheet="${ui.sheet||""}" data-tab="${ui.tab||"moves"}"><div class="sheethead"><b>${SHEETS[ui.sheet]||""}</b><span>${money(me.cash)} · ${S.ap} action${S.ap===1?"":"s"}</span><button data-act="sheet" data-k="" aria-label="Close">✕</button></div>${tutCard()}<div class="pane pane-rivals pane-scen">${scenCard()}</div><div class="pane pane-hex">${selPanel()}</div>${deskTabs()}<div class="pane pane-moves">${goalCard()}${globalPanel()}</div><div class="pane pane-money">${moneyPanel()}${stockPanel()}</div><div class="pane pane-rivals">${rivalsPanel()}</div>${deskBar()}</aside>
  </main>${phoneBar()}${tauntToast()}${modalHTML()}${trophyToastOnce()}`;
  bind();save()}
 
@@ -1416,10 +1425,11 @@ function bind(){
  const svg=app.querySelector("#map");if(svg)svg.onclick=e=>{const t=e.target.closest("[data-i]");if(t)click(+t.dataset.i)}}
 function act(a,d){const me=S?P():null;
  switch(a){
-  case"start":ui.sheet=null;S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
+  case"start":ui.sheet=null;ui.tab="moves";S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
   case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
   case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
   case"notes":ui.modal={kind:"notes"};return render();
+  case"tab":ui.tab=d.k;return render();
   case"sheet":ui.sheet=d.k&&d.k!==ui.sheet?d.k:null;return render();
   case"menu":ui.modal={kind:"menu"};return render();
   case"askIntro":ui.modal={kind:"confirm",what:"intro"};return render();
