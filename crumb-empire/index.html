@@ -123,7 +123,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 .prog.m i{background:var(--red)}
 .go{background:var(--honey);color:#2a1a10;border:0;border-radius:12px;padding:8px 16px;min-height:44px;font-weight:800;margin-top:4px}
 .go:disabled{background:#5a4430;color:#a8957d;cursor:default}
-.feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.feats{margin-bottom:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .feat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--mut)}
 .feat b{display:block;color:var(--ink);font:600 15px/1.2 Fredoka,sans-serif}
 .feat.got{border-color:var(--honey)}
@@ -143,6 +143,15 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 .item .prog{display:block;margin-top:6px}
 .owned summary{cursor:pointer;font:600 15px/1.3 Fredoka,sans-serif;color:var(--mut);margin:12px 2px 6px;min-height:36px;display:flex;align-items:center}
 .msb{display:inline-block;background:var(--honey);color:#2a1a10;font:800 11px/1 Nunito,sans-serif;padding:3px 6px;border-radius:6px;vertical-align:2px}
+.fd{margin:0 0 8px}
+.fd>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:46px;padding:6px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;font-weight:700;font-size:15px;color:var(--ink)}
+.fd>summary::-webkit-details-marker{display:none}
+.fd>summary span{flex:1}
+.fd>summary small{text-align:right;color:var(--mut);font-weight:600;font-size:13px}
+.fd>summary small.hot{color:var(--honey)}
+.fd>summary:after{content:'';flex:none;width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.fd[open]>summary:after{transform:translateY(2px) rotate(225deg)}
+.fd[open]>summary{margin-bottom:8px}
 .owned .item{min-height:52px;opacity:.85}
 .rv{background:#26170c;border-radius:12px;padding:8px 10px;margin-bottom:6px}
 .rvh small{display:block;color:var(--mut);font-size:12.5px}
@@ -1300,6 +1309,10 @@ function tripHtml(h,i){const t=TRIPS.find(x=>x.id===h.trip.id),w=waiting(h),c=w&
   for(const x of h.trip.steps)if(x.r)o+='<small class="log">'+(x.w?'✓':'✗')+' '+esc(x.r)+'</small>';}
  if(c){const od=Math.round(cardOdds(h,c)*100);o+='<div class="spec pick card" data-card><b>Postcard from '+esc(h.n)+'</b><small>'+esc(c.t)+'</small><div class="acts"><button data-ans="1" data-h="'+i+'"><b>'+esc(c.risk[0])+'</b><small>'+od+'% chance: '+gets(c.risk[2],c.risk[3])+'. If it fails: -25% crumbs.'+(h.q===c.q?' <i>'+esc(h.n)+' is great at this.</i>':'')+'</small></button><button data-ans="0" data-h="'+i+'"><b>'+esc(c.safe[0])+'</b><small>Safe: '+gets(c.safe[1],c.safe[2])+'.</small></button></div></div>';}
  return o;}
+/* a section that folds. The list is rebuilt often, so what the player opened or closed is remembered here. */
+const FO={};
+const fold=(key,title,note,body,open,hot)=>'<details class="fd" data-f="'+key+'"'+((key in FO?FO[key]:open)?' open':'')+'><summary><span>'+title+'</span>'+(note?'<small'+(hot?' class="hot"':'')+'>'+note+'</small>':'')+'</summary>'+body+'</details>';
+function openFold(el){for(let d=el&&el.closest('details');d;d=d.parentElement.closest('details')){d.open=true;if(d.dataset.f)FO[d.dataset.f]=true;}}
 function build(){
  const L=$('list'),t=S.tab;let h='';
  if(t==='recruit'){
@@ -1345,20 +1358,22 @@ function build(){
   const ct=Object.keys(S.court);if(ct.length)h+='<div class="sec">Your court</div>'+ct.map(id=>'<div class="feat got"><b>'+esc(RV(id).q)+'</b>'+esc(RV(id).join.replace(RV(id).q+' joins your court as ','').replace(/\.$/,''))+'. +10% crumbs.</div>').join('');
   if(S.stage>=6)h+='<div class="stage now"><h3>The multiverse</h3><p>Your ant scientists built a portal. Jump to a new universe from the Science tab.</p></div>';
  }else if(t==='rooms'){
-  h+='<div class="bar">Every room in your colony does a job. Level them up to make it better. Tap a room in the colony to see what it does. At level '+RMAX+', each room can buy one specialty.</div>';
-  let shown=0;
+  h+='<div class="bar">Level up rooms to make them better at their job. At level '+RMAX+', each can buy one specialty.</div>';
+  let shown=0,fin='',nf=0;const h0=h;h='';let todo='';
   for(const rm of ROOMS){const u=RUSE[rm.id];
-   if(roomOn(rm)){const l=rbase(rm.id),e=rlv(rm.id),hm=mgr(rm.id);h+='<button class="item" data-room="'+rm.id+'"><span class="ic">'+({royal:'👑',nursery:'🍼',vault:'🏦',gym:'🏋️',disco:'🪩',spa:'🛁',lab:'🧪'}[rm.id])+'</span><span><b>'+esc(rm.name)+' · level '+l+'</b><small>'+esc(u.use)+'. Now: '+esc(u.fx(e))+'.</small>'+(hm?'<small>Run by '+esc(hm.n)+': +2 levels.</small>':'')+(l<RMAX?'<small>Next level: '+esc(u.fx(e+1))+'.</small>':'')+'<span class="cost" data-cost></span></span><span class="own">'+l+'</span></button>';
+   h='';if(roomOn(rm)){const l=rbase(rm.id),e=rlv(rm.id),hm=mgr(rm.id);h+='<button class="item" data-room="'+rm.id+'"><span class="ic">'+({royal:'👑',nursery:'🍼',vault:'🏦',gym:'🏋️',disco:'🪩',spa:'🛁',lab:'🧪'}[rm.id])+'</span><span><b>'+esc(rm.name)+' · level '+l+'</b><small>'+esc(u.use)+'. Now: '+esc(u.fx(e))+'.</small>'+(hm?'<small>Run by '+esc(hm.n)+': +2 levels.</small>':'')+(l<RMAX?'<small>Next level: '+esc(u.fx(e+1))+'.</small>':'')+'<span class="cost" data-cost></span></span><span class="own">'+l+'</span></button>';
     const sx=spec(rm.id);
     if(sx)h+='<div class="spec"><b>★ '+esc(sx[1])+'</b><small>'+esc(sx[2])+'.</small></div>';
     else if(l>=RMAX)h+='<div class="spec pick"><b>Pick a specialty for the '+esc(rm.name)+'</b><span class="cost" data-spc="'+rm.id+'"></span><div class="acts">'+SPECS[rm.id].map(x=>'<button data-spec="'+x[0]+'" data-r="'+rm.id+'"><b>'+esc(x[1])+'</b><small>'+esc(x[2])+'</small></button>').join('')+'</div></div>';}
    else if(shown<1){shown++;h+='<div class="item locked"><span class="ic">❔</span><span><b>'+esc(rm.name)+'</b><small>'+esc(u.use)+'. Opens at '+rm.at+' recruits'+(rm.id==='lab'?' or when you take over The United Hills':'')+'.</small></span><span></span></div>';}
+   if(roomOn(rm)&&rbase(rm.id)>=RMAX&&spec(rm.id)){fin+=h;nf++;}else todo+=h;
   }
+  h=h0+todo+(nf?fold('rooms','Finished rooms',nf+' at full level',fin,false):'');
   h+='<div class="sec">Heroes</div>';
   const hs=S.heroes||[];
   if(!hs.length)h+='<p class="note">Now and then a special ant hatches with a name and a quirk. Your first hero shows up once you have 15 recruits.</p>';
-  else h+='<div class="bar">Every hero can do one job: run a room for +2 levels, or hire one kind of recruit for you, even while you are away. They look for hires that pay off fast, so your newest recruits are usually the best job. Heroes who hire come along when you jump to a new universe.</div><div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They send postcards with choices to make, and the postcards wait until you answer. Longer trips have more postcards, bigger hauls and a better chance of a souvenir. Every trip also earns ranks, which make a hero\'s bonus stronger. Higher ranks also let them spend more on hiring. Their bonus and their job wait until they are back.</div>';
-  for(let i=0;i<hs.length;i++){const hr=hs[i];h+='<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+(rankOf(hr)?' · '+RANKS[rankOf(hr)][1]:'')+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+(rankOf(hr)?', '+25*rankOf(hr)+'% stronger':'')+'.</small><label class="note">Job: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No job yet</option><optgroup label="Hire recruits for you">'+R.filter(x=>unlocked(x)||hr.run===x.id).map(x=>'<option value="run:'+x.id+'"'+(hr.run===x.id?' selected':'')+'>'+esc(x.pl)+(boss(x.id)&&boss(x.id)!==hr?' (now '+esc(boss(x.id).n)+')':'')+'</option>').join('')+'</optgroup><optgroup label="Run a room (+2 levels)">'+ROOMS.filter(roomOn).map(rm=>'<option value="room:'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</optgroup></select></label>'+(hr.run?'<small>Spends up to '+allowance(hr)+' seconds of income on a hire that pays off fast, and very little on a weak one.</small>':'')+(hr.trip?tripHtml(hr,i):'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>';}
+  else h+=fold('heroHelp','How heroes work','','<div class="bar">Every hero can do one job: run a room for +2 levels, or hire one kind of recruit for you, even while you are away. They look for hires that pay off fast, so your newest recruits are usually the best job. Heroes who hire come along when you jump to a new universe.</div><div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They send postcards with choices to make, and the postcards wait until you answer. Longer trips have more postcards, bigger hauls and a better chance of a souvenir. Every trip also earns ranks, which make a hero\'s bonus stronger. Higher ranks also let them spend more on hiring. Their bonus and their job wait until they are back.</div>',false);
+  for(let i=0;i<hs.length;i++){const hr=hs[i],wt=waiting(hr),jb=hr.trip?(wt?'Postcard waiting':'Exploring'):hr.run?'Hires '+RI[hr.run].pl.toLowerCase():hr.room?'Runs the '+ROOMS.find(x=>x.id===hr.room).name.toLowerCase():'No job yet';if(wt&&!FO['hero:'+hr.n])delete FO['hero:'+hr.n];h+=fold('hero:'+esc(hr.n),'⭐ '+esc(hr.n),esc(jb),'<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+(rankOf(hr)?' · '+RANKS[rankOf(hr)][1]:'')+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+(rankOf(hr)?', '+25*rankOf(hr)+'% stronger':'')+'.</small><label class="note">Job: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No job yet</option><optgroup label="Hire recruits for you">'+R.filter(x=>unlocked(x)||hr.run===x.id).map(x=>'<option value="run:'+x.id+'"'+(hr.run===x.id?' selected':'')+'>'+esc(x.pl)+(boss(x.id)&&boss(x.id)!==hr?' (now '+esc(boss(x.id).n)+')':'')+'</option>').join('')+'</optgroup><optgroup label="Run a room (+2 levels)">'+ROOMS.filter(roomOn).map(rm=>'<option value="room:'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</optgroup></select></label>'+(hr.run?'<small>Spends up to '+allowance(hr)+' seconds of income on a hire that pays off fast, and very little on a weak one.</small>':'')+(hr.trip?tripHtml(hr,i):'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>',!!wt,!!wt||!hr.trip&&!hr.run&&!hr.room);}
  }else if(t==='science'){
   const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
   h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p>'+(rules().length?'<p><b>Rules here'+(rules().length>1?' ('+rules().length+', each one +'+Math.round(ruleQc()*100)+'% quantum crumbs)':' (+'+Math.round(ruleQc()*100)+'% quantum crumbs)')+':</b></p><ul class="rules">'+rules().map(r=>'<li><b>'+esc(r.n)+':</b> '+esc(r.d)+'</li>').join('')+'</ul>':'')+'<p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+qcPct()+'% to everything.</p>'+(S.universe>1?'<p class="note">Every universe is harder than the last. Places here cost '+(uniD()<10?uniD().toFixed(1):fmt(uniD()))+' times as much as in the first one.</p>':'');
@@ -1366,26 +1381,28 @@ function build(){
   else h+='<p class="note" data-qc></p><p class="note" data-pv></p><button class="go" data-jump>See what is through the portal</button>';
   h+='</div><div class="sec">Science tree</div><div class="bar">Spend quantum crumbs on three paths. To buy a level, you need something from the level above it in the same path. Every node you buy makes the rest cost 15% more, so pick a style.'+(sciOwned()?' You can reset the tree for free right after a jump.':'')+'</div>';
   if(sciOwned())h+='<button class="go" data-respec'+(canRespec()?'':' disabled')+'>'+(canRespec()?'Reset the science tree (free)':'Reset the tree right after your next jump')+'</button>';
-  for(const pth of ['T','I','C']){h+='<div class="sec">'+PATHS[pth]+' path</div>';for(let tr=1;tr<=5;tr++){h+='<div class="tier"><span class="tl">Level '+tr+'</span>';for(const n of TREE.filter(x=>x.p===pth&&x.t===tr)){const own=sci(n.id),op=sciOpen(n);h+='<button class="node'+(own?' own':'')+(op?'':' lock')+'" data-sci="'+n.id+'"><b>'+esc(n.n)+'</b><small>'+esc(n.d)+'.</small><span class="cost" data-cost></span></button>';}h+='</div>';}}
-  h+='<div class="sec">Challenge universes</div><div class="bar">Jump into a universe with a handicap. Take over the planet there to win a reward that lasts forever. '+(S.chal?'You are in the '+esc(CHALS.find(c=>c.id===S.chal).n)+' challenge now.':'You can start one whenever you can jump.')+'</div>';
-  if(S.chal)h+='<button class="go" data-giveup>Give up this challenge</button>';
+  let hint=false;for(const pth of ['T','I','C']){const pn=TREE.filter(x=>x.p===pth),po=pn.filter(x=>sci(x.id)).length,pr=pn.filter(x=>!sci(x.id)&&sciOpen(x)&&free>=sciCost(x)).length,keepH=h;h='';for(let tr=1;tr<=5;tr++){h+='<div class="tier"><span class="tl">Level '+tr+'</span>';for(const n of TREE.filter(x=>x.p===pth&&x.t===tr)){const own=sci(n.id),op=sciOpen(n);h+='<button class="node'+(own?' own':'')+(op?'':' lock')+'" data-sci="'+n.id+'"><b>'+esc(n.n)+'</b><small>'+esc(n.d)+'.</small><span class="cost" data-cost></span></button>';}h+='</div>';}
+   h=keepH+fold('sci'+pth,PATHS[pth]+' path',po+' of '+pn.length+(pr?' · '+pr+' ready':''),h,!!pr&&!hint,!!pr);if(pr)hint=true;}
+  if(S.chal)h+='<div class="sec">Your challenge</div><button class="go" data-giveup>Give up '+esc(CHALS.find(c=>c.id===S.chal).n)+'</button>';
+  h+='<div class="sec">Bigger adventures</div>';const h1=h;h='<div class="bar">Jump into a universe with a handicap. Take over the planet there to win a reward that lasts forever. '+(S.chal?'You are in the '+esc(CHALS.find(c=>c.id===S.chal).n)+' challenge now.':'You can start one whenever you can jump.')+'</div>';
   for(const c of CHALS){const done=chd(c.id);h+='<button class="item" data-chal="'+c.id+'"'+(done||S.stage<6||qcGain()<1||S.chal?' disabled':'')+'><span class="ic">'+(done?'🏆':'⚔️')+'</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+'</small><small>Reward: '+esc(c.r)+(done?' (won)':'')+'.</small></span><span class="own">'+(done?'✓':'')+'</span></button>';}
-  h+='<div class="sec">Multiverse Council</div>';
+  {const wn=CHALS.filter(c=>chd(c.id)).length;h=h1+fold('chal','Challenge universes',S.chal?'In progress':wn+' of '+CHALS.length+' won',h,false,!!S.chal);}const h2=h;h='';
   if(!councilOpen()&&!seats())h+='<p class="note">Once you have earned 600 quantum crumbs in all ('+fmt(S.qcEver||0)+' so far), the ant scientists of every universe can meet as a council. It starts the multiverse over in exchange for council seats with big powers.</p>';
   else{h+='<div class="bar">Seats: <b>'+seats()+'</b> ('+(S.seatsFree||0)+' free). Each seat gives +25% crumbs. '+(councilOpen()?'Calling the council now earns '+seatGain()+' seats.':'Earn 600 quantum crumbs in this multiverse to call the council again ('+fmt(S.qcEver||0)+' so far).')+'</div>';
    if(councilOpen())h+='<button class="go" data-convene>Call the Multiverse Council</button>';
    for(const c of COUNCIL){const own=cp(c.id);h+='<button class="item" data-council="'+c.id+'"'+(own||(S.seatsFree||0)<c.c?' disabled':'')+'><span class="ic">🏛️</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+(c.id==='senate'?'. Here: '+senateX()+' times':'')+'.</small><span class="cost">'+(own?'Owned':c.c+(c.c===1?' seat':' seats'))+'</span></span><span class="own">'+(own?'✓':'')+'</span></button>';}}
+  {const sf=COUNCIL.some(c=>!cp(c.id)&&(S.seatsFree||0)>=c.c);h=h2+fold('council','Multiverse Council',councilOpen()?'Ready to meet':seats()?seats()+(seats()===1?' seat':' seats')+(sf?', power ready':''):fmt(S.qcEver||0)+' of 600 quantum crumbs',h,councilOpen()||sf,councilOpen()||sf);}
  }else{
   const dc=S.daily?DAILY.find(x=>x.id===S.daily.id):null;
   if(dc)h+='<div class="stage now"><h3>Today\'s challenge</h3><p>'+esc(dc.t)+'. '+(S.daily.done?'Done! Come back tomorrow for a new one.':'Finish it for a golden trophy (+2% crumbs, forever).')+'</p><div class="prog"><i data-dp></i></div><div class="note" data-dt></div><p class="note">Golden trophies: <b>'+(S.trophies||0)+'</b></p></div>';
   h+=festHtml();
-  h+='<div class="sec">Colony stats</div><table class="stats"><tbody data-stats></tbody></table>';
+  h+='<div class="sec">Records</div>'+fold('stats','Colony stats','','<table class="stats"><tbody data-stats></tbody></table>',false);
   h+='<div class="sec">Collection album</div><div class="bar">'+albItems()+' collected. Each one gives +0.5% crumbs, and each finished page gives +25%. Everything here stays forever.</div>';
   const albIc={g:id=>icon(RI[id]),h:()=>'⭐',e:()=>'❗',s:id=>SOUV.find(x=>x.id===id).e,c:id=>FESTS.find(f=>f.id===id).gift,p:id=>{const o=OBS.find(x=>x.id===id);return o.e==='red'?'🐜':o.e;}};
-  for(const k of Object.keys(ALB)){const L=albList(k),n=L.filter(x=>albHas(k,x)).length;h+='<div class="sec">'+ALB[k]+' · '+n+' of '+L.length+(n===L.length?' ✓':'')+'</div><div class="album">'+L.map(id=>albHas(k,id)?'<span class="ab got'+(k==='g'?' gold':'')+'" title="'+esc(k==='g'?'Golden '+RI[id].name.toLowerCase():k==='h'?id:k==='e'?'Event: '+id:k==='s'?SOUV.find(x=>x.id===id).n:k==='c'?FESTS.find(f=>f.id===id).gn:OBS.find(o=>o.id===id).name)+'">'+(k==='h'?'<b>'+esc(id)+'</b>':albIc[k](id))+'</span>':'<span class="ab">?</span>').join('')+'</div>';}
-  h+='<div class="sec">Feats</div><div class="bar">'+Object.keys(S.feats).length+' of '+FEATS.length+' feats. Each one gives +1% crumbs.</div><div class="feats">';
-  for(const[id,n,d]of FEATS)h+='<div class="feat'+(S.feats[id]?' got':'')+'"><b>'+esc(n)+'</b>'+esc(d)+'</div>';
-  h+='</div>';
+  for(const k of Object.keys(ALB)){const L=albList(k),n=L.filter(x=>albHas(k,x)).length;h+=fold('alb'+k,ALB[k],n+' of '+L.length+(n===L.length?' ✓':''),'<div class="album">'+L.map(id=>albHas(k,id)?'<span class="ab got'+(k==='g'?' gold':'')+'" title="'+esc(k==='g'?'Golden '+RI[id].name.toLowerCase():k==='h'?id:k==='e'?'Event: '+id:k==='s'?SOUV.find(x=>x.id===id).n:k==='c'?FESTS.find(f=>f.id===id).gn:OBS.find(o=>o.id===id).name)+'">'+(k==='h'?'<b>'+esc(id)+'</b>':albIc[k](id))+'</span>':'<span class="ab">?</span>').join('')+'</div>',false);}
+  h+='<div class="sec">Feats</div><div class="bar">'+Object.keys(S.feats).length+' of '+FEATS.length+' feats. Each one gives +1% crumbs.</div>';
+  {const box=a=>'<div class="feats">'+a.map(([id,n,d])=>'<div class="feat'+(S.feats[id]?' got':'')+'"><b>'+esc(n)+'</b>'+esc(d)+'</div>').join('')+'</div>',go=FEATS.filter(f=>!S.feats[f[0]]),got=FEATS.filter(f=>S.feats[f[0]]);
+   if(go.length)h+=box(go.slice(0,4));if(go.length>4)h+=fold('featMore','More feats to earn',go.length-4,box(go.slice(4)),false);if(got.length)h+=fold('featGot','Feats you have',got.length,box(got),false);}
  }
  L.innerHTML=h;
  for(const b of document.querySelectorAll('#tabs [data-tab]'))b.setAttribute('aria-selected',b.dataset.tab===t);
@@ -1487,6 +1504,7 @@ function update(){
 }
 $('list').addEventListener('change',e=>{if(e.target.id==='batch'){S.mode=+e.target.value||e.target.value;render();return;}const sl=e.target.closest('select[data-hero]');if(!sl)return;const hs=S.heroes||[],hr=hs[+sl.dataset.hero];if(!hr)return;setJob(hr,sl.value);});
 $('list').addEventListener('click',e=>{
+ const fs=e.target.closest('.fd>summary');if(fs){FO[fs.parentElement.dataset.f]=!fs.parentElement.open;return;}
  const b=e.target.closest('button');if(!b)return;
  if('stop' in b.dataset){const x=$('list').querySelector('[data-location="'+b.dataset.stop+'"]'),d=x.closest('details');if(d)d.open=true;x.scrollIntoView({block:'center'});return;}
  if('guide' in b.dataset)return journal();
@@ -1494,7 +1512,7 @@ $('list').addEventListener('click',e=>{
  else if(b.dataset.buy)buy(b.dataset.buy);
  else if(b.dataset.up){buyUp(b.dataset.up);}
  else if('mgr' in b.dataset){S.mgrOff=!S.mgrOff;}
- else if('job' in b.dataset){S.tab='rooms';render();$('list').querySelector('select[data-hero]')?.scrollIntoView({block:'center'});return;}
+ else if('job' in b.dataset){S.tab='rooms';render();const js=[...$('list').querySelectorAll('select[data-hero]')],j=js.find(x=>!x.value&&!x.disabled)||js[0];if(j){openFold(j);j.scrollIntoView({block:'center'});}return;}
  else if(b.dataset.mode){S.mode=+b.dataset.mode||b.dataset.mode;}
  else if('front' in b.dataset)target=+b.dataset.front;
  else if('order' in b.dataset)order=+b.dataset.order;
@@ -1618,7 +1636,7 @@ const gets=(m,f)=>[m?pct(m)+' crumbs':'',f?pct(f)+' souvenir chance':''].filter(
 function answerCard(i,risky){const h=(S.heroes||[])[i],st=h&&waiting(h);if(!st)return;const c=CARDS.find(x=>x.id===st.c),t=h.trip;let m,f=0,txt,win=true;
  if(risky){win=Math.random()<cardOdds(h,c);m=win?c.risk[2]:-.25;f=win?c.risk[3]:0;txt=win?c.risk[4]:c.risk[5];}else{m=c.safe[1];f=c.safe[2];txt=c.safe[3];}
  t.m+=m;t.f+=f;st.r=txt+' ('+gets(m,f)+')';st.w=win?1:0;inc('cards');play(win?'gold':'bad');save();toast('<b>'+esc(h.n)+':</b> “'+esc(txt)+'” '+gets(m,f)+'.',!win);}
-function openCards(){S.tab='rooms';render();const b=$('list').querySelector('[data-card]');if(b)b.scrollIntoView({block:'center'});}
+function openCards(){S.tab='rooms';render();const b=$('list').querySelector('[data-card]');if(b)openFold(b);if(b)b.scrollIntoView({block:'center'});}
 const SOUV=[
  {id:'button',n:'a coat button',e:'🔘'},{id:'key',n:'the key to something',e:'🔑'},{id:'sock',n:'one single sock',e:'🧦'},{id:'dice',n:'a lucky die',e:'🎲'},
  {id:'shell',n:'a seashell, miles from any sea',e:'🐚'},{id:'spoon',n:'a very normal spoon',e:'🥄'},{id:'magnet',n:'a fridge magnet',e:'🧲'},{id:'ticket',n:'a used movie ticket',e:'🎟️'},
