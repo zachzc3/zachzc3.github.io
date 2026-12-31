@@ -61,9 +61,9 @@ function challengeBar() {
 }
 
 const closings = [
-  ["Make a personal appeal","Gain 1 momentum at the cost of 2 fatigue."],
-  ["Ask for an endorsement","Gain 2 momentum if your rival likes you. Otherwise lose 1."],
-  ["Yield the last word","Recover 2 fatigue without changing your score."],
+  ["Make a personal appeal","Safe. A small lift, but it tires you out."],
+  ["Ask for an endorsement","Works if your rival likes you. Awkward if they don’t."],
+  ["Yield the last word","Save your energy. The night stands as it is."],
 ];
 function stageRival() {
   return general() ? null : g.people.filter(p=>p.active).sort((a,b)=>b.power-a.power)[0];
@@ -73,7 +73,7 @@ function closingDesk(tactic) {
   const options=closings.map(([label,note],i)=>{
     if (i===1 && !rival) {
       label="Stand by your platform";
-      note="Gain 2 momentum for matching your platform on the opening question. Otherwise lose 1.";
+      note="Works if your opening answer matched your platform. Awkward if it didn’t.";
     }
     return `<button onclick="debate(${g.onStage},${tactic},${i})"><b>${label}</b><p>${note}</p></button>`;
   });

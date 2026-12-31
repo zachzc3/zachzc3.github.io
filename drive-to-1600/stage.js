@@ -25,7 +25,7 @@ function endTurn() {
   if (g.done || g.watch || !g.ap || g.skipMoveCheck || g.onStage != null) return advance();
   confirmAction(
     `${g.ap} unused move${g.ap === 1 ? "" : "s"}`,
-    `<p>Unused moves don’t carry over. You could still hold a rally, run ads, open a field office or fundraise.</p><label class=skipCheck><input type=checkbox id=skipMoves> Don’t ask again this campaign</label>`,
+    `<p>Unused moves don’t carry over. You could still hold a rally, run ads, open a field office or fundraise.</p>${quietTurn() && !(debateSlots.includes(g.t) && !missesDebate()) ? `<p><b>You haven’t made a move this turn.</b> A quiet campaign loses ${quietRules.momentum} momentum and ${Math.round((1 - quietRules.donors) * 100)}% of its donations.</p>` : ""}<label class=skipCheck><input type=checkbox id=skipMoves> Don’t ask again this campaign</label>`,
     "End turn anyway",
     () => {
       if ($("#skipMoves")?.checked) g.skipMoveCheck = true;
@@ -72,3 +72,26 @@ function campaignDesk() {
     brand = g.dossier?.brand;
   return `<details class="deskLine ${crisis ? "breaking" : ""}" ${g.deskOpen ? "open" : ""} ontoggle="g.deskOpen=this.open"><summary><strong>Campaign Wire</strong><span>${crisis ? "Breaking: " : ""}${safe}</span><b class=hqCaret>▾</b></summary><div>${toolbar()}${g.done ? "" : allyLink()}${brand ? `<div class=brandLine style="--brand:${brand.color}">${brand.mark} &nbsp; ${brand.slogan}${brand.hq ? ` <span class=brandHq>· HQ: ${brand.hq}</span>` : ""}</div>` : ""}${mayorStatus()}</div></details>`;
 }
+
+// Ending a turn without a single move costs momentum and donations. The launch turn, a debate night and simulated races don't count.
+const quietRules = { momentum: 3, donors: 0.5 };
+const quietTurn = () => !g.watch && !g.done && !g.stage && !launchWindow() && !g.plans.length && g.debated !== g.t && g.ap >= (g.staff.includes(0) ? 5 : 4);
+// Everything waiting for the player, in one strip above the map: the most urgent item, then the rest behind one line.
+function todoStrip() {
+  const items = [
+    surpriseAlert(), shadyAlert(), dealAlert(), signatureAlert(),
+    typeof familyAlert === "function" ? familyAlert() : "",
+    rivalAlert(), coach(),
+    g.mood && !g.mood.picked && launchWindow() && !g.watch ? moodBar() : "",
+    fallAlert(), springAlert(), recapCard(), challengeBar(),
+  ].filter(Boolean);
+  if (!items.length) return "";
+  const [first, ...rest] = items,
+    title = (html) => html.match(/<small>(.*?)<\/small>/)?.[1].split(" · ")[0] || "Your challenge";
+  return `<section class=todo>${first}${rest.length ? `<details class=todoMore ${g.todoOpen ? "open" : ""} ontoggle="g.todoOpen=this.open"><summary><b>${rest.length} more</b> <span>${rest.map(title).join(" · ")}</span><i class=hqCaret>▾</i></summary>${rest.join("")}</details>` : ""}</section>`;
+}
+// The national mood sits with the tools once you have chosen your distance.
+const moodChip = () =>
+  !g.mood || g.done || (!g.mood.picked && launchWindow() && !g.watch)
+    ? ""
+    : `<button class=moodChip title="National mood" onclick="moodDesk()">${moodName()} · ${g.mood.self ? "you" : "president"} at ${Math.round(g.mood.approval)}%${g.mood.change ? (g.mood.change > 0 ? " ▲" : " ▼") : ""}</button>`;

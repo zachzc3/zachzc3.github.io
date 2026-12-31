@@ -828,6 +828,7 @@ function moreTools() {
   ].join("");
   return `<div class=desk>
     <button class=hqPrimary onclick="openWeek()">Weekly plan · ${g.plans.length}</button>
+    ${moodChip()}
     ${hasCrisis ? `<button class=hqAlert onclick="newsroom()">● Breaking news</button>` : ""}
     ${needBallot ? `<button class=hqAlert onclick="ballotDesk()">File for ballot</button>` : ""}
     ${g.watch && !g.done ? `<button onclick="simulate()">Simulate race</button>` : ""}
@@ -1571,8 +1572,9 @@ const fatigueNote = (n = g.fatigue) => {
   const loss = Math.min(fatigueRules.drain, fatigueLevel(n));
   return loss ? `costs up to ${loss} momentum when this turn ends` : "";
 };
-// Each repeat in a TV market this phase gains 25% less than the last.
-const adStrength = (tv) => 0.75 ** (g.aired?.[tv] || 0);
+// Each repeat in a TV market this phase gains less than the last: 32% less in primaries, 25% in the fall.
+const adRepeat = () => (general() ? 0.75 : 0.68);
+const adStrength = (tv) => adRepeat() ** (g.aired?.[tv] || 0);
 function tvBuy(s, c) {
   const markets = new Set((c ? [c] : s.cs).map((x) => x.tv));
   for (const other of states)

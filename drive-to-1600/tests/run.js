@@ -2794,6 +2794,48 @@ test("Answering their ads blunts their steady spending, and online ads win some 
   assert.ok(c.eval("online > plain"), "Online ads win some back");
 });
 
+test("A turn without a move costs momentum and donations, but launch, debates and moves don't", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 })");
+  assert.equal(c.eval("quietTurn()"), false, "The launch turn is free");
+  c.eval("g.firstReleases = true; g.ap = 4");
+  assert.equal(c.eval("quietTurn()"), true);
+  assert.equal(c.eval("g.ap = 3; quietTurn()"), false, "Any move counts");
+  assert.equal(c.eval("g.ap = 4; g.debated = g.t; quietTurn()"), false, "So does a debate");
+  assert.equal(c.eval("g.debated = null; g.watch = true; quietTurn()"), false, "Simulated races are left alone");
+  // The same turn with the same luck, with and without a move.
+  c.eval(`g.watch = false; var turnSave = JSON.stringify(g), after = (ap) => { const real = Math.random; Math.random = () => 0.9; try { g = JSON.parse(turnSave); g.ap = ap; settle(); return [g.m, g.cash, g.lastRecap.quiet]; } finally { Math.random = real; } }; var busy = after(3), idle = after(4)`);
+  assert.equal(c.eval("busy[0] - idle[0]"), c.eval("quietRules.momentum"));
+  assert.ok(c.eval("idle[1] < busy[1] && !busy[2] && idle[2].includes('quiet')"));
+});
+
+test("Repeat ads fade faster in primaries than in the fall, and primary rallies move more voters", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.aired = { x: 1 }; var s = states[0], spring = [adStrength('x'), rallyResult(1, s, null, 9e9).gain]; g.t = 12; var fall = [adStrength('x'), rallyResult(1, s, null, 9e9).gain]");
+  assert.equal(c.eval("fall[0]"), 0.75);
+  assert.ok(c.eval("spring[0] < fall[0]"));
+  assert.ok(Math.abs(c.eval("spring[1] / fall[1] - rallyRules.primary")) < 1e-9);
+});
+
+test("HQ shows one to-do item and folds the rest, and the launch turn shows its real date", () => {
+  const c = loadGame();
+  c.eval("quickPrimaries(1, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, launchPlan: { resume: 0, place: 15, county: 0, timing: 1, money: [1, 1, 0, 1, 0], savings: 170 } }); if (timer) clearInterval(timer); render()");
+  const html = c.eval('document.querySelector("main").innerHTML');
+  assert.ok(html.includes(c.eval("launchDate(g.launchPlan.timing)")) && !html.includes("Launch, 2028"));
+  assert.match(c.eval("todoStrip()"), /todoMore.*1 more.*National mood/s);
+  c.eval("g.coachOff = true; g.mood.picked = true");
+  assert.equal(c.eval("todoStrip()"), "", "Nothing waiting, nothing shown");
+  assert.ok(c.eval("moodChip().includes('moodDesk()')"));
+});
+
+test("Debate choices describe the risk without giving away the score", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); g.t = debateSlots[0]; openDebate()");
+  const pages = [c.eval("dialog.innerHTML"), c.eval("answerDebate(1); dialog.innerHTML"), c.eval("closingDesk(0); dialog.innerHTML")];
+  for (const html of pages) assert.doesNotMatch(html, /[+−]\d|(Gain|lose) \d/);
+  assert.ok(pages[1].includes("Risky") && pages[1].includes("Safe"));
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {

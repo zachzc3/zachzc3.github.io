@@ -242,3 +242,36 @@ function randomLook(){
   document.querySelectorAll(".feature").forEach(el=>el.selectedIndex=Math.floor(Math.random()*el.options.length));
   previewCandidate();
 }
+
+function toggleLooks(){
+  const open=$("#looks").classList.toggle("all");
+  $("#moreLooks").textContent=open?"Fewer appearance options":"More appearance options";
+  $("#moreLooks").setAttribute("aria-expanded",open);
+}
+// Fills in every step at random and opens the review, one click from launch.
+function randomCandidate(){
+  const roll=n=>Math.floor(Math.random()*n), gender=roll(3);
+  route(0);
+  $("#gender").selectedIndex=gender;
+  $("#who").value=freshName(gender)+" "+anyOf(["Bell","Brooks","Chen","Cole","Diaz","Grant","Hall","Mills","Nguyen","Owens","Reyes","Shah","Stone","Walker"]);
+  changeGender();
+  randomLookFor(gender).slice(0,8).forEach((v,i)=>{document.querySelectorAll(".feature")[i].selectedIndex=v});
+  lookTouched=true;
+  randomFamily();
+  randomHometown();
+  $("#background").selectedIndex=roll(backgrounds.length);
+  $("#education").selectedIndex=roll(5);
+  $("#party").selectedIndex=roll(2);
+  $("#ideology").selectedIndex=roll(6);
+  platformOptions();
+  seedLaneIssues(true);
+  // Skip mayors, whose small towns can make a first run impossible, and careers that don't fit the election calendar.
+  for(let i=0;i<40;i++){
+    randomCareer();
+    if(careerPath.length && !careerPath.some(([job])=>job===5) && !validatePath() && $("#age").checkValidity())break;
+  }
+  if(validatePath())alignDates();
+  if(!careerPath.length)return setupPage(2);
+  steps.slice(0,6).forEach((_,i)=>visitedSteps.add(i));
+  setupPage(6);
+}

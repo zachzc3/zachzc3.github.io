@@ -13,6 +13,7 @@ const rallyRules = {
   full: 0.97,
   empty: 0.5,
   county: 0.09 / 0.013,
+  primary: 1.3, // Rallies move more voters in a primary, where people are still getting to know you
 };
 const venueCost = (v) => genCash(venues[v].cost * (g.bg === 3 ? 0.5 : 1), 2);
 const rallyTalent = () => persuasion() * (1 + 0.1 * (skill(0) - 1) + (g.trait === 1 ? 0.2 : 0));
@@ -46,7 +47,7 @@ function rallyResult(v, s, c, interest) {
     fill = crowd / venue.seats;
   return {
     crowd, fill,
-    gain: venue.gain * fill * rallyTalent() * rallyLocal(s, c),
+    gain: venue.gain * (general() ? 1 : rallyRules.primary) * fill * rallyTalent() * rallyLocal(s, c),
     news: fill >= rallyRules.full ? venue.news : fill < rallyRules.empty ? -venue.news : 0,
   };
 }
