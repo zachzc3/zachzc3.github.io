@@ -249,10 +249,27 @@ function laneBook() {
 }
 function candidateLane(p, i) {
   if (!i) return g.archetype ?? g.ideology ?? 1;
+  if (campaignTypes[g.p][p.lane]) return p.lane;
+  // Campaigns from before rivals picked a lane.
   const choices = campaignTypes[g.p]
     .map((t, j) => (t[1] === p.ideology ? j : -1))
     .filter((j) => j >= 0);
   return choices[(i + p.age) % choices.length] ?? p.ideology ?? 1;
+}
+const laneRules = {
+  local: 1.2, // How much a lane gains where its voters are common
+  size: 0.22, // How much a big lane is worth everywhere
+  crowd: 0.03, // Lost for every rival in the same lane
+  avoid: 0.55, // How much each candidate already in a lane puts a new rival off
+};
+// A rival runs where the voters are, at home and nationally, and stays clear of crowded lanes. A little of it is taste.
+function pickRivalLane(p, i) {
+  const { national, local } = laneBook(),
+    home = local[codes.indexOf(p.home)] || national,
+    taken = Array(6).fill(0);
+  taken[candidateLane(g, 0)]++;
+  g.people.forEach((x, k) => k !== i && x.active !== false && campaignTypes[g.p][x.lane] && taken[x.lane]++);
+  return leaderIndex(national.map((x, j) => (x * 0.7 + home[j] * 0.3) * laneRules.avoid ** taken[j] * (1 + noise(i * 113 + j * 41 + 4) * 0.5)));
 }
 function laneField() {
   return [g, ...g.people]
@@ -268,9 +285,9 @@ function laneFactors(i) {
     const rivals = field.filter((x) => x.lane === lane).length - 1;
     result[j] = clamp(
       1 +
-        (shares[lane] - national[lane]) * 1.2 +
-        (national[lane] - 1 / 6) * 0.22 -
-        0.012 * rivals,
+        (shares[lane] - national[lane]) * laneRules.local +
+        (national[lane] - 1 / 6) * laneRules.size -
+        (g.rivals?.lanes ? laneRules.crowd : 0.012) * rivals,
       0.8,
       1.2,
     );
@@ -422,7 +439,7 @@ function raceDesk(i = -1) {
   <small>${people.map(({ i, p }) => (i ? pressName(p) : "You")).join(" · ") || "Uncontested"}</small></div>`,
     )
     .join("")}
-  <p>${open ? "No one owns the " + campaignTypes[g.p][open.j][0] + " lane." : "Every lane has a contender."} Candidates in the same lane split their advantage.</p>`, `<button onclick="field()">Rival profiles</button>
+  <p>${open ? "No one owns the " + campaignTypes[g.p][open.j][0] + " lane." : "Every lane has a contender."} ${g.rivals?.lanes ? "Each rival who shares a lane costs everyone in it about half a point." : "Candidates in the same lane split their advantage."}</p>`, `<button onclick="field()">Rival profiles</button>
   ${
     !g.scenario && !g.watch && !g.done
       ? `<details><summary>Give a rival a nickname</summary>

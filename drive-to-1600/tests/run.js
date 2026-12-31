@@ -2960,6 +2960,39 @@ test("Every analysis screen opens as a War Room tab, and only the ones that appl
   assert.ok(!c.eval("dialog.classList.contains('warRoom')"), "Other windows keep their size");
 });
 
+test("Rivals pick lanes by voters and crowding, and only new primaries get harder", () => {
+  const c = loadGame();
+  for (const party of [0, 1]) {
+    let empty = 0, crowded = 0;
+    for (let k = 0; k < 12; k++) {
+      c.eval(`start(${party},0,0,15,0,0,1,1,false,{seed:${k * 31 + 7}, archetype:1})`);
+      const taken = c.eval("Array(6).fill(0).map((_, j) => laneField().filter((x) => x.lane === j).length)");
+      if (!c.eval(`[${taken}][leaderIndex(laneBook().national)]`)) empty++;
+      if (Math.max(...taken) >= 4) crowded++;
+      assert.ok(c.eval("g.people.every((p, i) => candidateLane(p, i + 1) === p.lane && campaignTypes[g.p][p.lane][1] === p.ideology)"));
+    }
+    assert.ok(empty <= 1, `Someone runs in the biggest lane: ${empty} empty`);
+    assert.ok(crowded <= 1, `Rivals avoid pile-ups: ${crowded}`);
+  }
+  assert.ok(c.eval("primaryShift()") < 0);
+  assert.equal(c.eval("g.t = 12; primaryShift()"), 0, "The fall keeps its own difficulty");
+  assert.equal(c.eval("g.t = 0; delete g.rivals.lanes; primaryShift()"), 0, "Campaigns already underway don't get harder");
+  assert.ok(c.eval("primaryTest.every((x, i) => !i || x + difficultyShift[i] <= primaryTest[i - 1] + difficultyShift[i - 1])"), "Every level is at least as hard as the one before");
+});
+
+test("Speech topics help or hurt, and repeating one wears it out", () => {
+  const c = loadGame();
+  c.eval("start(0,0,0,15,0,0,1,1,false,{seed:9}); g.cash = 50000; var s0 = states[0]");
+  assert.equal(c.eval("speechEffect(-1, s0, null)"), 0);
+  const all = c.eval("states.flatMap((s) => localTopics.map((_, j) => speechEffect(j, s, null)))");
+  assert.ok(Math.min(...all) < -0.1 && Math.max(...all) > 0.1);
+  const first = c.eval("speechEffect(2, s0, null)");
+  c.eval("rallyNow(0, s0, null, null, 2)");
+  assert.ok(Math.abs(c.eval("speechEffect(2, s0, null)") - (first - 0.15)) < 1e-9);
+  assert.equal(c.eval("g.t += speechRules.memory; speechEffect(2, s0, null)"), first, "People forget");
+  assert.match(c.eval("speechPicker(s0, null)"), /%/);
+});
+
 if (process.exitCode) {
   console.error("Test suite FAILED.");
 } else {

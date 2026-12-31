@@ -58,9 +58,10 @@ function rallyNow(v, s, c, day = null, topic=-1) {
     storm = venue.outdoor && rallyStorm(s, day),
     luck = 1 + (Math.random() * 2 - 1) * rallyRules.luck,
     { crowd, gain:baseGain, news } = rallyResult(v, s, c, rallyInterest(s, c) * luck * (storm ? rallyRules.storm : 1)),
-    gain=baseGain*(topic<0?1:1+clamp((speechWeights(s,c)[topic]-1)*.3,-.2,.2)),
+    gain=baseGain*(1+speechEffect(topic,s,c)),
     key = c?.id || s.code,
     place = c ? c.name + ", " + s.code : s.name;
+  if(topic>=0)g.speeches=[...(g.speeches||[]),{topic,t:g.t,year:g.year}].slice(-24);
   logOutlay(s,"Rallies",venueCost(v));
   g.m += news;
   g.boost[key] = (g.boost[key] || 0) + gain;

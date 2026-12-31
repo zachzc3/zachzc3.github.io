@@ -54,9 +54,21 @@ function speechWeights(s, c) {
     localAgenda(x).forEach((v, k) => (w[k] += (v * x.n) / n));
   return w;
 }
+const speechRules = {
+  local: 0.5, // How much local interest changes a rally
+  low: -0.3,
+  high: 0.25,
+  stale: 0.15, // Lost for each time you gave the same speech lately
+  memory: 3, // Turns before people forget
+};
+const speechUses = (topic) => (g.speeches || []).filter((x) => x.topic === topic && x.year === g.year && g.t - x.t < speechRules.memory).length;
+// Share a topic adds to a rally, or takes away. A stump speech is always 0.
+function speechEffect(topic, s, c) {
+  if (topic < 0) return 0;
+  return clamp((speechWeights(s, c)[topic] - 1) * speechRules.local, speechRules.low, speechRules.high) - speechRules.stale * speechUses(topic);
+}
 function speechPicker(s, c) {
-  const w = speechWeights(s, c);
-  return `<label>Speech topic<select id=speechTopic><option>Stump speech</option>${localTopics.map((t, j) => `<option>${t} · ${w[j] > 1.1 ? "High" : w[j] < 0.8 ? "Low" : "Medium"} interest</option>`).join("")}</select></label><p>Venue estimates assume a stump speech. Local interest can change its effect by up to 20%.</p>`;
+  return `<label>Speech topic<select id=speechTopic><option>Stump speech</option>${localTopics.map((t, j) => `<option>${t} · ${plusMinus(speechEffect(j, s, c) * 100, 0)}%${speechUses(j) ? " · used lately" : ""}</option>`).join("")}</select></label><p>Topics people here care about move more voters. The wrong one moves fewer. Each time you repeat a topic within ${speechRules.memory} turns, it loses ${speechRules.stale * 100} points. Venue estimates assume a stump speech.</p>`;
 }
 function evolveCounty(c, i, cycles) {
   const d = c.demo,

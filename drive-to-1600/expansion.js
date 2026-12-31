@@ -1862,20 +1862,20 @@ function withdrawDeal(k) {
 // [name, ideology, primary points, November points, where the lane is strongest]
 const campaignTypes = [
   [
-    ["Moderate", 0, 0.1, 1.2, "swing"],
-    ["Mainstream Democrat", 1, 0.4, 0, "broad"],
+    ["Moderate", 0, 0.9, 1.2, "swing"],
+    ["Mainstream Democrat", 1, 0.6, 0, "broad"],
     ["Progressive", 2, -0.3, -0.8, "urban"],
-    ["Social Democrat", 2, 2, -1, "workers"],
-    ["Labor Democrat", 1, 1.2, 0.8, "workers"],
-    ["Blue Dog Democrat", 0, 2.3, 2, "rural"],
+    ["Social Democrat", 2, 2.7, -1, "workers"],
+    ["Labor Democrat", 1, 1.7, 0.8, "workers"],
+    ["Blue Dog Democrat", 0, 2.9, 2, "rural"],
   ],
   [
-    ["Moderate", 0, 0.2, 1.2, "swing"],
-    ["Mainstream Republican", 1, 0.3, 0, "broad"],
-    ["Conservative", 2, 0.5, 0, "faith"],
-    ["MAGA", 2, 0.8, -1, "rural"],
-    ["Nationalist", 2, 0.1, -0.8, "workers"],
-    ["Compassionate Conservative", 1, -0.3, 0.6, "faith"],
+    ["Moderate", 0, 1, 1.2, "swing"],
+    ["Mainstream Republican", 1, 0.8, 0, "broad"],
+    ["Conservative", 2, 0, 0, "faith"],
+    ["MAGA", 2, 1.1, -1, "rural"],
+    ["Nationalist", 2, 0.7, -0.8, "workers"],
+    ["Compassionate Conservative", 1, 0.6, 0.6, "faith"],
   ],
 ];
 function archetype() {
@@ -1883,8 +1883,8 @@ function archetype() {
 }
 // How hard each lane is, from full test campaigns: [primaries, November]. 0 hard or weak, 1 average, 2 easier or strong.
 const laneOdds = [
-  [[0, 2], [2, 1], [1, 1], [0, 0], [1, 1], [0, 2]],
-  [[0, 2], [2, 1], [2, 1], [2, 0], [1, 1], [1, 1]],
+  [[1, 2], [2, 1], [1, 1], [1, 0], [1, 1], [0, 2]],
+  [[0, 2], [1, 1], [2, 1], [2, 0], [2, 1], [1, 1]],
 ];
 const laneNotes = [
   [
@@ -1965,7 +1965,7 @@ function matchupPoll() {
   const field = [
     { name: g.name, type: archetype() },
     ...g.people
-      .map((p) => ({ ...p, type: campaignTypes[g.p][p.ideology] }))
+      .map((p) => ({ ...p, type: campaignTypes[g.p][candidateLane(p, g.people.indexOf(p) + 1)] }))
       .filter((p) => p.active),
   ];
   const rows = field.map((p, k) => {

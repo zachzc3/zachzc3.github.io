@@ -403,6 +403,7 @@ function campaignEffects() {
       (g.settings[2] - 1) * 0.007 +
       g.tailwind +
       (g.season ? difficultyShift[g.challenge] : 0) +
+      primaryShift() +
       partyEdge();
   return {
     gen,

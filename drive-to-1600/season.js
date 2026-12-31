@@ -24,7 +24,7 @@ function broadWinner(s) {
 // Republican winner-take-all states need this share of the vote. Otherwise they split delegates.
 const sweepShare = () => (g.season ? 0.5 : 0);
 // Offsets the Republican district and winner-take-all rules, which punish a crowded field.
-const partyEdge = () => (g.season && g.p && !g.rules && !general() ? 0.005 : 0);
+const partyEdge = () => (g.season && g.p && !g.rules && !general() ? (g.rivals?.lanes ? 0.017 : 0.005) : 0);
 const levels = [
   "Political Fantasy",
   "Casual",
@@ -36,18 +36,25 @@ const levels = [
 // Ironman and Real world play without undo or exports.
 const ironRules = () => g.challenge >= 4;
 const difficultyShift = [0.042, 0.018, 0, -0.012, -0.019, -0.019];
+// Points that rivals' stronger fields cost you in every primary. The fall has its own rules, so this stops at the nomination.
+const primaryTest = [0, -0.007, -0.018, -0.014, -0.011, -0.011];
+const primaryShift = () => (g.season && g.rivals?.lanes && !general() ? primaryTest[g.challenge ?? 2] : 0);
 const difficultyTurnBase = [550, 430, 350, 300, 270, 270];
 const difficultyMeta = [
-  ["Political Fantasy", "+4.2 pts"],
-  ["Casual", "+1.8 pts"],
-  ["Realistic", "Standard"],
-  ["Political Junkie", "−1.2 pts"],
-  ["Ironman", "−1.9 pts · No export"],
-  ["Real world", "−1.9 pts · Toughest rivals · No export"],
+  ["Political Fantasy", ""],
+  ["Casual", ""],
+  ["Realistic", "The standard race"],
+  ["Political Junkie", ""],
+  ["Ironman", "No export"],
+  ["Real world", "Toughest rivals · No export"],
 ];
 function difficultyNote(i) {
   const yr = typeof runYear === "function" ? runYear() : 2028;
-  return difficultyMeta[i][1] + " · +" + money(scaleCash(difficultyTurnBase[i], yr)) + "/turn";
+  // Points are compared with Realistic.
+  const pts = (x) => plusMinus(x * 100, 1),
+    primary = difficultyShift[i] + primaryTest[i] - primaryTest[2],
+    points = i === 2 ? "" : `Primaries ${pts(primary)} pts, fall ${pts(difficultyShift[i])} pts`;
+  return [points, difficultyMeta[i][1]].filter(Boolean).join(" · ") + " · +" + money(scaleCash(difficultyTurnBase[i], yr)) + "/turn";
 }
 function pickChallenge(i) {
   const sel = $("#challenge");
@@ -74,12 +81,15 @@ function fieldSetup() {
           `<button type=button class=ladderCard data-challenge="${i}" aria-pressed="${i === 2}" onclick="pickChallenge(${i})"><b>${name}</b><span>${difficultyNote(i)}</span></button>`,
       )
       .join("") +
-    "</div><p>Higher levels reduce support and turn income, and rivals plan better, attack more and answer your spending. Realistic uses the standard campaign budget. Every level saves after each move.</p>"
+    "</div><p>Higher levels reduce support and turn income, and rivals plan better, attack more and answer your spending. Realistic is a real contest: a careful campaign usually wins the nomination, but a careless one often won’t. New here? Start on Casual. Every level saves after each move.</p>"
   );
 }
 function fieldStart(slot=null) {
   if (!g.season) return;
-  if (slot === null) g.rivals = {};
+  if (slot === null) {
+    g.rivals = { lanes: true };
+    for (const p of g.people) delete p.lane;
+  }
   g.people.forEach((p, i) => {
     if(slot!==null && i!==slot) return;
     const roll = (n) => Math.floor((noise(i * 113 + n) + 0.5) * 10000);
@@ -99,7 +109,8 @@ function fieldStart(slot=null) {
       (i * 7 + Math.floor((noise(82) + 0.5) * 50)) % 50
     ];
     p.age = 42 + (roll(3) % 30);
-    p.ideology = roll(4) % 3;
+    p.lane = pickRivalLane(p, i);
+    p.ideology = campaignTypes[g.p][p.lane][1];
     p.ambition = 4 + (roll(5) % 7);
     p.signature = roll(6) % issues.length;
     p.job = [
