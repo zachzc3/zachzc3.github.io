@@ -1046,7 +1046,7 @@ function renderBoardroomBody(ctx){
    <span class="vs" style="width:${(tally.swing/total*100).toFixed(1)}%"></span>
    <span class="vn" style="width:${(tally.no/total*100).toFixed(1)}%"></span>
   </div>
-  <p class="sm mut">Yes must beat No to pass (Owners +1). A failed vote costs 1 owner support, and that option is off the table here. You can still decide alone from the inbox or phone. Lobby swing or hesitant owners directly from the table (${callsLeft} free personal ${callsLeft===1?'call':'calls'} left this year).</p>
+  <p class="sm mut">Yes must beat No to pass${S.rules>=2?'. Clubs moving and league mergers always need a vote. Other motions that pass earn Owners +1.':' (Owners +1).'} A failed vote costs 1 owner support, and that option is off the table here. ${S.rules>=2?`You can still overrule the owners from the inbox or phone for ${G.overrideCost(S)} support.`:'You can still decide alone from the inbox or phone.'} Lobby swing or hesitant owners directly from the table (${callsLeft} free personal ${callsLeft===1?'call':'calls'} left this year).</p>
   <div class="board-grid">
    ${tally.rows.map(r=>`<div class="seat-card">
     <div style="display:flex;align-items:center;gap:8px;min-width:0">
