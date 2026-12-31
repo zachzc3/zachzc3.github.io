@@ -1506,7 +1506,7 @@ const clean = (id, fallback) =>
     .value.replace(/[^a-zA-Z0-9 .'’-]/g, "")
     .trim() || fallback;
 function scenarioForm() {
-  return `<div class="options worldForm"><label>World model<select id=worldType onchange="describeWorld()"><option>2024 baseline</option><option>Remixed coalitions</option><option>Rebuilt America</option></select></label><label>World seed<input id=worldSeed type=number value="${Math.floor(Math.random() * 999999) + 1}"></label><p id=worldHelp>Keep 2024 county returns and electoral votes. The 2028 scenario starts with a December 2026 officeholder snapshot. All outcomes are simulated.</p></div><div class=options><label>Scenario<select id=era><option>2028</option><option>2008 · Recession</option><option>2016 · Trade backlash</option><option>2032 · Green transition</option></select></label></div>
+  return `<div class="options worldForm"><label>World model<select id=worldType onchange="describeWorld()"><option>2024 baseline</option><option>Remixed coalitions</option><option>Rebuilt America</option></select></label><label>World seed<input id=worldSeed type=number value="${Math.floor(Math.random() * 999999) + 1}"></label><p id=worldHelp>Keep 2024 county returns and electoral votes. The 2028 scenario starts with a December 2026 officeholder snapshot. All outcomes are simulated.</p></div><div class=options><label>Scenario<select id=era><option>2028</option>${historicalOn ? "<option>2008 · Recession</option><option>2016 · Trade backlash</option>" : ""}<option>2032 · Green transition</option></select></label></div>
 ${expandedForm()}<details><summary>Sandbox rules</summary><div class=options>
 <label>Delegate rules<select id=rules><option>Party rules</option><option>Proportional</option><option>Winner takes all</option><option>Ranked choice</option><option>Districts & filing deadlines</option></select></label>
 <label>General election<select id=third><option>Two parties</option><option>Independent challenge</option><option>Ranked choice runoff</option></select></label>
@@ -4833,7 +4833,7 @@ function mainMenu() {
  <button class="${saved ? "" : "gold"}" onclick="quickStart()">Quick Election →<span>Pick a candidate and start in the primaries</span></button>
  <button onclick="setup()">Create a Politician →<span>Choose your look and build a résumé</span></button>
  <div class=menuExtras>
- <button onclick="timeMachine()">Historical Challenges</button>
+ ${historicalOn ? `<button onclick="timeMachine()">Historical Challenges</button>` : ""}
  <button onclick="menuHelp()">How to play</button>
  </div></div></div>
  <div class=driveBottom><div class=driveLinks>
@@ -5000,8 +5000,8 @@ if (window.bootPick) {
 
 function campaignLibrary() {
   const meta = loadHonors();
-  const honorCount = Object.keys({ ...meta.medals, ...(g.medals || {}) }).length;
-  const totalHonors = Object.keys(honors).length;
+  const honorCount = honorsEarned({ ...meta.medals, ...(g.medals || {}) });
+  const totalHonors = openHonors().length;
   const slots = loadSlots().filter(Boolean);
   const eraDone = challenges.filter(([y]) => meta.eras[y]).length;
   const slotDesc = slots.length
@@ -5011,7 +5011,7 @@ function campaignLibrary() {
     "Saves & more",
     `<div class=libraryCards>
       <button class=libraryCard onclick="savesDesk()"><b>Save slots</b><span>${slots.length} / 3 used · ${slotDesc}</span></button>
-      <button class=libraryCard onclick="careerLibrary()"><b>Honors & library</b><span>${honorCount} / ${totalHonors} career honors · ${eraDone} / ${challenges.length} historical challenges</span></button>
+      <button class=libraryCard onclick="careerLibrary()"><b>Honors & library</b><span>${honorCount} / ${totalHonors} career honors${historicalOn ? ` · ${eraDone} / ${challenges.length} historical challenges` : ""}</span></button>
       <button class=libraryCard onclick="photoCredits()"><b>Photo archive & sources ↗</b><span>Browse all ${catalog.length} historical campaign photographs and credits</span></button>
     </div>`,
   );
