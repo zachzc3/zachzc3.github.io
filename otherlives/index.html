@@ -2301,7 +2301,7 @@ function refugeFrom(L,enemy){
 function newLand(L){
   const was=eraOf(L.country,L.city,L.year-1),now=landOf(L);if(!was||was[2]===now)return;
   const T=plc(L.city),the=theLand;
-  lg(L,"History: "+(was[3]===2?T+" is part of "+now+" now. The flags changed overnight. The bus didn't.":was[3]===1?cap1(the(was[2]))+" is called "+the(now)+" now. The post still arrives.":T+" was in "+the(was[2])+" last year. This year it's in "+the(now)+". You haven't moved."));
+  lg(L,(was[3]===2?T+" is part of "+now+" now. The flags changed overnight. The bus didn't.":was[3]===1?cap1(the(was[2]))+" is called "+the(now)+" now. The post still arrives.":T+" was in "+the(was[2])+" last year. This year it's in "+the(now)+". You haven't moved."));
 }
 
 // The names are all made up. [name, country, tier 1-5, yearly cost in US dollars (rough)]
@@ -2789,7 +2789,7 @@ const GEN=[
     {l:"Let's do it",f:L=>babyTry(L,0.8)},
     {l:"Not yet",f:L=>{const p=partner(L);p.close=clamp(p.close-6);return "{partner} was disappointed, but understood.";}}]},
   {id:"g_propose",a:[19,70],p:0.12,req:L=>{const p=partner(L);return p&&p.role==="Partner"&&p.close>65;},t:"{partner} gets down on one knee and asks you to marry them.",c:[
-    {l:"Say yes",f:L=>{const p=partner(L);wedNow(L,p);add(L,"hap",5);return "You said yes to "+first(p.name)+", who then couldn't get up again. It was the knee.";}},
+    {l:"Say yes",f:L=>{const p=partner(L);wedNow(L,p);nextYear(L);add(L,"hap",5);return "You said yes to "+first(p.name)+", who then couldn't get up again. It was the knee.";}},
     {l:"Say no",f:L=>{const p=partner(L);p.close=clamp(p.close-30);add(L,"hap",-5);return "It was a long, quiet ride home.";}}]},
   {id:"g_crisis",a:[40,55],p:0.04,once:1,t:"You wake up one morning and wonder what you've done with your life.",c:[
     {l:"Buy something fast and shiny",f:L=>{const rs=W(L).rides.filter(x=>itemOk(L,x));const r=rs.filter(x=>x[1]<=L.cash).pop()||rs[0];if(!r||!r[0])return "You thought about buying something fast and shiny, and went for a long walk instead.";L.cash-=r[1];L.assets.push({k:"ride",t:r[0],cost:r[1],was:r[1],at:L.age});add(L,"hap",8);return "You bought "+an(r[0])+". It helps, a bit.";}},
@@ -5367,8 +5367,9 @@ const farOne=g=>g.filter(r=>/^(Mother|Father|Brother|Sister|Son|Daughter)$/.test
 const FITS={feast:Object.keys(MINGLE),old:["r_feud","r_far","r_ex","r_tale","r_kids","r_song","r_chair","r_said","r_new","r_pal"],wed:["r_feud","r_far","r_ex","r_mum","r_tale","r_kids","r_song","r_said","r_pal"],fun:["r_feud","r_far"]};
 function gather(L,o,ids,w,first_){// gets everybody there, and works out what happens. Returns the first thing, or null.
   const p=L.pt=L.pt||{n:0};if(o==="feast")p.n++;p.at=L.age;p.o=o;p.w=w||null;p.g=ids;const g=came(L),ok=FITS[o].filter(id=>(id==="r_feud"||!L.seen[id])&&MINGLE[id](L,g)),big=ok.filter(id=>/^r_(feud|far|ex|chair|pal)$/.test(id)),l=[];
-  if(big.length)l.push(pick(big));const rest=ok.filter(id=>!l.includes(id));if(rest.length&&(o==="feast"||o==="old"||!l.length))l.push(pick(rest));
-  l.forEach(id=>L.seen[id]=1);if(o==="feast"&&l.length&&!L.seen.r_end){L.seen.r_end=1;l.push("r_end");}
+  if(first_)ok.length=big.length=0;// the scene that it's for is enough by itself
+  if(big.length)l.push(pick(big));const rest=ok.filter(id=>!l.includes(id));if(rest.length&&!l.length)l.push(pick(rest));
+  l.forEach(id=>L.seen[id]=1);if(o==="feast"&&!l.length&&!L.seen.r_end){L.seen.r_end=1;l.push("r_end");}
   g.forEach(r=>{r.close=clamp(r.close+rr(2,6));});if(first_){L.seen[first_]=1;l.unshift(first_);}p.path=l;return l.length?roomEv(L,p.path.shift()):null;
 }
 function mendFeud(L,f){f.forEach(r=>{r.close=clamp(r.close+9);});L.fd=null;add(L,"hap",12);prize(L,"s_rmend");}
@@ -10251,7 +10252,7 @@ const RENT=0.08,idleNow=L=>!L.job&&!L.ed.in&&!L.shop&&!L.retired;
 const DEAL=["out by Friday","out by spring","another year, if you pay rent","two more years, if you pay rent","stay as long as you need, and do the washing-up"];
 function startTalk(L){
   const h=hm(L),r=boss(L),st=strictOf(L,r),sc=r.close*0.6+(100-st)*0.4-h.broke*18+(idleNow(L)?0:12)+(L.tn?(L.tn.t-50)*0.3:0);
-  h.by=r.id;h.neg={lv:sc<30?0:sc<58?1:2,left:st>=75?2:st>=40?3:4,idle:idleNow(L)?1:0,used:[]};
+  h.by=r.id;h.neg={lv:sc<30?0:sc<58?1:2,left:1,idle:idleNow(L)?1:0,used:[]};
 }
 function settle(L){// agree to whatever's on the table
   const h=hm(L),n=h.neg,lv=n.lv;h.neg=null;h.idle=0;
@@ -10281,17 +10282,22 @@ const otherPar=(L,r)=>parents(L).find(x=>x!==r);
 function homeEv(L,id){
   const h=hm(L),r=L.rel.find(x=>x.id===h.by)||boss(L)||{role:"Mother",name:"Somebody",sex:"f",close:50,strict:50,id:""},N=yourP(r),t=they(r),T=cap1(t[0]),st=strictOf(L,r),ev=(tx,c)=>({id,self:1,t:tx,c});
   if(id==="u_ask"||id==="u_talk"){
-    const n=h.neg||{lv:1,left:0,idle:1,used:[]},last=n.left<=0||n.lv>=4,c=[{l:"Take it: "+DEAL[n.lv],f:L=>{
+    const n=h.neg||{lv:1,left:0,idle:1,used:[]},last=n.left<=0||n.lv>=4,c=[{l:"Take it: "+DEAL[n.lv],f:L=>shake(L)}];
+    function bag(L){// there's room for one thing, and it's the best one
+      const b=L.box,x=b&&b.items.slice().sort((p,q)=>(q.g||0)-(p.g||0)||q.o-p.o)[0];if(x){h.kept={w:L.world,lv:b.lv,items:b.items.filter(y=>y!==x)};if(!h.kept.items.length)h.kept=null;b.items=[x];b.lv=0;}
+      chain(L,"u_night");return x?" You took the "+x.t+", and forgot your toothbrush.":"";
+    }
+    function shake(L){
       const lv=settle(L);
-      if(lv===0){r.close=clamp(r.close-10);add(L,"hap",-8);leaveHome(L,"thrown");chain(L,L.box&&L.box.items.length?"u_pack":"u_night");return "You said 'Fine' to "+N+", in a voice that wasn't. You've got ten minutes.";}
+      if(lv===0){r.close=clamp(r.close-10);add(L,"hap",-8);leaveHome(L,"thrown");return "You said 'Fine' to "+N+", in a voice that wasn't."+bag(L);}
       r.close=clamp(r.close+(lv>1?6:0));add(L,"hap",lv>2?9:lv>1?4:-5);if(lv===4)prize(L,"s_talk");
-      return "You shook hands with "+N+" on it: "+DEAL[lv]+"."+(h.deal&&h.deal.rent&&lv<2?" You'll pay rent until then.":"")+(h.deal&&h.deal.job?" And you'll have a job by then. You did promise.":"");}}];
+      return "You shook hands with "+N+" on it: "+DEAL[lv]+"."+(h.deal&&h.deal.rent&&lv<2?" You'll pay rent until then.":"")+(h.deal&&h.deal.job?" And you'll have a job by then. You did promise.":"");}
     if(!last)Object.keys(TALK).filter(k=>!n.used.includes(k)&&(!TALK[k].ok||TALK[k].ok(L,r))).sort((a,b)=>mix(L,L.age+a)-mix(L,L.age+b)).slice(0,3).forEach(k=>{const m=TALK[k];c.push({l:m.l(n,L,r),f:L=>{
       const p=clamp(100*(m.p(L,r,st,h)*(0.7+r.close/170)),5,93)/100,roll=Math.random();n.used.push(k);n.left--;let x;
-      if(roll<p){n.lv=Math.min(4,n.lv+(roll<p*0.25?2:1));x=m.y(L,N,t,n,h,r);}
+      if(roll<p){n.lv=Math.min(4,n.lv+(roll<p*0.5?2:1));x=m.y(L,N,t,n,h,r);}
       else{x=m.n(L,N,t,n,h,r);if(st>=70&&n.lv>0){n.lv--;x+=" The offer just got worse.";}}
-      h.neg=n;chain(L,"u_talk");return x;}});});
-    c.push({l:"Storm out",f:L=>{r.close=clamp(r.close-18);add(L,"hap",3);leaveHome(L,"stormed");chain(L,L.box&&L.box.items.length?"u_pack":"u_night");return "You stormed out on "+N+". It was going very well until you had to come back for your coat.";}});
+      h.neg=n;return x+" "+shake(L);}});});
+    c.push({l:"Storm out",f:L=>{r.close=clamp(r.close-18);add(L,"hap",3);leaveHome(L,"stormed");return "You stormed out on "+N+". It was going very well until you had to come back for your coat."+bag(L);}});
     const how=(r.close>=65?T+"'s holding your hand, which makes it worse.":r.close>=35?T+"'s practised this.":T+" isn't looking at you.")+(L.tn&&L.tn.t<=30&&L.age<32?" "+T+"'s mentioned the window twice.":L.tn&&L.tn.t>=75&&L.age<32?" "+T+" says that you were never any trouble.":"");
     return ev(id==="u_ask"?cap1(N)+" has made tea and turned the clock to face the wall. "+T+"'s "+strictWord(L,r)+", and this is "+(h.broke?"the second time":"serious")+". 'You're "+L.age+",' "+t[0]+" says. '"+(n.idle?"You've no job and no plans":"You've got a job. You've got your own shelf in the fridge")+". So: "+DEAL[n.lv]+".' "+how
       :last&&n.lv<4?"That's "+N+"'s last word on it: "+DEAL[n.lv]+". "+T+"'s started to wash up the cups."
@@ -11132,7 +11138,7 @@ function save(){if(S.cur?.alive)novel(S.cur);if(S.cur?.novel){const l=S.cur,d=l.
   try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}
 }
 if(H&&H.snapshot)H.snapshot(()=>{if(S.cur)S.cur.pend=Q.map(e=>e.id);return S;});
-function findEv(L,id){if(id.startsWith("mx:"))return mxEv(L,id);if(id.startsWith("cr:"))return crEv(L,id);if(id.startsWith("px:"))return pxEv(L,id);if(id.startsWith("hx:"))return hxEvAny(L,id);if(id.startsWith("lf:"))return lfEv(L,id);if(id.startsWith("rx:"))return rxEv(L,id);if(id.startsWith("arc:"))return arcEv(L,id);if(id.startsWith("iv:"))return ivEv(L,id);if(id.startsWith("roots:")&&L.album)return rootsEvent(L,id);if(id==="estateDispute")return disputeEvent(L);if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
+function findEv(L,id){if(id.startsWith("mx:"))return mxEv(L,id);if(id.startsWith("cr:"))return crEv(L,id);if(id.startsWith("px:"))return pxEv(L,id);if(id.startsWith("hx:"))return null;if(id.startsWith("lf:"))return lfEv(L,id);if(id.startsWith("rx:"))return rxEv(L,id);if(id.startsWith("arc:"))return arcEv(L,id);if(id.startsWith("iv:"))return ivEv(L,id);if(id.startsWith("roots:")&&L.album)return rootsEvent(L,id);if(id==="estateDispute")return disputeEvent(L);if(id==="familyRescue")return bailoutEvent(L);if(id==="museumVisit")return exhibitEvent(L);if(id==="hideout")return hideout(L);if(id==="apprentice")return apprentice(L);if(id==="frontier")return frontierEvent(L);if(id.startsWith("living:"))return momentLL(L,id);if(id==="townChoice"&&townProjects[L.world])return townChoice(L);if(id==="echoChoice")return echoChoice(L);if(id.startsWith("wealth:"))return wealthEvent(L,id);if(id.startsWith("duty:"))return serviceEvent(L,id);if(id.startsWith("sib:"))return sibEvent(L,id);if(id.startsWith("nov:"))return novelEvent(L,id);if(/^air(6|12|17|21)$/.test(id)&&L.broadcast)return broadcastEvent(L,id);if(id==="purpleUmbrella")return umbrellaEvent(L);if(id==="firstMemory")return firstMemory(L);if(id==="q_lull")return LULL_EV;if(id==="rift")return riftEvent(L);if(id.startsWith("home:"))return homeEvent(id.slice(5));if(id.startsWith("double:"))return doubleEvent(L,id.slice(7));if(id==="s_grad")return SCHOOL_EV;if(id==="bankrupt")return bankruptEvent(L);if(/^u_(ask|talk|pack|night|tea|flip)$/.test(id))return homeEv(L,id);if(/^y_(curfew|sneak|caught|ground|party|diary|ride|late|vase|own)$/.test(id))return teenEv(L,id);if(/^c_[a-z]+$/.test(id))return kidEv(L,id);if(/^x_[a-z]+$/.test(id))return crimeEv(L,id);if(/^p_[a-z]+$/.test(id))return cellEv(L,id);if(/^v_[a-z]+$/.test(id))return wedEv(L,id);if(/^a_[a-z]+$/.test(id))return petEv(L,id);if(/^n_[a-z]+$/.test(id))return starEv(L,id);if(/^j_[a-z]+$/.test(id))return gangEv(L,id);if(/^o_[a-z]+$/.test(id))return holEv(L,id);if(/^i_[a-z]+$/.test(id))return invEv(L,id);if(/^e_[a-z]+$/.test(id))return voteEv(L,id);if(/^z_[a-z]+$/.test(id))return grandEv(L,id);if(/^r_[a-z]+$/.test(id))return roomEv(L,id);if(/^rr_[a-z]+$/.test(id))return leaseEv(L,id);if(/^fn_[a-z]+$/.test(id))return funEv(L,id);if(/^ho_[a-z]+$/.test(id))return hobEv(L,id);if(/^mv_[a-z]+$/.test(id))return mvEv(L,id);if(/^nb_[a-z]+$/.test(id))return nbEv(L,id);if(/^bd_[a-z]+$/.test(id))return bdEv(L,id);if(/^il_[a-z]+$/.test(id))return ilEv(L,id);if(/^sp_[a-z]+$/.test(id))return spEv(L,id);if(/^lw_[a-z]+$/.test(id))return lwEv(L,id);{const e=sixEv(L,id);if(e)return e;}if(/^f_(meet|race|light|prize|away|post|wed|fall|quiet|hill|chair|twin)$/.test(id))return chumEv(L,id);if(/^b_/.test(id)&&boxEv(L,id))return boxEv(L,id);return GEN.concat(SCHOOL,SHOP_EV,WORK_EV,W(L).ev||[]).find(e=>e.id===id);}
 
 const STATS=[["hap","Happiness"],["hea","Health"],["sma","Smarts"],["loo","Looks"],["rep","Standing"]];
 const ICON={
@@ -11551,7 +11557,7 @@ function sideHtml(L){
   if(L.world==="prime"){
     const d=realState(L),flow=L.wealth?.flow;
     const latest=novel(L).feed.at(-1);
-    const headline=realNow(L)[0]===L.year?realNow(L)[1]:latest||"No local updates yet.";
+    const headline=d.mode===8&&realNow(L)[0]===L.year?realNow(L)[1]:latest||"No local updates yet.";
     parts.push('<div class="scard"><small>'+esc(L.city)+' · Headlines</small><b>'+esc(headline)+'</b><p>'+esc(d.won?"Challenge complete":realModes[d.mode][1])+'</p></div>');
     if(flow)parts.push('<div class="scard"><small>Monthly average</small><b>'+esc(fmt(L,flow[0]/12))+' in · '+esc(fmt(L,flow[1]/12))+' out</b></div>');
   }
@@ -12559,8 +12565,7 @@ function advanceOneYear(){
   }
   if(L.real?.mode===9){S.sandboxUndo=JSON.parse(JSON.stringify(L));S.sandboxUndo.real.month=0}else delete S.sandboxUndo
   if(L.age%5===0)try{localStorage.setItem(KEY+".snapshot.auto",JSON.stringify(S))}catch{}
-  const q=ageUp(L);Q=capRepeats(L,q.slice());if(L.alive&&L.age===2&&!L.day&&!L.altOf){
-    Q.unshift(firstMemory(L));
+  const q=ageUp(L),first2=L.alive&&L.age===2&&!L.day&&!L.altOf;if(first2)q.unshift(firstMemory(L));Q=oneAYear(L,q);if(first2){
     L.fork=JSON.stringify({...L,pend:Q.map(e=>e.id)});
   }save();render();
   const ab=$("age");ab.classList.remove("pop");void ab.offsetWidth;ab.classList.add("pop");jing("age");
@@ -14150,7 +14155,7 @@ function ageUp(L) {
     );
   }
   if(L.alive){arcYear(L,events);peopleYear(L);}
-  if(L.alive&&L.world==="prime"){careerYear(L,events);hustleYear(L,events);rxYear(L,events);mxYear(L,events);crYear(L,events);pxYear(L,events);hxYear(L,events);lfYear(L,events);}
+  if(L.alive&&L.world==="prime"){careerYear(L,events);hustleYear(L,events);rxYear(L,events);mxYear(L,events);crYear(L,events);pxYear(L,events);lfYear(L,events);}
   return events;
 }
 
@@ -15726,7 +15731,7 @@ function phoneDesk(){
  if(i===6){list.push(["Conflict report","Alliances, territory and casualties",serviceDesk]);h=novelCard(W(L).name,W(L).short)+d.feed.slice().reverse().map(x=>novelCard("Around town",x)).join("");list.push(["World news","Politics and economy",worldDesk])}
  if(i===7){h=novelCard("Coming up",d.tradition||"Choose a tradition in the family album.")+(L.age<68?novelCard("Upcoming milestones",[18,28,43,68].filter(n=>n>L.age).map(n=>(n===18?"Graduation":"Class reunion")+" · Age "+n).join(" / ")):"")+friends.map(r=>novelCard(r.name,"Next birthday · "+(r.age+1)+(r.role==="Spouse"?" · Wedding anniversary":""))).join("");if(inSchool(L))h+=novelCard("End of term","Exams and class trip");list.push(["Family plans","Reunions and celebrations",legacyDesk])}
  if(real&&i===4&&L.age>=18)list.push(["Buy & sell","Vehicles and property",openAssets]);
- if(real&&i===6)list.unshift(["History",realNow(L).join(" · "),()=>realDesk("History")]);
+ if(real&&i===6)list.unshift(["History",L.real?.mode===8?realNow(L).join(" · "):"The last hundred years or so",()=>realDesk("History")]);
  menuPages(names[i],h,list,phoneDesk)
  }
 }
@@ -16711,7 +16716,7 @@ function primeBorn(L,origin){
  const d=realState(L),g=familyAlbum(L,origin);S.cur=L;Q=[];
  lg(L,g.story);
  const [year,headline]=realNow(L);
- if(year===L.year)lg(L,"History: "+headline);
+ if(year===L.year&&d.mode===8)lg(L,"History: "+headline);
  save();
  enterGame();jing("born");
  const line=(k,v)=>'<div class="bornRow"><dt>'+k+'</dt><dd>'+v+'</dd></div>',sibs=L.rel.filter(r=>/Brother|Sister/.test(r.role)&&r.alive);
@@ -16805,7 +16810,7 @@ function realYear(L){
    lg(L,"Your first customer recommends you to a hotel with 90 broken lamps. You earn "+fmt(L,fee)+".");
   }
  }
- if(realNow(L)[0]===y){d.events++;lg(L,"History: "+realNow(L)[1]);if(y===1918||y===2020)add(L,"hea",-6)}
+ if(d.mode===8&&realNow(L)[0]===y){d.events++;lg(L,"History: "+realNow(L)[1]);if(y===1918||y===2020)add(L,"hea",-6)}
  if(e.slump&&!slumpYear(y-1)&&L.job&&!L.jail)lg(L,"There's a recession. Your pay is down by a fifth until it passes.");
  if(d.mode===1&&a===18){L.cash=0;if(hm(L).in)leaveHome(L,"good");lg(L,"You left home with no savings. Your challenge begins.")}
  if(d.mode===7&&L.job)L.job.perf=clamp(L.job.perf-6);
@@ -18064,6 +18069,39 @@ function capRepeats(L,q){
   return keep;
 }
 
+// ===== One thing a year =====
+// Everything that could happen this year is in q, and only one of them does. What can't be missed goes first, in this order.
+const YEAR_FIRST=[/^firstMemory$/,/^il_(k?say|k?sign|k?last|k?clear)$/,/^s_grad$/,/^bankrupt$/,/^v_day$/,/^duty:(draft|orders)/,/^u_/,/^nov:(farewell|split|estate)/,/^(v_(sign|line)|m_wed)$/,/^cr:/,/^s_(meet|exam|shield|blame|share)/,/^(townChoice|echoChoice|apprentice|air\d+)$/,/^roots:/];
+// These can wait a year or two for their turn. The rest are put back as if they'd never come up, so they can still happen later.
+function nextYear(L){const e=Q.shift(),p=partner(L);if(e)(L.wait??=[]).push({id:e.id,at:L.age,p:p?p.id:0,w:L.world});}// what comes of a choice, saved for the next birthday
+const YEAR_WAIT=/^(s_grad|v_day|townChoice|echoChoice|apprentice|air\d+|estateDispute|familyRescue|(roots|nov|sib|rx|mx|px|cr|lf):)/;
+const yearRank=id=>{const i=YEAR_FIRST.findIndex(x=>x.test(id));return i<0?99:i;};
+function putBack(L,id){// not this year, so nothing should think that it's been
+  [L.seen,L.le,L.pet&&L.pet.seen,...L.rel.map(r=>r.mg&&r.mg.seen)].forEach(o=>{if(o)delete o[id];});
+  const n=/^living:(\d+)$/.exec(id),dr=n&&legacy(L).drawn;if(dr&&dr.includes(+n[1]))dr.splice(dr.indexOf(+n[1]),1);
+  if(!L.day){const b=metBook(L);["ev:"+id,"st:"+id,"sc:"+id,id].forEach(k=>{if(b[k]===S.metAt)delete b[k];});}
+}
+function oneAYear(L,q){
+  const p=partner(L),now={p:p?p.id:0,w:L.world},old=L.wait||[];L.wait=[];
+  if(!L.alive)return [];
+  if(!L.jail&&!L.day&&L.age>=18){add(L,"hap",L.age<60?ch(0.6)?2:1:3);if(ch(0.35))add(L,"rep",1);}// the good that all the other things would have done
+  const o=[],add_=(id,at,e,x)=>{if(!o.some(y=>y.id===id))o.push({id,at,e,p:x.p,w:x.w});};
+  q.forEach(e=>{if(e&&e.id)add_(e.id,L.age,e,now);});
+  old.forEach(x=>{const r=L.rel.find(z=>z.id===x.id.split(":")[2]),ok=x.w===L.world&&L.age-x.at<=(yearRank(x.id)<99?4:/^rx:teen/.test(x.id)?1:2)&&(!r||r.alive&&!r.gone)&&(x.p===now.p||!/^(rx:|mx:|v_day)/.test(x.id));if(ok)add_(x.id,x.at,null,x);else if(!o.some(y=>y.id===x.id))putBack(L,x.id);});
+  const w=x=>x.e==null?(L.jail?0:1.5):/^(rift|arc:|living:milestone)/.test(x.id)?3:/^rx:(movein|parents|theyask|kidstalk|baby|kwed|fbaby)|^g_(propose|kidwant)$/.test(x.id)?8:/^n[wxy]_[a-z]+2$|^pm_[a-z]+2$/.test(x.id)?4:1;
+  let got=null;const left=o.slice(),spent=[];
+  while(left.length&&!got){
+    const top=Math.min(...left.map(x=>yearRank(x.id))),c=top<99?left.filter(x=>yearRank(x.id)===top).sort((a,b)=>a.at-b.at).slice(0,1):left;
+    let t=c.reduce((a,x)=>a+w(x),0)*Math.random(),i=0;while(i<c.length-1&&(t-=w(c[i]))>0)i++;
+    const x=c[i];left.splice(left.indexOf(x),1);
+    if(!x.e&&L.jail){spent.push(x);continue;}
+    let e=x.e;if(!e)try{e=findEv(L,x.id);}catch{e=null;}
+    if(e&&e.c&&(!e.req||e.req(L)))got=capRepeats(L,[e])[0]||null;
+  }
+  left.concat(spent).forEach(x=>{if(YEAR_WAIT.test(x.id))L.wait.push({id:x.id,at:x.at,p:x.p,w:x.w});else putBack(L,x.id);});
+  return got?[got]:[];
+}
+
 // More things to say about Earth Prime, none of them only for one country.
 const PRIME_NEWS2=["A town voted to keep its clock five minutes slow, on purpose.",["A video of a dog learning to skateboard was everywhere for a week.",2006,9999],"A man was found to have been returning the same library book every week since 1974.",
  "Scientists say they've found a new kind of frog. It's very small, and very loud.","The world's oldest tortoise had a birthday, and was not interested.","A record number of people watched the eclipse, and then went back to work.",
@@ -18072,7 +18110,7 @@ const PRIME_NEWS2=["A town voted to keep its clock five minutes slow, on purpose
  ["A celebrity deleted all their posts and then posted about it.",2008,9999],"An art gallery hung a painting upside down for 47 years. Nobody wants to turn it round now.",
  "A town painted all its benches yellow, and now nobody can find anything.","A retired teacher has knitted a scarf long enough to go round the town hall.",
  "The price of coffee went up. People went on buying coffee.","A village held a vote to name a new bridge. The winner was 'Bridgey McBridgeface'.",
- ["The world's population passed eight billion, and nobody noticed anything different.",2022,9999],"A cat was elected honorary mayor of a small town. It has not attended a meeting.",
+ "A town counted everybody who lived there, and got one more than last time. Nobody's owned up.","A cat was elected honorary mayor of a small town. It has not attended a meeting.",
  "Astronomers found a planet made mostly of diamonds. It's too far away to be useful.","Somebody found a message in a bottle from 1959. It said 'Hello'.",
  ["People spent a week arguing online about whether a hot dog is a sandwich.",2005,9999],"The big final was won in extra time, and three people fainted in the stands.",
  "Fog closed every airport in the country for a day. Everybody got to know each other.","A school's science project accidentally discovered a new comet.",
@@ -18402,7 +18440,7 @@ function rxPartnerEv(L,kind,r){
     {l:"No, I don't think so",f:L=>{d.kt=1;d.you=0;if(!d.kids){cl(10);return N+" looked relieved. "+T+" doesn't either. More holidays, you agreed.";}cl(-14);d.clash=1;return N+" said 'oh'. "+T+"'s always pictured a family. Neither of you finished dessert.";}},
     {l:"I'm not sure yet",f:L=>{d.kt=1;cl(-2);return "You said you weren't sure. "+N+" said that's honest, and that you'll talk about it again. You will.";}}]];
   if(kind==="theyask")return [N+" has gone down on one knee in the middle of your favourite restaurant. The whole room has gone quiet.",[
-    {l:"Say yes",f:L=>{d.asked=1;wedNow(L,r);cl(10);up("hap",14);return "You said yes before "+N+" had finished the question. The whole restaurant clapped, and the waiter brought free cake.";}},
+    {l:"Say yes",f:L=>{d.asked=1;wedNow(L,r);nextYear(L);cl(10);up("hap",14);return "You said yes before "+N+" had finished the question. The whole restaurant clapped, and the waiter brought free cake.";}},
     {l:"Ask for more time",f:L=>{d.asked=1;cl(-16);up("hap",-4);return "You asked for more time. "+N+" put the ring back in "+t[2]+" pocket and said 'of course'. The cake was very awkward.";}},
     {l:"Say no",f:L=>{d.asked=1;rxEnd(L,r);up("hap",-10);return "You said no. "+N+" walked out before the starters. It's over, and it was the right thing, and it still hurts.";}}]];
   if(kind==="jealous")return [N+" has gone quiet ever since your night out. "+T+" saw the photos, and somebody's arm is round you in most of them.",[
@@ -18692,7 +18730,7 @@ function mxEv(L,id){
     {l:"Pay it",f:L=>{L.cash-=amt;up("hap",-2);return "You paid the extra "+fmt(L,amt)+". You've started noticing how many lights you leave on.";}},
     {l:"Move somewhere cheaper",f:L=>{up("hap",-5);L.cash-=Math.round(amt*0.3);return pick(["You moved to a smaller place further out. The commute is longer. The landlord is nicer.","You found somewhere cheaper with a housemate who plays the cello at night. It's mostly lovely."]);}},
     {l:"Push back on it",f:L=>{if(ch(0.3+L.s.sma/250)){up("sma",1);return "You wrote a polite, firm letter about what similar places cost nearby. The landlord agreed to half the rise.";}L.cash-=amt;up("hap",-3);return "You pushed back. The landlord said there's a queue of people who'd pay it. You paid it.";}}]);}
-  if(k==="crash"){const c=CRASH[x.cy]||CRASH[2008];return ev(c[1]+" Your investments have dropped by "+Math.round((1-c[0])*100)+"% in weeks.",[
+  if(k==="crash"){const c=CRASH[x.cy]||CRASH[2008];return ev("The stock market's crashed. Your investments have dropped by "+Math.round((1-c[0])*100)+"% in weeks.",[
     {l:"Hold on and wait",f:L=>{x.rec={at:L.age+rr(2,4),f:1/c[0]*1.05};up("hap",-3);return "You didn't sell. You stopped looking at the numbers, which was the hardest part.";}},
     {l:"Sell everything before it gets worse",f:L=>{const g=takeInv(L,invSum(L));up("hap",-6);return "You sold everything for "+fmt(L,g)+". The markets kept falling for a while, so you felt clever. Then they recovered without you.";}},
     {l:"Buy more while it's cheap",f:L=>{const g=Math.max(0,Math.round(L.cash*0.4));if(g>0){const v=inv(L);v.fund+=g;v.put+=g;L.cash-=g;}x.rec={at:L.age+rr(2,4),f:1/c[0]*1.15};up("hap",-2);return g>0?"You put another "+fmt(L,g)+" in while everybody else was panicking. It felt terrifying.":"You'd have bought more, but you had nothing spare. You held on instead.";}}]);}
@@ -19220,100 +19258,6 @@ function hxCpi(y){if(y>=2025)return 322*Math.pow(1.025,y-2025);if(y<=1900)return
 const hxNom=L=>L&&L.world==="prime"?hxCpi(L.year||2025)/322:1;
 const _hxFmt=fmt;fmt=function(L,n){return _hxFmt(L,L&&L.world==="prime"&&typeof n==="number"?n*hxNom(L):n);};
 const hxReal=(L,nominal)=>Math.round(nominal/hxNom(L));// a real price from the year it happened, in the game's money
-
-// ----- Events -----
-const HX_WW1=/^(United Kingdom|France|Germany|Russia|Italy|Canada|Australia|New Zealand|Belgium|Austria|Hungary|Turkey|Serbia|India|Ireland)$/;
-const HX_WW2=/^(United Kingdom|France|Germany|Russia|Ukraine|Belarus|Italy|Japan|Canada|Australia|New Zealand|Poland|Netherlands|Belgium|Greece|Norway|India|China|Philippines|South Africa|United States)$/;
-const HX_EURO=/^(Ireland|France|Germany|Spain|Italy|Portugal|Netherlands|Belgium|Austria|Finland|Greece|Luxembourg)$/;
-const HX_CUP={1966:"United Kingdom",1970:"Brazil",1974:"Germany",1978:"Argentina",1982:"Italy",1986:"Argentina",1990:"Germany",1994:"Brazil",1998:"France",2002:"Brazil",2006:"Italy",2010:"Spain",2014:"Germany",2018:"France",2022:"Argentina"};
-const HX_GAMES={1948:"United Kingdom",1956:"Australia",1960:"Italy",1964:"Japan",1968:"Mexico",1972:"Germany",1976:"Canada",1980:"Russia",1984:"United States",1988:"South Korea",1992:"Spain",1996:"United States",2000:"Australia",2004:"Greece",2008:"China",2012:"United Kingdom",2016:"Brazil",2021:"Japan",2024:"France"};
-const HX_FREE={"India":1947,"Pakistan":1947,"Ghana":1957,"Nigeria":1960,"Kenya":1963,"Jamaica":1962,"Tanzania":1961,"Uganda":1962,"Zambia":1964,"Malaysia":1957,"Singapore":1965,"Bangladesh":1971,"Indonesia":1945,"Philippines":1946,"Algeria":1962,"Morocco":1956,"Senegal":1960,"Zimbabwe":1980,"Namibia":1990};
-const HX_KEY=/^(Line cook|Dishwasher|Sous chef|Head chef|Cashier|Shift lead|Assistant store manager|Store manager|Nursing assistant|Registered nurse|Charge nurse|Nurse practitioner|Junior doctor|Doctor|Consultant specialist|Police officer|Police sergeant|Warehouse picker|Delivery driver|Truck driver|Teacher|Teaching assistant)$/;
-const HX=[
- {id:"flu",y:[1918,1919],a:[0,99],log:L=>"The influenza pandemic reached "+L.city+". Schools closed, and people wore masks in the street.",mem:"Lived through the 1918 flu"},
- {id:"ww1",y:[1914,1918],c:HX_WW1,a:[18,40],t:L=>"War has broken out across Europe. Posters on every wall say that "+crThe(L.country)+" needs you.",mem:"Lived through the First World War",
-  ch:[["Join up",L=>{const hurt=ch(0.25);pxUp(L,"rep",8,"hea",hurt?-20:-5,"hap",-10);return hurt?"You joined up and were sent to the front. You were wounded, and you came home in 1918 with a limp and a medal you never talk about.":"You joined up and served until the end. You came home in 1918 quieter than you left.";}],["Work in a munitions factory",L=>{pxUp(L,"hea",-4,"rep",3);L.cash+=Math.round(W(L).cost*0.3);return "You worked in a munitions factory for the rest of the war. Your hands were yellow for a year.";}],["Volunteer as a nurse or driver",L=>{pxUp(L,"rep",6,"hap",-4);return "You volunteered as an ambulance driver. You saw things you've never told anyone.";}]]},
- {id:"ww1k",y:[1914,1918],c:HX_WW1,a:[3,17],log:L=>"War broke out. Your father's friends went away in uniform, and some of them didn't come back.",mem:"Grew up during the First World War"},
- {id:"crash",y:[1929,1933],a:[8,99],log:L=>"The Great Depression hit "+L.city+". Queues for bread went round the block, and everyone knew somebody who'd lost everything.",mem:"Lived through the Great Depression"},
- {id:"ww2",y:[1939,1945],c:HX_WW2,a:[18,40],when:L=>L.year>=({"United States":1941,"Russia":1941,"Ukraine":1941,"Belarus":1941,"Japan":1937,"China":1937})[L.country]||L.year>=1939,t:L=>(L.country==="United States"?"Pearl Harbor has been attacked, and America is at war.":"War has come again. "+cap1(crThe(L.country))+" is fighting in the Second World War.")+" Everybody is being asked to do their part.",mem:"Lived through the Second World War",
-  ch:[["Join up",L=>{const hurt=ch(0.22);pxUp(L,"rep",8,"hea",hurt?-18:-5,"hap",-10);return hurt?"You served for the rest of the war and were wounded. You came home in 1945 to a street that threw you a party.":"You served until 1945. You came home, hugged your family, and slept for two days.";}],["Work in a factory making planes",L=>{pxUp(L,"rep",4,"hea",-3);L.cash+=Math.round(W(L).cost*0.4);return "You built planes on a factory line, twelve hours a day. You can still rivet anything.";}],["Volunteer for the home front",L=>{pxUp(L,"rep",5);return "You volunteered as an air raid warden and dug a vegetable garden where the lawn used to be.";}]]},
- {id:"ww2k",y:[1939,1945],c:HX_WW2,a:[3,17],when:L=>L.year>=(/^(United States|Russia|Ukraine|Belarus)$/.test(L.country)?1941:1939),log:L=>"The Second World War began. You learned what rationing was, and you collected scrap metal for the war effort.",mem:"Grew up during the Second World War"},
- {id:"veday",y:[1945,1945],c:/^(United Kingdom|France|United States|Canada|Australia|New Zealand|Russia|Netherlands|Belgium|Norway)$/,a:[3,99],log:L=>"The war in Europe ended. Everybody in "+L.city+" danced in the street, including your grandmother.",mem:"Danced in the street on VE Day"},
- {id:"nhs",y:[1948,1948],c:/^United Kingdom$/,a:[10,99],log:L=>"The NHS was founded. Your mum says she'll never pay for a doctor again, and she's right.",mem:"Saw the NHS begin"},
- {id:"free",y:[1945,1990],a:[4,99],when:L=>HX_FREE[L.country]===L.year,t:L=>"It's Independence Day. At midnight, "+L.country+" became an independent country, and the old flag came down.",mem:L=>"Saw "+L.country+" become independent",
-  ch:[["Join the celebrations",L=>{pxUp(L,"hap",10);return "You joined the crowds in the street. People sang until sunrise, and a stranger gave you a flag.";}],["Listen on the radio with your family",L=>{pxUp(L,"hap",6);return "You listened on the radio with your family. Your grandfather cried, which you'd never seen before.";}]]},
- {id:"crown",y:[1953,1953],c:/^United Kingdom$/,a:[4,99],t:L=>"It's the Coronation. Only one family on your street has a television, and they've invited everyone round.",mem:"Watched the Coronation on a neighbour's TV",
-  ch:[["Squeeze in to watch",L=>{pxUp(L,"hap",6);return "Twenty-two of you watched it on a screen the size of a shoebox. There was a lot of cake.";}],["Go to the street party",L=>{pxUp(L,"hap",7);return "You went to the street party instead. You won the egg-and-spoon race.";}]]},
- {id:"jfk",y:[1963,1963],c:/^United States$/,a:[6,99],log:L=>"President Kennedy was shot in Dallas. You'll always remember where you were when you heard.",mem:"Remembers where they were when Kennedy died"},
- {id:"beatles",y:[1964,1964],c:/^(United States|United Kingdom)$/,a:[9,24],t:L=>"Everybody at school is talking about the Beatles. They're on television on Sunday night.",mem:"Caught Beatlemania",
-  ch:[["Scream at the television",L=>{pxUp(L,"hap",6);return "You screamed at the television. Your dad turned the sound down. You screamed louder.";}],["Buy the record",L=>{L.cash-=Math.round(hxReal(L,3));pxUp(L,"hap",5);return "You bought the record and played it until it wore out.";}],["Say you prefer jazz",L=>{pxUp(L,"rep",-2,"sma",1);return "You told everyone you prefer jazz. Nobody believed you.";}]]},
- {id:"moon",y:[1969,1969],a:[3,99],t:L=>"Astronauts are about to walk on the Moon. It's on television"+(L.country==="United States"?" tonight":" in the middle of the night")+", and the whole world is watching.",mem:"Watched the Moon landing",
-  ch:[["Stay up to watch",L=>{pxUp(L,"hap",8,"sma",2);return "You stayed up and watched a man step onto the Moon. The picture was grainy and perfect.";}],["Go to bed and hear about it tomorrow",L=>{pxUp(L,"hea",1);return "You went to bed. You've regretted it every July since.";}]]},
- {id:"woodstock",y:[1969,1969],c:/^United States$/,a:[16,28],t:L=>"Some friends are driving to a music festival on a farm in upstate New York. They say it'll be a few thousand people.",mem:"Went to Woodstock",
-  ch:[["Go",L=>{pxUp(L,"hap",10,"hea",-3);return "You went. It was half a million people, a lot of mud, and the best weekend of your life.";}],["Stay home",L=>"You stayed home. Everyone who went won't stop talking about it."]]},
- {id:"oil",y:[1973,1974],a:[16,99],log:L=>"The oil crisis hit. Petrol prices shot up, and you queued for an hour to fill the car.",mem:"Queued for petrol in the oil crisis"},
- {id:"livaid",y:[1985,1985],c:/^(United Kingdom|United States|Ireland)$/,a:[10,45],t:L=>"Live Aid is on today, a huge concert to raise money for famine relief. It's on TV all day.",mem:"Watched Live Aid",
-  ch:[["Watch it all and phone in a donation",L=>{L.cash-=Math.round(hxReal(L,25));pxUp(L,"hap",6,"rep",2);return "You watched all sixteen hours and phoned in a donation. Queen were the best, everyone agrees.";}],["Watch the highlights",L=>{pxUp(L,"hap",3);return "You watched the highlights. You still hum the songs.";}]]},
- {id:"chern",y:[1986,1986],c:/^(Ukraine|Belarus)$/,a:[0,99],log:L=>"A nuclear reactor exploded at Chernobyl. Families near it were evacuated, and nobody would say how bad it was.",mem:"Lived through Chernobyl",fx:L=>add(L,"hea",-3)},
- {id:"wall",y:[1989,1989],c:/^Germany$/,a:[6,99],t:L=>"The Berlin Wall is open. People are climbing on top of it and chipping off pieces.",mem:"Was there when the Berlin Wall fell",
-  ch:[["Go to the Wall with a hammer",L=>{pxUp(L,"hap",12);return "You went to the Wall with a hammer and a thermos. You still have your piece, on the shelf next to the photos.";}],["Watch it on television",L=>{pxUp(L,"hap",6);return "You watched it on television and cried, and so did everyone else in the room.";}]]},
- {id:"ussr",y:[1991,1991],c:/^(Russia|Ukraine|Belarus|Kazakhstan|Uzbekistan|Georgia|Armenia|Azerbaijan|Lithuania|Latvia|Estonia|Moldova|Kyrgyzstan|Tajikistan|Turkmenistan)$/,a:[6,99],log:L=>"The Soviet Union broke apart. Overnight, the money, the flag and the name of the country all changed.",mem:"Saw the Soviet Union end"},
- {id:"sa94",y:[1994,1994],c:/^South Africa$/,a:[18,99],t:L=>"South Africa is holding its first election where everyone can vote. The queues stretch for miles.",mem:"Voted in South Africa's first free election",
-  ch:[["Queue all day to vote",L=>{pxUp(L,"hap",12,"rep",4);return "You queued for nine hours and voted. Nelson Mandela became president. You've kept the ink on your thumb in your memory ever since.";}],["Help run a polling station",L=>{pxUp(L,"hap",10,"rep",6);return "You helped run a polling station. You'll never forget the faces of people voting for the first time.";}]]},
- {id:"diana",y:[1997,1997],c:/^United Kingdom$/,a:[8,99],log:L=>"Princess Diana died in a car crash in Paris. A sea of flowers grew outside the palace.",mem:"Remembers the week Diana died"},
- {id:"hk",y:[1997,1997],c:/^China$/,a:[8,99],log:L=>"Hong Kong was handed back to China at midnight, with fireworks and rain.",mem:"Saw the Hong Kong handover"},
- {id:"y2k",y:[1999,1999],a:[8,99],t:L=>"Everyone's worried that computers will crash when the year turns 2000. Your neighbour has bought forty tins of beans.",mem:"Saw in the year 2000",
-  ch:[["Stock up, just in case",L=>{L.cash-=Math.round(hxReal(L,120));return "You stocked up. At midnight, nothing happened. You ate beans until April.";}],["Party like it's 1999",L=>{pxUp(L,"hap",8);return "You partied. At midnight, the lights stayed on and everyone kissed everyone.";}]]},
- {id:"euro",y:[2002,2002],c:HX_EURO,a:[10,99],log:L=>"The euro arrived. Everything in the shops suddenly cost a strange number, and nobody could work out if it was cheaper.",mem:"Spent the first euros"},
- {id:"sept11",y:[2001,2001],c:/^United States$/,a:[6,99],t:L=>"It's a Tuesday morning in September. Planes have been flown into the World Trade Center in New York and the Pentagon. Nearly 3,000 people have died, and everyone you know is watching the news in silence.",mem:"Lived through September 11",
-  ch:[["Call everyone you love",L=>{pxUp(L,"hap",-6);L.rel.filter(r=>r.alive&&!r.gone&&/Mother|Father|Spouse|Partner|Brother|Sister/.test(r.role)).forEach(r=>r.close=clamp(r.close+6));return "You called everyone you love. Your mum picked up on the first ring. Nobody said much. They didn't need to.";}],["Give blood",L=>{pxUp(L,"hap",-4,"rep",3);return "You queued for four hours to give blood, with hundreds of strangers. Nobody complained about the wait.";}],["Sit with your family and turn off the news",L=>{pxUp(L,"hap",-5);return "You turned off the news and sat with your family. It was a long, quiet evening.";}]]},
- {id:"sept11w",y:[2001,2001],c:/^(?!United States$)/,a:[8,99],log:L=>"You watched the news of the September 11 attacks in New York with the rest of the world.",mem:"Remembers September 11"},
- {id:"tsunami",y:[2004,2004],c:/^(Indonesia|Sri Lanka|India|Thailand|Maldives)$/,a:[8,99],t:L=>"On Boxing Day, a huge tsunami struck the coast. Whole towns were swept away, and thousands are missing.",mem:"Lived through the 2004 tsunami",
-  ch:[["Volunteer with the relief effort",L=>{pxUp(L,"rep",8,"hea",-4,"hap",-4);return "You spent weeks volunteering with the relief effort, carrying water and finding families for children. You've never been so tired or so useful.";}],["Give what you can",L=>{L.cash-=Math.round(W(L).cost*0.05*clamp(wageIx(L),0.25,1.8));pxUp(L,"rep",3);return "You gave what you could to the relief fund.";}],["Stay close to your family",L=>{pxUp(L,"hap",-3);return "You stayed close to your family and counted yourselves lucky.";}]]},
- {id:"obama",y:[2008,2008],c:/^United States$/,a:[10,99],log:L=>"Barack Obama was elected, the first Black president of the United States.",mem:"Saw the 2008 election"},
- {id:"arab",y:[2011,2011],c:/^(Egypt|Tunisia)$/,a:[16,60],t:L=>"Huge protests have filled the streets. "+(L.country==="Egypt"?"Tahrir Square":"The centre of Tunis")+" is packed with people demanding change.",mem:"Lived through the Arab Spring",
-  ch:[["Join the protests",L=>{pxUp(L,"rep",6,"hap",4,"hea",-3);return "You joined the protests. You stood shoulder to shoulder with strangers for days. The government fell.";}],["Watch from home",L=>"You watched from home, glued to the news. The government fell within weeks."]]},
- {id:"fuku",y:[2011,2011],c:/^Japan$/,a:[6,99],log:L=>"A huge earthquake and tsunami hit the coast, and the Fukushima power plant was damaged. The whole country held its breath.",mem:"Lived through the 2011 earthquake"},
- {id:"brexit",y:[2016,2016],c:/^United Kingdom$/,a:[18,99],t:L=>"There's a vote on whether the UK should stay in the European Union. Every family dinner has become an argument.",mem:"Voted in the Brexit referendum",
-  ch:[["Vote to remain",L=>"You voted to remain. The country voted to leave, 52 to 48."],["Vote to leave",L=>"You voted to leave. The country voted to leave, 52 to 48."],["Stay out of it",L=>"You didn't vote. The country voted to leave, 52 to 48, and the arguments carried on for years."]]},
- {id:"covidk",y:[2020,2020],a:[5,17],log:L=>"Your school closed because of the pandemic. Lessons happened on a laptop at the kitchen table, mostly with the camera off.",mem:"Did school from home in the 2020 pandemic"},
- {id:"covid",y:[2020,2020],a:[18,99],t:L=>"A pandemic has closed "+L.city+". Everyone's been told to stay home."+(L.job&&HX_KEY.test(L.job.t)?" Your job as "+an(L.job.t.toLowerCase())+" counts as essential, so you're still going in.":L.job?" Your office has sent everyone home with a laptop.":""),mem:"Lived through the 2020 lockdowns",
-  ch:[["Learn to bake bread",L=>{pxUp(L,"hap",4);return "You learned to bake bread. So did everyone else. Flour became harder to find than gold.";}],["Start running every day",L=>{pxUp(L,"hea",6);return "You started running every day, the one hour you were allowed out. You're fitter now than at school.";}],["Video call your family every night",L=>{parents(L).forEach(r=>r.close=clamp(r.close+5));pxUp(L,"hap",3);return "You video-called your family every night. Your dad never once found the mute button.";}]],fx:L=>{if(L.job&&!L.job.px&&/^(Cashier|Shift lead|Line cook|Dishwasher|Sous chef|Flight attendant|Design intern)$/.test(L.job.t)&&ch(0.25)){lg(L,"You lost your job as "+an(L.job.t.toLowerCase())+" in the lockdown.");L.jobsHeld.push(L.job.t);L.job=null;add(L,"hap",-6);}}},
- {id:"queen",y:[2022,2022],c:/^United Kingdom$/,a:[8,99],log:L=>"Queen Elizabeth II died after seventy years on the throne. People queued for a whole day to file past her coffin.",mem:"Remembers the Queen's funeral"},
- {id:"cup",y:[1966,2022],a:[5,99],when:L=>HX_CUP[L.year]===L.country,log:L=>cap1(crThe(L.country))+" won the World Cup. The whole street was out until dawn, and strangers were hugging.",mem:L=>"Saw "+crThe(L.country)+" win the World Cup",multi:1},
- {id:"games",y:[1948,2024],a:[6,99],when:L=>HX_GAMES[L.year]===L.country,t:L=>"The Olympics are coming to "+crThe(L.country)+" this summer. Tickets are on sale.",mem:L=>"Saw the Olympics at home",multi:1,
-  ch:[["Buy tickets",L=>{L.cash-=Math.round(W(L).cost*0.04*clamp(wageIx(L),0.25,1.8));pxUp(L,"hap",8);return "You got tickets and saw a world record broken from the cheap seats. You screamed yourself hoarse.";}],["Watch it on television",L=>{pxUp(L,"hap",4);return "You watched every day on television and became an expert in sports you'd never heard of.";}]]}
-];
-function hxEv(L,id){const e=HX.find(x=>x.id===id.split(":")[1]);if(!e||!e.ch)return null;const mem=typeof e.mem==="function"?e.mem(L):e.mem;
-  return {id,t:e.t(L),c:e.ch.map(([l,f])=>({l,f:L=>{hxMem(L,mem);return f(L);}}))};}
-
-// ----- Tech by year: [key, year, name, nominal price then, what it is] -----
-const HX_TECH=[["radio",1925,"a radio set",75,"You can hear music from a city 200 miles away."],["tv",1950,"a television",250,"It's black and white and the size of a cupboard."],["colortv",1966,"a colour television",500,"It's like the black-and-white one, but in colour."],
- ["vcr",1978,"a video recorder",1000,"You can record a programme and watch it later. Nobody can work out the clock."],["cassette",1979,"a portable cassette player",150,"Music on headphones, anywhere you go."],["pc",1981,"a home computer",1565,"It has a green screen and a blinking cursor."],
- ["brick",1984,"a brick-sized mobile phone",3995,"It weighs as much as a bag of sugar and the battery lasts thirty minutes."],["console",1985,"a games console",199,"Two buttons, a little cross, and a plumber."],["net",1995,"home internet",300,"It screams down the phone line, then you can see the whole world, slowly."],
- ["flip",1996,"a mobile phone",200,"It flips open. It plays Snake."],["mp3",2001,"an MP3 player",399,"A thousand songs in your pocket."],["smart",2007,"a smartphone",499,"It's a phone, a camera and the internet, behind glass."],
- ["tablet",2010,"a tablet",499,"It's like a smartphone that's been left in the bath."],["vr",2016,"a virtual reality headset",599,"You strap it to your face and walk into the coffee table."],["ev",2017,"an electric car",35000,"It's silent, fast, and you have to plan every trip around a plug."]];
-const HX_FAM=/^(radio|tv|colortv|vcr|pc|console|net)$/;
-function hxTechEv(L,k){const t=HX_TECH.find(x=>x[0]===k),h=hxS(L),late=h.wait[k]!=null,price=hxReal(L,late?t[3]*0.45:t[3]);
-  return {id:"hx:tech:"+k,t:(late?"Prices have come down. "+cap1(t[2])+" now costs ":"The first "+t[2].replace(/^an? /,"")+"s are in the shops, for ")+fmt(L,price)+". "+t[4],c:[
-    {l:"Buy one",f:L=>{L.cash-=price;h.tech.push(k);delete h.wait[k];add(L,"hap",5);hxMem(L,"Got "+t[2]);return "You bought "+t[2]+". "+pick(["Everyone came round to look at it.","You read the manual twice. You didn't need to.","You've already dropped it once. It's fine."]);}},
-    !late&&{l:"Wait until it's cheaper",f:L=>{h.wait[k]=L.year;return "You decided to wait until "+t[2].replace(/^an? /,"")+"s get cheaper. They always do.";}},
-    {l:"You don't need one",f:L=>{h.wait[k]=-1;return "You decided you don't need "+t[2]+". You'll probably change your mind.";}}].filter(Boolean)};}
-function hxTechNext(L){const h=hxS(L),y=L.year;
-  for(const t of HX_TECH){if(h.tech.includes(t[0]))continue;const w=h.wait[t[0]];
-    if(L.age>=4&&L.age<16&&y>=t[1]&&y<=t[1]+3&&HX_FAM.test(t[0])&&parents(L).length&&!w&&ch(0.3)){h.tech.push(t[0]);lg(L,"Your family got "+t[2]+". "+t[4]);hxMem(L,"Your family got "+t[2]);continue;}
-    if(L.age<16)continue;
-    if(w==null&&y>=t[1]&&y<=t[1]+3&&ch(0.28))return "hx:tech:"+t[0];
-    if(w>0&&y-w>=4&&ch(0.4))return "hx:tech:"+t[0];}
-  return null;}
-
-function hxYear(L,q){if(L.world!=="prime"||!L.alive)return;const h=hxS(L),y=L.year,a=L.age;let n=0;
-  for(const e of HX){if((h.seen[e.id]&&!e.multi)||(e.multi&&h.seen[e.id+y]))continue;if(y<e.y[0]||y>e.y[1]||a<e.a[0]||a>e.a[1])continue;if(e.c&&!e.c.test(L.country))continue;if(e.when&&!e.when(L))continue;
-    h.seen[e.multi?e.id+y:e.id]=y;const mem=typeof e.mem==="function"?e.mem(L):e.mem;
-    if(e.ch&&!L.jail&&n<2&&q.length<6){q.push(hxEv(L,"hx:"+e.id));n++;}else{lg(L,e.log?e.log(L):e.t(L));hxMem(L,mem);}
-    if(e.fx)e.fx(L);}
-  if(!L.jail&&q.length<5&&n<2){const t=hxTechNext(L);if(t)q.push(hxTechEv(L,t.split(":")[2]));}}
-function hxEvAny(L,id){const p=id.split(":");if(p[1]==="tech")return hxTechEv(L,p[2]);return hxEv(L,id);}
 
 // ----- The memory book, on the last page of a life -----
 function hxBookHtml(L){if(L.world!=="prime")return "";const b=(L.hx&&L.hx.book)||[];if(!b.length)return "";
