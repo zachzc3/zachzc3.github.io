@@ -2811,7 +2811,8 @@ test("A turn without a move costs momentum and donations, but launch, debates an
 
 test("Repeat ads fade faster in primaries than in the fall, and primary rallies move more voters", () => {
   const c = loadGame();
-  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.aired = { x: 1 }; var s = states[0], spring = [adStrength('x'), rallyResult(1, s, null, 9e9).gain]; g.t = 12; var fall = [adStrength('x'), rallyResult(1, s, null, 9e9).gain]");
+  // Isolate the season multiplier from the random fall persuasion penalty.
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.mood = null; g.aired = { x: 1 }; var s = states[0], spring = [adStrength('x'), rallyResult(1, s, null, 9e9).gain]; g.t = 12; var fall = [adStrength('x'), rallyResult(1, s, null, 9e9).gain]");
   assert.equal(c.eval("fall[0]"), 0.75);
   assert.ok(c.eval("spring[0] < fall[0]"));
   assert.ok(Math.abs(c.eval("spring[1] / fall[1] - rallyRules.primary")) < 1e-9);
@@ -2822,6 +2823,15 @@ test("HQ shows one to-do item and folds the rest, and the launch turn shows its 
   c.eval("quickPrimaries(1, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, launchPlan: { resume: 0, place: 15, county: 0, timing: 1, money: [1, 1, 0, 1, 0], savings: 170 } }); if (timer) clearInterval(timer); render()");
   const html = c.eval('document.querySelector("main").innerHTML');
   assert.ok(html.includes(c.eval("launchDate(g.launchPlan.timing)")) && !html.includes("Launch, 2028"));
+  assert.match(c.eval("coach()"), /Hold a rally/);
+  c.eval("g.ap = 3");
+  assert.match(c.eval("coach()"), /Fundraise/);
+  c.eval("g.ap = 2");
+  assert.match(c.eval("coach()"), /Run TV ads/);
+  c.eval("g.ap = 1");
+  assert.match(c.eval("coach()"), /Explore .* counties/);
+  c.eval("g.ap = 0");
+  assert.match(c.eval("coach()"), /End turn/);
   assert.match(c.eval("todoStrip()"), /todoMore.*1 more.*National mood/s);
   c.eval("g.coachOff = true; g.mood.picked = true");
   assert.equal(c.eval("todoStrip()"), "", "Nothing waiting, nothing shown");
