@@ -274,53 +274,66 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
     const dx = 1.5, dz = -4.0;
     const dg = new THREE.Group();
     dg.position.set(dx, top, dz);
-    // Square base plinth transitioning to drum
-    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(22.5, 4.2, 22.5), stone);
-    basePlinth.position.y = 2.1; dg.add(basePlinth);
-    // Cylindrical classical drum
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(9.8, 10.6, 9.6, 28), stone);
-    drum.position.y = 8.4; dg.add(drum);
-    // 16 classical pilasters & arched clerestory windows around the drum
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.65, 8.2, 0.9), stoneTrim);
-      pil.position.set(Math.sin(a) * 10.1, 8.4, Math.cos(a) * 10.1);
-      pil.rotation.y = a;
-      dg.add(pil);
-      const wa = a + Math.PI / 16;
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.45, 4.8, 0.45), darkGlass);
-      win.position.set(Math.sin(wa) * 9.95, 8.2, Math.cos(wa) * 9.95);
-      win.rotation.y = wa;
-      dg.add(win);
+    // Eight copper-clad bays, recessed arched lights and paired pilasters.
+    const bronze = new THREE.MeshStandardMaterial({color:0x695244,roughness:.56,metalness:.24});
+    const trim = new THREE.MeshStandardMaterial({color:0xad8970,roughness:.48,metalness:.28});
+    const batches = new Map();
+    function detail(mat, geo, x, y, z, angle=0) {
+      geo.translate(x,y,z).rotateY(angle);
+      if (!batches.has(mat)) batches.set(mat, []);
+      batches.get(mat).push(normGeo(geo));
     }
-    // Ornate cornice ring & gold base collar
-    const drumCornice = new THREE.Mesh(new THREE.CylinderGeometry(10.6, 10.1, 1.1, 28), stoneTrim);
-    drumCornice.position.y = 13.5; dg.add(drumCornice);
-    const goldCollar = new THREE.Mesh(new THREE.CylinderGeometry(8.9, 9.1, 3.2, 32), gold);
-    goldCollar.position.y = 15.6; dg.add(goldCollar);
-    // Faceted/patterned Golden Dome
-    const domeMesh = new THREE.Mesh(new THREE.SphereGeometry(8.9, 36, 20, 0, Math.PI * 2, 0, Math.PI / 2), gold);
-    domeMesh.scale.y = 1.38;
-    domeMesh.position.y = 17.0;
-    dg.add(domeMesh);
-    // Lantern Cupola (8 slender columns + miniature dome)
-    const cupBase = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 1.4, 16), goldSolid);
-    cupBase.position.y = 29.4; dg.add(cupBase);
-    const cupCore = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 4.4, 12), darkGlass);
-    cupCore.position.y = 32.0; dg.add(cupCore);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 4.6, 8), goldSolid);
-      col.position.set(Math.sin(a) * 2.25, 32.0, Math.cos(a) * 2.25);
-      dg.add(col);
+    function oct(mat,r,h,y) {
+      detail(mat,new THREE.CylinderGeometry(r,r,h,8,1,false,Math.PI/8),0,y,0);
     }
-    const cupCap = new THREE.Mesh(new THREE.SphereGeometry(2.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), goldSolid);
-    cupCap.scale.y = 0.85;
-    cupCap.position.y = 34.3; dg.add(cupCap);
-
+    oct(bronze,10.1,12,6);
+    for(const [y,r,h] of [[5.4,10.7,.55],[5.9,10.4,.26],[11.8,10.65,.52],[12.3,10.4,.24]]) oct(trim,r,h,y);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      const box=(m,x,y,z,w,h,d)=>detail(m,new THREE.BoxGeometry(w,h,d),x,y,z,a);
+      box(darkGlass,0,7.75,9.36,3.4,3.3,.16);
+      detail(darkGlass,new THREE.CircleGeometry(1.7,32,0,Math.PI),0,9.4,9.46,a);
+      detail(trim,new THREE.TorusGeometry(1.77,.13,6,28,Math.PI),0,9.4,9.54,a);
+      for(const x of [-3.48,-2.97,2.97,3.48]){
+        box(trim,x,6.3,9.44,.32,10.6,.46);
+        for(const y of [6.3,11.32]) box(trim,x,y,9.52,.49,.32,.61);
+      }
+      for(const x of [-1.73,-.58,.58,1.73]) box(trim,x,7.77,9.53,.12,3.36,.14);
+      for(const y of [7.94,9.4]) box(trim,0,y,9.54,3.5,.12,.14);
+      for(let j=1;j<6;j++){
+        const b=j*Math.PI/6;
+        detail(trim,new THREE.BoxGeometry(1.7,.085,.12).rotateZ(b),.85*Math.cos(b),9.4+.85*Math.sin(b),9.55,a);
+      }
+      for(const s of [-1,1]) detail(bronze,new THREE.BoxGeometry(4.25,.27,.52).rotateZ(-s*.27),s*2,12.7,9.56,a);
+    }
+    // Curved sheet metal with a distinct crease at each of the eight hips.
+    gold.color.set(0xfff4da); gold.roughness=.29; gold.metalness=.73;
+    gold.emissive.set(0x945500); gold.emissiveIntensity=.34;
+    const shell = new THREE.SphereGeometry(9.64,8,28,Math.PI/8,Math.PI*2,.21,Math.PI/2-.21);
+    shell.scale(1,1.12,1);
+    const panels = shell.toNonIndexed();
+    const normals=panels.attributes.normal;
+    for(let j=0;j<normals.count;j++){
+      const a=(Math.floor(j/6)%8+1)*Math.PI/4;
+      const u=normals.getY(j), r=Math.sqrt(Math.max(0,1-u*u));
+      normals.setXYZ(j,-Math.cos(a)*r,u,Math.sin(a)*r);
+    }
+    detail(gold,panels,0,12.36,0);
+    oct(bronze,2.52,.44,23);
+    oct(bronze,2.02,1.9,24);
+    for(const y of [23.5,24.2,24.9]) oct(trim,2.17,.14,y);
+    oct(goldSolid,1.68,.48,25.16);
+    // Slate-roof dormers across the south elevation.
+    for(const x of [-39,-33,-27,-21,-15,15,21,27,33,39]){
+      const z=9.9-x*.045;
+      detail(stoneTrim,new THREE.BoxGeometry(2.55,2.85,3.4),x,1.46,z,mbTilt);
+      detail(darkGlass,new THREE.BoxGeometry(1.68,2.12,.22),x,1.4,z+1.72,mbTilt);
+      detail(slate,new THREE.ConeGeometry(2.36,1.76,4).rotateY(Math.PI/4),x,3.74,z,mbTilt);
+    }
+    for(const [material,parts] of batches) dg.add(new THREE.Mesh(mergeGeometries(parts),material));
     // Sculpted Golden Statue of Mary atop the Dome (facing South toward God Quad)
     const mary = new THREE.Group();
-    mary.position.y = 36.1;
+    mary.position.y = 25.4;
     const mPed = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 1.3, 12), goldSolid);
     mPed.position.y = 0.65; mary.add(mPed);
     const mRobe = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.05, 4.2, 12), goldSolid);
@@ -337,6 +350,16 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
       arm.rotation.x = 0.2;
       mary.add(arm);
     }
+    // The veil falls from the head to the shoulders, above a pleated mantle.
+    const veil=new THREE.Mesh(new THREE.SphereGeometry(.56,16,12),goldSolid);
+    veil.scale.set(1.12,1.64,.91); veil.position.set(0,6.72,-.24); mary.add(veil);
+    const folds=[];
+    for(let i=0;i<14;i++){
+      const angle=i*Math.PI/7;
+      folds.push(normGeo(new THREE.CylinderGeometry(.07,.17,4.35,6)
+        .rotateX(-.105).translate(0,3.5,.78).rotateY(angle)));
+    }
+    mary.add(new THREE.Mesh(mergeGeometries(folds),goldSolid));
     // Halo / crown ring behind head
     const halo = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.08, 8, 20), goldSolid);
     halo.position.set(0, 7.25, -0.15);
