@@ -166,7 +166,11 @@ details summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:700}
 .form label{font-weight:700;font-size:14px;margin-top:6px}.form label small{color:var(--mut);font-weight:400}
 input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);min-height:46px}
 .bx{font-weight:700;margin-left:6px;padding:2px 9px;border-radius:10px;background:var(--soft)}.bx.full{background:#ffd166;color:#1d1b22}
-.ob p{margin:4px 0 8px;color:var(--ink)}.ob .gc{margin:0;background:var(--panel)}
+.ob{position:relative}.ob p{margin:4px 0 0;color:var(--ink)}.ob:has(.gc)>small{display:block;padding-right:100px}.ob .gc{position:absolute;top:-4px;right:4px;margin:0;min-height:44px;padding:0 10px;background:none;box-shadow:none;color:var(--mut);font:700 13px Nunito,sans-serif;text-decoration:underline;text-underline-offset:3px}.ob:has(.gc) p{margin-top:10px}
+.rip .sum{color:var(--ink);line-height:1.5;margin-top:10px;text-wrap:pretty}
+.lifeS{list-style:none;margin:0 0 14px;padding:0}.lifeS li{display:grid;grid-template-columns:38px 1fr;gap:12px}.lifeS li>b{display:grid;place-items:center;align-self:start;height:38px;border-radius:50%;background:var(--soft);font-size:15px}.lifeS li:last-child>b{font-size:12px}
+.lifeS p{margin:0;padding:8px 0 18px;line-height:1.45;position:relative}.lifeS li:not(:last-child) p:before{content:"";position:absolute;left:-32px;top:40px;bottom:-2px;width:2px;background:var(--line)}.lifeS li{position:relative}.lifeS small{display:block;color:var(--mut);font-size:13.5px;margin-bottom:2px}
+.bye{margin:0 0 8px;padding:12px 14px;border-radius:14px;background:var(--soft);line-height:1.45}.bye small{display:block;color:var(--mut);font-size:13px;margin-top:4px}
 .rip{text-align:center;padding:8px 0}.rip svg{width:80px;height:80px;filter:grayscale(.6)}.rip h2{margin:6px 0 0}.rip p{margin:4px 0;color:var(--mut)}.rip .big{color:var(--ink);font-weight:700}
 .tree,.tk{list-style:none;margin:0;padding:0}.tr{text-align:center;color:var(--mut);margin:0 0 6px}
 .tn{position:relative;padding:0 0 22px}.tn:not(:last-child)::before{content:"";position:absolute;left:37px;top:20px;bottom:0;width:3px;background:var(--line)}
@@ -9529,12 +9533,8 @@ function successorMenu(L, plan, m) {
       })
       .join("");
   return (
-    "<h4>Choose who you become</h4>" +
-    estatePanel(L, plan) + row({a:"service",t:"Choose funeral",d:plan.funeral?.name||"Family remembrance",r:"Edit"}) +
-    (children.length
-      ? '<p class="note">Continue as any living child on this Earth, even if someone else inherited the money.</p>' +
-        options(children, "child")
-      : "<p>No living children on this Earth.</p>") +
+    (children.length || grand.length ? "<h4>Carry on the family</h4>" : "") +
+    options(children, "child") +
     (grand.length
       ? "<details" +
         (!children.length ? " open" : "") +
@@ -10771,7 +10771,8 @@ function grave(L){
 }
 // The extra details the life card needs. got is shared with L, so achievements earned by dying are included.
 function cardInfo(L){face(L);return {ep:epitaph(L),face:{skin:L.skin,hair:L.hair,sex:L.sex,hap:Math.round(L.s.hap)},...(o=>({best:o.best,sorry:o.sorry}))(obituary(L)),got:L.got=L.got||[],...(L.dayR?{day:L.dayR}:{})};}
-function epitaph(L){
+function epitaph(L){return epBits(L).join(", ");}
+function epBits(L){
   const g=grave(L);const bits=[];
   if(g.worlds>1)bits.push("walked "+g.worlds+" worlds");
   if(g.job)bits.push("worked as "+an(g.job));
@@ -10800,7 +10801,7 @@ function epitaph(L){
   if(L.flags.lotto)bits.push("won the lottery once");
   if(L.flags.bankrupt)bits.push("went bankrupt"+(L.flags.bankrupt>1?" "+L.flags.bankrupt+" times":""));
   if(!bits.length)bits.push("lived quietly");
-  return bits.join(", ");
+  return bits;
 }
 function heirs(L){return kids(L).filter(k=>k.alive&&!k.gone);}
 function continueAs(L,k,plan=estatePlan(L)){
@@ -12208,14 +12209,45 @@ function obituary(L){
 function leaves(L){
   const p=partner(L),k=heirs(L).length,f=relOf(L,r=>/Friend/.test(r.role)&&r.close>=40).length,o=[];
   if(p)o.push(first(p.name));if(k)o.push(k>1?k+" children":"a "+heirs(L)[0].role.toLowerCase());{const g=gks(L);if(g.length)o.push(g.length>1?g.length+" grandchildren":"a "+g[0].role.toLowerCase());}{const pa=relOf(L,isPar).length,sb=relOf(L,r=>/Brother|Sister|sibling/i.test(r.role)).length;if(pa)o.push(pa>1?"both parents":"a parent");if(sb)o.push(sb>1?sb+" siblings":"a "+relOf(L,r=>/Brother|Sister|sibling/i.test(r.role))[0].role.toLowerCase());}if(f)o.push(f>1?f+" friends":"a good friend");
-  return o.length?"Leaves behind "+(o.length>1?o.slice(0,-1).join(", ")+" and "+o[o.length-1]:o[0])+".":"";
+  return o.length?"You left behind "+(o.length>1?o.slice(0,-1).join(", ")+" and "+o[o.length-1]:o[0])+".":"";
 }
 function obitHtml(L,m){
   const o=obituary(L),part=(x,list,label,key,i)=>{if(!x)return "";
     m[key]=()=>{const at=$("shB").scrollTop;L.ob=(L.ob||[0,0]).slice();L.ob[i]=(L.ob[i]+1)%list.length;const g=S.graves[S.graves.length-1];if(g&&L.buried)Object.assign(g,cardInfo(L));save();deathScreen();$("shB").scrollTop=at;const b=$("shB").querySelector('[data-a='+key+']');if(b)b.focus({preventScroll:true});};
     return '<div class="card ob"><small>'+label+(x.a!=null?", age "+x.a:"")+'</small><p>'+esc(x.t)+'</p>'+(list.length>1?'<button class="btn gc" data-a="'+key+'">Pick another</button>':'')+'</div>';};
-  const h=part(o.best,o.p,"Proudest moment","ob_p",0)+part(o.sorry,o.q,"One regret","ob_r",1),l=leaves(L);
-  return h||l?'<h4>Obituary</h4>'+(l?'<p class="dim">'+esc(l)+'</p>':'')+h:"";
+  return part(o.best,o.p,"Proudest moment","ob_p",0)+part(o.sorry,o.q,"One regret","ob_r",1);
+}
+// ===== The story on the last page: a few moments from the log, one from each part of the life =====
+const DULL=/^(News|History|Report card|Your teacher is|Your neighbour|Your classmate|Your coworker|Your teacher|Debt collectors|You needed treatment|You came down|You recovered|You moved up|You started at|You graduated|You've got \d|You're \d|You're old enough|You're grown up|You've started sitting|One off the list|Weekly|Dynasty|Bronze|Silver|Gold|Year \d)|^You died|Look under|Open Life|under People| · |still remembers the argument|^Something changed over the summer|^You chose to |^Your (mentor|boss|stepparent)\b.* died|legally drink/;
+const words4=t=>{const w=t.toLowerCase().replace(/[^a-z' ]/g,"").split(/ +/),o=[];for(let i=0;i+5<=w.length;i++)o.push(w.slice(i,i+5).join(" "));return o;};
+function lifeStory(L,skip){
+  const all=[],add_=(a,t,v,q)=>all.push({a,t,v,q});
+  L.log.forEach(y=>y.lines.forEach((l,i)=>{
+    if(l[0]==="\u0002")return;const [t,...c]=l.split("\u0001"),p=y.lines[i-1]||"";if(t.length>230||DULL.test(t))return;
+    const v=c.reduce((n,k)=>{const m=/^([+-])(\d+) (Happiness|Health|Smarts|Looks|Standing|Closeness)/.exec(k);return n+(m?Math.min(15,+m[2])*(m[3]==="Closeness"?.4:m[1]==="-"?.8:1):0);},0);
+    if(v<2)return;const q=p[0]==="\u0002"?p.slice(1).split("\u0001")[0]:"";if(q.length>150||/ · /.test(q))return;
+    add_(y.age,t,v+(q?-2:2)+mix(L,t.slice(0,24))*3,q);// what stands on its own goes first
+  }));
+  // Weddings and children are in every story
+  L.rel.filter(x=>x.role==="Spouse"&&x.mg&&!x.mg.old&&x.mg.at<=L.age&&!skip.some(t=>t.startsWith("You married "+first(x.name)))).forEach(x=>add_(x.mg.at,"You married "+first(x.name)+".",40));
+  {const k=kids(L).filter(x=>x.alive).map(x=>{const n=first(x.name),b=L.age-x.age;return {n,a:(L.log.find(y=>y.age>=b&&y.lines.some(t=>t.split(/[^\p{L}'-]+/u).includes(n)))||{age:b}).age};}).filter(x=>x.a>=14).sort((a,b)=>a.a-b.a);if(k.length)add_(k[0].a,k.length>1?k[0].n+" came along, and then "+(k.length>2?k.length-1+" more.":k[1].n+"."):k[0].n+" came along.",40);}
+  const out=[],used=new Set(skip.flatMap(words4)),take=(lo,hi,n)=>{
+    for(const x of all.filter(x=>x.a>=lo&&x.a<hi).sort((a,b)=>b.v-a.v)){
+      if(!n)return;const w=words4(x.t);if(skip.includes(x.t)||out.some(y=>y.a===x.a||y.t===x.t)||w.some(k=>used.has(k)))continue;
+      w.forEach(k=>used.add(k));out.push(x);n--;
+    }};
+  [[0,7],[7,13],[13,20],[20,35],[35,55],[55,75],[75,999]].forEach(([a,b])=>take(a,b,b===35||L.age<35?2:1));
+  return out.sort((a,b)=>a.a-b.a);
+}
+const andList=l=>l.length>1?l.slice(0,-1).join(", ")+" and "+l[l.length-1]:l[0];
+function endStoryHtml(L){
+  const o=obituary(L),st=lifeStory(L,[o.best,o.sorry].filter(Boolean).map(x=>x.t)),end=(L.log[L.log.length-1]||{lines:[]}).lines.map(t=>t.split("\u0001")[0]).find(t=>/came to the funeral/.test(t));
+  const li=(a,t,q)=>'<li><b>'+a+'</b><p>'+(q?'<small>'+esc(q)+'</small>':'')+esc(t)+'</p></li>';
+  return st.length||end?'<h4>Your story</h4><ol class="lifeS">'+st.map(x=>li(x.a,x.t,x.q)).join("")+(end?li("End",end):"")+'</ol>':"";
+}
+function farewells(L){// what the people closest to you say
+  const l=L.age<13?[]:familyCircle(L).slice(0,2);
+  return l.length?'<h4>What they said</h4>'+l.map((p,i)=>'<blockquote class="bye">“'+esc(FAREWELL[p.close>60?0:1][(Math.floor(mix(L,"bye")*5)+i)%5])+'”<small>'+esc(first(p.name))+', your '+esc(p.role.toLowerCase())+'</small></blockquote>').join(""):"";
 }
 // ===== Death card: a picture of a finished life, to share or save =====
 // The happiest line in the life log that makes sense on its own (answers to older events don't, so they're skipped).
@@ -12634,7 +12666,7 @@ function deathScreen(){
   const L=S.cur;if(!L||L.alive)return;
   if(!L.buried){if(L.day)dayDone(L);const g=Object.assign(grave(L),cardInfo(L));mem();S.mem.lives++;if(L.novel?.claimed)g.origin=L.novel.origin;preserveWorld(L);g.threadLog=L.threadLog;g.estate=estatePlan(L);g.ending=finale(L);g.legacy=chapter(L).gifts.at(-1);S.graves.push(g);if(S.graves.length>200)S.graves.shift();L.buried=1;save();jing("died");}
   const plan=S.graves.find(g=>g.lid===L.id)?.estate||estatePlan(L);const w=W(L);
-  let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(landOf(L))+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p>'+esc(epitaph(L))+'.</p></div>'+
+  let h='<div class="rip">'+face(L)+'<h2>'+esc(L.name)+'</h2><p>'+esc(L.city)+', '+esc(w.name)+'</p><p class="big">Died at '+L.age+' from '+esc(L.cause)+'.</p><p class="sum">You '+esc(andList(epBits(L).slice(0,5)))+'. '+esc(leaves(L))+'</p></div>'+
     '<div class="grid3"><div class="card"><small>Net worth</small><b>'+esc(fmt(L,netWorth(L)))+'</b></div><div class="card"><small>Education</small><b>'+esc(eduName(L))+'</b></div><div class="card"><small>Worlds walked</small><b>'+L.visited.length+'</b></div></div>';
   if(L.threadLog?.length)h+='<div class="card"><h4>What you changed</h4>'+threadHistory(L)+'</div>';
   if(L.broadcast)h+='<div class="card"><small>Ordinary Street · Closing credits</small><b>'+esc(L.name)+' · '+(L.broadcast.role==="lead"?"Original lead":"Supporting cast")+'</b><p>'+esc(L.broadcast.ending||"On air until the final episode")+'</p></div>';
@@ -12661,9 +12693,15 @@ function deathScreen(){
   }
   m.legacyBio=()=>bioLL(L);
   const afterSummary=h.indexOf('<div class="grid3">');
-  h=h.slice(0,afterSummary)+obitHtml(L,m)+dayHtml(L,m)+parkRow()+retrospective(L)+row({a:"card",t:"Share this life",d:"Save a portrait or challenge a friend",r:"→"})+successorMenu(L,plan,m)+row({a:"reborn",t:"Reincarnate",d:"Start on another Earth with up to +8 "+best[1],r:"→"})+(L.fork?row({a:"fork",t:"What if? Return to age 2",d:"Keep this ending in Records and choose a new first memory."}):"")+'<details class="card" id="ripMore"><summary>The full record</summary>'+h.slice(afterSummary)+'</details>';
-  if(L.gen>1||kids(L).length){h+=row({a:"tree",t:"Family tree",d:"Where this life fits"});m.tree=()=>{TREEBACK=deathScreen;openTree();};}
-  h+='<button class="btn wide center" data-a="again">Live this birth again</button><button class="btn pri wide" data-a="new">Start a new life</button>';m.new=()=>openNew();m.card=()=>openCard(finG,deathScreen);m.again=()=>openStart(startOf(finG),deathScreen,finG);
+  const heir=heirs(L)[0],nGot=(L.got||[]).length,tree=L.gen>1||kids(L).length;
+  h=h.slice(0,afterSummary)+dayHtml(L,m)+parkRow()+endStoryHtml(L)+obitHtml(L,m)+farewells(L)+successorMenu(L,plan,m)+
+    '<h4>Live another one</h4>'+(L.fork?row({a:"fork",t:"Go back to age 2",d:"Same start, different choices. This ending stays in Records.",r:"→"}):"")+row({a:"again",t:"Live this birth again",d:"See both lives side by side at the end",r:"→"})+row({a:"reborn",t:"Reincarnate",d:"Another Earth, with up to +8 "+best[1],r:"→"})+
+    '<h4>Keep this one</h4><div class="actG">'+row({a:"card",t:"Share this life",d:"A picture, or a challenge"})+row({a:"legacyBio",t:"Download it",d:"The whole story, as text"})+(tree?row({a:"tree",t:"Family tree",d:"Where this life fits"}):"")+'</div>'+
+    '<details class="card" id="ripMoney"><summary>Money and the funeral'+(plan.total>0?' · '+esc(fmt(L,plan.total))+' to leave':'')+'</summary>'+estatePanel(L,plan)+row({a:"service",t:"Choose funeral",d:plan.funeral?.name||"Family remembrance",r:"Edit"})+'</details>'+
+    '<details class="card" id="ripMore"><summary>The full record'+(nGot?" · "+nOf(nGot,"achievement"):"")+'</summary>'+h.slice(afterSummary)+retrospective(L)+'</details>'+
+    '<div class="pin'+(heir?" two":"")+'">'+(heir?'<button class="btn pri wide" data-a="child0">Carry on as '+esc(first(heir.name))+'</button><button class="btn" data-a="new">Start a new life</button><button class="btn" data-a="fork2">'+(L.fork?"Go back to age 2":"Live this birth again")+'</button>':'<button class="btn pri wide center" data-a="new">Start a new life</button>')+'</div>';
+  if(tree)m.tree=()=>{TREEBACK=deathScreen;openTree();};
+  m.new=()=>openNew();m.card=()=>openCard(finG,deathScreen);m.again=()=>openStart(startOf(finG),deathScreen,finG);m.fork2=()=>L.fork?m.fork():m.again();
   if(L.fork){
     m.fork=()=>{
       const next=JSON.parse(L.fork);
@@ -17783,8 +17821,9 @@ function retrospective(L){
  const x=legacy(L),worth=netWorth(L)/Math.max(1,W(L).cost),near=closeCircle(L).filter(r=>r.close>=60).length;
  // Standing alone fills up in most lives, so it's half of it. The rest is who's left, what you did, and what you left them.
  const score=Math.max(0,Math.round(L.s.rep*.5+Math.min(30,near*6)+(worth<0?-15:Math.min(25,worth))+Object.keys(x.earned).length*10+L.gen*4+Math.min(30,(L.got?.length||0)*2)));
- const text="Peak wealth "+fmt(L,x.peak)+" · "+nOf(L.tl?.wed||0,"year")+" married · "+nOf(kids(L).length,"child","children")+" · "+nOf(x.visited.length,"country","countries")+" · "+nOf(Object.keys(x.earned).length,"medal");
- return '<div class="llHero"><small>LIVING LEGACIES</small><h2>Legacy rating · '+(score>=160?"S+":score>=120?"S":score>=90?"A":score>=60?"B":"C")+'</h2><progress max="160" value="'+score+'"></progress><p>'+esc(text)+'</p></div>'+x.history.slice(-3).map(([year,t])=>novelCard(year,t)).join("")+familyCircle(L).slice(0,2).map((p,i)=>novelCard(p.name,FAREWELL[p.close>60?0:1][(Math.floor(mix(L,"bye")*5)+i)%5])).join("")+row({a:"legacyBio",t:"Download biography",d:"Save your life story as text"});
+ const t=L.tl?.wed||0,k=kids(L).length,v=x.visited.length,e=Object.keys(x.earned).length;
+ const text=[x.peak>0&&"Peak wealth "+fmt(L,x.peak),t&&nOf(t,"year")+" married",k&&nOf(k,"child","children"),v&&nOf(v,"country","countries"),e&&nOf(e,"medal")].filter(Boolean).join(" · ");
+ return novelCard("Legacy rating: "+(score>=160?"S+":score>=120?"S":score>=90?"A":score>=60?"B":"C"),text)+x.history.slice(-3).map(([year,t])=>novelCard(year,t)).join("");
 }
 
 // A local tradition follows the player through three stages.
@@ -19060,7 +19099,7 @@ function crArmyEv(L){
 }
 function crDrinkEv(L){
   const n=crRules(L).drink,par=parents(L)[0];
-  return {id:"cr:drink",t:"It's your "+n+(n===21?"st":"th")+" birthday. In "+crThe(L.country)+", that means you can now legally drink.",c:[
+  return {id:"cr:drink",t:L.age>n?"You've been old enough to drink for a while now, and you've never properly celebrated it.":"It's your "+n+(n===21?"st":"th")+" birthday. In "+crThe(L.country)+", that means you can now legally drink.",c:[
     {l:"A big night out with friends",f:L=>{add(L,"hap",6);add(L,"hea",-2);L.rel.filter(r=>r.alive&&!r.gone&&r.role==="Friend").slice(0,3).forEach(r=>r.close=clamp(r.close+4));return pick(["You went out with your friends and ordered your first legal drink with great ceremony. You were asleep by half past eleven.","You celebrated with your friends. Somebody made a speech. You don't remember most of it, which is apparently the point."]);}},
     {l:"One drink with family",f:L=>{add(L,"hap",4);if(par)par.close=clamp(par.close+5);return "You had one glass of something nice with your family. "+(par?first(par.name)+" made a toast and got a bit emotional.":"It was lovely.");}},
     {l:"You'll pass, thanks",f:L=>{add(L,"hea",2);return "You decided drinking isn't for you. You had a lemonade and kept an eye on everybody else.";}}]};
