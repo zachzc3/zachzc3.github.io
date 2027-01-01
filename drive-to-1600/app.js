@@ -3340,11 +3340,18 @@ function openDebate() {
     "Pivot to fundraising",
   ];
   let choice = g.onStage;
+  // Your own position is marked, and so is any answer that would break a signature issue.
+  const mark = (i) =>
+    i === g.platform[k] + 1
+      ? "<small class=good>Your position</small>"
+      : i < 3 && activeSignature(k)
+        ? "<small class=bad>Breaks a signature issue</small>"
+        : "";
   if (choice == null)
     return modal(
       topic + " · Opening answer",
       `${photoBanner("debate", "The moderator asks", question, `${dates[g.t]} · ${general() ? "General election" : g.people.filter((p) => p.active).length + 1 + " candidates"} · ${g.prepared ? "Prepared" : "Unrehearsed"}`)}<p>Your platform favors “${options[g.platform[k] + 1]}”. ${signatureOn(k) && !signatureOn(k).broken ? "This is a signature issue: holding firm plays to your strengths. Reversing is risky, and will cost you support everywhere." : "Changing course costs credibility."} Pivoting raises ${money(genCash(250, 3))}.</p><div class=debateGrid>` +
-        join(options.map((x, i) => button(x, "answerDebate(" + i + ")"))) +
+        join(options.map((x, i) => button(`<span>${x}</span>${mark(i)}`, "answerDebate(" + i + ")"))) +
         "</div>",
     );
   modal(

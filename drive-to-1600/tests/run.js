@@ -2808,6 +2808,21 @@ test("Rival rebuttals and wire stories don't repeat back to back", () => {
   assert.equal(c.eval("g.t = 3; rebuttalLine(1) === rebuttalLine(1)"), true, "Same line within one debate");
 });
 
+test("Debate answers mark your position and warn before you break a signature issue", () => {
+  for (const party of [0, 1]) {
+    const c = loadGame();
+    c.eval(`start(${party}, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); g.t = debateSlots[0]; var k = debateTopic(g.t)[2]; g.platform[k] = ${party ? 1 : -1}`);
+    const answers = () => [...c.eval("g.onStage = null; openDebate(); dialog.innerHTML").matchAll(/answerDebate\((\d)\)">(.*?)<\/button>/g)].map((m) => (/Your position/.test(m[2]) ? "yours" : /Breaks a signature/.test(m[2]) ? "breaks" : ""));
+    const mine = party ? 2 : 0;
+    c.eval("g.signatures = []");
+    assert.deepEqual(answers(), [0, 1, 2, 3].map((i) => (i === mine ? "yours" : "")));
+    c.eval(`g.signatures = [{ issue: k, side: ${party ? 1 : -1} }]`);
+    assert.deepEqual(answers(), [0, 1, 2, 3].map((i) => (i === mine ? "yours" : i < 3 ? "breaks" : "")), "Raising money breaks nothing");
+    c.eval("g.signatures[0].broken = true");
+    assert.deepEqual(answers(), [0, 1, 2, 3].map((i) => (i === mine ? "yours" : "")), "Already broken");
+  }
+});
+
 test("Rivals only mention the primaries once they're over", () => {
   const c = loadGame(), random = Math.random;
   c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true })");
