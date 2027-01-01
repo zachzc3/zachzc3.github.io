@@ -1,4 +1,5 @@
-const CACHE = 'zc-grocery-v2';
+const PREFIX = 'zc-grocery-';
+const CACHE = PREFIX + 'v2';
 const CORE = [
   './',
   './index.html',
@@ -17,10 +18,11 @@ self.addEventListener('install', event => {
   );
 });
 
+// Other projects share this origin's cache storage, so only clear out our own old caches.
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
