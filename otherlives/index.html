@@ -10672,7 +10672,7 @@ function simulateYear(L){
   if(L.age>=18&&!L.bucket&&typeof rollBucket==="function")rollBucket(L);
   if(typeof checkBucket==="function")checkBucket(L);
   // news
-  if(ch(0.35)){const n=freshNews(L,w.news);if(n)lg(L,"News: "+n);}
+  if(ch(0.35)&&!((L.age<6||ch(0.6))&&homeLine(L))){const n=freshNews(L,w.news);if(n)lg(L,"News: "+n);}// more often than not it's news from home
   // events
   (w.hist||[]).forEach(h=>{if(h[0]===L.year)lg(L,"History: "+h[1]);});
   const pool=(L.jail?[]:GEN.concat(w.ev||[])).filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(!e.y||(L.year>=e.y[0]&&L.year<=e.y[1]))&&(!e.once||!L.seen[e.id])&&rested(L,e)&&(!e.req||e.req(L)));
@@ -18347,7 +18347,160 @@ function oneAYear(L,q){
     if(e&&e.c&&(!e.req||e.req(L)))got=capRepeats(L,[e])[0]||null;
   }
   left.concat(spent).forEach(x=>{if(YEAR_WAIT.test(x.id))L.wait.push({id:x.id,at:x.at,p:x.p,w:x.w});else putBack(L,x.id);});
+  if(!got&&!(logNow(L).some(t=>!/^(News|History):|^Debt collectors/.test(t))))homeLine(L,1);// nothing happened, so say something small
   return got?[got]:[];
+}
+const logNow=L=>{const y=L.log[L.log.length-1];return y&&y.age===L.age?y.lines:[];};
+
+// ===== News from home: one small line about your own life. Never a pop-up, and never the same one twice in a life. =====
+// [key, from, to, who or what it needs (or nothing), what it says]. $N is their name, $R is "your mother Ann", $E/$M/$S are he/him/his, $n is a number in words.
+const jobSay=L=>an(L.job.t.replace(" · "," "));
+const nWord=n=>["no","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"][n]||(n<100?["twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"][Math.floor(n/10)-2]+(n%10?"-"+nWord(n%10):""):""+n);
+const HL={
+  par:L=>parents(L).filter(r=>r.close>=25).sort((a,b)=>b.close-a.close)[0],
+  sib:L=>relOf(L,r=>/^(Brother|Sister)$/.test(r.role)&&r.close>=25)[0],
+  kin:L=>relOf(L,r=>/^(Brother|Sister)$/.test(r.role)&&r.close>=25&&r.age>=4&&Math.abs(r.age-L.age)<=5)[0],
+  pal:L=>relOf(L,r=>r.role==="Friend"&&r.close>=40).sort((a,b)=>b.close-a.close)[0],
+  lov:L=>{const p=partner(L);return p&&(p.role==="Spouse"||p.dt&&p.dt.live)&&p.close>=40?p:null;},
+  kid:(a,b)=>L=>relOf(L,r=>/^(Son|Daughter)$/.test(r.role)&&r.age>=a&&r.age<=b&&r.close>=25)[0],
+  gk:L=>gks(L).filter(r=>r.age>=4&&r.age<=12)[0],
+  lost:f=>L=>L.rel.find(r=>f.test(r.role)&&!r.alive&&r.close>=25&&!r.grudge),
+  job:n=>L=>L.job&&L.job.yrs===n?{w:jobSay(L)}:null,
+  wed:n=>L=>{const p=partner(L);return p&&p.role==="Spouse"&&p.mg&&!p.mg.old&&L.age-p.mg.at===n&&p.close>=35?p:null;},
+  pet:L=>L.pet&&L.pet.n&&petAge(L)>=1?{name:L.pet.n,sex:L.pet.sex,role:""}:null,
+  shop:L=>L.shop?{w:shopN(L)}:null,
+  hob:L=>{const k=bestHob(L),n=k?L.age-L.hob[k].at:0;return n>=3?{w:hobN(L,k),n}:null;},
+  ret:L=>L.retired&&!L.job?{}:null,
+  work:L=>L.job&&L.job.yrs>=2?{w:jobSay(L)}:null,
+  town:L=>{const o=startOf(grave(L));return o&&o.t===L.city&&L.visited.length===1?{w:plc(L.city)}:null;},
+};
+const HOMEL=[
+  ["b_wave",1,2,0,"You learned to wave. You waved at everybody, and then at a coat."],
+  ["b_supper",1,3,0,"You fell asleep in your supper."],
+  ["b_cup",1,3,0,"You took everything out of the low cupboard, and got in it."],
+  ["b_hip",1,2,HL.par,"You went everywhere this year on one hip, and it was mostly $R's."],
+  ["b_door",1,3,0,"You found out that doors have another side. You checked all of them."],
+  ["b_laugh",1,2,HL.par,"$R sneezed, and you laughed so much that $e had to do it again. $E did it nine times."],
+  ["b_shoe",3,5,0,"You put your shoes on by yourself. They were on the wrong feet, and you wouldn't hear about it."],
+  ["b_day",3,5,HL.par,"You asked $R where the day goes. $E said that $e'd been wondering that, too."],
+  ["b_butt",3,5,HL.par,"You've got a friend called Mister Button, who nobody else can see. $R sets a place for him."],
+  ["b_draw",4,6,0,"You drew your family. Everybody had eleven fingers, and everybody was smiling."],
+  ["b_bath",2,6,HL.kin,"You and $R shared a bath, a bed and a cold."],
+  ["b_help",3,6,HL.par,"You helped $R all morning. It took $m until the evening to put it right."],
+  ["b_long",2,4,0,"You fell asleep in one room, and woke up in another. You've never got to the bottom of it."],
+  ["c_line",6,12,0,"You grew. There's a new line on the door frame, with your name next to it."],
+  ["c_book",7,13,0,"You read the same book eleven times. You still hoped that it'd end differently."],
+  ["c_tooth",6,8,0,"You lost a tooth, and then you lost the tooth."],
+  ["c_plan",7,13,HL.pal,"You and $N had a plan for the whole summer. It was written down, and it had a map."],
+  ["c_whis",6,12,HL.par,"$R taught you to whistle. There's been no peace since."],
+  ["c_stick",6,11,HL.par,"You collected sticks. $R found them all, in the end."],
+  ["c_soup",6,13,HL.par,"You were in bed for a week. It was mostly soup, and $R reading to you in all the voices."],
+  ["c_den",6,12,HL.kin,"You and $R built a den that nobody else was allowed to know about. It was in the middle of the kitchen."],
+  ["c_late",8,13,0,"You were allowed to stay up late, once, and you fell asleep before it got interesting."],
+  ["c_best",7,13,0,"You had one perfect afternoon. You can't say what was in it. You were out until somebody shouted your name."],
+  ["t_sign",13,18,0,"You tried out a new signature. It took up half the page."],
+  ["t_talk",13,19,HL.pal,"You and $N stayed up all night talking about nothing. It was all very important."],
+  ["t_door",13,18,HL.par,"You stopped telling $R things. $E's started leaving the door open a bit."],
+  ["t_poem",13,19,0,"You wrote a poem, read it the next morning, and hid it where nobody will ever look."],
+  ["t_tall",14,18,HL.par,"You're taller than $R now. You've both mentioned it."],
+  ["t_eat",13,18,0,"You ate everything in the house, and stood in front of the shelf, and said that there was never anything to eat."],
+  ["t_sib",13,19,HL.sib,"You and $R didn't speak for a month, and then laughed at the same thing, and had to start again."],
+  ["a_cook",18,35,0,"You learned to cook one thing properly. You've made it for everybody that you know."],
+  ["a_move",20,60,0,"You moved all the furniture round. It felt like a different life until about Thursday."],
+  ["a_ring",18,55,HL.par,"You talked to $R every Sunday this year. Mostly it was about what you'd each had for supper."],
+  ["a_laugh",22,70,L=>L.rel.find(isPar),"Somebody said that you laugh just like $R."],
+  ["a_say",28,65,L=>L.rel.find(isPar),"You heard yourself say something that $R used to say. You had to sit down."],
+  ["a_same",25,80,HL.pal,"You and $N had the same conversation that you have every year. It's getting better."],
+  ["a_list",20,60,0,"You finally did the thing at the bottom of the list. There's a new thing at the bottom of the list."],
+  ["a_coat",20,70,0,"You found some money in an old coat, and felt as if somebody had been looking out for you. It was you."],
+  ["a_plant",20,60,0,"You've kept a plant alive for a whole year. You don't know how, so you've not changed anything."],
+  ["a_walk",20,75,0,"You got lost on a walk, on purpose, and came home at suppertime with a feather."],
+  ["a_week",24,60,0,"One week went by without anything going wrong. You didn't say so out loud."],
+  ["a_sib",20,80,HL.sib,"You and $R have started ending on 'Anyway', and then talking for another hour."],
+  ["a_early",24,50,0,"You left a party early, and were in bed by ten, and it was the best part of the party."],
+  ["a_pal",19,40,HL.pal,"$N came round for an hour, and left the next day."],
+  ["l_side",20,90,HL.lov,"You and $N have each got a side of the bed now. Nobody ever discussed it."],
+  ["l_shoe",22,90,HL.lov,"$N can tell what sort of a day you've had from how you put your shoes down."],
+  ["l_none",22,90,HL.lov,"You and $N did nothing at all for a whole weekend. You've both said that it was the best one."],
+  ["l_joke",25,90,HL.lov,"You told $N a joke that $e's heard forty times. $E laughed just before the end."],
+  ["l_sing",22,90,HL.lov,"You caught $N singing when $e thought that nobody was in. You waited on the step until the end."],
+  ["l_cold",22,90,HL.lov,"$N puts $s cold feet on you every night, and says sorry, and leaves them there."],
+  ["w_5",18,200,HL.wed(5),"Five years married to $N. You found the list of guests, and there were two that neither of you could place.",1],
+  ["w_10",18,200,HL.wed(10),"Ten years married to $N. You both nearly forgot, on the same day, and you were both very relieved.",1],
+  ["w_20",18,200,HL.wed(20),"Twenty years married to $N. You tried on what you wore. It's been put away again, and it won't be spoken of.",1],
+  ["w_30",18,200,HL.wed(30),"Thirty years married to $N. $E asked if you'd do it again. You said that you'd want a better cake.",1],
+  ["w_40",18,200,HL.wed(40),"Forty years married to $N. You danced in the kitchen, once round the table, and then you both had a sit-down.",1],
+  ["w_50",18,120,HL.wed(50),"Fifty years married to $N. Somebody asked you both for the secret. You each said that it was the other one.",1],
+  ["k_sleep",18,60,HL.kid(1,3),"$N fell asleep on you, and you didn't move for two hours. Your arm's never been the same."],
+  ["k_old",18,70,HL.kid(4,8),"$N asked how old you were. You told $m, and $e was very kind about it."],
+  ["k_draw",18,70,HL.kid(4,8),"$N drew you. You've got enormous hands, and you're smiling."],
+  ["k_why",18,70,HL.kid(3,6),"$N asked you 'why' eleven times in a row. By the ninth you weren't sure, either."],
+  ["k_hand",18,70,HL.kid(9,11),"$N held your hand all the way there, and then saw somebody from school, and didn't."],
+  ["k_roll",25,75,HL.kid(13,17),"$N rolled $s eyes at you in exactly the way that you used to."],
+  ["k_coat",25,75,HL.kid(14,18),"$N borrowed your coat, and it looked better on $m. You haven't asked for it back."],
+  ["k_call",36,200,HL.kid(19,45),"$N asked for your advice, and then told you what $e'd already done."],
+  ["k_arm",45,200,HL.kid(25,60),"$N is $a now. You can still remember the exact weight of $m, asleep."],
+  ["k_mend",50,200,HL.kid(22,60),"$N mended something in your house without being asked. You stood and held the light, like $e used to."],
+  ["g_days",50,200,HL.gk,"$N asked you what it was like in the old days. You said that it was mostly the same, with more walking."],
+  ["g_hide",50,200,HL.gk,"You played hide and seek with $N. You found a very good place, and had a nap in it."],
+  ["j_1",16,80,HL.job(1),"Your first full year as $w. You learned everybody's name, and then where they keep the biscuits.",1],
+  ["j_5",16,80,HL.job(5),"Five years as $w. You've stopped having to think about the first hour.",1],
+  ["j_10",16,80,HL.job(10),"Ten years as $w. Somebody new asked how it all works, and you were surprised to find that you knew.",1],
+  ["j_20",16,80,HL.job(20),"Twenty years as $w. You were given a card. One person had signed it twice.",1],
+  ["j_30",16,90,HL.job(30),"Thirty years as $w. They named a shelf after you. It's a good shelf.",1],
+  ["j_chair",18,75,HL.work,"You've got a chair at work now. Nobody's ever said that it's yours. Nobody else sits in it."],
+  ["j_lunch",18,75,HL.work,"You've had the same lunch at work for a year. Somebody asked if everything was all right at home."],
+  ["r_wake",50,200,HL.ret,"You still wake up at the time that you used to get up for work. You lie there and enjoy it."],
+  ["r_busy",50,200,HL.ret,"You don't know how you ever had the time to go to work."],
+  ["s_best",18,90,HL.shop,"Somebody told you that $w is the best thing on the street. You wrote it on the back of a bill, and kept the bill."],
+  ["s_bell",18,90,HL.shop,"You know who's coming into $w by how they open the door."],
+  ["p_chair",6,200,HL.pet,"$N has decided which chair is $h. It was yours."],
+  ["p_day",8,200,HL.pet,"You tell $N about your day. $E's never once interrupted."],
+  ["p_know",6,200,HL.pet,"You had a bad week, and $N came and sat next to you through all of it. It might have been the sandwich."],
+  ["h_yrs",10,200,HL.hob,"$n years of $w now. Nobody's ever asked you to stop, and you've taken that as a compliment."],
+  ["h_eve",10,200,HL.hob,"You lost a whole evening to $w, and you didn't want it back."],
+  ["x_rec",25,90,HL.lost(/^(Mother|Father)$/),"You cooked what $R used to make, from memory, and got it nearly right. You had seconds."],
+  ["x_tell",20,90,HL.lost(/^(Mother|Father|Brother|Sister)$/),"Something funny happened, and you'd saved it up to tell $R before you remembered."],
+  ["x_two",30,200,HL.lost(/^Spouse$/),"You still get enough in for two, some weeks. You've told people that it's for the bird."],
+  ["m_photo",38,75,0,"You found a picture of yourself at twenty. You'd have liked to tell them that it turns out all right, mostly."],
+  ["m_draw",35,80,0,"You've got a drawer for things that might come in useful. It's full. None of it has."],
+  ["m_knee",42,70,0,"Your knees have started to make an announcement when you stand up."],
+  ["m_light",42,65,0,"You had to hold the menu a long way off. You told everybody that it was the light."],
+  ["m_town",40,90,HL.town,"Somebody asked you the way in $w. You told them to turn left at a shop that's been gone for twenty years."],
+  ["m_hum",40,80,0,"You noticed that you hum now. People said that you've done it for years."],
+  ["m_chair",40,75,0,"You said 'Ooh' when you sat down. Nobody had warned you that it'd just start."],
+  ["o_story",65,200,0,"You told the same story twice in one evening. Everybody laughed both times."],
+  ["o_sit",65,200,0,"You sat on the step until suppertime, and nobody needed you for anything. You had a lovely time."],
+  ["o_floor",65,200,0,"You got down on the floor to look for something. While you were there, you had a think."],
+  ["o_doc",70,200,0,"You've outlived the doctor who told you to slow down."],
+  ["o_arm",70,200,0,"Somebody gave you their arm at the steps. You didn't need it. You took it."],
+  ["o_post",65,200,0,"You wrote a proper letter to somebody you hadn't seen for years. You got four pages back."],
+  ["o_spec",62,200,0,"You looked for your glasses for an hour. You were asked what you were looking through."],
+  ["o_morn",75,120,0,"You woke up early, and the whole day was there, and nobody had touched it yet."],
+  ["o_name",75,120,0,"A baby was held up to you, and you looked at each other for a long time, like two people who'd met somewhere."],
+  ["z_step",14,200,L=>L.jail?{}:null,"Another year inside. You know which stair creaks, and whose feet are on it."],
+  ["z_cough",14,200,L=>L.jail?{}:null,"You've got a friend two doors down who you've never seen. You'd know his cough anywhere."],
+  ["z_let",14,200,L=>L.jail?HL.par(L):null,"$R wrote to you. You've read it so often that it's gone soft."],
+];
+function homeLine(L,must){// must: an empty year, so it can be one that you've heard lately
+  if(!L.alive)return "";
+  const used=L.hq=L.hq||{},b=L.day?{}:metBook(L),o=[];
+  for(const x of HOMEL){
+    if(used[x[0]]&&!(must&&L.age-used[x[0]]>=30)||L.world==="horizon0"&&/^(m_(knee|light|chair)|o_(arm|spec|doc|floor))$/.test(x[0])||L.age<x[1]||L.age>x[2]||(x[0][0]==="z")!==!!L.jail)continue;
+    const c=x[3]?x[3](L):{};if(c)o.push([x,c]);
+  }
+  // Something that you've been reminded of, now and then, from long enough ago
+  if(L.age>=35&&!L.jail&&(L.hqm||[]).every(a=>L.age-a[0]>=15)&&ch(0.3)){
+    const y=pick(lifeStory(L,[]).filter(x=>!x.q&&x.v<40&&x.a>=4&&x.a<=L.age-18&&x.t.length<=150&&!(L.hqm||[]).some(a=>a[1]===x.a)&&/^You\b/.test(x.t)&&!/ died | now\b|ever since|every year|You've|You're|It's /.test(x.t))||[]);
+    if(y){(L.hqm=L.hqm||[]).push([L.age,y.a]);const t=pick(["Something reminded you of being ","You told somebody about when you were ","You lay awake, and you were "])+nWord(y.a)+" again. ";logLines(L).push(t.replace(/(reminded you of being .*|when you were .*) again\. $/,"$1. ")+y.t);return y.t;}
+  }
+  const rest_=o.filter(([x])=>x[5]||!((S.metAt||0)-(b["hq:"+x[0]]??-99)<4));if(rest_.length)o.splice(0,o.length,...rest_);else if(!must)return "";
+  if(!o.length)return "";
+  // A year that only comes round once goes first. Then what you've heard least, in this life and the ones before.
+  const big=o.filter(x=>x[0][5]),own=o.filter(x=>x[0][3]),l=(big.length?big:own.length&&ch(0.65)?own:o).map(x=>[b["hq:"+x[0][0]]??-1,Math.random(),x]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]),[x,c]=l[Math.floor(Math.random()*Math.min(3,l.length))][2];
+  used[x[0]]=L.age;meet(L,"hq:"+x[0]);
+  const t=c.sex?they(c):["they","them","their"],nm=c.name?c.role?first(c.name):c.name:"",said=x[4].replace(/\$(\w)/g,(m,k)=>({N:nm,R:c.role?yourP(c):nm,E:cap1(t[0]),e:t[0],m:t[1],s:t[2],h:t[0]==="she"?"hers":"his",w:c.w||"",n:c.n?cap1(nWord(c.n)):"",a:c.age?nWord(c.age):""})[k]??m).replace(/([.!?] )your (?=mother|father|brother|sister|son|daughter)/g,"$1Your ");
+  logLines(L).push(cap1(said));return said;
 }
 
 // More things to say about Earth Prime, none of them only for one country.
