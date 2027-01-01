@@ -691,7 +691,7 @@ function initializeTalent(s){
   if(x.uid)continue;
   Object.assign(x,{uid:++s.serial,trait:x.prior||pick(Object.keys(dispositions)),happy:65,trust:x.trust??(x.found||x.family?85:55),term:x.term||0,memory:x.history,jobs:x.jobs||0});
  }
- if(!s.dyn&&s.phase!=='setup')startFamily(s);
+ if(!s.dyn&&s.phase!=='setup')startFamily(s);if(s.dyn&&!headOf(s))mendFamily(s);
 }
 function headline(s,msg,x){
  s.press.unshift(s.year+' • '+msg);s.press.length=Math.min(30,s.press.length);
@@ -2393,12 +2393,20 @@ function startFamily(s){
  for(let y=1928;y<=now;y+=3){s.year=y;familyYear(s,true)}s.year=now;d.shock=d.honey=0;d.cards=[{t:'saga'}];
 }
 // Puts someone new in the chair. how: 'hand' when planned, 'death' when not.
-function takeOver(s,m,how,quiet){
+function passStudio(s,m,how,quiet){
  const d=s.dyn,old=headOf(s),chosen=d.named===m.id;if(old){old.ruled[1]=s.year;if(how==='death')d.adviser=null;else d.adviser=old.id}
  const over=heirs(s).filter(x=>x!==m);over.forEach(x=>x.loyal-=x.born<m.born?30:18);
  d.head=m.id;m.ruled=[s.year,null];m.post=null;d.named=null;m.loyal=100;
  if(how==='hand'){d.honey=.12}else if(how==='death'){d.shock=chosen?.2:.5;if(!quiet)s.fame=clamp(s.fame-(chosen?2:5),0,100)}
  kinLog(s,how==='death'?`${kinName(s,m)} takes over the studio.`:`${kinName(s,old)} hands the studio to ${kinName(s,m)}.`,1);
+}
+// For a short time, calling a boardroom vote emptied the player's own chair by mistake. Put back whoever was in it.
+function mendFamily(s){
+ const d=s.dyn,bad=d.log.filter(x=>/undefined/.test(x[1])).map(x=>x[0]),was=kinOf(s,d.adviser)||d.kin.filter(m=>m.ruled&&around(m)).at(-1);
+ d.log=d.log.filter(x=>!/undefined/.test(x[1]));d.cards=[];d.adviser=null;d.honey=0;
+ if(was&&around(was)){d.head=was.id;was.ruled[1]=null}else{const m=heirs(s,KIN.adult)[0]||cousin(s);d.head=m.id;m.ruled=[s.year,null];m.post=null}
+ // Only relatives old enough to lead had felt passed over.
+ heirs(s,0).forEach(m=>m.loyal=Math.min(100,m.loyal+18*bad.filter(y=>y-m.born>=KIN.ready).length));
 }
 // With nobody of age, a cousin keeps the chair warm.
 const cousin=s=>newKin(s,{first:kinFirst(s,s.year-40),born:s.year-44,wed:1,regent:1,st:{craft:2.4,show:2.4,biz:2.8},asked:1});
@@ -2414,9 +2422,9 @@ function familyYear(s,quiet){
   if(m.id===d.head){if(a>=KIN.slow)for(const k in SKILLS)m.st[k]=Math.max(1,Math.round((m.st[k]-.2)*100)/100);else if(m.id>1&&a<60)for(const k in SKILLS)m.st[k]=Math.max(m.st[k],Math.min(m.pt[k],Math.round((m.st[k]+.1)*100)/100))}
   if(kinRnd(d)<(a<60?0:a<70?.05:a<78?.15:a<86?.35:.7)){m.died=s.year;kinLog(s,`${kinName(s,m)} dies at ${a}.`)}
  }
- if(H().died){if(!heirs(s,KIN.adult).length)cousin(s);if(quiet)takeOver(s,heirs(s,KIN.adult)[0],'death',1);else{card({t:'death',m:d.head});return}}
+ if(H().died){if(!heirs(s,KIN.adult).length)cousin(s);if(quiet)passStudio(s,heirs(s,KIN.adult)[0],'death',1);else{card({t:'death',m:d.head});return}}
  if(d.named&&!around(kinOf(s,d.named)||{died:1}))d.named=null;
- if(quiet&&kinAge(s,H())>=66&&heirs(s,25).length)takeOver(s,heirs(s,25)[0],'hand',1);
+ if(quiet&&kinAge(s,H())>=66&&heirs(s,25).length)passStudio(s,heirs(s,25)[0],'hand',1);
  {const h=H();if(!h.wed&&kinAge(s,h)>=25){h.wed=1;kinLog(s,`${h.first} marries.`)}}
  // At most one family question a season. Anything else waits its turn.
  const g=grown(s),up=g.find(m=>m.loyal<30&&kinAge(s,m)>=KIN.ready&&!m.regent),eighteen=g.find(m=>!m.asked),wed=g.find(m=>!m.wed&&kinAge(s,m)>=25),h=H(),age=kinAge(s,h);
@@ -2444,7 +2452,7 @@ function kinCard(s){
   {label:'Name them as your heir',detail:()=>d.named&&d.named!==m.id?`They stay, but ${kinOf(s,d.named).first} loses that promise and won’t forget it.`:'They stay, and expect to run the studio next.',go:()=>{const was=kinOf(s,d.named);if(was&&was!==m)was.loyal-=25;d.named=m.id;m.loyal=Math.max(m.loyal,0)+45;kinLog(s,`${m.first} is named heir to the studio.`,0);return `${m.first} unpacks their boxes.`}},
   {label:'Give them a share of the profits',cost:()=>K(KIN.settle,s),detail:()=>`Costs ${money(K(KIN.settle,s))}. They stay.`,go:()=>{s.money-=K(KIN.settle,s);m.loyal=Math.max(m.loyal,0)+35;return 'They fold the check neatly and ask about lunch.'}},
   {label:'Let them go',detail:()=>`They join ${rival.name}, which gains 6 fame. You lose 2.`,go:()=>{m.went=c.ri;m.post=null;if(d.named===m.id)d.named=null;rival.fame=clamp(rival.fame+6,5,95);s.fame=clamp(s.fame-2,0,100);kinLog(s,`${m.first} leaves the family business for ${rival.name}.`);return 'Their parking space is empty by noon.'}}]};
- const hand=(x,how)=>({label:`${how==='death'?'':'Hand over to '}${kinName(s,x)}, ${kinAge(s,x)}${x.id===d.named?' (your named heir)':''}`,detail:()=>kinBlurb(x),go:()=>{takeOver(s,x,how);return how==='death'?`${kinName(s,x)} sits down in the big chair. It squeaks.`:`${kinName(s,x)} gets the corner office. The old head keeps a key.`}});
+ const hand=(x,how)=>({label:`${how==='death'?'':'Hand over to '}${kinName(s,x)}, ${kinAge(s,x)}${x.id===d.named?' (your named heir)':''}`,detail:()=>kinBlurb(x),go:()=>{passStudio(s,x,how);return how==='death'?`${kinName(s,x)} sits down in the big chair. It squeaks.`:`${kinName(s,x)} gets the corner office. The old head keeps a key.`}});
  if(c.t==='elder')return {m,title:'Time to think about the chair',text:`${n} is ${kinAge(s,m)}. Heads of the studio slow down from ${KIN.slow}. Handing over in good time keeps the old head on as an adviser, and the town loves a fresh start.`,opts:[...heirs(s).slice(0,3).map(x=>hand(x,'hand')),{label:'Stay in the chair',detail:()=>'You can hand over at any time from “The family” on your lot.',go:()=>'Not yet, then. The chair is comfortable.'}]};
  const l=heirs(s,KIN.adult);return {m,title:`${m.first||n} ${m.first?d.sur+' ':''}is gone`.replace(`${n} ${d.sur} `,n+' '),text:`${n} died at ${m.died-m.born}, after running the studio since ${m.ruled[0]}. The flag on the water tower is at half-mast. Who takes over? ${d.named?'Your named heir will settle in faster.':'Nobody was named as heir, so the next picture will suffer while the town waits to see.'}`,opts:l.slice(0,4).map(x=>hand(x,'death'))};
 }
@@ -2965,7 +2973,7 @@ app.addEventListener('click',e=>{
  if(b.id==='kindone'){s.dyn.cards.shift();s.phase='lot';render();return}
  if(b.dataset.post){const m=kinOf(s,+b.dataset.kin);m.post=m.post===b.dataset.post?null:b.dataset.post;m.asked=1;render();return}
  if(b.dataset.heir){const m=kinOf(s,+b.dataset.heir),was=kinOf(s,s.dyn.named),go=()=>{if(was)was.loyal-=25;s.dyn.named=m.id;m.loyal=Math.min(100,m.loyal+15);kinLog(s,`${m.first} is named heir to the studio.`);render()};if(was)confirmBox(`${esc(was.first)} was promised the studio, and won’t forget it. Name ${esc(m.first)} instead?`,go,`Name ${esc(m.first)}`,'Keep the promise',true);else go();return}
- if(b.dataset.hand){const m=kinOf(s,+b.dataset.hand),o=heirs(s).filter(x=>x!==m);confirmBox(`Hand the studio to ${esc(kinName(s,m))}? This can’t be undone. ${esc(kinName(s,headOf(s)))} stays on as an adviser.${o.length?` ${andList(o.map(x=>esc(x.first)))} will feel passed over.`:''}`,()=>{takeOver(s,m,'hand');openFolds.clear();render();window.scrollTo?.(0,0)},'Hand over','Not yet',true);return}
+ if(b.dataset.hand){const m=kinOf(s,+b.dataset.hand),o=heirs(s).filter(x=>x!==m);confirmBox(`Hand the studio to ${esc(kinName(s,m))}? This can’t be undone. ${esc(kinName(s,headOf(s)))} stays on as an adviser.${o.length?` ${andList(o.map(x=>esc(x.first)))} will feel passed over.`:''}`,()=>{passStudio(s,m,'hand');openFolds.clear();render();window.scrollTo?.(0,0)},'Hand over','Not yet',true);return}
  if(b.id==='agency'){openFolds.clear();s.phase='agency';render();return}
  if(b.dataset.agent){const y=scrollY;officeAction(s,b);render();scrollTo(0,y);return}
  if(b.dataset.answer){answer(s,b.dataset.answer);s.phase='lot';render();return}
@@ -3025,7 +3033,7 @@ window.claude?.hot?.snapshot?.(()=>({s:S}));
 sound.load();soundTaps();
 const start=d=>{S=(d&&d.s)||null;if(S&&(S.phase==='premiere'||S.phase==='shoot')&&S.last){S.phase='premiere';S.last.seen=true}render()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
-window.__mm={headFx,familyYear,takeOver,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
+window.__mm={headFx,familyYear,passStudio,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
 }
 </script>
 </body>
