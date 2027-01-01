@@ -197,6 +197,7 @@ select{font:inherit;padding:9px;background:#172232;color:#fff;border:1px solid #
 .tabs{display:flex;gap:6px;margin:14px 0}.tabs button{flex:1;padding:8px 4px}.tabs button[aria-pressed=true]{background:var(--gold);color:#2c0812;font-weight:700}.tabs small{display:block;font-size:12px}
 .ups.rows .card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px}.ups.rows h3{font-size:18px!important;margin:0}.ups.rows p{grid-row:2;grid-column:1/-1;margin:0;font-size:15px}.ups.rows .go{padding:8px 12px}
 .ups+.fold{margin-top:12px}.fold:is([data-fold=later],[data-fold=built]):not([open]) summary::after{content:'Show'}@media(max-width:600px){.fold[data-fold=genre]{margin-top:12px}}
+.calmposter{width:130px;flex:none}.calmposter svg{display:block;width:100%;height:auto;border-radius:4px;box-shadow:0 4px 14px #0008}
 /* Opening night */
 .theater{position:relative;margin-top:14px;padding:0;overflow:hidden}.theater .scenewrap{position:relative;height:230px;overflow:hidden}.house{display:block;width:100%;height:100%}.theater .foot{padding:10px 16px 14px}
 .screen{position:absolute;top:12px;left:50%;width:300px;height:130px;margin-left:-150px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;overflow:hidden}.screen .ticker{line-height:1.1;font-size:38px}.screen .stamp{font-size:24px;padding:1px 14px;border-width:3px;margin:6px 0 0}.screen .stamp[hidden]{display:block;visibility:hidden}
@@ -1821,7 +1822,7 @@ function afterPremiere(crowned){
  const s=S;s.notes=[];nextSeason(s,crowned);if(s.phase==='end'||s.phase==='crown')return;
  const kin=s.dyn?.cards.length?1:0,n=(crowned?1:0)+(s.phase==='lot'?0:1);
  if(s.bid&&n+kin>=CALM.stops){s.bid=null;s.lastBid=0}
- s.stops=n+kin+(s.bid?1:0);
+ s.stops=n+kin+(s.bid?1:0);if(!s.stops&&calmSeason(s))s.stops=1;
 }
 function nextSeason(s,crowned){
  {const had=empire(s).wins.length;empireTurn(s);if(s.takenBy!=null){s.phase='end';return}if(s.emp.wins.length>had){s.emp.next=1;s.phase='crown';return}}
@@ -2727,6 +2728,7 @@ function familyYear(s,quiet){
 // The question a family card asks, and what each answer does.
 function kinCard(s){
  if(['meet','back','feud','rnew'].includes(s.dyn.cards[0].t))return rivalCard(s,s.dyn.cards[0]);
+ if(s.dyn.cards[0].t==='calm')return calmCard(s,s.dyn.cards[0]);
  const c=s.dyn.cards[0],m=kinOf(s,c.m),n=m&&kinName(s,m),d=s.dyn,rival=s.rivals[c.ri],post=k=>({label:k==='school'?'Send them to film school':`Start them ${postAt(k)}`,detail:()=>`${POSTS[k].learn}.${k==='school'?` Costs ${money(bill(KIN.school,s))} per release until they’re ${KIN.schoolAge}.`:''}`,go:()=>{m.asked=1;m.post=k;kinLog(s,`${m.first} ${k==='school'?'leaves for film school':`starts work ${postAt(k)}`}.`);return `${m.first} starts on Monday.`}});
  if(c.t==='saga'){const h=headOf(s),r=d.kin.filter(x=>x.ruled).length;return {m:h,title:`Meet the ${d.sur} family`,text:`Your studio is a family business now. ${r>1?`The founder, ${kinName(s,d.kin[0])}, has already passed it on. `:''}${kinName(s,h)} runs it today, at ${kinAge(s,h)}. Heads of the family grow old, so train the next one before you need them. You’ll find everyone under “The family” on your lot.`,opts:[{label:'Good to meet them',detail:()=>'',go:()=>''}]}}
  if(c.t==='birth')return {m,title:'A new arrival',text:`${n} has a baby. One day this child might run the studio. What will you call them?`,opts:c.names.map(x=>({label:`${x} ${d.sur}`,detail:()=>'',go:()=>{addChild(s,m,x);return `Welcome to Hollywood, ${x}. The projectionist sends a tiny pair of 3D glasses.`.replace('3D glasses',s.year<1952?'tap shoes':'3D glasses')}}))};
@@ -2774,7 +2776,50 @@ function viewHouse(s){
 }
 function viewKin(s){
  const c=s.dyn.cards[0],done=c.result!=null,k=done?c.shown:kinCard(s);if(!done)c.shown={title:k.title,m:{id:k.m?.id},ri:k.ri,text:k.text};const m=kinOf(s,k.m?.id);
- return header(s)+`<div class="wrap modal"><div class="card"><h2 style="font-size:clamp(28px,5vw,40px);color:var(--gold);margin-bottom:12px">${esc(k.title)}</h2><div class="evt">${k.ri!=null?bossFace(s,k.ri,130):kinFace(s,m,130)}<div><p style="margin-top:0">${done?'':esc(k.text)}</p>${done?`<p style="font-size:18px"><b>${esc(c.result)}</b></p><button class="go" id="kindone">Back to the lot</button>`:k.opts.map((o,i)=>{const ok=!o.cost||o.cost()<=s.money,dt=o.detail();return `<div style="margin:10px 0"><button class="${i?'':'go'}" data-kinopt="${i}" ${ok?'':'disabled'} style="width:100%;text-align:left">${esc(o.label)}${ok?'':' (can’t afford)'}</button>${dt?`<div class="muted" style="margin-top:4px">${esc(dt)}</div>`:''}</div>`}).join('')}</div></div></div></div>`;
+ return header(s)+`<div class="wrap modal"><div class="card"><h2 style="font-size:clamp(28px,5vw,40px);color:var(--gold);margin-bottom:12px">${esc(k.title)}</h2><div class="evt">${k.pic||(k.ri!=null?bossFace(s,k.ri,130):kinFace(s,m,130))}<div><p style="margin-top:0">${done?'':esc(k.text)}</p>${done?`<p style="font-size:18px"><b>${esc(c.result)}</b></p><button class="go" id="kindone">Back to the lot</button>`:k.opts.map((o,i)=>{const ok=!o.cost||o.cost()<=s.money,dt=o.detail();return `<div style="margin:10px 0"><button class="${i?'':'go'}" data-kinopt="${i}" ${ok?'':'disabled'} style="width:100%;text-align:left">${esc(o.label)}${ok?'':' (can’t afford)'}</button>${dt?`<div class="muted" style="margin-top:4px">${esc(dt)}</div>`:''}</div>`}).join('')}</div></div></div></div>`;
+}
+/* ---------- quiet seasons ---------- */
+// When nothing else asks for you, the studio has one small moment, made from its own past. One click, a small kindness either way.
+// when: what the moment is about, saved on the card, or nothing if the studio has no such thing yet.
+const CALM_FX={fame:2,kp:2,hype:.06,skill:.3,loyal:12,bond:10,crew:.3};
+const QUIET=[
+ {id:'reel',when:s=>calmFilm(s,f=>f.gross>=f.cost&&!f.exclusive&&s.year-f.year>=12),card:(s,c)=>{const f=s.films[c.f];return {title:'Found in the vault',text:`The projectionist has turned up a print of “${f.title}” from ${f.year}. Somebody makes popcorn. By the second reel, half the lot is sitting on the floor.`,opts:[
+  {label:'Show it to the whole town',fx:'Your next picture opens with a little more buzz.',go:()=>{s.mods.hype=(s.mods.hype||0)+CALM_FX.hype;return [`“${f.title}” plays one more night, and the line goes around the block.`,`“${f.title}” plays one more night.`]}},
+  {label:'Study how it was made',fx:`You gain ${CALM_FX.kp} know-how.`,go:()=>{s.kp=(s.kp||0)+CALM_FX.kp;return ['You run the best scene eleven times. There are tricks in there you’d all forgotten.',`The crew studies “${f.title}” frame by frame.`]}}]}}},
+ {id:'letter',when:s=>calmFilm(s,f=>f.gross<f.cost*.9&&!f.won&&s.year-f.year>=9),card:(s,c)=>{const f=s.films[c.f];return {title:'Somebody loved it',text:`A letter comes about “${f.title}”, which nobody went to see in ${f.year}. Well, one person did. They saw it on the worst day of their life, and they’d like you to know that it helped.`,opts:[
+  {label:'Write back yourself',fx:`You gain ${CALM_FX.fame} fame.`,go:()=>{s.fame=clamp(s.fame+CALM_FX.fame,0,100);return ['The letter you send back ends up framed, and then in the newspaper.',`A letter about “${f.title}” gets an answer.`]}},
+  {label:'Read it out to the family',fx:'Everyone in the family feels more at home here.',go:()=>{calmLoyal(s);return ['Nobody says much. Everybody is in early the next day.',`The family hears a letter about “${f.title}”.`]}}]}}},
+ {id:'child',when:s=>{const l=s.dyn.kin.filter(m=>around(m)&&kinAge(s,m)>=6&&kinAge(s,m)<KIN.adult);return l.length?{m:pick(l).id}:null},card:(s,c)=>{const m=kinOf(s,c.m),learn=(k,say)=>()=>{m.st[k]=Math.round(Math.max(m.st[k],Math.min(m.pt[k],m.st[k]+CALM_FX.skill))*100)/100;return [say,`${m.first}, ${kinAge(s,m)}, spends the day at the studio.`]};return {m,title:`${m.first} comes to work`,text:`School is out, and ${m.first} is ${kinAge(s,m)}. They’ve been following you around the lot since breakfast, asking what everything is for.`,opts:[
+  {label:'Let them hold the clapperboard',fx:'They pick up a little craft.',go:learn('craft','They clap it eleven times. The twelfth is perfect.')},
+  {label:'Put them in the ticket booth',fx:'They pick up a little showmanship.',go:learn('show','They tell every customer how it ends. Somehow you sell out.')},
+  {label:'Let them count the takings',fx:'They pick up a little business.',go:learn('biz','They find four dollars that the accountants missed.')}]}}},
+ {id:'walk',when:s=>{const l=grown(s).filter(m=>!m.regent);return l.length?{m:(l.find(m=>m.id===s.dyn.named)||pick(l)).id}:null},card:(s,c)=>{const m=kinOf(s,c.m);return {m,title:`A walk with ${m.first}`,text:`The gates are locked and the lights are going off one by one. ${m.first} falls into step beside you, the way they did when they were small.`,opts:[
+  {label:'Ask how they’re doing',fx:`${m.first} feels more at home here.`,go:()=>{m.loyal=Math.min(100,m.loyal+CALM_FX.loyal);return [`It takes ${m.first} two laps of the lot to answer. You don’t hurry them.`,`A long walk with ${m.first}.`]}},
+  {label:'Tell them how it really works',fx:`${m.first} learns a little of everything.`,go:()=>{for(const k in SKILLS)m.st[k]=Math.round(Math.max(m.st[k],Math.min(m.pt[k],m.st[k]+CALM_FX.skill/2))*100)/100;return ['You tell them about the year you nearly lost it all. They write some of it down.',`${m.first} hears the stories that never made the papers.`]}}]}}},
+ {id:'portrait',when:s=>{const l=s.dyn.kin.filter(m=>m.ruled&&m.died);return l.length?{m:l.at(-1).id}:null},card:(s,c)=>{const m=kinOf(s,c.m);return {m,title:'The portrait',text:`The painting of ${kinName(s,m)} is finished at last. They ran the studio from ${m.ruled[0]} to ${m.ruled[1]||m.died}, and the painter has caught the look they gave to anyone who was late.`,opts:[
+  {label:'Hang it over the front gate',fx:`You gain ${CALM_FX.fame} fame.`,go:()=>{s.fame=clamp(s.fame+CALM_FX.fame,0,100);return ['Tour buses slow down for it. Nobody has been late since.',`${m.first}’s portrait goes up over the gate.`]}},
+  {label:'Hang it in the family dining room',fx:'Everyone in the family feels more at home here.',go:()=>{calmLoyal(s);return [`Somebody sets a place for ${m.first}, and nobody moves it.`,`${m.first}’s portrait goes up at home.`]}}]}}},
+ {id:'booth',when:s=>{const l=openRivals(s).filter(i=>houseOf(s,i)&&!feuding(s,i));return l.length?{ri:pick(l)}:null},card:(s,c)=>{const n=bossName(s,c.ri),f=bossFirst(s,c.ri);return {ri:c.ri,title:'The last booth at the diner',text:`It’s late, and the only other customer is ${n} of ${rivalStudio(s,c.ri)}. ${f} looks at the empty seat across the table, then at you.`,opts:[
+  {label:'Sit down and get the check',fx:`The two families get along a little better.`,go:()=>{bondBy(s,c.ri,CALM_FX.bond);return [`You talk until the chairs are on the tables, and hardly any of it is about work.`,`A late supper with ${n}.`]}},
+  {label:'Sit down and talk shop',fx:`You gain ${CALM_FX.kp} know-how.`,go:()=>{s.kp=(s.kp||0)+CALM_FX.kp;return [`${f} draws a camera move on a napkin. You keep the napkin.`,`${n} gives away a trick of the trade.`]}}]}}},
+ {id:'hands',when:s=>{const i=(s.crew||[]).findIndex(x=>!x.away&&x.t<5);return i<0?null:{w:s.crew[i].name}},card:(s,c)=>{const x=(s.crew||[]).find(x=>x.name===c.w),job=ROLES[x?.role]?.toLowerCase()||'old hand';return {face:{name:c.w,born:s.year-35},title:`${c.w} stays late`,text:`There’s a light on in the cutting room. Your ${job}, ${c.w}, is trying something out with scraps of old film, for no reason but to see if it works.`,opts:[
+  {label:'Leave the lights on for them',fx:`${c.w} gets a little better at the job.`,go:()=>{if(x)x.t=Math.min(5,Math.round((x.t+CALM_FX.crew)*100)/100);return ['By morning it works. Nobody knows what it’s for yet.',`${c.w} works through the night, happily.`]}},
+  {label:'Invite a reporter to watch',fx:`You gain ${CALM_FX.fame} fame.`,go:()=>{s.fame=clamp(s.fame+CALM_FX.fame,0,100);return ['“The studio that never sleeps,” says the Sunday paper.',`The Sunday paper visits ${c.w}.`]}}]}}},
+ {id:'gate',when:()=>({}),card:s=>({m:headOf(s),title:'A quiet morning',text:`No calls and no crises. The coffee is hot, the stages are empty, and the sun is coming up behind the water tower. ${headOf(s).first} has the whole of ${s.studio} to themselves.`,opts:[
+  {label:'Open the gates to visitors',fx:`You gain ${CALM_FX.fame} fame.`,go:()=>{s.fame=clamp(s.fame+CALM_FX.fame,0,100);return ['Two hundred people walk through a street that isn’t there. They’ll talk about it for years.',`${s.studio} opens its gates for the day.`]}},
+  {label:'Spend it in the workshop',fx:`You gain ${CALM_FX.kp} know-how.`,go:()=>{s.kp=(s.kp||0)+CALM_FX.kp;return ['By lunch you have sawdust in your hair and one very good idea.',`${headOf(s).first} spends a day in the workshop.`]}}]})}
+];
+const calmFilm=(s,ok)=>{const l=s.films.map((f,i)=>[f,i]).filter(([f,i])=>ok(f)&&!s.dyn.calm?.some(x=>x.f===i));return l.length?{f:pick(l)[1]}:null};
+const calmLoyal=s=>grown(s).forEach(m=>m.loyal=Math.min(100,m.loyal+CALM_FX.loyal/2));
+// The moment seen longest ago comes next, so nothing repeats until the studio has run out of others. The plain morning waits until the rest have had a turn.
+function calmSeason(s){
+ if(!s.dyn?.kin.length||s.phase!=='lot'||s.dyn.cards.length||s.bid||s.late?.show)return false;
+ const seen=s.dyn.calm??=[],last=id=>seen.map(x=>x.k).lastIndexOf(id),all=QUIET.map(q=>[q,q.when(s)]).filter(x=>x[1]),fresh=all.filter(([q])=>q.id!=='gate'&&last(q.id)<0),next=fresh.length?pick(fresh):all.reduce((a,b)=>last(b[0].id)<last(a[0].id)?b:a);
+ const c={t:'calm',k:next[0].id,...next[1]};seen.push({k:c.k,...(c.f!=null?{f:c.f}:{})});s.dyn.cards.push(c);return true;
+}
+function calmCard(s,c){
+ const k=QUIET.find(q=>q.id===c.k).card(s,c),f=c.f!=null&&s.films[c.f];
+ return {...k,...(f?{pic:`<div class="calmposter">${posterSVG(f,s.studio,{seal:true})}</div>`}:k.face?{pic:starFace(s,k.face,130)}:{}),opts:k.opts.map(o=>({label:o.label,detail:()=>o.fx,go:()=>{const [say,log]=o.go();kinLog(s,log);return say}}))};
 }
 /* ---------- the rival families ---------- */
 // Each rival studio is a family business too. Its head grows old and hands over, and every new head competes in their own way.
@@ -3631,7 +3676,7 @@ window.claude?.hot?.snapshot?.(()=>({s:S}));
 sound.load();soundTaps();
 const start=d=>{S=(d&&d.s)||null;if(S&&(S.phase==='premiere'||S.phase==='shoot')&&S.last){S.phase='premiere';S.last.seen=true}render()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
-window.__mm={storyCardSVG,openChapter,chapterTurn,chapterTable,newcomer,lateFx,LATE_CRISES,rivalYear,rivalHeir,houseOf,houseFx,bossName,allied,bondBy,headFx,familyYear,passStudio,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
+window.__mm={calmSeason,QUIET,storyCardSVG,openChapter,chapterTurn,chapterTable,newcomer,lateFx,LATE_CRISES,rivalYear,rivalHeir,houseOf,houseFx,bossName,allied,bondBy,headFx,familyYear,passStudio,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
 }
 </script>
 </body>
