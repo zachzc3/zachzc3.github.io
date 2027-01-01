@@ -587,7 +587,10 @@ function dirPick(s,d){
  s.stars.forEach((st,i)=>{if(unavailable(st))return;const v=leadVal(s,d,'s'+i);const old=d.lead;d.lead='s'+i;const ok=room()>=0;d.lead=old;if(ok&&v>bv+.3){bv=v;best='s'+i}});d.lead=best;
  {let bs=null,bv2=0;TECH.filter(t=>t.b==='dir'&&hasTech(s,t.id)).forEach(t=>{const v=styleScore(t.id,d.genre);if(v>bv2){bv2=v;bs=t.id}});d.style=bs;}
  let bl=0,bb=-9;d.locs.forEach((l,i)=>{const v=locBonus(s,l,d.genre);const old=d.loc;d.loc=i;const ok=room()>=0;d.loc=old;if(ok&&v>bb){bb=v;bl=i}});d.loc=bl;}
-function defaultDraft(s){const gs=GENRES.filter(g=>canMake(s,g));const g=gs.find(x=>x.id===s.trend.hot)||gs[0];const d={title:mkTitle(g.id),genre:g.id,tier:'feature',st:40,fx:30,mk:30,win:'summer'};genPlot(s,d);genCast(s,d);if(hasStaff(s,'director'))dirPick(s,d);return d}
+// How well a season suits a genre once rival releases are counted, and the best one. New pictures start there.
+const seasonDraw=(s,w,g)=>s.rivals.reduce((n,r)=>n*(r.plan.win!==w?1:r.plan.genre===g?.88*.82:.88),winMult(s,w,g));
+const bestSeason=(s,g)=>WINDOWS.map(w=>w.id).sort((x,y)=>seasonDraw(s,y,g)-seasonDraw(s,x,g))[0];
+function defaultDraft(s){const gs=GENRES.filter(g=>canMake(s,g));const g=gs.find(x=>x.id===s.trend.hot)||gs[0];const d={title:mkTitle(g.id),genre:g.id,tier:'feature',st:40,fx:30,mk:30,win:bestSeason(s,g.id)};genPlot(s,d);genCast(s,d);if(hasStaff(s,'director'))dirPick(s,d);return d}
 function draftCost(s,d){const t=TIERS.find(x=>x.id===d.tier);const fee=leadFee(s,d)+(d.partner?Math.round(starFee(s,s.stars[d.partner])/4):0);const lc=d.locs?locCost(s,d.locs[d.loc]):0;const bud=Math.round(K(t.base,s)*(d.style&&STYLE_FX[d.style]&&STYLE_FX[d.style].cost||1));const cp=d.camp?K(TECH.find(x=>x.id===d.camp).camp,s):0,fc=d.fest?K(FEST.cost,s):0;return {budget:bud,fee,loc:lc,camp:cp,fest:fc,total:(d.extra||0)+bud+fee+lc+cp+fc+(d.pitches?.[d.plot]?.bid||0)}}
 
 const erasText=[
@@ -1044,7 +1047,7 @@ function explain(s,d,z){
  add('Strong opening buzz','Not enough buzz',{x:z.hype/USUAL.hype,tip:`Put more into marketing. This one got ${d.mk}%.`});
  add('A good season for it','A slow season for it',{x:winMult(s,d.win,g.id)/USUAL.season});
  // Rivals: say what the best window would have done, unless a rival jumped in without warning.
- const week=w=>s.rivals.reduce((n,r)=>n*(r.plan.win!==w?1:r.plan.genre===g.id?.88*.82:.88),winMult(s,w,g.id)),best=WINDOWS.map(w=>w.id).sort((x,y)=>week(y)-week(x))[0],gain=Math.round((week(best)/week(d.win)-1)*100);
+ const best=bestSeason(s,g.id),gain=Math.round((seasonDraw(s,best,g.id)/seasonDraw(s,d.win,g.id)-1)*100);
  add('','Rivals opened the same season',{x:z.clash,tip:z.ambush||gain<5?'':`Opening in the ${best==='holiday'?'holiday season':best} instead would have sold about ${gain}% more. Check where rivals land before you pick.`});
  add(d.kind+' of an earlier picture',d.kind+' too soon after the last one',{x:z.franchise,tip:'Wait two releases between installments, and 15 years before a remake.'});
  add('Right story for the times','Out of step with the times',{x:z.history});
@@ -2389,7 +2392,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.source!=null){
   const j=+b.dataset.source,f=s.films[j],kind=b.dataset.kind;
   const d=s.draft=defaultDraft(s);
-  openFolds.clear();allCast=false;d.genre=f.genre;d.kind=kind;d.root=j;
+  openFolds.clear();allCast=false;d.genre=f.genre;d.win=bestSeason(s,d.genre);d.kind=kind;d.root=j;
   const base=n=>{const x=s.films[n];return x.kind==='Sequel'&&x.root!=null&&x.root<n?base(x.root):n},b0=kind==='Sequel'?base(j):j,name=s.films[b0].title;
   const tail=kind==='Sequel'?(/\d$/.test(name)?': Part ':' ')+(2+s.films.filter((x,n)=>n!==b0&&x.kind==='Sequel'&&base(n)===b0).length):kind==='Remake'?' '+s.year:' Origins';
   d.title=name.slice(0,40-tail.length).trim()+tail;
@@ -2442,7 +2445,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.u){const u=UPS.find(x=>x.id===b.dataset.u);const c=upCost(s,u);if(c<=s.money){s.money-=c;s.up[u.id]=lvl(s,u.id)+1;if(u.id==='park')s.fame=clamp(s.fame+15,0,100);s.news=`${s.studio} opens its new ${u.name[s.up[u.id]-1].toLowerCase()}.`}render();return}
  if(s.phase==='make'){const d=s.draft;d.title=document.getElementById('title').value;
   if(b.id==='reroll'){d.title=mkTitle(d.genre);d.titleEdited=false;render();return}
-  if(b.dataset.g){d.partner='';d.genre=b.dataset.g;d.title=d.titleEdited?d.title:mkTitle(d.genre);genPlot(s,d);if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
+  if(b.dataset.g){d.partner='';d.genre=b.dataset.g;if(!d.winPicked)d.win=bestSeason(s,d.genre);d.title=d.titleEdited?d.title:mkTitle(d.genre);genPlot(s,d);if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
   if(b.dataset.p!=null){d.plot=+b.dataset.p;render();return}
   if(b.dataset.l){if('s'+d.partner===b.dataset.l)d.partner='';d.lead=b.dataset.l;render();return}
   if(b.dataset.loc!=null){d.loc=+b.dataset.loc;render();return}
@@ -2451,7 +2454,7 @@ app.addEventListener('click',e=>{
   if(b.dataset.fest!=null){d.fest=b.dataset.fest||null;render();return}
   if(b.dataset.camp!=null){d.camp=b.dataset.camp||null;render();return}
   if(b.dataset.t){d.partner='';d.tier=b.dataset.t;if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
-  if(b.dataset.w){d.win=b.dataset.w;render();return}
+  if(b.dataset.w){d.win=b.dataset.w;d.winPicked=1;render();return}
   if(b.id==='roll'){d.title=(d.title||'').trim()||mkTitle(d.genre);const c=draftCost(s,d);if(c.total>s.money)return;
    if(s.mods.truce){const r=s.rivals[1];if(r.plan.win===d.win)r.plan.win=WINDOWS.find(w=>w.id!==d.win).id}
    d.talk=castingNews(s,d);if(d.talk)s.phase='talks';else shoot(s,d);render();return}
