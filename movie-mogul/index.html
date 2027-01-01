@@ -530,7 +530,9 @@ function backUp(s){
  a.href=u;a.download=`movie-mogul-${s.studio.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'studio'}-${s.year}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
 }
 // Saves from the old endless mode kept 1975 prices. Scale the bank to the new ones so nobody is priced out.
-function modernize(s){if(s.endless&&s.eraSeen===5&&s.year>END_YEAR){s.money=Math.round(s.money*mult(s)/ERAS[5].mult);s.eraSeen=era(s)}(s.stars||[]).forEach(x=>x.born??=s.year-28);(s.rivals||[]).forEach((r,i)=>r.name=r.alias||RIVALS[i].name);return s}
+// A picture that clearly made money but fell short of a full hit, which takes a 60% profit. It counts as breaking even did.
+const MODEST=1.15;
+function modernize(s){(s.films||[]).forEach(f=>{if(f.verdict==='Broke even'&&f.gross>=f.cost*MODEST)f.verdict='Modest hit'});if(s.last?.verdict?.[0]==='Broke even'&&s.last.film?.gross>=s.last.film?.cost*MODEST){s.last.verdict=['Modest hit','#b9dc7c'];s.last.film.verdict='Modest hit'}if(s.endless&&s.eraSeen===5&&s.year>END_YEAR){s.money=Math.round(s.money*mult(s)/ERAS[5].mult);s.eraSeen=era(s)}(s.stars||[]).forEach(x=>x.born??=s.year-28);(s.rivals||[]).forEach((r,i)=>r.name=r.alias||RIVALS[i].name);return s}
 
 function newTurn(s,first){
  if(s.loans&&!s.loanYear)s.loanYear=s.year;
@@ -1292,7 +1294,7 @@ function resolve(s){
  weeks[5]+=gross-weeks.reduce((a,b)=>a+b,0);const opening=Math.round(weeks[0]*.55);
  const used=new Set();const reviews=CRITICS.map(n=>{const st=clamp(Math.round((q+R(-1.3,1.3))/2),1,5);return {by:n,stars:st,q:reviewLine(s,st,used)}});
  const roi=gross/c.total;
- const verdict=d.stream?['Streaming deal','#46e0c8']:roi>=3?['Smash hit','#46e0c8']:roi>=1.6?['Box office hit','#46e0c8']:roi>=1?['Broke even','#f2c14e']:roi>=.6?['Disappointment','#ffb27b']:['Flop','#ff7b7b'];
+ const verdict=d.stream?['Streaming deal','#46e0c8']:roi>=3?['Smash hit','#46e0c8']:roi>=1.6?['Box office hit','#46e0c8']:roi>=MODEST?['Modest hit','#b9dc7c']:roi>=1?['Broke even','#f2c14e']:roi>=.6?['Disappointment','#ffb27b']:['Flop','#ff7b7b'];
  let df=Math.round((q-5.5)*1.6+(roi>=1.6?3:roi>=1?1:roi<.6?-3:roi<.8?-2:0)+(camp&&camp.id==='premiere'&&roi>=1.6?3:0));
  // A studio nobody has heard of has less to lose, so a bad patch never becomes the end of the road.
  if(df<0)df=Math.round(df*clamp(s.fame/40,.2,1));
@@ -1328,7 +1330,7 @@ function resolve(s){
  s.last={film,why,bills,news:[...(laurels(s).pnews||[]),...(found?[found+' steals the show! A new star is born.']:[]),...(ambush&&!d.stream?[ambush+' surprised you with a same-week release.']:[])],weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,dividend,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain,goals};
  finishFilm(s,d,film,star,notes);careerUpdate(s,d,film,star);if(lmWon)s.news=`${s.studio} makes history with “${d.title}”: ${lmWon.toLowerCase()}!`;
  s.mods={};s.dyn.shock=s.dyn.honey=0;
- if(!lmWon)s.news=d.stream?`“${d.title}” is streaming in every living room.`:verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:`“${d.title}” finishes its run.`;
+ if(!lmWon)s.news=d.stream?`“${d.title}” is streaming in every living room.`:verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:verdict[0]==='Modest hit'?`“${d.title}” turns a tidy profit.`:`“${d.title}” finishes its run.`;
  const won=goals.find(g=>g.you);if(won)s.news=`${s.studio} reaches a grand ambition: ${won.name.toLowerCase()}.`;
 }
 
@@ -1346,7 +1348,7 @@ const SEATS=[
  {id:'bank',name:'The banker',want:'Backs you once you are worth 1.5 times as much as this studio.',ok:(s,i)=>worth(s)>=1.5*rivalWorth(s,i)},
  {id:'heir',name:'The founder’s family',want:'Backs you once you have 1.25 times this studio’s prestige.',ok:(s,i)=>prestige(s)>=Math.max(1,1.25*prestige(s,i))},
  {id:'show',name:'The head of publicity',want:'Backs you once you have 1.25 times this studio’s fans.',ok:(s,i)=>fans(s)>=1.25*fans(s,i)}];
-const FANS={film:{'Smash hit':4,'Box office hit':2.5,'Streaming deal':1.5,'Broke even':1},place:[3.5,2.25,1.25,.5],deal:.4,dealMax:8,up:{euro:.5,tv:1,park:1,world:2,giant:1,stream:3}};
+const FANS={film:{'Smash hit':4,'Box office hit':2.5,'Streaming deal':1.5,'Modest hit':1,'Broke even':1},place:[3.5,2.25,1.25,.5],deal:.4,dealMax:8,up:{euro:.5,tv:1,park:1,world:2,giant:1,stream:3}};
 function empire(s){
  if(s.emp){s.emp.wins??=s.emp.win?[s.emp.win]:[];return s.emp}
  // Older saves start with fans for the pictures already made.
@@ -2417,6 +2419,7 @@ function viewPremiere(s){
  <div class="card" style="margin-top:12px"><div class="muted">This season’s releases</div><div class="hbars" id="race">${L.season.slice().sort((a,b)=>!!b.you-!!a.you||a.name.localeCompare(b.name)).map(x=>raceRow(x,0,1)).join('')}</div></div>
  <div id="final" style="display:none">
   <div class="card" id="money" style="margin-top:12px"><div class="ledger"><div><span class="muted">${f.exclusive?'Payout':'Ticket sales'}</span><b>${money(f.gross)}</b></div><div><span class="muted">Cost</span><b>${money(f.cost)}</b></div><div><span class="muted">${L.profit>=0?'Profit':'Loss'}</span><b class="${L.profit>=0?'good':'bad'}">${money(Math.abs(L.profit))}</b></div></div>
+   ${L.verdict[0]==='Modest hit'?`<p class="muted" id="modest" style="margin:10px 0 0">${money(Math.max(1,Math.ceil(f.cost*1.6-f.gross)))} more would have made it a full hit, the kind that counts toward goals and sequels.</p>`:''}
    ${L.bills&&(L.bills.over||L.bills.share)?`<p class="muted" style="margin:10px 0 0">The cost includes ${[L.bills.over?money(L.bills.over)+' of reshoots and overruns':'',L.bills.share?money(L.bills.share)+' in talent shares':''].filter(Boolean).join(' and ')}.</p>`:''}
    <p class="muted" style="margin:6px 0 0">Studio income ${money(L.income)} · running costs ${money(L.upkeep)}${L.dividend?` (${money(L.dividend)} of it dividends)`:''} · fame ${L.df>=0?'+':'−'}${Math.abs(L.df)}${L.kpGain?' · know-how +'+L.kpGain:''}</p>
    ${L.news?.length?`<ul style="margin:10px 0 0;padding-left:18px">${L.news.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
@@ -2428,7 +2431,7 @@ function viewPremiere(s){
 function playPremiere(fast){
  const L=S.last,fresh=!L.seen;const tick=document.getElementById('tick');if(!tick)return;let clapped=false;
  const cheer=()=>{if(fresh&&!clapped){clapped=true;sound.fx('crowd',L.film.q)}};
- const ending=()=>{cheer();if(fresh)sound.fx({'Smash hit':'smash','Box office hit':'hit','Streaming deal':'hit','Broke even':'even'}[L.verdict[0]]||'flop');if(fresh&&L.film.won)setTimeout(()=>sound.fx('award'),2300)};
+ const ending=()=>{cheer();if(fresh)sound.fx({'Smash hit':'smash','Box office hit':'hit','Streaming deal':'hit','Modest hit':'even','Broke even':'even'}[L.verdict[0]]||'flop');if(fresh&&L.film.won)setTimeout(()=>sound.fx('award'),2300)};
  const $=x=>document.getElementById(x),wrap=app.querySelector('.premiere'),house=app.querySelector('.house'),f=L.film,six=[0,1,2,3,4,5],sums=six.map(i=>L.weeks.slice(0,i+1).reduce((a,b)=>a+b,0)),peak=Math.max(...L.weeks);
  const reaction=()=>{$('crowd').textContent='Exit poll • '+(f.q>=8?'Standing ovation':f.q>=6?'Warm applause':'A quiet house');house.classList.add(f.exclusive?'home':f.q>=8?'ovation':f.q>=6?'applause':'quiet')};
  const week=i=>{const el=$('wk'+i);el.style.height=el.dataset.h+'%';$('amount'+i).textContent=money(L.weeks[i])};
