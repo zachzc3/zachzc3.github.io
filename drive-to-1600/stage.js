@@ -100,3 +100,65 @@ const moodChip = () =>
   !g.mood || g.done || (!g.mood.picked && launchWindow() && !g.watch)
     ? ""
     : `<button class=moodChip title="National mood" onclick="moodDesk()">${moodName()} · ${g.mood.self ? "you" : "president"} at ${Math.round(g.mood.approval)}%${g.mood.change ? (g.mood.change > 0 ? " ▲" : " ▼") : ""}</button>`;
+
+// The full-screen result after November. nextChapter() in app.js opens it.
+const sideColor = (i) => (i === 2 ? "#ffcf70" : i === g.p ? "#69baff" : "#f4887d");
+// Who won, and the state that settled it: count the winner's states from safest to closest until they reach 270.
+function raceStory() {
+  const results = states.map((s) => g.final[s.code]),
+    ev = names().map((_, i) => sum(results, (r) => r.a[i] || 0)),
+    votes = names().map((_, i) => sum(results, (r) => r.v[i] || 0)),
+    leads = (r, w) => (r.v[w] - Math.max(...r.v.filter((_, i) => i !== w))) / r.n,
+    popular = g.settings[7] === 1,
+    top = leaderIndex(popular ? votes : ev),
+    winner = g.won ? 0 : popular ? top : ev[top] >= 270 ? top : -1;
+  let decider = -1;
+  if (winner >= 0 && !g.settings[7]) {
+    let total = 0;
+    for (const i of states
+      .map((_, i) => i)
+      .filter((i) => leaderIndex(results[i].a) === winner)
+      .sort((a, b) => leads(results[b], winner) - leads(results[a], winner))) {
+      total += states[i].ev;
+      if (total >= 270) {
+        decider = i;
+        break;
+      }
+    }
+  }
+  const gap = (r) => {
+    const v = r.v.slice().sort((a, b) => b - a);
+    return v[0] - v[1];
+  };
+  const closest = leaderIndex(results.map((r) => -gap(r) / r.n));
+  return { results, ev, votes, winner, decider, closest, gap };
+}
+function finalScreen(celebrate = false) {
+  const { results, ev, votes, winner, decider, closest, gap } = raceStory(),
+    who = names(),
+    all = sum(votes, (x) => x),
+    family = g.won && company(g.person, g.year),
+    fact = (label, title, text) => `<div><small>${label}</small><b>${title}</b><p>${text}</p></div>`,
+    lead = (i) => `${who[leaderIndex(results[i].v)]} by ${fmt(gap(results[i]))} ${gap(results[i]) === 1 ? "vote" : "votes"} (${gap(results[i]) / results[i].n < 0.0005 ? "under 0.1%" : pct(gap(results[i]) / results[i].n)})`,
+    notes = [
+      g.moodResult,
+      betResult(),
+      g.scenario?.year === g.year ? g.scenario.title + " · " + (g.scenario.complete ? "Challenge complete" : "Challenge missed") : "",
+      family ? `${g.name} celebrates with ${family}.` : "",
+    ].filter(Boolean);
+  const title = g.won ? "President-elect " + g.name : winner > 0 ? who[winner] + " wins the presidency" : "Nobody reached 270";
+  const more = button("Campaign autopsy", "autopsy()") + button("Presidential library", "careerLibrary()") + button("Review history", "historyBook()") + (g.role === 5 ? button("Pass the torch", "successor()") : "");
+  modal(
+    g.won ? "Elected president" : "Presidential race lost",
+    `<section class="finale ${g.won ? "won" : "lost"}">
+ ${g.won && celebrate && !calmMotion() ? `<div class=confetti aria-hidden=true>${join(Array.from({ length: 36 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${["#69baff", "#fff8e8", "#f4887d", "#ffcf70"][i % 4]};animation-delay:${((i * 13) % 20) / 10}s;animation-duration:${3 + (i % 5) * 0.5}s"></i>`))}</div>` : ""}
+ <header><div class=finaleFace>${family ? groupPortrait(g.person, currentAge(), g.look, g.year) : playerPortrait()}</div><div><small>${g.year} · ${g.won ? "Elected president" : "Presidential race lost"}</small><h1>${title}</h1><p>${g.won ? (g.mate ? `You and ${g.mate} won the White House.` : "You won the White House.") : winner > 0 ? `${g.name}’s campaign ends ${g.settings[7] ? "here" : `${fmt(270 - ev[0])} electoral votes short`}.` : `${g.name} finished with ${fmt(ev[0])} electoral votes, and the White House goes to the other party.`}</p></div></header>
+ <div class=finaleScore>${join(who.map((n, i) => `<div><strong style="color:${sideColor(i)}">${fmt(ev[i])}</strong><b>${n}</b><span>${fmt(votes[i])} votes · ${pct(votes[i] / all)}</span></div>`))}</div>
+ <div class=evTrackWrap><span class=ev270>270 to win</span><div class=evTrack>${join(ev.map((n, i) => `<span style="width:${(n / 538) * 100}%;background:${sideColor(i)}"></span>`))}</div></div>
+ <div class=finaleBody><svg viewBox="-12 -5 1000 632" role=img aria-label="Final map of the states each candidate won">${join(states.map((s, i) => `<path d="${s.path}" fill="${sideColor(leaderIndex(results[i].a))}" stroke="#0b203b" stroke-width="1.4"><title>${s.name} · ${lead(i)}</title></path>`))}${decider >= 0 ? `<path d="${states[decider].path}" fill="none" stroke="#fff8e8" stroke-width="5"/>` : ""}</svg>
+ <div class=finaleFacts>${decider >= 0 ? fact(g.won ? "The state that put you over 270" : "The state that decided it", states[decider].name, lead(decider) + (decider === closest ? ", the closest state of the night" : "")) : ""}${decider === closest ? "" : fact("Closest state", states[closest].name, lead(closest))}${winner >= 0 && !g.settings[7] && leaderIndex(votes) !== winner ? fact("Popular vote", "A split decision", `${who[leaderIndex(votes)]} won more votes nationwide`) : ""}${notes.length ? `<div class=finaleNotes>${join(notes.map((x) => `<p>${x}</p>`))}</div>` : ""}</div></div>
+ <div class="tools finaleNext">${button(g.won ? "Take office →" : "Plan a comeback →", g.won ? "inaugurate()" : "cycle()").replace("<button ", "<button class=gold ")}${more}</div>
+ ${g.won ? "" : `<div class=finaleOther>${interimChoices()}<h3>Other paths</h3><div class=tools>${button("Switch parties & run", 'g.p=1-g.p;g.partyLabel=g.p?"Republican":"Democratic";cycle()')}${button("Accept cabinet post · +2 momentum", 'g.history.push(g.year+" · Cabinet appointment");cycle(2)')}</div></div>`}
+</section>`,
+  );
+}

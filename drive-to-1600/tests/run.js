@@ -2808,6 +2808,44 @@ test("Rival rebuttals and wire stories don't repeat back to back", () => {
   assert.equal(c.eval("g.t = 3; rebuttalLine(1) === rebuttalLine(1)"), true, "Same line within one debate");
 });
 
+test("The November result screen names the right winner and deciding state, and keeps every next step", () => {
+  const finish = (shift, setup = "") => {
+    const c = loadGame();
+    c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); g.t = 18; g.firstReleases = true; g.mate = "Pat Doe"; ${setup};
+      const plain = poll; poll = (s, resolve) => { const r = plain(s, resolve); if (!resolve || g.final[s.code]) return r; r.rows.forEach((x) => { const m = Math.round(x.n * ${shift}), k = m > 0 ? Math.min(m, x.v[1]) : -Math.min(-m, x.v[0]); x.v[0] += k; x.v[1] -= k; x.y = x.v[0]; x.q = x.y / x.n; }); return tally(r.rows, s); };
+      beginNight(); g.night = 20; certify()`);
+    return c;
+  };
+  const won = finish(0.15), lost = finish(-0.15);
+  assert.equal(won.eval("g.won"), true);
+  assert.equal(lost.eval("g.won"), false);
+  for (const c of [won, lost]) {
+    const story = c.eval("var story = raceStory(); story");
+    assert.equal(story.winner, c === won ? 0 : 1);
+    assert.equal(c.eval("story.ev.reduce((a, b) => a + b)"), 538);
+    // The winner reaches 270 with the deciding state and the states safer than it, and not without it.
+    const safer = c.eval("var lead = (i) => (story.results[i].v[story.winner] - story.results[i].v[1 - story.winner]) / story.results[i].n; states.reduce((t, s, i) => t + (i !== story.decider && lead(i) > lead(story.decider) ? s.ev : 0), 0)");
+    assert.ok(safer < 270 && safer + c.eval("states[story.decider].ev") >= 270);
+    const html = c.eval("dialog.innerHTML");
+    assert.ok(html.includes(c.eval("states[story.decider].name")));
+    assert.doesNotMatch(html, /undefined|NaN|\[object/);
+    for (const next of ["autopsy()", "careerLibrary()", "historyBook()"]) assert.ok(html.includes(next), next);
+  }
+  assert.match(won.eval("dialog.innerHTML"), /President-elect[^]*Take office/);
+  assert.doesNotMatch(won.eval("dialog.innerHTML"), /cycle\(\)/);
+  const html = lost.eval("dialog.innerHTML");
+  for (const next of ["cycle()", "cycle(2)", "interimOffice(0)", "interimOffice(2)", "Switch parties"]) assert.ok(html.includes(next), next);
+  assert.doesNotMatch(html, /inaugurate|confetti/);
+  // Nobody at 270, and changed electoral vote rules, name no deciding state.
+  won.eval("g.won = false; states.forEach((s) => { const r = g.final[s.code]; r.a = [s.ev / 2, s.ev / 2]; }); nextChapter()");
+  assert.match(won.eval("dialog.innerHTML"), /Nobody reached 270/);
+  assert.equal(won.eval("raceStory().decider"), -1);
+  for (const rule of [1, 2]) assert.equal(finish(0.15, `g.settings[7] = ${rule}`).eval("raceStory().decider"), -1);
+  // A lost nomination keeps the small window.
+  lost.eval("g.t = 11; nextChapter()");
+  assert.doesNotMatch(lost.eval("dialog.innerHTML"), /finale/);
+});
+
 test("Election night calls safe states early, close ones late, and never the wrong winner", () => {
   const c = loadGame();
   const nights = (setup) => JSON.parse(c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); g.t = 18; g.firstReleases = true; ${setup}; beginNight();
