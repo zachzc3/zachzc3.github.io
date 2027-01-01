@@ -180,6 +180,7 @@ select{font:inherit;padding:9px;background:#172232;color:#fff;border:1px solid #
 .tabs{display:flex;gap:6px;margin:14px 0}.tabs button{flex:1;padding:8px 4px}.tabs button[aria-pressed=true]{background:var(--gold);color:#2c0812;font-weight:700}.tabs small{display:block;font-size:12px}
 .ups.rows .card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px}.ups.rows h3{font-size:18px!important;margin:0}.ups.rows p{grid-row:2;grid-column:1/-1;margin:0;font-size:15px}.ups.rows .go{padding:8px 12px}
 .ups+.fold{margin-top:12px}.fold:is([data-fold=later],[data-fold=built]):not([open]) summary::after{content:'Show'}@media(max-width:600px){.fold[data-fold=genre]{margin-top:12px}}
+.saves{display:grid;gap:10px;margin:16px 0 0;max-width:560px}.save{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}.save>button{grid-column:1/-1;text-align:left;overflow-wrap:anywhere}.save p{margin:0;font-size:14px}.save .row{gap:6px;flex-wrap:nowrap}.save .row button{padding:8px 10px;font-size:14px}#titlenote:empty{display:none}
 .later{margin:0;padding:0;list-style:none}.later li{padding:8px 0;border-top:1px solid var(--line)}.later li:first-child{border:0}</style>
 
 <script defer src="/projects.js" data-project="Mg"></script>
@@ -463,8 +464,29 @@ function fresh(name){
  const s={level:"Studio",prestige:15,influence:10,credits:{},retired:[],pairs:[],v:1,studio:name||'Lanternfish Pictures',year:1925,money:SAVINGS,fame:20,films:[],up:{},mods:{},flags:{},family:[],area:null,setup:{area:null,family:[],origin:null},tech:{},kp:0,schools:{},prospects:[],crew:[],origin:null,rivals:RIVALS.map((r,i)=>({name:r.name,fame:35-i*5,total:0,plan:null,last:null,tro:0,crowns:0})),lm:{},trophies:[],crowns:0,crisesDone:[],stars:[],starEra:-1,trend:null,phase:'lot',draft:null,last:null,event:null,eraSeen:0,loans:0,career:0,staff:{},news:'Your studio opens its gates. The town is watching.'};
  newTurn(s,true);s.phase='setup';return s;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function load(){try{const t=localStorage.getItem(KEY);return t?modernize(JSON.parse(t)):null}catch(e){return null}}
+// Three studios can be on the go at once. The first keeps the original key, so older saves turn up there.
+const SAVES=[1,2,3],saveKey=n=>n>1?KEY+'-'+n:KEY,LAST_KEY='movie-mogul-slot';
+let slot=1,titleNote='';try{slot=SAVES.find(n=>n===+localStorage.getItem(LAST_KEY))||1}catch(e){}
+function useSlot(n){slot=n;try{localStorage.setItem(LAST_KEY,n)}catch(e){}}
+function save(){try{localStorage.setItem(saveKey(slot),JSON.stringify(S))}catch(e){}}
+function load(n=slot){try{const t=localStorage.getItem(saveKey(n));return t?modernize(JSON.parse(t)):null}catch(e){return null}}
+function erase(n){try{localStorage.removeItem(saveKey(n))}catch(e){}}
+// Every saved studio, the last one played first.
+const savedStudios=()=>[slot,...SAVES.filter(n=>n!==slot)].map(n=>({n,s:load(n)})).filter(x=>x.s);
+// Backups are files, so one could come from anywhere. Drop anything that could act as page code, and check it's a studio.
+function readBackup(text){
+ const plain=x=>typeof x==='string'?x.replace(/[<>"`]/g,c=>({'<':'‹','>':'›','"':'”','`':'’'}[c])):Array.isArray(x)?x.map(plain):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).filter(([k])=>k!=='__proto__').map(([k,v])=>[plain(k),plain(v)])):x;
+ const f=JSON.parse(text);if(f?.game!=='movie-mogul'||!f.studio)throw Error('not a backup');
+ delete f.studio.before;const s=modernize(plain(f.studio)),num=Number.isFinite;
+ if(typeof s.studio!=='string'||![s.year,s.money,s.fame].every(num)||!Array.isArray(s.films)||!Array.isArray(s.stars)||s.rivals?.length!==RIVALS.length)throw Error('not a studio');
+ s.studio=s.studio.slice(0,28);if(s.phase==='premiere')s.before=header(s);
+ const was=S;try{S=JSON.parse(JSON.stringify(s));initializeTalent(S);if(S.phase!=='setup')viewLot(S)}finally{S=was}
+ return s;
+}
+function backUp(s){
+ const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify({game:'movie-mogul',v:1,studio:s})],{type:'application/json'}));
+ a.href=u;a.download=`movie-mogul-${s.studio.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'studio'}-${s.year}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+}
 // Saves from the old endless mode kept 1975 prices. Scale the bank to the new ones so nobody is priced out.
 function modernize(s){if(s.endless&&s.eraSeen===5&&s.year>END_YEAR){s.money=Math.round(s.money*mult(s)/ERAS[5].mult);s.eraSeen=era(s)}(s.stars||[]).forEach(x=>x.born??=s.year-28);(s.rivals||[]).forEach((r,i)=>r.name=RIVALS[i].name);return s}
 
@@ -1936,16 +1958,18 @@ function header(s){const {pos,all}=rankOf(s),r=all.some(x=>x.pts)?`#${pos} of 4`
 
 const levelHints={Matinee:'More forgiving ticket sales.',Studio:'A fair fight. Even a careful studio has a few flops.',Mogul:'Tougher rivals and bigger risks.'};
 function viewTitle(){
- const saved=load();
+ const all=savedStudios(),saved=all.length;
  return `<div class="wrap"><div class="hero"><div>
  <h1>Movie Mogul</h1><p style="color:var(--gold);letter-spacing:.24em">DIRECTOR’S CUT</p>
  <p style="font-size:19px;max-width:31em"><b>Hollywood, 1925.</b><br>Your family has a little money and big ambitions. Can you build the greatest movie studio of all time?</p>
- ${saved?`<p><button class="go" id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p><p class="muted">Or start a new studio:</p>`:''}
+ ${saved?`<section class="saves" aria-label="Your studios">${all.map(({n,s},i)=>`<div class="save"><button class="${i?'':'go'}" ${i?'':'id="cont"'} data-slot="${n}">${s.phase==='end'?'Look back at':'Continue'} ${esc(s.studio)} (${s.year})</button><p class="muted">${esc(s.level||'Studio')} · ${s.films.length} picture${s.films.length===1?'':'s'} · ${s.phase==='end'?'finished':money(s.money)+' in the bank'}</p><div class="row"><button data-backup="${n}" aria-label="Back up ${esc(s.studio)}">Back up</button><button data-erase="${n}" aria-label="Delete ${esc(s.studio)}">Delete</button></div></div>`).join('')}</section>`:''}
+ <p class="good" id="titlenote" role="status">${esc(titleNote)}</p>
+ ${saved?`<p class="muted">${saved<SAVES.length?`Or start a new studio. You have room for ${SAVES.length-saved} more.`:'Or start a new studio in place of one of these.'} Studios are saved in this browser only, so back up any you’d hate to lose.</p>`:''}
  <label for="sname">Studio name</label>
  <input type="text" id="sname" maxlength="28" value="Lanternfish Pictures" style="display:block;width:100%;max-width:320px;margin-top:6px">
  <p><label>Difficulty <select id="level" aria-describedby="levelHint"><option>Matinee</option><option selected>Studio</option><option>Mogul</option></select></label></p>
  <p class="muted" id="levelHint" aria-live="polite">${levelHints.Studio}</p>
- <div class="row"><button class="${saved?'':'go'}" id="start">Open the Gates</button><button id="tutorial">Play Tutorial</button><button data-sound="title" aria-label="Sound" aria-pressed="${sound.on}">${soundIcon(sound.on)} Sound ${sound.on?'on':'off'}</button></div>
+ <div class="row"><button class="${saved?'':'go'}" id="start">Open the Gates</button><button id="tutorial">Play Tutorial</button><button data-sound="title" aria-label="Sound" aria-pressed="${sound.on}">${soundIcon(sound.on)} Sound ${sound.on?'on':'off'}</button><button id="restore">Load a backup</button><input type="file" id="backupfile" accept=".json,application/json" hidden></div>
  <details style="margin-top:20px"><summary class="gold" style="cursor:pointer">How to play</summary>
  <p class="muted" style="margin:6px 0 0">Pick a genre and read the trend. Split the budget: star-driven genres want stars, effects-driven ones want effects. Marketing fills seats on opening weekend. Dodge rival releases, answer the oddballs who knock on your door, and spend your profits to grow the lot.</p>
  </details>
@@ -2096,7 +2120,7 @@ function viewLot(s){
 ${goalsHTML(s)}
 ${s.films.length?`<div class="card" style="margin-top:16px">${s.area?`<p class="muted" style="margin-top:0">Home: ${AREAS.find(x=>x.id===s.area).name}${s.family&&s.family.length?' · Family: '+s.family.map(id=>FAMILY.find(x=>x.id===id).name).join(', '):''}</p>`:''}<h3 class="sec" style="margin-top:0">The race for the crown</h3>${legacyHTML(r.all)}
  <p class="muted">${s.forever?'The final standings are in. From here on you play for fun.':`The ${s.endless?'second ':''}crown goes to the leader after your ${lastYear(s)} release, ${(n=>n>1?n+' pictures from now':'your next picture')(Math.max(1,Math.floor((lastYear(s)-s.year)/3)+1))}.`}</p>${pushback(s)>0?`<p class="bad" style="margin-bottom:0">You’re well ahead, so ${esc(s.rivals[topRival(s)].name)} is mounting a challenge: about ${Math.max(1,Math.round(PUSH.gross*pushback(s)*100))}% more box office and stronger contenders for every award.</p>`:''}<details class="guide" data-fold="points" style="margin:0" ${openFolds.has('points')?'open':''}><summary>How points work</summary><p class="muted" style="margin:0">3 per landmark, 2 per trophy, 3 per box office crown, and up to 6 for career box office.${s.year>=1950?` Grand ambitions are worth ${GOAL_PTS} each, a takeover ${BOARD.points}, and the grandest buildings add more.`:''}</p></details></div>`:''}
- ${s.films.length?drawer('archive','Studio archive',s.films.length+' in the library',catalog(s)):''}${drawer('landmarks','Landmark pictures',LANDMARKS.filter(l=>lmOwner(s,l)==='you').length+' yours',`<p class="muted" style="margin-top:0">Legendary projects of ${ERAS[era(s)].name.replace('The ','the ')}. The first studio to make one claims it for good.</p>${lmHTML(s)}`)}${s.trophies?.length?drawer('shelf','Trophy shelf',s.trophies.length+' won',shelfHTML(s)):''}${s.films.length?drawer('films','Filmography',s.films.length+' made',galleryHTML(s)):''}<p class="muted" style="margin:16px 2px 0"><label>Playback speed <select id="pace">${['Normal','Fast','Instant'].map((v,i)=>`<option value="${i}" ${s.speed===i?'selected':''}>${v}</option>`).join('')}</select></label> &nbsp; <label style="white-space:nowrap">Sound <select id="soundmode">${[['off','Off'],['fx','Effects only'],['all','Effects and music']].map(([v,n])=>`<option value="${v}" ${(!sound.on?'off':sound.music?'all':'fx')===v?'selected':''}>${n}</option>`).join('')}</select></label></p></div>`;
+ ${s.films.length?drawer('archive','Studio archive',s.films.length+' in the library',catalog(s)):''}${drawer('landmarks','Landmark pictures',LANDMARKS.filter(l=>lmOwner(s,l)==='you').length+' yours',`<p class="muted" style="margin-top:0">Legendary projects of ${ERAS[era(s)].name.replace('The ','the ')}. The first studio to make one claims it for good.</p>${lmHTML(s)}`)}${s.trophies?.length?drawer('shelf','Trophy shelf',s.trophies.length+' won',shelfHTML(s)):''}${s.films.length?drawer('films','Filmography',s.films.length+' made',galleryHTML(s)):''}<p class="muted" style="margin:16px 2px 0"><label>Playback speed <select id="pace">${['Normal','Fast','Instant'].map((v,i)=>`<option value="${i}" ${s.speed===i?'selected':''}>${v}</option>`).join('')}</select></label> &nbsp; <label style="white-space:nowrap">Sound <select id="soundmode">${[['off','Off'],['fx','Effects only'],['all','Effects and music']].map(([v,n])=>`<option value="${v}" ${(!sound.on?'off':sound.music?'all':'fx')===v?'selected':''}>${n}</option>`).join('')}</select></label></p><div class="row" style="margin-top:12px"><button id="switch">Switch studio</button><button data-backup="${slot}">Back up this studio</button></div></div>`;
 }
 
 // Optional choices on the Greenlight screen fold down to one line each. This remembers which are open between renders.
@@ -2670,6 +2694,18 @@ function confirmBox(msg,yes,ok='Yes',no='Cancel',safe=false){
  const back=document.activeElement,cy=document.getElementById('cy'),cn=document.getElementById('cn');
  cy.onclick=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true});yes()};cn.onclick=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true})};(safe?cn:cy).focus();
 }
+// Find a home for a new or loaded studio. When all three are taken, ask which one makes way.
+function withSlot(name,go){
+ const all=savedStudios(),free=SAVES.find(n=>!all.some(x=>x.n===n));if(free){go(free);return}
+ const back=document.activeElement,done=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true})};
+ ovl.innerHTML=`<div class="ovl"><div class="card" role="dialog" aria-modal="true" aria-labelledby="cmsg"><p id="cmsg">All three studios are taken. Which one should make way for ${esc(name)}? It will be deleted for good.</p><div class="saves">${all.sort((a,b)=>(b.s.phase==='end')-(a.s.phase==='end')).map(({n,s})=>`<button data-replace="${n}">${esc(s.studio)} (${s.year}${s.phase==='end'?', finished':''})</button>`).join('')}</div><div class="row" style="margin-top:12px"><button class="go" id="cn">Keep them all</button></div></div></div>`;
+ ovl.querySelectorAll('[data-replace]').forEach(b=>b.onclick=()=>{done();go(+b.dataset.replace)});const cn=document.getElementById('cn');cn.onclick=done;cn.focus();
+}
+function toTitle(note=''){S=null;titleNote=note;openFolds.clear();render();titleNote='';window.scrollTo?.(0,0);(document.getElementById('cont')||document.getElementById('sname'))?.focus({preventScroll:true})}
+async function restore(file){
+ let s;try{if(file.size>5e6)throw Error('too big');s=readBackup(await file.text())}catch(e){toTitle('That file isn’t a Movie Mogul backup, or it’s damaged. Nothing was changed.');return}
+ withSlot(s.studio,n=>{let ok=true;try{localStorage.setItem(saveKey(n),JSON.stringify(s))}catch(e){ok=false}if(ok)useSlot(n);toTitle(ok?`${s.studio} is back. Press Continue to pick up where it left off.`:'This browser wouldn’t save the studio. Check that it isn’t in private mode.')});
+}
 // What a between-pictures button would cost, or 0 if it isn't a purchase.
 function spendOf(s,b){
  const x=b.dataset;
@@ -2707,6 +2743,7 @@ let spendAnyway=false;
 
 app.addEventListener('change',e=>{
  if(e.target.id==='level')document.getElementById('levelHint').textContent=levelHints[e.target.value];
+ if(e.target.id==='backupfile'){const f=e.target.files[0];e.target.value='';if(f)restore(f);return}
  if(e.target.id==='soundmode'){const v=e.target.value;sound.set(v!=='off',v==='off'?sound.music:v==='all')}
  if(e.target.id==='pace'){S.speed=+e.target.value;save()}
  if(e.target.id==='partner'){S.draft.partner=e.target.value;render()}
@@ -2718,8 +2755,12 @@ app.addEventListener('click',e=>{
  if(b.dataset.next!=null){openFolds.delete(b.dataset.from);if(b.dataset.next)openFolds.add(b.dataset.next);render();showStep(b.dataset.next||b.dataset.from)?.focus({preventScroll:true});return}
  if(b.dataset.sound){sound.set(!sound.on);return}
  if(b.dataset.poster!=null){showPoster(+b.dataset.poster,{seal:s.phase!=='premiere'||+b.dataset.poster<s.films.length-1||!!s.last.seen});return}
- if(b.id==='start'||b.id==='tutorial'){const n=(document.getElementById('sname').value||'').trim()||'Lanternfish Pictures';const go=()=>{S=fresh(n);S.level=document.querySelector('#level').value;S.tut=b.id==='tutorial'?1:0;render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
- if(b.id==='cont'){S=load();render();return}
+ if(b.id==='start'||b.id==='tutorial'){const n=(document.getElementById('sname').value||'').trim()||'Lanternfish Pictures';const level=document.querySelector('#level').value;withSlot(n,k=>{useSlot(k);openFolds.clear();S=fresh(n);S.level=level;S.tut=b.id==='tutorial'?1:0;render()});return}
+ if(b.dataset.slot){useSlot(+b.dataset.slot);openFolds.clear();S=load();try{render()}catch(e){toTitle('That studio wouldn’t open. Nothing was changed.')}return}
+ if(b.dataset.backup){const x=s||load(+b.dataset.backup);if(x){backUp(x);b.textContent='Backed up'}return}
+ if(b.dataset.erase){const k=+b.dataset.erase,x=load(k);if(x)confirmBox(`Delete ${esc(x.studio)} for good? You can back it up first if you might want it later.`,()=>{erase(k);toTitle(`${x.studio} has closed its gates.`)},'Delete','Keep it',true);return}
+ if(b.id==='restore'){document.getElementById('backupfile').click();return}
+ if(b.id==='switch'||b.id==='again'){save();toTitle();return}
  if(!s)return;
  if(b.id==='tutdone'){endTutorial(s);b.closest('.coach').parentElement.remove();app.querySelectorAll('.coach').forEach(x=>x.remove());save();return}
  const rolling=b.id==='roll'&&s.phase==='make',warn=spendAnyway?'':rolling?rollWarning(s):cashWarning(s,spendOf(s,b));
@@ -2818,7 +2859,6 @@ app.addEventListener('click',e=>{
  if(b.id==='next'){s.last.seen=true;afterPremiere();render();return}
  if(b.dataset.o!=null&&s.phase==='event'){const c=currentEvent(s);const o=c.opts[+b.dataset.o];s.event.result=o.go(s);render();return}
  if(b.id==='evdone'){s.event=null;s.phase='lot';if(allMine(s)&&!claimed(s,'power')&&!s.forever){claim(s,'you','power');s.phase='crown'}render();return}
- if(b.id==='again'){S=null;try{localStorage.removeItem(KEY)}catch(e){}render();return}
 });
 app.addEventListener('input',e=>{
  if(!S||S.phase!=='make')return;const d=S.draft,t=e.target;
