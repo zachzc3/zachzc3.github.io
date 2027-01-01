@@ -196,7 +196,7 @@ body:has(#ev:not([hidden])) #toast{display:none}
 .stp b{font-size:14px;line-height:1.2;font-weight:600;overflow-wrap:anywhere}.stp small{color:var(--mut);font-size:13px;line-height:1.2}.stp.new small{color:#1d1b22;background:#ffd166;border-radius:9px;padding:2px 8px;font-weight:700}
 /* achievements */
 #achp{position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));z-index:10;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,420px);background:#ffd166;color:#1d1b22;border-radius:16px;padding:10px 18px 10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4);pointer-events:none;animation:achin .3s ease-out}
-body:has(#sh:not([hidden])) #achp{top:auto;bottom:max(14px,env(safe-area-inset-bottom))}#achp[hidden]{display:none}#achp svg{flex:none;width:30px;height:30px}#achp small{display:block;font-size:13px}#achp b{font-size:17px;line-height:1.2}
+#achp[hidden]{display:none}#achp.onb{gap:8px;padding:6px 14px 6px 10px;border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,.3)}#achp.onb svg{width:24px;height:24px}#achp.onb small{font-size:12px;line-height:1.2}#achp.onb span{min-width:0}#achp.onb b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#achp svg{flex:none;width:30px;height:30px}#achp small{display:block;font-size:13px}#achp b{font-size:17px;line-height:1.2}
 @keyframes achin{from{opacity:0;transform:translate(-50%,-20px)}}
 @media(prefers-reduced-motion:reduce){#achp{animation:none}}
 .ach{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:10px 14px;margin:6px 0}
@@ -479,8 +479,8 @@ html.quiet *:after {
 #spot i{margin-left:auto;border-radius:50%;background:#112841dd;padding:6px 10px;font-style:normal}
 #who .av svg{width:62px;height:62px}
 .st{position:relative}
-.statChange{position:absolute;right:0;top:0;background:var(--panel);padding:0 4px;border-radius:5px;animation:lift 1.65s forwards;pointer-events:none}
-@keyframes lift{65%{opacity:1;transform:translateY(-7px)}100%{opacity:0;transform:translateY(-14px)}}
+.statChange{position:absolute;right:0;bottom:-5px;font-size:12px;line-height:15px;background:var(--panel);padding:0 0 0 5px;animation:lift 1.65s forwards;pointer-events:none}
+@keyframes lift{75%{opacity:1}100%{opacity:0}}
 @media(max-width:520px){
 header h1{white-space:nowrap;font-size:17px;display:flex;align-items:center}
 header{gap:4px;flex-wrap:wrap}
@@ -532,6 +532,7 @@ header .hb{padding:6px;font-size:12px}
 #llSearch{width:100%;box-sizing:border-box;margin-bottom:10px}
 .moreB{position:relative}.moreB[hidden]{display:none}.moreB em:after{content:"▾";margin-left:8px}.moreB[aria-expanded=true] em:after{content:"▴"}
 .moreB.nd:after{content:"";position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#ffb400}
+#llQuick h4{margin:12px 0 5px}.actG{display:grid;grid-template-columns:1fr 1fr;gap:6px}.actG>.row{margin:0;height:100%;padding:10px 12px;flex-wrap:wrap;gap:2px 8px;align-content:center}.actG>.row:last-child:nth-child(odd){grid-column:1/-1}
 .llAction:not([hidden]){display:flex;gap:5px;align-items:center}
 .llAction>.row{flex:1;min-width:0}.llAction>.fc{font-size:20px}
 /* Multiverse Departure Lounge Home Screen */
@@ -11973,11 +11974,13 @@ function achPop(names,note){
 function achStep(){
   const el=$("achp"),q=achPop.q||[];clearTimeout(achPop.t);el.hidden=true;achPop.now=null;achPop.on=q.length?1:0;
   if(!q.length)return;
-  if(!$("toast").hidden||!$("ev").hidden){achPop.t=setTimeout(achStep,400);return;}
+  const L=S.cur,dead=L&&!L.alive&&!$("sh").hidden;if(dead){achPop.q=[];achPop.on=0;return;}// the last page lists them
+  if(!$("toast").hidden||!$("ev").hidden||!$("sh").hidden||!$("mg").hidden){achPop.t=setTimeout(achStep,400);return;}
   const x=achPop.now=q.shift(),n=x.names.length;
   jing("win");
   el.innerHTML=ico("medal")+'<span><small>'+esc(n>1&&x.note==="Achievement earned"?n+" achievements earned":x.note)+'</small><b>'+esc(n>2?x.names.slice(0,2).join(", ")+" and "+(n-2)+" more":x.names.join(" and "))+'</b></span>';
-  el.hidden=false;achPop.t=setTimeout(achStep,3400);
+  const at=$("app").hidden?null:$("banner").getBoundingClientRect();el.classList.toggle("onb",!!at);el.style.top=at?Math.max(8,at.top+6)+"px":"";el.style.left=at?at.left+at.width/2+"px":"";el.style.maxWidth=at?at.width-12+"px":"";
+  el.hidden=false;let n_=0;const tick=()=>{if(++n_>=17)return achStep();if(!$("sh").hidden||!$("ev").hidden){if(n_<8)achPop.q.unshift(x);return achStep();}achPop.t=setTimeout(tick,200);};achPop.t=setTimeout(tick,200);// opening something puts it away, and it comes back if you can't have read it
 }
 function openAch(){
   const m=mem(),done=S.ach||{};
@@ -12311,7 +12314,14 @@ function menuNow(L){// everything you could do now that wasn't always there: [pa
   if(heirRow(L,{}))put("people","","heir");if(secRow(L,{}))put("people","","sec");
   if(starRow(L,{}))put("work","","star");if(canOffice(L))put("work","","post");return o;
 }
-function fresh(L){const l=menuNow(L);if(!L.saw){L.saw={};l.forEach(x=>L.saw[x[3]]=1);}return l.filter(x=>!L.saw[x[3]]);}
+// Two at most, or nothing stands out. The latest go first, then the ones worth knowing about, and whatever's left is just there on the menu.
+const NEWTOP=["ill","love","drive","home0","star","trip","days","sport","hob","friend","post","inv","pet","make","party","tsneak","yo"];
+function fresh(L){
+  const l=menuNow(L);if(!L.saw){L.saw={};l.forEach(x=>L.saw[x[3]]=1);}
+  const f=l.filter(x=>!L.saw[x[3]]);if(f.length<=2){L.nwk=f.map(x=>x[3]);return f;}
+  const was=L.nwk||[],rank=x=>(was.includes(x[3])?100:0)+(NEWTOP.indexOf(x[2])+1||50);f.sort((a,b)=>rank(a)-rank(b));
+  f.slice(2).forEach(x=>L.saw[x[3]]=1);L.nwk=f.slice(0,2).map(x=>x[3]);return f.slice(0,2);
+}
 function navDots(L){const f=fresh(L);Object.keys(NAVB).forEach(p=>{const on=f.some(x=>x[0]===p),b=$(NAVB[p]);b.classList.toggle("nd",on);b.title=on?"There's something new in here":"";});}
 function showNew(L,page,tab){// put New on whatever's new on the part of the page that's showing, and remember that it's been shown
   const l=fresh(L).filter(x=>x[0]===page&&x[1]===tab);l.forEach(x=>{const b=$("shB").querySelector('[data-a="'+x[2]+'"] b');if(!b)return;L.saw[x[3]]=1;b.insertAdjacentHTML("beforeend",' <i class="nw">New</i>');});
@@ -17760,6 +17770,7 @@ function styleLL(L){
 }
 // The eight things most worth doing at your age. Everything else is under More.
 let ACTPICK={};
+const ACTGRP=[["Look after yourself",/^(ill|gym|read|doc|spa)$/],["People",/^(friend|love|pet|tsneak|legacy|campus|yo|crew)$/],["Out and about",/^(days|trip|drive|sport|move)$/],["For fun",/./]];
 function actPicks(L,keys){
  const id=L.id+":"+L.age,a=L.age,pins=S.llPins,counts=S.llCounts;
  if(ACTPICK.id!==id){
@@ -17789,8 +17800,9 @@ function activitiesLL(L){
    el.removeAttribute("data-a");el.dataset.q=k;if(n){seen.add(k);L.saw[n[3]]=1;found=1}
    if(seen.has(k)&&!el.querySelector(".nw"))el.querySelector("b").insertAdjacentHTML("beforeend",' <i class="nw">New</i>');
    if(pins.includes(k))el.querySelector("b").prepend("★ ");
-   el.onclick=()=>b.click();box.append(el);
+   el.onclick=()=>b.click();el.dataset.g=ACTGRP.findIndex(g=>g[1].test(k));box.append(el);
   }
+  ACTGRP.forEach(([name],i)=>{const l=[...box.querySelectorAll('[data-g="'+i+'"]')];if(!l.length)return;const h=document.createElement("h4"),g=document.createElement("div");h.textContent=name;g.className="actG";g.append(...l);box.append(h,g);});
   more.querySelector("em").textContent=new Set(keys.filter(k=>!picks.includes(k))).size;
   if(found){save();navDots(L)}
   more.classList.toggle("nd",fresh(L).some(x=>x[0]==="acts"));
