@@ -281,6 +281,8 @@ aside{display:flex;flex-direction:column;gap:12px}
 .boardtools select{margin-right:auto;font-size:15px}
 .boardtools button:disabled{opacity:.55}
 .mapscroll{max-height:72vh;overflow:auto}
+svg#map{min-width:var(--fit)}
+@media(max-width:900px){svg#map{min-width:var(--wide)}}
 #map .lbl{font-size:11px;stroke-width:3.6px}
 #map .q{fill:#d7ecdf;opacity:1;font-size:16px}
 #map .hint{stroke:#ffe06b;stroke-width:4;stroke-dasharray:5 2}
@@ -1334,10 +1336,32 @@ const multi=()=>S.humans.length>1;
 const youTag=p=>p.ai?"":multi()?" (player)":" (you)";
 
 // The page redraws whole, so keep the map and the phone sheet scrolled where the player left them.
+// Board x under the middle of the map window, and the scroll position that puts a board x there.
+const MAP_M=30;
+function mapScale(mw){const svg=mw.querySelector("#map");return{k:svg.getBoundingClientRect().width/svg.viewBox.baseVal.width,west:+svg.dataset.west}}
+function mapMid(mw){const{k,west}=mapScale(mw);return(mw.scrollLeft+mw.clientWidth/2)/k-MAP_M+west}
+function mapCenterOn(mw,x){const{k,west}=mapScale(mw);mw.scrollLeft=(x-west+MAP_M)*k-mw.clientWidth/2}
+// Where to open the map: the stretch of it that holds the most of this tycoon's company, or the middle of the cities before they own anything.
+function homeX(p,span){
+ const own=[];
+ for(const c of S.cells)if(c.claim===p.id||c.track===p.id)own.push({x:center(c.i)[0],n:c.claim===p.id?2:1});
+ for(const{ct}of ownerWorks(p.id))own.push({x:center(ct.i)[0],n:3});
+ const mean=a=>a.reduce((s,o)=>s+o.x*o.n,0)/a.reduce((s,o)=>s+o.n,0);
+ if(!own.length)return mean(S.cities.map(ct=>({x:center(ct.i)[0],n:ct.size})));
+ let best=null,most=0;
+ for(const o of own){const near=own.filter(q=>Math.abs(q.x-o.x)<=span/2),n=near.reduce((s,q)=>s+q.n,0);if(n>most){most=n;best=near}}
+ return mean(best)}
 function render(){
- const top=s=>app.querySelector(s),mw=top(".mapscroll"),as=top("aside");const mt=mw?.scrollTop||0;const ml=mw?mw.scrollLeft:0,at=as&&as.dataset.sheet===(ui.sheet||"")?as.scrollTop:0;
+ const top=s=>app.querySelector(s),mw=top(".mapscroll"),as=top("aside");const was=mw?{...mapScale(mw),x:mapMid(mw)}:null,strip=top(".years")?.scrollLeft||0;const mt=mw?.scrollTop||0;const ml=mw?mw.scrollLeft:0,at=as&&as.dataset.sheet===(ui.sheet||"")?as.scrollTop:0;
  draw();
- const mw2=top(".mapscroll"),as2=top("aside");if(mw2){mw2.scrollLeft=ml;mw2.scrollTop=mt};if(as2)as2.scrollTop=at;
+ const mw2=top(".mapscroll"),as2=top("aside");if(mw2){
+  const now=mapScale(mw2),who=S.seed+":"+S.cur;
+  if(!was||ui.framed!==who){ui.framed=who;mapCenterOn(mw2,homeX(P(),mw2.clientWidth/now.k))}
+  else if(was.west!==now.west||Math.abs(was.k-now.k)>.001)mapCenterOn(mw2,was.x); // the board grew: stay over the same place
+  else mw2.scrollLeft=ml;
+  mw2.scrollTop=mt};if(as2)as2.scrollTop=at;
+ const ys=top(".years"),yr=ys?.querySelector(".now");
+ if(yr){const key=S.seed+":"+S.year;if(mw&&ui.yearSeen===key)ys.scrollLeft=strip;else{ui.yearSeen=key;ys.scrollLeft+=yr.getBoundingClientRect().left+yr.offsetWidth/2-ys.getBoundingClientRect().left-ys.clientWidth/2}}
  const hint=!ui.modal&&mw2&&ui.tut!=null?mw2.querySelector(".hint"):null;
  if(hint&&ui.hinted!==hint.dataset.i){
   ui.hinted=hint.dataset.i;
@@ -1409,7 +1433,7 @@ function mapSVG(){
  if(step===2&&buffalo)hint=S.cells[buffalo.i];
  if(step===3)hint=S.cells[tutLink().next];
  const me=P(),M=30,C0=openCol(),XO=(COLS-18)*W,w=(COLS-C0)*W+W/2+4,h=ROWS*1.5*R+R/2+4,TW=w+2*M,TH=h+2*M+14;
- let s=`<svg id="map" style="width:${ui.zoom||100}%;min-width:${6.8*(ui.zoom||100)}px" viewBox="0 0 ${TW.toFixed(0)} ${TH.toFixed(0)}" role="img" aria-label="Game board of the Northeast and Midwest">${BOARD_DEFS}`;
+ let s=`<svg id="map" style="width:${ui.zoom||100}%;--fit:${6.8*(ui.zoom||100)}px;--wide:${(6.8*(ui.zoom||100)*TW/(18.5*W+4+2*M)).toFixed(0)}px" data-west="${(C0*W).toFixed(1)}" viewBox="0 0 ${TW.toFixed(0)} ${TH.toFixed(0)}" role="img" aria-label="Game board of the Northeast and Midwest">${BOARD_DEFS}`;
  s+=`<rect x="2" y="2" width="${TW-4}" height="${TH-4}" rx="12" fill="#1d3a30" stroke="url(#b-frame)" stroke-width="4"/><rect x="${M-12}" y="${M-12}" width="${w+24}" height="${h+24}" fill="#d9c89c" stroke="#a77e22" stroke-width="1.5"/><rect x="${M-8}" y="${M-8}" width="${w+16}" height="${h+16}" fill="none" stroke="#a77e22" stroke-width=".6"/>`;
  for(const[cx,cy]of[[12,12],[TW-12,12],[12,TH-12],[TW-12,TH-12]])s+=`<circle cx="${cx}" cy="${cy}" r="6" fill="url(#b-frame)" stroke="#5a4210"/>`;
  // year track printed on the frame
@@ -1591,11 +1615,12 @@ function act(a,d){const me=S?P():null;
  switch(a){
   case"zoom":{
    const box=app.querySelector(".mapscroll"),old=ui.zoom||100;
-   const x=box.scrollLeft+box.clientWidth/2,y=box.scrollTop+box.clientHeight/2;
+   const y=box.scrollTop+box.clientHeight/2;
    ui.zoom=+d.step?clamp(old+Number(d.step),100,225):100;
    render();
    const next=app.querySelector(".mapscroll");
-   next.scrollTo(x*ui.zoom/old-next.clientWidth/2,y*ui.zoom/old-next.clientHeight/2);return}
+   // render() keeps the same place in the middle sideways
+   next.scrollTop=(y*ui.zoom/old-next.clientHeight/2);return}
   case"start":ui.layer=0;ui.zoom=100;ui.sheet=null;ui.tab="moves";S=newGame(ui.picks,ui.seed);rand=rng(ui.seed+1);S.end=ui.len==="short"?1884:END;S.truces=[];S.pacts=[];S.players.forEach(p=>p.goal=dealGoal(p));applyDiff(ui.diff);ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}return;
   case"reseed":ui.seed=Math.floor(Math.random()*1e6);return render();
   case"resume":S=load();rand=Math.random;ui.screen="game";ui.modal=null;return render();
