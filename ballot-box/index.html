@@ -195,6 +195,12 @@ dialog .forks{margin-top:14px}
 .fold summary{cursor:pointer;font-weight:800;min-height:48px;display:flex;align-items:center;justify-content:space-between;list-style:none}
 .fold summary::-webkit-details-marker{display:none}.fold summary::after,.part::after{content:"+";font-size:22px}.fold[open]>summary::after,.part[aria-expanded=true]::after{content:"−"}
 #assets .part{width:100%;min-height:48px;display:flex;justify-content:space-between;align-items:center;text-align:left;font:inherit;border-bottom:2px solid var(--line)}#assets h3{margin:8px 0}#moreCourses{width:100%;margin-top:8px}
+#editTab{position:fixed;left:0;top:38px;z-index:20;min-height:40px;padding:6px 10px;background:#ffd452;color:#14183a;border:2px solid #14183a;border-left:0;border-radius:0 10px 10px 0;font-size:13px;font-weight:800}
+@media(max-width:375px){#editTab{writing-mode:vertical-rl;top:12px;min-width:32px;min-height:72px;padding:8px 5px}}
+#editor{position:fixed;left:0;top:0;bottom:0;z-index:21;width:min(270px,82vw);overflow:auto;padding:14px;background:#fff;color:#14183a;border-right:3px solid #14183a;display:flex;flex-direction:column;gap:10px}
+#editor[hidden]{display:none}#editor .head{margin:0}#editor p{font-size:14px}
+#editor [data-edit]{min-height:48px;padding:8px 12px;border:2px solid #14183a;border-radius:10px;background:#e8edff;font-weight:800;text-align:left}
+#editor [data-edit=restart]{background:#d92b2b;color:#fff;margin-top:auto}#editor [data-edit]:disabled{opacity:.45;cursor:default}#editClose{min-width:44px;min-height:44px;font-size:20px}
 #race.simple{right:0;bottom:auto;padding:8px 14px 10px;font-size:15px}
 #race.simple #returns,#race.simple #projection,#race.simple #dispatch{display:none!important}#race.simple .bar{height:8px}
 #race.simple:not([hidden])~#box{left:50%;width:min(44%,25vh);height:auto;bottom:4%}#race.simple~#box svg{height:auto}
@@ -404,6 +410,14 @@ body.dark{background:#111a32}
     <div id="news" hidden></div>
   </div>
 </main>
+<button id="editTab" aria-expanded="false" aria-controls="editor">Editor</button>
+<aside id="editor" aria-label="Editor mode" hidden>
+ <div class="head"><h2>Editor mode</h2><button id="editClose" aria-label="Close editor">✕</button></div>
+ <p>Changes your real game. Undo takes back the last one.</p>
+ <button data-edit="t2">+2 minutes</button><button data-edit="t10">+10 minutes</button>
+ <button data-edit="votes">Votes for next election</button><button data-edit="win">Win next election</button>
+ <button data-edit="undo">Undo last change</button><button data-edit="restart">Restart from the beginning</button>
+</aside>
 <dialog id="dlg"></dialog>
 
 <script>
@@ -2070,6 +2084,47 @@ function strategy(page=0){
 }
 $('launchpad').onclick=e=>{const b=e.target.closest('button');if(b)S.legacy['saw_room'+b.dataset.room]=1;if(b)strategy(+b.dataset.room)};
 
+/* Editor mode: shortcuts for trying things out. They act on the real save, so the last state is kept for Undo. */
+const UNDO='ballot-box-undo';
+const redraw=()=>{sceneKey=runKey=worldKey=recKey='';save();paint()};
+const keep=()=>{try{localStorage.setItem(UNDO,JSON.stringify(S))}catch{}};
+function skipTime(sec){ // plays the game forward quietly, without an election
+ const before=S.votes,hook=on;on=()=>{};
+ for(const k of ['rushEnd','rushReady'])if(val(k))S.legacy[k]=Math.max(0,val(k)-sec*1000);
+ try{for(let i=0;i<sec*10;i++)tick(.1)}finally{on=hook}
+ toast('+'+sec/60+' minutes · '+fmt(Math.max(0,S.votes-before))+' votes');
+}
+function edit(what){
+ if(what==='undo'){
+  let o=null;try{o=JSON.parse(localStorage.getItem(UNDO))}catch{}
+  if(!o||!restore(o))return;
+  localStorage.removeItem(UNDO);redraw();return toast('Undone.');
+ }
+ const o=rungs()[S.rung];
+ if((what==='votes'||what==='win')&&(!o||o.fork)){go(o?'run':'world');return toast(o?'Choose a route first.':'You hold every office. Pick a new world.')}
+ if(what!=='restart'&&what!=='win'&&S.race)return;
+ keep();
+ if(what==='t2')skipTime(120);
+ if(what==='t10')skipTime(600);
+ if(what==='votes'){S.votes=Math.max(S.votes,officeCost(S.rung));toast('You can now run for '+o.name+'.')}
+ if(what==='win'){
+  if(!S.race){S.votes=Math.max(S.votes,officeCost(S.rung));file()}
+  if(S.race){S.race.you=Math.max(S.race.you,S.race.them*1.05);endRace(true)}
+ }
+ if(what==='restart'){const {sound}=S,dark=val('dark');S=fresh();S.sound=sound;if(dark)S.legacy.dark=dark;calc();tab='camp';body.scrollTop=0;editor(false);toast('New game. Open Editor to undo.')}
+ redraw();
+}
+function editor(show){$('editor').hidden=!show;$('editTab').hidden=show;$('editTab').setAttribute('aria-expanded',show);if(show)paintEditor()}
+function paintEditor(){
+ if($('editor').hidden)return;
+ let can=false;try{can=!!localStorage.getItem(UNDO)}catch{}
+ for(const b of document.querySelectorAll('[data-edit]')){const k=b.dataset.edit;b.disabled=k==='undo'?!can:k!=='restart'&&(!!S.pending||k!=='win'&&!!S.race)}
+}
+$('editTab').onclick=()=>{editor(true);$('editClose').focus()};
+$('editClose').onclick=()=>{editor(false);$('editTab').focus()};
+$('editor').onclick=e=>{const b=e.target.closest('[data-edit]');if(b&&!b.disabled){edit(b.dataset.edit);paintEditor()}};
+$('editor').onkeydown=e=>{if(e.key==='Escape')$('editClose').click()};
+
 /* Boot */
 let prev=Date.now();
 const ago=s=>{const f=(n,w)=>n+' '+w+(n===1?'':'s');return s<5400?f(Math.max(1,Math.round(s/60)),'minute'):s<129600?f(Math.round(s/3600),'hour'):f(Math.round(s/86400),'day')};
@@ -2106,7 +2161,7 @@ function start(d){
  let o=d&&d.ver?d:null;if(!o)try{o=JSON.parse(localStorage.getItem(KEY))}catch{}
  if(o&&restore(o))welcome((Date.now()-S.last)/1000);
  pend();prev=Date.now();paint();
- setInterval(()=>{const n=Date.now(),dt=Math.max(0,(n-prev)/1000);prev=n;if(dt>60)welcome(dt);else tick(dt);paint()},100);
+ setInterval(()=>{const n=Date.now(),dt=Math.max(0,(n-prev)/1000);prev=n;if(dt>60)welcome(dt);else tick(dt);paint();paintEditor()},100);
  setInterval(save,5000);
  addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 }
