@@ -248,7 +248,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 .bulk select{color:#ffda8a;background:#392313;border:1px solid #85603d;padding:6px;border-radius:9px;font:inherit;min-height:40px}
 @media(max-width:820px){
  main{display:block;padding-bottom:calc(68px + env(safe-area-inset-bottom))}
- #stage{height:42dvh;min-height:295px}
+ #stage{height:47dvh;min-height:295px}
  #stage.compact{height:200px;min-height:0}
  #stage.compact #ticker,#stage.compact #tut{display:none}
  #fold{display:grid;place-items:center;position:absolute;right:6px;bottom:34px;z-index:4;width:44px;height:44px;padding:0;background:#26180ecc;border:1px solid #996a38;border-radius:12px}
@@ -328,6 +328,18 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 /* the page behind already knows the result, so hide it until the charge is over */
 #modal:has(.clash.go){background:#140a05}
 .gerald{padding:8px 10px;border-radius:10px;background:#3a2412;line-height:1.35}
+#stage:has(#tut:not([hidden])) #ticker{display:none}
+#stage #tut{bottom:8px}
+#stage:has(#tut:not([hidden])):not(.compact) #fold{bottom:82px}
+.item.locked .ic{filter:none;background:radial-gradient(#ffdf91,#b07634)}
+.item.locked .ic img{filter:brightness(.17) sepia(1)}
+.toast.arrival{border:2px solid #ffd572;background:linear-gradient(120deg,#643413,#321a0a);color:#fff1d0;box-shadow:0 0 18px #ffa52355}
+.arrival b{display:block;color:#ffd572;font:600 18px Fredoka,sans-serif}
+@media(max-width:820px){
+ #stage:has(.arrival:first-child):not(.compact) #toasts{top:10px;right:8px;bottom:auto;max-width:40%}
+ #stage:has(.arrival:first-child) #hud{max-width:52%}
+ .arrival b{font-size:15px}
+}
 </style>
 </head>
 <body>
@@ -690,7 +702,7 @@ const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+
 const TUT=[
  {t:'Tap the hill, or anywhere in the colony, to gather crumbs.',ok:s=>s.taps>=10},
  {t:'Open the Recruit tab and hire your first worker ant when the card lights up.',ok:s=>s.own.worker>=1},
- {t:'Workers gather crumbs on their own. Get 5 of them.',ok:s=>s.own.worker>=5},
+ {t:'Keep hiring workers. At 8 recruits, you’ll see the Crumb vault.',ok:s=>s.own.worker>=5},
  {t:'Buy your first upgrade in the Upgrades tab.',ok:s=>Object.keys(s.ups).length>=1},
  {t:'Hire a soldier ant. Soldiers add might, which you need to take over new places.',ok:s=>s.own.soldier>=1},
  {t:'Open Conquer. Probe risks fewer troops. Blitz pays more if you win. Scouts find out what each place is afraid of.',ok:s=>s.tab==='conquer'},
@@ -787,7 +799,7 @@ function tap(px,py){
  const stamp=performance.now();
  if(!ch('notap')&&!fxOn('charge')){
   streak=stamp-lastPress<850?streak+1:1;
-  if(streak===15){setFx('charge',8000);streak=0;toast('Overdrive! Double taps for 8 seconds.');}
+  if(streak===15){setFx('charge',8000);streak=0;}
  }
  lastPress=stamp;
  const r=rates(S),crit=r.tap>0&&Math.random()<.04;
@@ -1285,7 +1297,11 @@ function tutCheck(){const el=$('tut');if(S.tut>=TUT.length){coachCheck();return;
  if(S.tut===2&&S.own.worker>=2){el.hidden=true;return;}
  const txt=st.t;if($('tutx').textContent!==txt)$('tutx').textContent=txt;if(el.hidden)el.hidden=false;}
 function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
- for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
+ for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;if(id==='p1'){
+  confetti(.3*W,GY*H);
+  toast('<b>★ First worker!</b>Automatic income · +1% crumbs');
+  $('toasts').firstElementChild?.classList.add('arrival');
+ }else toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
 /* time away adds up while the tab is hidden, then shows once */
 const noAway=()=>({s:0,g:0,m:0,h:{},l:[]});let AWAY=noAway(),hidAt=0;
 /* the best things the colony can pay for right now, each one tap away */
@@ -1409,7 +1425,7 @@ function build(){
   let shown=0;
   for(const r of R){
    if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+' <span class="best" hidden>Best value</span></b><small>'+esc(r.d)+'</small><small data-rate></small><small class="scare" data-scare hidden></small>'+(boss(r.id)?'<small class="boss">'+esc(boss(r.id).n)+(boss(r.id).trip?' is exploring, hiring waits':S.mgrOff?' is on a break':' hires these for you')+'</small>':'')+'<span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
-   else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Someone new</b><small>Take over '+esc(STAGES[r.st].name)+', or own 25 '+esc(prevOf(r).pl.toLowerCase())+', to recruit them.</small></span><span></span></div>';}
+   else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Next recruit · '+esc(r.name)+'</b><small>Take over '+esc(STAGES[r.st].name)+', or own 25 '+esc(prevOf(r).pl.toLowerCase())+', to recruit them.</small></span><span></span></div>';}
   }
  }else if(t==='upgrades'){
   const av=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).sort((a,b)=>a.cost-b.cost);
@@ -1842,7 +1858,7 @@ function upRoom(id){const l=rbase(id);if(!l||l>=RMAX)return;const c=roomCost(id)
 function rng(seed){return()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};}
 function resize(){const b=cv.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);W=b.width;H=b.height;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);SC=clamp(Math.min(W/720,H/520),.7,1.5);buildBg();syncSprites();}
 let bgSig='';
-function roomR(rm){const rx=clamp(W*.075,30,80)*(rm.id==='royal'?1.1:1),ry=clamp(H*.038,13,30);return[rx,ry];}
+function roomR(rm){const rx=clamp(W*.075,30,80)*(rm.id==='royal'?1.1:1),ry=clamp(H*.038,13,30);return[rx*(1+Math.min(.16,hillLv()*.035)),ry];}
 function buildBg(){
  if(!W)return;bg.width=cv.width;bg.height=cv.height;const b=bg.getContext('2d');b.setTransform(DPR,0,0,DPR,0,0);
  const gy=GY*H,R1=rng(11+S.stage);
@@ -1872,7 +1888,8 @@ function buildBg(){
   b.restore();
  }
  // tunnels
- const e=E(),tw=clamp(W*.016,7,14);
+ const lvForRooms=hillLv();
+ const e=E(),tw=clamp(W*.016,7,14)+Math.min(6,Math.floor(hillLv()*1.5));
  const segs=[];let deep=1;for(const rm of ROOMS)if(roomOn(rm))deep=Math.max(deep,rm.link);
  const pts=[[.3,GY+.01]];for(let i=1;i<=deep;i++)pts.push(NODES[i]);
  for(let i=1;i<pts.length;i++)segs.push([pts[i-1],pts[i]]);
@@ -1886,6 +1903,18 @@ function buildBg(){
   for(const side of [-1,1]){
    b.fillStyle='#8e562b';b.fillRect(side*rx*.66-1,-ry*.61,2,ry*.35);
    b.fillStyle='#ffe09b';b.shadowColor='#ff9e2e';b.shadowBlur=7;b.beginPath();b.arc(side*rx*.66,-ry*.24,2*SC,0,7);b.fill();
+  }
+  // Reinforce the chambers as the workforce grows.
+  if(lvForRooms>=1){
+   b.strokeStyle='#c89154';b.lineWidth=2;
+   for(const side of [-1,1]){
+    b.beginPath();b.moveTo(side*rx*.78,ry*.54);b.lineTo(side*rx*.78,-ry*.46);
+    b.lineTo(side*rx*.42,-ry*.85);b.stroke();
+   }
+   if(lvForRooms>=2){
+    b.fillStyle='#ffd572';
+    for(let i=-1;i<=1;i++){b.beginPath();b.arc(i*rx*.22,-ry*.78,1.6,0,7);b.fill();}
+   }
   }
   b.restore();b.fillStyle='#ffe3b6';b.font='700 '+Math.max(10,Math.round(11*SC))+'px Nunito,sans-serif';b.textAlign='center';b.textBaseline='alphabetic';b.fillText(rm.name,rm.x*W,rm.y*H-ry-6);}
  // grass
@@ -2001,7 +2030,7 @@ function syncSprites(){
  const sig=ROOMS.filter(roomOn).length+'-'+S.stage+'-'+W+'-'+hillLv()+JSON.stringify(S.rooms||{});if(sig!==bgSig){bgSig=sig;for(const s of spr)s.route=routeFor(s.type);buildBg();}
  const grp=r=>r.fly?2:r.sz>=34?0:1,gl=[[],[],[]];for(const r of R)if(r.e&&S.own[r.id])gl[grp(r)].push(r);
  const ZX=[[.51,.98],[.02,.26],[.39,.97]],yw=[],cap=[Math.max(3,Math.floor(W*.46/62)),Math.max(3,Math.floor(W*.46/44)),4];for(let k=0;k<3;k++)if(gl[k].length>cap[k])gl[k]=gl[k].slice(-cap[k]);
- gl.forEach((L,g)=>{const[a,z]=ZX[g],w=(z-a)/Math.max(1,L.length);L.forEach((r,i)=>yw.push([r,g===1&&S.own[r.id]>=10&&W>=700?2:1,a+w*(i+.5),w,g,i]));});
+ gl.forEach((L,g)=>{const[a,z]=ZX[g],w=(z-a)/Math.max(1,L.length);L.forEach((r,i)=>yw.push([r,g!==0&&S.own[r.id]>=10&&w*W>=90?2:1,a+w*(i+.5),w,g,i]));});
  for(const[r,n,hx,w,g,i]of yw){let have=yard.filter(y=>y.r===r);while(have.length<n){const y={r,x:hx,tx:hx,y:GY,ph:Math.random()*6,wait:rnd(0,3)};yard.push(y);have.push(y);}while(have.length>n){const y=have.pop();yard.splice(yard.indexOf(y),1);}
   have.forEach((y,k)=>{y.g=g;y.w=w/n;y.hx=hx+(n>1?(k-.5)*w*.5:0);y.badge=k===0;if(r.fly)y.y=.21+(i%3)*.075;if(Math.abs(y.x-y.hx)>y.w)y.x=y.tx=y.hx;});}
  yard=yard.filter(y=>S.own[y.r.id]>0&&yw.some(q=>q[0]===y.r));yard.sort((a,b)=>a.g-b.g||a.r.sz-b.r.sz);
