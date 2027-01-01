@@ -2808,6 +2808,24 @@ test("Rival rebuttals and wire stories don't repeat back to back", () => {
   assert.equal(c.eval("g.t = 3; rebuttalLine(1) === rebuttalLine(1)"), true, "Same line within one debate");
 });
 
+test("The election night map matches the scoreboard for both parties, and planning maps keep their colors", () => {
+  for (const party of [0, 1]) {
+    const c = loadGame();
+    c.eval(`start(${party}, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); g.t = 18; g.firstReleases = true; layer = 0; var fake = (...v) => ({ v, n: v.reduce((a, b) => a + b), y: v[0] })`);
+    const color = (...v) => c.eval(`paint(states[0], states[0].cs[0], fake(${v}))`);
+    assert.ok(c.eval("colors").includes(color(70, 30)), "Before the count, the planning colors");
+    c.eval("g.night = 5");
+    const mine = c.eval(`nightColors.${party ? "red" : "blue"}`), theirs = c.eval(`nightColors.${party ? "blue" : "red"}`);
+    assert.equal(color(70, 30), mine[3]);
+    assert.equal(color(51, 49), mine[0]);
+    assert.equal(color(30, 70), theirs[3]);
+    assert.equal(color(20, 30, 50), c.eval("nightColors.third")[3], "A third candidate gets their own color");
+    assert.ok(c.eval("shares(fake(70, 30))").includes(mine[2]) && !c.eval("shares(fake(70, 30))").includes(c.eval("palette[0]")), "The vote bar matches too");
+    assert.equal(color(50, 50), "#dce2e2");
+    assert.equal(color(0, 0), "#dce2e2", "No votes yet");
+  }
+});
+
 test("The November result screen names the right winner and deciding state, and keeps every next step", () => {
   const finish = (shift, setup = "") => {
     const c = loadGame();
