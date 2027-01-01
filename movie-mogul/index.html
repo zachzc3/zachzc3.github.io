@@ -174,7 +174,13 @@ select{font:inherit;padding:9px;background:#172232;color:#fff;border:1px solid #
 .opening{display:flex;align-items:center;justify-content:center;gap:24px;flex-wrap:nowrap}.opening .onesheet{flex:0 0 clamp(96px,22vw,170px);width:auto}.opening h1{overflow-wrap:anywhere}
 @media(max-width:600px){.gallery{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}.gallery figcaption{font-size:13px}.opening{gap:14px;padding:14px 10px;text-align:left}.opening h1{font-size:26px}}
 .bigposter{display:flex;flex-direction:column;align-items:center;gap:14px;max-height:100%}.bigposter .poster{width:min(88vw,calc((100dvh - 110px)*2/3),480px)}#lightbox{background:#000d}
-@media(prefers-reduced-motion:reduce){.onesheet{transition:none}}</style>
+@media(prefers-reduced-motion:reduce){.onesheet{transition:none}}
+/* Phones: the header keeps to two lines, Build has tabs, and each building's price sits beside its name */
+@media(max-width:600px){.bar{gap:6px 10px;padding:10px 14px}.bar .stat{font-size:13px}.bar .stat b{font-size:15px}.bar .name{flex:1 1 calc(100% - 60px);margin:0}.bar [data-sound]{order:1}.bar .stat{order:2}.bar .fame{width:46px}}
+.tabs{display:flex;gap:6px;margin:14px 0}.tabs button{flex:1;padding:8px 4px}.tabs button[aria-pressed=true]{background:var(--gold);color:#2c0812;font-weight:700}.tabs small{display:block;font-size:12px}
+.ups.rows .card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:12px}.ups.rows h3{font-size:18px!important;margin:0}.ups.rows p{grid-row:2;grid-column:1/-1;margin:0;font-size:15px}.ups.rows .go{padding:8px 12px}
+.ups+.fold{margin-top:12px}.fold:is([data-fold=later],[data-fold=built]):not([open]) summary::after{content:'Show'}@media(max-width:600px){.fold[data-fold=genre]{margin-top:12px}}
+.later{margin:0;padding:0;list-style:none}.later li{padding:8px 0;border-top:1px solid var(--line)}.later li:first-child{border:0}</style>
 
 <script defer src="/projects.js" data-project="Mg"></script>
 </head>
@@ -2099,6 +2105,15 @@ const drawer=(id,name,now,body)=>`<details class="drawer" data-fold="${id}" ${op
 const fold=(id,name,now,body)=>`<details class="fold" data-fold="${id}" ${openFolds.has(id)?'open':''}><summary><b>${name}</b><span class="now">${now}</span></summary><div class="body">${body}</div></details>`;
 const splitMatch=d=>{const p=d.st+d.fx;return clamp(1-Math.abs((p?d.st/p:.5)-G(d.genre).ideal)*1.8,0,1)};
 const splitNow=d=>`Stars ${d.st}% · Effects ${d.fx}% · Marketing ${d.mk}%${splitMatch(d)<.6?`<span class="tag tired">Poor fit for ${G(d.genre).name.toLowerCase()}</span>`:''}`;
+// On a phone, Greenlight is a list of steps that show what's picked, with one open at a time. Wider screens lay them all out.
+const phone=()=>matchMedia('(max-width:600px)').matches;
+const STEPS=[['genre','Genre'],['lead','Lead'],['budget','Budget'],['window','Release window']];
+function step(id,now,body){
+ const i=STEPS.findIndex(x=>x[0]===id),[,name]=STEPS[i],next=STEPS[i+1];if(!phone())return `<div class="sec">${name}</div>${body}`;
+ return `<details class="fold" name="make" data-step="${name}" data-fold="${id}" ${openFolds.has(id)?'open':''}><summary><b>${i+1}. ${name}</b><span class="now">${now}</span></summary><div class="body">${body}<button data-next="${next?next[0]:''}" data-from="${id}" style="margin-top:12px;width:100%">${next?'Next: '+next[1].toLowerCase():'Done'}</button></div></details>`;
+}
+// Closing the step above can pull the one just opened off the top of the screen, so bring it back.
+const showStep=id=>{const x=app.querySelector(`[data-fold="${id}"] summary`);if(x&&x.getBoundingClientRect().top<0)x.scrollIntoView({block:'start'});return x};
 function viewMake(s){
  const d=s.draft||(s.draft=defaultDraft(s)),em=laurels(s);
  if(em.fest){s.money+=K(FEST.cost,s);d.fest=em.fest;em.fest=null}
@@ -2119,25 +2134,28 @@ function viewMake(s){
  const lcards='<div class="choices">'+d.locs.map((l,i)=>{const b=locBonus(s,l,d.genre);const nm=l==='backlot'?'Your own back lot':LOCS.find(x=>x.id===l).name;return `<button class="opt ${d.loc===i?'on':''}" data-loc="${i}"><b>${nm}</b><small>${l==='backlot'?'Free · gets better as your lot grows':money(locCost(s,l))+' to shoot there'}</small>${ls&&l!=='backlot'?`<span class="tag ${b>=1?'hot':'tired'}">${b>=1?'Perfect fit':'Poor fit'}</span>`:''}</button>`}).join('')+'</div>';
  const pickedNames=()=>`<p style="margin:6px 0"><b>Plot:</b> ${esc(d.pitches[d.plot].t)}</p><p style="margin:6px 0"><b>Lead:</b> ${esc(d.lead[0]==='s'?s.stars[+d.lead.slice(1)].name:d.unk[+d.lead.slice(1)].name)}</p>${G(d.genre).id==='animation'?'':`<p style="margin:6px 0"><b>Location:</b> ${d.locs[d.loc]==='backlot'?'Your own back lot':esc(LOCS.find(x=>x.id===d.locs[d.loc]).name)}</p>`}`;
  const auto=dir&&!d.override,anim2=d.genre==='animation';
- const lead=`<div class="sec">Lead</div><p class="muted" style="margin-top:0">Known stars sell more tickets and win more awards, which matters most on bigger pictures. On a small one, a star who costs more than the film often loses you money. Unknowns are cheap and might become stars, but even the best is only about as good as a three-star name.${ts?'':' Hire a talent scout to see who can really act.'}</p><div class="choices">${scards}</div>${castMore}`;
+ const leadName=d.lead[0]==='s'?s.stars[+d.lead.slice(1)].name:d.unk[+d.lead.slice(1)].name;
+ const lead=step('lead',`${esc(leadName)} · ${money(leadFee(s,d))}`,`<p class="muted" style="margin-top:0">Known stars sell more tickets and win more awards, which matters most on bigger pictures. On a small one, a star who costs more than the film often loses you money. Unknowns are cheap and might become stars, but even the best is only about as good as a three-star name.${ts?'':' Hire a talent scout to see who can really act.'}</p><div class="choices">${scards}</div>${castMore}`);
  const pt=d.pitches[d.plot],loc=d.locs[d.loc];
  const story=fold('story','Story',`${esc(pt.t)} · <span class="muted">${ed?'Story '+stars5(clamp(Math.round((pt.v+.8)/2*4)+1,1,5)):gutWord(pt.gut)}</span>`,`<p class="muted" style="margin-top:0">${ed?'Your story editor rated each pitch.':'You’re reading the pitches yourself, so trust your gut.'}</p><div class="choices">${pcards}</div>`);
  const place=anim2?'':fold('place','Location',loc==='backlot'?'Your own back lot · free':`${LOCS.find(x=>x.id===loc).name} · ${money(locCost(s,loc))}`,`${ls?'':'<p class="muted" style="margin-top:0">You’re picking the spot yourself. A location scout would tell you what fits.</p>'}${lcards}`);
  const director=`<div class="sec">Story, lead and location</div><div class="card"><p style="margin-top:0">Your director made the calls:</p>${pickedNames()}<button id="override" style="margin-top:8px">Make the calls myself</button></div>`;
  const wcards=WINDOWS.map(w=>{const cl=s.rivals.filter(r=>r.plan.win===w.id);return `<button class="opt ${d.win===w.id?'on':''}" data-w="${w.id}"><b>${w.name}</b><small>Season ×${winMult(s,w.id,d.genre).toFixed(2)}</small><small>${cl.length?cl.map(r=>esc(r.name.split(' ')[0])+': '+G(r.plan.genre).name).join(', '):'No rival releases'}</small>${cl.some(r=>r.plan.genre===d.genre)?'<span class="tag tired">Same genre!</span>':''}</button>`}).join('');
+ const tune=body=>phone()?fold('tune','Fine-tune','Story, crew and more · optional',body):body;
  const sl=(id,lab,v)=>`<div class="slide"><label for="${id}">${lab}</label><input type="range" id="${id}" min="0" max="100" step="5" value="${v}"><b id="${id}v">${v}%</b></div>`;
  return header(s)+`<div class="wrap"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Greenlight a picture</h2>
  ${d.kind?`<p>${d.kind} of ${esc(s.films[d.root].title)} · ${d.kind==='Spin-off'?'Switch genres for a larger audience.':d.kind==='Remake'?'Classics at least 15 years old get a boost.':'Wait two releases between installments for peak demand.'}</p>`:''}<div class="row" style="margin-top:12px;flex-wrap:nowrap"><input type="text" id="title" aria-label="Title" maxlength="40" value="${esc(d.title)}" style="max-width:420px"><button id="reroll" style="flex:none">Suggest another</button></div><p class="muted" style="margin:4px 0 0">Type any title you like, or keep our suggestion.</p>${plansText(s)?`<p class="good" style="margin:4px 0 0">This picture gets ${plansText(s).replace(/^(friendly|lavish)/,'a $1')}.</p>`:''}
- <div class="sec">Genre</div><p class="muted" style="margin-top:0">The Daily Reel says ${G(s.trend.hot).name.toLowerCase()} is hot and ${G(s.trend.cold).name.toLowerCase()} is cooling off.</p>${(()=>{const l=openLms(s).find(x=>x.genre===d.genre);return l?`<div class="card" style="margin-bottom:10px;border-color:var(--gold)"><b>Landmark up for grabs: ${l.name}.</b> <span class="muted">Make it a ${TIERS[l.tier].name.toLowerCase()} or bigger${l.win?', open it in the '+l.win:''}, and get rave reviews to claim it before a rival does.</span></div>`:''})()}<div class="choices">${gcards}</div>
+ ${step('genre',G(d.genre).name+(s.trend.hot===d.genre?'<span class="tag hot">Hot</span>':s.trend.cold===d.genre?'<span class="tag cold">Cooling off</span>':''),`<p class="muted" style="margin-top:0">The Daily Reel says ${G(s.trend.hot).name.toLowerCase()} is hot and ${G(s.trend.cold).name.toLowerCase()} is cooling off.</p>${(()=>{const l=openLms(s).find(x=>x.genre===d.genre);return l?`<div class="card" style="margin-bottom:10px;border-color:var(--gold)"><b>Landmark up for grabs: ${l.name}.</b> <span class="muted">Make it a ${TIERS[l.tier].name.toLowerCase()} or bigger${l.win?', open it in the '+l.win:''}, and get rave reviews to claim it before a rival does.</span></div>`:''})()}<div class="choices">${gcards}</div>`)}
  ${auto?director:lead}
- <div class="sec">Budget</div><div class="choices">${tcards}</div>${nextTier?`<p class="muted" style="margin-bottom:0">Next size up: ${nextTier.name.toLowerCase()}. ${nextTier.note}.</p>`:''}
- <div class="sec">Release window</div><div class="choices">${wcards}</div>
- <div class="sec">Fine-tune</div><p class="muted" style="margin-top:0">Optional. These are already set, so change only what you want to.</p>
+ ${step('budget',(t=>`${t.name} · ${money(K(t.base,s))}`)(TIERS.find(t=>t.id===d.tier)),`<div class="choices">${tcards}</div>${nextTier?`<p class="muted" style="margin-bottom:0">Next size up: ${nextTier.name.toLowerCase()}. ${nextTier.note}.</p>`:''}`)}
+ ${step('window',`${WINDOWS.find(w=>w.id===d.win).name} · Season ×${winMult(s,d.win,d.genre).toFixed(2)}`,`<div class="choices">${wcards}</div>`)}
+ ${tune(`${phone()?'':'<div class="sec">Fine-tune</div>'}<p class="muted" style="margin-top:0">Optional. These are already set, so change only what you want to.</p>
  ${auto?'':story+place}${fold('crew','Director and cast',`${esc(names(s)[d.dir||0])} · ${d.partner?'with '+esc(s.stars[+d.partner].name):'ensemble cast'}`,crewPanel(s,d))}
  ${fold('money','Where money goes',`<span id="split">${splitNow(d)}</span>`,`<p class="muted" style="margin-top:0">${aPicture(G(d.genre)).replace(/^a/,'A')} is ${style(G(d.genre)).toLowerCase()}. Marketing sells opening weekend; the rest makes the picture good.</p>${sl('st','Stars',d.st)}${sl('fx','Effects',d.fx)}${sl('mk','Marketing',d.mk)}`)}
  ${(()=>{const sts=TECH.filter(t=>t.b==='dir'&&hasTech(s,t.id));if(!sts.length)return '';const nm=d.style?TECH.find(t=>t.id===d.style).name:'A steady hand';if(auto)return `<div class="sec">Directing style</div><p class="muted" style="margin-top:0">Your director chose: <b>${d.style?TECH.find(t=>t.id===d.style).name:'a steady hand, no special style'}</b>.</p>`;return fold('style','Directing style',nm,`<div class="choices"><button class="opt ${!d.style?'on':''}" data-sty=""><b>A steady hand</b><small>No special style</small></button>${sts.map(t=>{const v=styleScore(t.id,d.genre);return `<button class="opt ${d.style===t.id?'on':''}" data-sty="${t.id}"><b>${t.name}</b><small>${esc(t.desc)}</small>${v>.4?'<span class="tag hot">Great fit</span>':''}</button>`}).join('')}</div>`)})()}
  ${s.year<FESTS[0].year?'':fold('fest','Festival',d.fest?(f=>`${f.name} · <span class="muted">${festWord(s,d,f).split('.')[0]}</span>`)(FESTS.find(f=>f.id===d.fest)):'Skip the festivals',`<p class="muted" style="margin-top:0">Win prestige with a great picture, or get booed with a weak one and lose ${FEST.fame} fame. The jury’s taste matters.</p><div class="choices"><button class="opt ${!d.fest?'on':''}" data-fest=""><b>Skip the festivals</b><small>Free, no risk</small></button>${FESTS.filter(f=>s.year>=f.year).map(f=>`<button class="opt ${d.fest===f.id?'on':''}" data-fest="${f.id}"><b>${f.name}</b><small>${money(K(FEST.cost,s))} · ${festWord(s,d,f)}.</small><small>Loves ${f.loves.map(x=>G(x).name.toLowerCase()).join(', ')}${f.small?', and small budgets':''}</small></button>`).join('')}</div>`)}
  ${(()=>{const cs=TECH.filter(t=>t.b==='media'&&hasTech(s,t.id));if(!cs.length)return '';return fold('camp','Ad campaign',d.camp?(x=>`${x.name} · ${money(K(x.camp,s))}`)(TECH.find(t=>t.id===d.camp)):'No campaign',`<div class="choices"><button class="opt ${!d.camp?'on':''}" data-camp=""><b>No campaign</b><small>Free</small></button>${cs.map(t=>`<button class="opt ${d.camp===t.id?'on':''}" data-camp="${t.id}"><b>${t.name}</b><small>${money(K(t.camp,s))} · ${esc(t.desc)}</small></button>`).join('')}</div>`)})()}
+ `)}
  ${modernChoices(s,d)}
  <div class="total dock"><div><div class="muted bill">Budget ${money(c.budget)}${d.pitches[d.plot].bid?' + rights '+money(d.pitches[d.plot].bid):''}${c.fee?' + cast '+money(c.fee):''}${c.loc?' + location '+money(c.loc):''}${c.camp?' + campaign '+money(c.camp):''}${c.fest?' + festival '+money(c.fest):''}</div><b style="font-size:24px">${money(c.total)}</b> <span class="muted">of ${money(s.money)} in the bank</span>${d.lead[0]==='s'&&overpaid(s,d,leadFee(s,d))?'<div class="bad" id="overpaid">Your star costs more than the film. That’s a big risk.</div>':''}</div>
  <div class="row"><button id="back">Back to the lot</button><button class="go" id="roll" ${c.total>s.money?'disabled':''}>${c.total>s.money?'Not enough money':'Roll camera!'}</button></div></div></div>`;
@@ -2218,19 +2236,26 @@ function viewEvent(s){
  </div></div></div></div>`;
 }
 
+let buildTab='ups';
 function viewBuild(s){
+ const ph=phone(),grads=(s.prospects||[]).length,can=c=>c<=s.money;
+ const ready=u=>s.year>=u.year&&lvl(s,u.id)<upMax(u)&&(!u.need||s.up[u.need]),open=x=>s.year>=x.year&&!hasStaff(s,x.id);
+ const later=a=>a.length?fold('later','Opening later',a.length+' more to come',`<ul class="later">${a.map(([n,y,d])=>`<li><b>${n}</b> <span class="muted">· ${y}<br>${d}</span></li>`).join('')}</ul>`):'';
+ const count=(n,w)=>n?`<small>${n} ${w}</small>`:'<small>None right now</small>';
+ const tabs=!ph?'':`<div class="tabs" role="group" aria-label="What to build or hire">${[['ups','Buildings',count(UPS.filter(u=>ready(u)&&can(upCost(s,u))).length,'affordable')],['staff','Staff',count(STAFF.filter(x=>open(x)&&can(K(x.hire,s))).length,'affordable')],['schools','Schools',grads?count(grads,grads>1?'graduates':'graduate'):count(SCHOOLS.filter(x=>s.year>=x.year&&((s.schools||{})[x.id]||0)<2&&can(fundCost(s,(s.schools||{})[x.id]||0))).length,'affordable')]].map(([id,n,c])=>`<button data-tab="${id}" aria-pressed="${buildTab===id}">${n}${c}</button>`).join('')}</div>`;
+ const books=`${booksHTML(s)}<p class="muted">Each new building or upgrade adds about ${money(wingCost(s,1)-wingCost(s,0))} to running costs.</p>`,on=id=>!ph||buildTab===id;
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Build and hire</h2><button id="back">Back to the lot</button></div>
- <p class="${s.money<featureCost(s)?'bad':'muted'}">A Feature costs about ${money(featureCost(s))} right now. ${s.money<featureCost(s)?'You don’t have enough for one.':`You can spend ${money(s.money-featureCost(s))} and still make one.`}</p>${booksHTML(s)}<p class="muted">Each new building or upgrade adds about ${money(wingCost(s,1)-wingCost(s,0))} to running costs.</p>
- <h3 class="sec">Film schools</h3><p class="muted" style="margin-top:0">Fund scholarships and each school sends you graduates every season. Sign them cheaply before the rivals snap them up. Your crew gets better with every picture.</p>
+ <p class="${s.money<featureCost(s)?'bad':'muted'}">A Feature costs about ${money(featureCost(s))} right now. ${s.money<featureCost(s)?'You don’t have enough for one.':`You can spend ${money(s.money-featureCost(s))} and still make one.`}</p>${ph?tabs:books}
+ ${on('schools')?`<h3 class="sec">Film schools</h3><p class="muted" style="margin-top:0">Fund scholarships and each school sends you graduates every season. Sign them cheaply before the rivals snap them up. Your crew gets better with every picture.</p>
  <div class="ups">${SCHOOLS.map(sc=>{const lv=(s.schools||{})[sc.id]||0;const c=fundCost(s,lv);return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${sc.name}</h3><p>${lv===0?'Fund scholarships: one graduate a season.':lv===1?'You fund scholarships. Endow a building for two graduates a season, and better ones.':'Fully endowed. Two strong graduates a season.'}</p>${s.year<sc.year?`<span class="muted">Opens in ${sc.year}</span>`:lv>=2?'<span class="owned">Your name is on the building</span>':`<button class="go" data-fund="${sc.id}" ${c>s.money?'disabled':''}>${lv?'Endow a building':'Fund scholarships'} · ${money(c)}</button>`}</div>`}).join('')}</div>
  ${(s.prospects||[]).length?`<h3 class="sec">This season’s graduates</h3><div class="ups">${s.prospects.map((p,i)=>`<div class="card"><h3 style="font-size:18px">${esc(p.name)}</h3><p style="margin:0">${ROLES[p.role]} from ${p.school}. Talent ${'★'.repeat(Math.round(p.t))}${'☆'.repeat(5-Math.round(p.t))}. A ${ROLES[p.role].toLowerCase()} ${ROLE_FX[p.role]}.</p><button class="go" data-sign="${i}" ${K(5,s)>s.money||(s.crew||[]).length>=6?'disabled':''}>Sign · ${money(K(5,s))}</button></div>`).join('')}</div><p class="muted">Anyone you don’t sign this season joins a rival studio.</p>`:''}
- ${(s.crew||[]).length?`<h3 class="sec">Your crew</h3><p>${s.crew.map(c=>`${esc(c.name)}, ${ROLES[c.role].toLowerCase()} ${'★'.repeat(Math.round(c.t))}${c.away?' (serving overseas)':''}`).join(' · ')}</p><p class="muted">Each draws ${money(bill(2,s))} per picture. Only your best director, writer and cinematographer count, up to six crew.</p>`:''}
- <h3 class="sec">Hire staff</h3><p class="muted" style="margin-top:0">At first you make every call yourself. Staff take jobs off your hands. Each one draws a salary with every picture.</p>
- <div class="ups">${STAFF.map(x=>{const h=s.staff&&s.staff[x.id];const early=s.year<x.year;const c=K(x.hire,s);return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${x.name}</h3><p>${x.desc} Salary ${money(bill(x.sal,s))} per picture.</p>${h?`<span class="owned">${esc(h.name)} is on staff</span>`:early?`<span class="muted">Available from ${x.year}</span>`:`<button class="go" data-h="${x.id}" ${c>s.money?'disabled':''}>Hire · ${money(c)}</button>`}</div>`}).join('')}</div>
- <h3 class="sec">Build</h3><p class="muted" style="margin-top:0">Prices rise with each era, so building early is cheaper. Upkeep grows a little with every building.</p>
- <div class="ups">${UPS.map(u=>{const l=lvl(s,u.id),max=l>=upMax(u);const early=s.year<u.year;const needs=u.need&&!s.up[u.need];const cost=max?0:upCost(s,u);
+ ${(s.crew||[]).length?`<h3 class="sec">Your crew</h3><p>${s.crew.map(c=>`${esc(c.name)}, ${ROLES[c.role].toLowerCase()} ${'★'.repeat(Math.round(c.t))}${c.away?' (serving overseas)':''}`).join(' · ')}</p><p class="muted">Each draws ${money(bill(2,s))} per picture. Only your best director, writer and cinematographer count, up to six crew.</p>`:''}`:''}
+ ${on('staff')?`<h3 class="sec">Hire staff</h3><p class="muted" style="margin-top:0">At first you make every call yourself. Staff take jobs off your hands. Each one draws a salary with every picture.</p>
+ <div class="ups ${ph?'rows':''}">${STAFF.filter(x=>!ph||s.year>=x.year).map(x=>{const h=s.staff&&s.staff[x.id];const early=s.year<x.year;const c=K(x.hire,s);return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${x.name}</h3><p>${x.desc} Salary ${money(bill(x.sal,s))} per picture.</p>${h?`<span class="owned">${esc(h.name)} is on staff</span>`:early?`<span class="muted">Available from ${x.year}</span>`:`<button class="go" data-h="${x.id}" ${c>s.money?'disabled':''}>Hire · ${money(c)}</button>`}</div>`}).join('')}</div>${ph?later(STAFF.filter(x=>s.year<x.year).map(x=>[x.name,x.year,x.desc])):''}`:''}
+ ${on('ups')?`<h3 class="sec">Build</h3><p class="muted" style="margin-top:0">Prices rise with each era, so building early is cheaper. Upkeep grows a little with every building.</p>
+ <div class="ups ${ph?'rows':''}">${UPS.filter(u=>!ph||ready(u)).map(u=>{const l=lvl(s,u.id),max=l>=upMax(u);const early=s.year<u.year;const needs=u.need&&!s.up[u.need];const cost=max?0:upCost(s,u);
   return `<div class="card"><h3 style="font-size:20px;color:var(--gold)">${u.name[Math.min(l,upMax(u)-1)]}${upMax(u)>1?` <span class="muted">(${l}/${upMax(u)})</span>`:''}</h3><p>${u.desc}${INCOME[u.id]?` Earns about ${money(K(INCOME[u.id],s))} between pictures.`:''}</p>
-  ${max?'<span class="owned">Built</span>':early?`<span class="muted">Available from ${u.year}</span>`:needs?'<span class="muted">Needs the Animation wing first</span>':`<button class="go" data-u="${u.id}" ${cost>s.money?'disabled':''}>${l?'Upgrade to '+u.name[l]+' · ':'Build · '}${money(cost)}</button>`}</div>`}).join('')}</div></div>`;
+  ${max?'<span class="owned">Built</span>':early?`<span class="muted">Available from ${u.year}</span>`:needs?'<span class="muted">Needs the Animation wing first</span>':`<button class="go" data-u="${u.id}" ${cost>s.money?'disabled':''}>${l?(ph?'Upgrade':'Upgrade to '+u.name[l])+' · ':'Build · '}${money(cost)}</button>`}</div>`}).join('')}</div>${ph?(b=>b.length?fold('built','Already built',b.length+(b.length>1?' buildings':' building'),`<ul class="later">${b.map(u=>`<li><b>${u.name[upMax(u)-1]}</b> <span class="muted">· ${u.desc}${INCOME[u.id]?` Earns about ${money(K(INCOME[u.id],s))} between pictures.`:''}</span></li>`).join('')}</ul>`):'')(UPS.filter(u=>lvl(s,u.id)>=upMax(u)))+later(UPS.filter(u=>lvl(s,u.id)<upMax(u)&&!ready(u)).map(u=>[u.name[0],s.year<u.year?u.year:'needs the Animation wing first',u.desc]))+books:''}`:''}</div>`;
 }
 
 /* ---------- the studio history on the end screen ---------- */
@@ -2594,7 +2619,7 @@ function coach(s){
   setup:[1,'Welcome to Hollywood','Pick where you come from, where to build and who comes along. No choice is wrong. Cheaper land leaves you more cash for pictures.'],
   lot:first?[2,'This is your lot',`Everything starts here. The Daily Reel, further down, says what audiences want: ${hot.toLowerCase()} is hot right now. Press “Greenlight a picture” to make your first one.`]
    :[6,'Now grow the lot','Spend some of your profits in “Build and hire”, but keep enough for your next picture. The Sound stage is a good first buy, because silent pictures lose badly once the Talkies arrive. Every picture, trophy and landmark counts in the race for the crown, further down. More of the town opens up as the years go by.'],
-  make:[3,'Make your first picture','Follow the tips below, then press “Roll camera!” at the bottom.'],
+  make:[3,'Make your first picture',phone()?'Work through the four steps below. Each one starts with a good pick, so you can also just press “Roll camera!” at the bottom.':'Follow the tips below, then press “Roll camera!” at the bottom.'],
   talks:[4,'A production meeting','Things go wrong on every set. Each choice shows what it costs and what it does.'],
   shoot:[4,'Your picture is shooting','When it wraps, review the rough cut. You get one last choice there.'],
   decision:[4,'One last choice','Quality wins better reviews. The sales number multiplies your tickets, so ×1.12 means 12% more.'],
@@ -2610,6 +2635,7 @@ function showCoach(s){
  if(s.phase!=='make')return;
  const tips={Genre:`Start with ${G(s.trend.hot).name.toLowerCase()}. The genre tagged Hot sells the most tickets.`,Lead:'Pick someone cheap. A big star can cost more than your whole first picture.',Budget:'A feature is a good first picture. A B-picture is safer but earns less.','Release window':'Pick a season where no rival is marked “Same genre!”. A higher season number means more tickets.','Fine-tune':'Skip this for now. It’s already set up for you.'};
  app.querySelectorAll('.sec').forEach(x=>{const m=tips[x.textContent.trim()];if(m)x.insertAdjacentHTML('afterend',`<div class="coach tip"><p>${m}</p></div>`)});
+ app.querySelectorAll('[data-step]').forEach(x=>{const m=tips[x.dataset.step];if(m)x.querySelector('.body').insertAdjacentHTML('afterbegin',`<div class="coach tip"><p>${m}</p></div>`)});
 }
 // Redrawing replaces every button, so note which one had focus and find its twin afterwards.
 const focusKey=el=>!el||!app.contains(el)?'':el.id?'#'+CSS.escape(el.id):el.tagName+Object.entries(el.dataset).map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
@@ -2686,8 +2712,10 @@ app.addEventListener('change',e=>{
  if(e.target.id==='partner'){S.draft.partner=e.target.value;render()}
 });
 app.addEventListener('click',e=>{
- const pl=e.target.closest('[data-plot]');if(pl&&S&&S.phase==='lot'){S.phase='build';render();return}
+ const pl=e.target.closest('[data-plot]');if(pl&&S&&S.phase==='lot'){buildTab='ups';S.phase='build';render();return}
  const b=e.target.closest('button');if(!b||b.disabled)return;const s=S;
+ if(b.dataset.tab){buildTab=b.dataset.tab;render();return}
+ if(b.dataset.next!=null){openFolds.delete(b.dataset.from);if(b.dataset.next)openFolds.add(b.dataset.next);render();showStep(b.dataset.next||b.dataset.from)?.focus({preventScroll:true});return}
  if(b.dataset.sound){sound.set(!sound.on);return}
  if(b.dataset.poster!=null){showPoster(+b.dataset.poster,{seal:s.phase!=='premiere'||+b.dataset.poster<s.films.length-1||!!s.last.seen});return}
  if(b.id==='start'||b.id==='tutorial'){const n=(document.getElementById('sname').value||'').trim()||'Lanternfish Pictures';const go=()=>{S=fresh(n);S.level=document.querySelector('#level').value;S.tut=b.id==='tutorial'?1:0;render()};const sv=load();if(sv&&sv.phase!=='end')confirmBox('Start over? Your saved studio will be replaced.',go);else go();return}
@@ -2715,7 +2743,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.source!=null){
   const j=+b.dataset.source,f=s.films[j],kind=b.dataset.kind;
   const d=s.draft=defaultDraft(s);
-  openFolds.clear();allCast=false;d.genre=f.genre;d.win=bestSeason(s,d.genre);d.kind=kind;d.root=j;
+  openFolds.clear();openFolds.add('lead');allCast=false;d.genre=f.genre;d.win=bestSeason(s,d.genre);d.kind=kind;d.root=j;
   const base=n=>{const x=s.films[n];return x.kind==='Sequel'&&x.root!=null&&x.root<n?base(x.root):n},b0=kind==='Sequel'?base(j):j,name=s.films[b0].title;
   const tail=kind==='Sequel'?(/\d$/.test(name)?': Part ':' ')+(2+s.films.filter((x,n)=>n!==b0&&x.kind==='Sequel'&&base(n)===b0).length):kind==='Remake'?' '+s.year:' Origins';
   d.title=name.slice(0,40-tail.length).trim()+tail;
@@ -2758,10 +2786,10 @@ app.addEventListener('click',e=>{
  if(b.dataset.talk){bargain(s,b.dataset.talk);render();return}
  if(b.id==='package'||b.id==='stream'){const k=b.id==='package'?'pack':'stream';s.draft[k]=!s.draft[k];render();return}
  if(b.id==='allcast'){allCast=!allCast;render();return}
- if(b.id==='green'){openFolds.clear();allCast=false;s.phase='make';s.draft=null;render();return}
+ if(b.id==='green'){openFolds.clear();openFolds.add('genre');allCast=false;s.phase='make';s.draft=null;render();return}
  if(b.id==='research'){s.phase='research';render();return}
  if(b.dataset.tech){const t=TECH.find(x=>x.id===b.dataset.tech);if(t&&techReady(s,t)&&(s.kp||0)>=t.cost){s.kp-=t.cost;s.tech=s.tech||{};s.tech[t.id]=1;s.news=`${s.studio} masters ${t.name.replace(/^The /,'the ').toLowerCase()}.`}render();return}
- if(b.id==='build'){s.phase='build';render();return}
+ if(b.id==='build'){buildTab='ups';s.phase='build';render();return}
  if(b.id==='back'){s.phase='lot';render();return}
  if(b.id==='loan'){if(s.loans){s.bankrupt=1;s.phase='end'}else{s.loans=1;(s.loanYears??=s.loanYear?[s.loanYear]:[]).push(s.year);s.loanYear=s.year;s.money+=K(TIERS[1].base,s)*1.5;s.fame=clamp(s.fame-8,0,100);s.news='The bank extends a lifeline. Make it count.'}render();return}
  if(b.dataset.fund){const sc=SCHOOLS.find(x=>x.id===b.dataset.fund);s.schools=s.schools||{};const lv=s.schools[sc.id]||0;const c=fundCost(s,lv);if(lv<2&&c<=s.money&&s.year>=sc.year){s.money-=c;s.schools[sc.id]=lv+1;s.news=`${s.studio} ${lv?'endows a building at':'funds scholarships at'} ${sc.name}.`;s.prospects=s.prospects||[];s.prospects.push({name:starName(),role:pick(Object.keys(ROLES)),t:Math.round(clamp(R(1,3)+(lv+1)*.8,1,5)*10)/10,school:sc.name})}render();return}
@@ -2799,6 +2827,11 @@ app.addEventListener('input',e=>{
   let na=a+c?Math.round(rest*a/(a+c)/5)*5:Math.round(rest/2/5)*5;na=clamp(na,0,rest);d[t.id]=v;d[others[0]]=na;d[others[1]]=rest-na;
   ['st','fx','mk'].forEach(x=>{document.getElementById(x).value=d[x];document.getElementById(x+'v').textContent=d[x]+'%'});document.getElementById('split').innerHTML=splitNow(d);save()}
 });
+app.addEventListener('click',e=>{const x=e.target.closest('[data-step]>summary');if(x)setTimeout(()=>showStep(x.parentNode.dataset.fold))});
+// Turning a phone sideways can cross into the wider layout.
+matchMedia('(max-width:600px)').addEventListener?.('change',()=>{if(S&&['make','build'].includes(S.phase))render()});
+// Browsers report an opened step a moment late, so a quick tap checks the page itself before anything redraws.
+app.addEventListener('click',()=>app.querySelectorAll('details[data-fold]').forEach(x=>openFolds[x.open?'add':'delete'](x.dataset.fold)),true);
 app.addEventListener('toggle',e=>{const id=e.target.dataset.fold;if(id&&e.target.isConnected)openFolds[e.target.open?'add':'delete'](id)},true);
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sname')document.getElementById('start').click()});
 
