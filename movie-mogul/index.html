@@ -1876,9 +1876,18 @@ Object.assign(ROOMS,{
   o+=flat(.5,.5,2.8,2.2,'#d9a05c',.01)+box(.8,.7,0,.6,.5,.5,'#b4553a')+box(2.5,.8,0,.5,.5,.3,'#b4553a');
   o+=person(1.8,1.6,'#c94c5a',{})+person(2.5,2,'#3e8e5c',{})+camera(3.3,3);return o}
 });
-const SLOTS=[['office',0,0],['sound',1,0],['color',2,0],['fx',3,0],['school',0,1],['anim',1,1],['radio',2,1],['tv',3,1],['lot',0,2],['park',4,0],['museum',1,2,1955],['world',2,2,1964],['digital',3,2,1976],['giant',1,3,1991],['stream',2,3,2003],['virtual',3,3,2015]];
+const SLOTS=[['office',0,0],['sound',1,0],['fx',2,0],['color',3,0],['school',0,1],['anim',1,1],['radio',2,1],['tv',3,1],['lot',0,2],['park',4,0],['museum',1,2,1955],['world',2,2,1964],['digital',3,2,1976],['giant',1,3,1991],['stream',2,3,2003],['virtual',3,3,2015]];
 const ROOM_NAME={office:'Front office',sound:'Sound stage',color:'Color lab',fx:'Effects shop',school:'Talent school',anim:'Animation wing',radio:'Radio division',tv:'TV division',lot:'Back lot',park:'Theme park',museum:'Film museum',world:'World HQ',digital:'Digital studio',giant:'Giant screen',stream:'Streaming service',virtual:'Virtual stage'};
 const owns=(s,id)=>id==='office'||!!s.up[id];
+// A plot goes on sale one release before you can build on it.
+const slotOpen=(s,id,from)=>owns(s,id)||s.year>=(from||(UPS.find(u=>u.id===id)?.year||0)-3);
+// Frame the plots in play, so a young studio fills the picture and its signs are big enough to read.
+function lotFrame(s){
+ const pts=SLOTS.filter(([id,,,from])=>slotOpen(s,id,from)).flatMap(([id,gx,gy])=>{const x=gx*5,y=gy*5,d=id==='park'?9:4;return [[x,y],[x+4,y],[x,y+d],[x+4,y+d]].map(([a,b])=>iso(a,b,0))});
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),full=[-300,-150,800,s.year>=1991?600:570],x0=Math.min(...xs)-30,x1=Math.max(...xs)+30,y0=Math.min(...ys)-120,y1=Math.max(...ys)+45;
+ const k=Math.min(1,Math.max((x1-x0)/full[2],(y1-y0)/full[3],.5)),w=full[2]*k,h=full[3]*k,fit=(v,a,b)=>Math.max(a,Math.min(b,v));
+ return [fit((x0+x1-w)/2,full[0],full[0]+full[2]-w),fit((y0+y1-h)/2,full[1],full[1]+full[3]-h),w,h].map(Math.round).join(' ');
+}
 function roomCenter(id){const sl=SLOTS.find(x=>x[0]===id)||SLOTS[0];const ox=sl[1]*5,oy=sl[2]*5;return iso(ox+2,oy+2,1.4)}
 // Backdrops run far past the viewBox so wide screens never show an edge. Scenery stands on the horizon.
 const HORIZON=-20,BACK_L=-1600,BACK_W=3400;
@@ -1898,7 +1907,7 @@ function backdrop(a){
 function studioSVG(s,o={}){
  bobN=0;let out='',labels='';
  SLOTS.slice().sort((a,b)=>(a[1]+a[2])-(b[1]+b[2])).forEach(([id,gx,gy,from])=>{
-  if(from&&s.year<from&&!owns(s,id))return;
+  if(!slotOpen(s,id,from))return;
   const ox=gx*5,oy=gy*5,w=4,dp=id==='park'?9:4;const has=owns(s,id);
   const lab=ROOM_NAME[id];const [lx,ly]=iso(ox+w,oy+dp,0);
   let inner;
@@ -1907,7 +1916,7 @@ function studioSVG(s,o={}){
   out+=`<g transform="translate(${iso(ox,oy,0)[0].toFixed(1)},${iso(ox,oy,0)[1].toFixed(1)})" ${has?'':`data-plot="${id}" style="cursor:pointer"`}>${inner}</g>`;
   if(o.labels!==false){const lw=lab.length*6.6+16;labels+=`<g ${has?'':`data-plot="${id}" style="cursor:pointer"`}><rect x="${lx-lw/2}" y="${ly+5}" width="${lw}" height="19" rx="9.5" fill="${has?'#5e1628':'#fff8e8'}" ${has?'':'stroke="#5e1628" stroke-dasharray="3 2"'}/><text x="${lx}" y="${ly+18.5}" text-anchor="middle" font-size="11" font-weight="700" fill="${has?'#fbefd9':'#5e1628'}">${lab}</text></g>`}
  });
- return `<svg class="scene" viewBox="-300 -150 800 ${s.year>=1991?600:570}" role="img" aria-label="Your studio, seen from above">${backdrop(s.area)}<g>${out}</g><g>${labels}</g><g id="bubs"></g></svg>`;
+ return `<svg class="scene" viewBox="${lotFrame(s)}" role="img" aria-label="Your studio, seen from above">${backdrop(s.area)}<g>${out}</g><g>${labels}</g><g id="bubs"></g></svg>`;
 }
 
 /* ---------- views ---------- */
@@ -2045,6 +2054,15 @@ function oldGear(s){
  return [e>=1&&!s.up.sound?`<b>Your pictures are still silent.</b> Audiences laugh at them now, and every review suffers. ${ask('sound')}`:'',
   e>=2&&!s.up.color?`<b>You’re still shooting in black and white.</b> It looks dated, and every review suffers. ${ask('color')}`:''].filter(Boolean);
 }
+// Parts of the game that open later. They stay off the lot until their season, then get announced once.
+const OPENINGS=[
+ {id:'awards',from:VOTES.from,name:'Awards and festivals',soon:'awards campaigns',news:'You can now court the voters before your next picture. Trophies count toward the crown.'},
+ {id:'empire',from:1949,name:'Your empire',soon:'building an empire',news:`There will be more than one way to win this town. From ${EMPIRE.from}, four paths open up, and planning early helps. See which one suits you.`},
+ {id:'culture',from:TOY.from,name:'Toys, parks and fans',soon:'toys and fan clubs',news:'Your hits can now become toys and fan clubs, which bring in money and fans with every release.'}];
+const isOpen=(s,x)=>s.year>=x.from;
+function openingsHTML(s){
+ return OPENINGS.filter(x=>isOpen(s,x)&&s.year-3<x.from&&!s.met?.includes(x.id)).map(x=>`<div class="coach opened" style="margin:12px 0 0"><b class="gold">New: ${x.name}</b><p>${x.news}</p><div class="row"><button data-open="${x.id}">Take a look</button></div></div>`).join('');
+}
 function viewLot(s){
  const t=s.trend,r=rankOf(s);const cheapest=K(TIERS[0].base,s)+unkFee(s);
  const broke=s.money<cheapest;
@@ -2052,13 +2070,14 @@ function viewLot(s){
  return header(s)+`<div class="wrap"><div class="scenebox">${studioSVG(s)}
  <div class="acts">
   ${broke?`<button class="go" id="loan">${s.loans?'Close the studio':'Ask the bank for a loan'}</button>`:`<button class="go" id="green">Greenlight a picture</button>`}
-  <label>Playback <select id="pace">${['Normal','Fast','Instant'].map((v,i)=>`<option value="${i}" ${s.speed===i?'selected':''}>${v}</option>`).join('')}</select></label><button id="build">Build and hire${avail?` (${avail} affordable)`:''}</button>
+  <button id="build">Build and hire${avail?` (${avail} affordable)`:''}</button>
   <button id="research">Research · ${s.kp||0} know-how${TECH.some(t=>techReady(s,t)&&(s.kp||0)>=t.cost)?' (ready)':''}</button>
  </div>
  </div>
  ${broke?`<p class="bad">You can’t afford even a B-picture (${money(cheapest)}). ${s.loans?`The bank won’t lend again${bankAgain(s)?` until ${bankAgain(s)}`:''}.`:s.level==='Mogul'?'The bank will lend to you once, and never again.':'The bank will lend you a lifeline.'}</p>`:''}
  ${(l=>l.length?`<div class="card" id="oldgear" style="margin:12px 0 0;border-color:var(--gold)">${l.map(x=>`<p style="margin:4px 0">${x}</p>`).join('')}</div>`:'')(oldGear(s))}
  ${(l=>l.length?`<div class="card bad" id="alarms" style="margin:12px 0 0">${l.map(x=>`<p style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:'')(alarms(s))}
+ ${openingsHTML(s)}
  <div class="grid2" style="margin-top:16px"><div class="paper"><div class="mast">The Daily Reel</div><div class="date">${period(s)[0]} · ${s.year}</div>
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
   <p>Meanwhile audiences are tired of ${G(t.cold).name.toLowerCase()} pictures.</p>
@@ -2066,11 +2085,11 @@ function viewLot(s){
   <ul>${s.rivals.map(x=>`<li>${esc(x.name)}: ${aPicture(G(x.plan.genre))}, “${esc(x.plan.title)}”, this ${x.plan.win}</li>`).join('')}</ul>
   ${(m=>m?`<p style="margin-top:10px"><b>${esc(m)}</b></p>`:'')(frontPage(s))}<p style="margin-top:10px;font-style:italic">${esc(s.news||'')}</p>
  </div>
-<div><div class="card nav"><button id="agency"><b>Talent office</b><small>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</small></button><button id="empire"><b>Your empire</b><small>${esc(empireLine(s,true))}</small></button><button id="awards"><b>Awards and festivals</b><small>${esc(awardsLine(s))}</small></button><button id="culture"><b>Toys, parks and fans</b><small>${esc(cultureLine(s))}</small></button></div>${booksHTML(s)}</div></div>
+<div><div class="card nav"><button id="agency"><b>Talent office</b><small>${esc(s.press[0]||'Sign actors and directors, scout rivals and manage contracts.')}</small></button>${OPENINGS.filter(x=>isOpen(s,x)).map(x=>`<button id="${x.id}"><b>${x.name}</b><small>${esc({awards:awardsLine,empire:s=>empireLine(s,true),culture:cultureLine}[x.id](s))}</small></button>`).join('')}</div>${(x=>x?`<p class="muted" id="soon" style="margin:10px 2px 0">Coming in ${Math.ceil((x.from-1925)/3)*3+1925}: ${x.soon}.</p>`:'')(OPENINGS.find(x=>!isOpen(s,x)))}${booksHTML(s)}</div></div>
 ${goalsHTML(s)}
-<div class="card" style="margin-top:16px">${s.area?`<p class="muted" style="margin-top:0">Home: ${AREAS.find(x=>x.id===s.area).name}${s.family&&s.family.length?' · Family: '+s.family.map(id=>FAMILY.find(x=>x.id===id).name).join(', '):''}</p>`:''}<h3 class="sec" style="margin-top:0">The race for the crown</h3>${legacyHTML(r.all)}
- <p class="muted">Legacy points: 3 per landmark, 2 per trophy, 3 per box office crown, and up to 6 for career box office.${s.year>=1950?` Grand ambitions are worth ${GOAL_PTS} each, a takeover ${BOARD.points}, and the grandest buildings add more.`:''} ${s.forever?'The final standings are in. From here on you play for fun.':`The ${s.endless?'second ':''}crown goes to the leader after your ${lastYear(s)} release, ${(n=>n>1?n+' pictures from now':'your next picture')(Math.max(1,Math.floor((lastYear(s)-s.year)/3)+1))}.`}</p>${pushback(s)>0?`<p class="bad" style="margin-bottom:0">You’re well ahead, so ${esc(s.rivals[topRival(s)].name)} is mounting a challenge: about ${Math.max(1,Math.round(PUSH.gross*pushback(s)*100))}% more box office and stronger contenders for every award.</p>`:''}</div>
- ${drawer('archive','Studio archive',s.films.length+' in the library',catalog(s))}${drawer('landmarks','Landmark pictures',LANDMARKS.filter(l=>lmOwner(s,l)==='you').length+' yours',`<p class="muted" style="margin-top:0">Legendary projects of ${ERAS[era(s)].name.replace('The ','the ')}. The first studio to make one claims it for good.</p>${lmHTML(s)}`)}${drawer('shelf','Trophy shelf',(s.trophies||[]).length+' won',shelfHTML(s))}${drawer('films','Filmography',s.films.length+' made',`${s.films.length?galleryHTML(s):'<p class="muted">No pictures yet. The lot is quiet, the coffee is hot.</p>'}`)}</div>`;
+${s.films.length?`<div class="card" style="margin-top:16px">${s.area?`<p class="muted" style="margin-top:0">Home: ${AREAS.find(x=>x.id===s.area).name}${s.family&&s.family.length?' · Family: '+s.family.map(id=>FAMILY.find(x=>x.id===id).name).join(', '):''}</p>`:''}<h3 class="sec" style="margin-top:0">The race for the crown</h3>${legacyHTML(r.all)}
+ <p class="muted">${s.forever?'The final standings are in. From here on you play for fun.':`The ${s.endless?'second ':''}crown goes to the leader after your ${lastYear(s)} release, ${(n=>n>1?n+' pictures from now':'your next picture')(Math.max(1,Math.floor((lastYear(s)-s.year)/3)+1))}.`}</p>${pushback(s)>0?`<p class="bad" style="margin-bottom:0">You’re well ahead, so ${esc(s.rivals[topRival(s)].name)} is mounting a challenge: about ${Math.max(1,Math.round(PUSH.gross*pushback(s)*100))}% more box office and stronger contenders for every award.</p>`:''}<details class="guide" data-fold="points" style="margin:0" ${openFolds.has('points')?'open':''}><summary>How points work</summary><p class="muted" style="margin:0">3 per landmark, 2 per trophy, 3 per box office crown, and up to 6 for career box office.${s.year>=1950?` Grand ambitions are worth ${GOAL_PTS} each, a takeover ${BOARD.points}, and the grandest buildings add more.`:''}</p></details></div>`:''}
+ ${s.films.length?drawer('archive','Studio archive',s.films.length+' in the library',catalog(s)):''}${drawer('landmarks','Landmark pictures',LANDMARKS.filter(l=>lmOwner(s,l)==='you').length+' yours',`<p class="muted" style="margin-top:0">Legendary projects of ${ERAS[era(s)].name.replace('The ','the ')}. The first studio to make one claims it for good.</p>${lmHTML(s)}`)}${s.trophies?.length?drawer('shelf','Trophy shelf',s.trophies.length+' won',shelfHTML(s)):''}${s.films.length?drawer('films','Filmography',s.films.length+' made',galleryHTML(s)):''}<p class="muted" style="margin:16px 2px 0"><label>Playback speed <select id="pace">${['Normal','Fast','Instant'].map((v,i)=>`<option value="${i}" ${s.speed===i?'selected':''}>${v}</option>`).join('')}</select></label></p></div>`;
 }
 
 // Optional choices on the Greenlight screen fold down to one line each. This remembers which are open between renders.
@@ -2439,7 +2458,7 @@ function coach(s){
  return {
   setup:[1,'Welcome to Hollywood','Pick where you come from, where to build and who comes along. No choice is wrong. Cheaper land leaves you more cash for pictures.'],
   lot:first?[2,'This is your lot',`Everything starts here. The Daily Reel, further down, says what audiences want: ${hot.toLowerCase()} is hot right now. Press “Greenlight a picture” to make your first one.`]
-   :[6,'Now grow the lot','Spend some of your profits in “Build and hire”, but keep enough for your next picture. The Sound stage is a good first buy, because silent pictures lose badly once the Talkies arrive. Then open “Your empire” to see the four ways to win, and pick one to aim for.'],
+   :[6,'Now grow the lot','Spend some of your profits in “Build and hire”, but keep enough for your next picture. The Sound stage is a good first buy, because silent pictures lose badly once the Talkies arrive. Every picture, trophy and landmark counts in the race for the crown, further down. More of the town opens up as the years go by.'],
   make:[3,'Make your first picture','Follow the tips below, then press “Roll camera!” at the bottom.'],
   talks:[4,'A production meeting','Things go wrong on every set. Each choice shows what it costs and what it does.'],
   shoot:[4,'Your picture is shooting','When it wraps, review the rough cut. You get one last choice there.'],
@@ -2572,6 +2591,8 @@ app.addEventListener('click',e=>{
    s.news=deals[i][0]+' opens for '+f.title+'.';render()
   }return
  }
+ if(b.dataset.open){document.getElementById(b.dataset.open)?.click();return}
+ if(OPENINGS.some(x=>x.id===b.id)&&!s.met?.includes(b.id))(s.met??=[]).push(b.id);
  if(b.id==='awards'){s.phase='awards';render();return}
  if(b.dataset.trick){const i=+b.dataset.trick;if(empire(s).trick===s.films.length||s.money<K(TRICK.cost,s))return;playTrick(s,i);stay();return}
  if(b.dataset.votes){const e=laurels(s),k=b.dataset.votes,c=K(VOTES[k].cost,s);if(e.votes||s.money<c)return;s.money-=c;e.votes=k;stay();return}
