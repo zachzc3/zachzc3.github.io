@@ -623,6 +623,20 @@ function shade(q) {
     [0.42, 0.46, 0.48, 0.5, 0.52, 0.54, 0.58].filter((x) => q >= x).length
   ];
 }
+// Election night uses party colors, like the scoreboard beside the map. Darker means a larger lead.
+const nightSide = (i) => nightColors[i === 2 ? "third" : i === g.p ? "blue" : "red"];
+const nightColors = {
+  blue: ["#cfe3f7", "#8fc0ee", "#4a90d9", "#1f5f9f"],
+  red: ["#f8d5cf", "#ee9d93", "#d65f55", "#ad332b"],
+  third: ["#fbeac0", "#f5d27a", "#e0ac36", "#a87812"],
+};
+function nightShade(r) {
+  const v = r.v.slice().sort((a, b) => b - a),
+    lead = (v[0] - v[1]) / r.n,
+    who = leaderIndex(r.v);
+  if (!lead) return "#dce2e2";
+  return nightSide(who)[[0.04, 0.08, 0.16].filter((x) => lead >= x).length];
+}
 function render() {
   localStorage.trail = JSON.stringify(g);
   if (midtermOpen()) return midtermNight();
@@ -728,6 +742,7 @@ function paint(s, c, r) {
       ).filter((v) => (layer === 3 ? c.pop : s.ev) >= v).length
     ];
   if (!r.n || (layer !== 2 && (r.missing || r.masked))) return "#dce2e2";
+  if (g.night != null && layer !== 2) return nightShade(r);
   return shade(layer === 2 ? (g.p ? 1 - c.d : c.d) : mapShare(r));
 }
 let cachedDelegateLayout = null,
@@ -1913,13 +1928,14 @@ function shares(r, live = false) {
     const v = r.v.map((x, i) => (!i || g.people[i - 1]?.active ? x : 0));
     r = { ...r, v, n: sum(v, (x) => x) || r.n };
   }
+  const color = (i) => (g.night != null ? nightSide(i)[2] : palette[i]);
   const order = r.v.map((_, i) => i).sort((a, b) => (live ? r.v[b] - r.v[a] : a - b));
   return (
     "<div class=bar>" +
     join(
       r.v.map(
         (v, i) =>
-          `<div style="background:${palette[i]};width:${pct(v / (r.n || 1))}"></div>`,
+          `<div style="background:${color(i)};width:${pct(v / (r.n || 1))}"></div>`,
       ),
     ) +
     "</div>" +
@@ -1930,7 +1946,7 @@ function shares(r, live = false) {
         const share = pct(r.v[i] / r.n);
         const rival = live && !general() && i && g.people[i-1];
         const face = rival ? `<button class=pollFace onclick="field()" aria-label="View rivals including ${n}">${portrait(n,rival.age)}</button>` : "";
-        return `<div class="row line${i === 0 ? " selfPoll" : ""}"><span><i class=dot style="background:${palette[i]}"></i>${face}${n}${rival && !g.scenario ? `<small class=trailName>${pressName(rival)}</small>` : ""}${i === 0 ? ' <small class=youTag>(You)</small>' : ""}</span><b>${share}</b></div>`;
+        return `<div class="row line${i === 0 ? " selfPoll" : ""}"><span><i class=dot style="background:${color(i)}"></i>${face}${n}${rival && !g.scenario ? `<small class=trailName>${pressName(rival)}</small>` : ""}${i === 0 ? ' <small class=youTag>(You)</small>' : ""}</span><b>${share}</b></div>`;
       }),
     )
   );
@@ -4057,7 +4073,7 @@ function night() {
    .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])) + (total ? " (" + pct(sum(ps, (r) => r.v[i]) / total) + ")" : ""))
    .join(
      " · ",
-   )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed ? `${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed` : "All states called"}</span></div><progress max=538 value=${totals[0]}></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Clear winners are called soon after the polls close. Close states wait until a lead exceeds the remaining ballots. Ranked races wait for all returns.</p></article>
+   )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed ? `${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed` : "All states called"}</span></div><progress max=538 value=${totals[0]} style="accent-color:${nightSide(0)[2]}"></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Clear winners are called soon after the polls close. Close states wait until a lead exceeds the remaining ballots. Ranked races wait for all returns.</p></article>
  <section class=grid><article class=map><svg id=atlas viewBox="-12 -5 1018 632"></svg>${button("← National map", "home()")}</article>
  <article class=pad><h2>${s.name} · ${s.ev} EV</h2><p>${r.called ? (r.left ? "Projected for " : "Called for ") + names()[leaderIndex(r.a)] : "Counting"} · ${fmt(r.left)} outstanding</p><select onchange="choose(stateIndex,+this.value)"><option value=-1>Statewide</option>${join(s.cs.map((c, i) => `<option value=${i} ${county === i ? "selected" : ""}>${c.name}</option>`))}</select>${shares(a)}<p>${fmt(a.n)} votes counted · ${fmt((county < 0 ? g.final[s.code] : g.final[s.code].rows[county]).n - a.n)} left</p>${r.left && !r.called && !g.third ? "<p>To win this state you need " + (needed <= 0 ? "no more votes" : needed > r.left ? "more votes than remain" : pct(needed / r.left) + " of outstanding ballots") + ".</p>" : ""}<hr><h3>Closest reporting states</h3>${join(
    states
