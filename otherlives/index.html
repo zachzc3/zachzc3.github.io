@@ -175,6 +175,7 @@ input,select{font:16px Nunito,sans-serif;padding:11px 12px;border-radius:12px;bo
 .rip .sum{color:var(--ink);line-height:1.5;margin-top:10px;text-wrap:pretty}
 .lifeS{list-style:none;margin:0 0 14px;padding:0}.lifeS li{display:grid;grid-template-columns:38px 1fr;gap:12px}.lifeS li>b{display:grid;place-items:center;align-self:start;height:38px;border-radius:50%;background:var(--soft);font-size:15px}.lifeS li:last-child>b{font-size:12px}
 .lifeS p{margin:0;padding:8px 0 18px;line-height:1.45;position:relative}.lifeS li:not(:last-child) p:before{content:"";position:absolute;left:-32px;top:40px;bottom:-2px;width:2px;background:var(--line)}.lifeS li{position:relative}.lifeS small{display:block;color:var(--mut);font-size:13.5px;margin-bottom:2px}
+.storyH{font-size:24px;margin:2px 0 4px}.storyC{margin:0 0 14px}.storyS+.note{margin-top:0}.storyF{margin-top:18px}
 .bye{margin:0 0 8px;padding:12px 14px;border-radius:14px;background:var(--soft);line-height:1.45}.bye small{display:block;color:var(--mut);font-size:13px;margin-top:4px}
 .rip{text-align:center;padding:8px 0}.rip svg{width:80px;height:80px;filter:grayscale(.6)}.rip h2{margin:6px 0 0}.rip p{margin:4px 0;color:var(--mut)}.rip .big{color:var(--ink);font-weight:700}
 .tree,.tk{list-style:none;margin:0;padding:0}.tr{text-align:center;color:var(--mut);margin:0 0 6px}
@@ -12242,7 +12243,7 @@ function lifeStory(L,skip){
     if(v<2)return;const q=p[0]==="\u0002"?p.slice(1).split("\u0001")[0]:"";if(q.length>150||/ · /.test(q))return;
     add_(y.age,t,v+(q?-2:2)+mix(L,t.slice(0,24))*3,q);// what stands on its own goes first
   }));
-  (L.cb||[]).forEach(d=>{if(d.x&&d.o)add_(d.z,d.o,22+mix(L,d.k)*4,"You were "+d.a+", and you chose: "+d.l);});// what came back
+  (L.cb||[]).forEach(d=>{if(d.x&&d.o)add_(d.z,d.o,22+mix(L,d.k)*4,cbSaid(d));});// what came back
   // Weddings and children are in every story
   L.rel.filter(x=>x.role==="Spouse"&&x.mg&&!x.mg.old&&x.mg.at<=L.age&&!skip.some(t=>t.startsWith("You married "+first(x.name)))).forEach(x=>add_(x.mg.at,"You married "+first(x.name)+".",40));
   {const k=kids(L).filter(x=>x.alive).map(x=>{const n=first(x.name),b=L.age-x.age;return {n,a:(L.log.find(y=>y.age>=b&&y.lines.some(t=>t.split(/[^\p{L}'-]+/u).includes(n)))||{age:b}).age};}).filter(x=>x.a>=14).sort((a,b)=>a.a-b.a);if(k.length)add_(k[0].a,k.length>1?k[0].n+" came along, and then "+(k.length>2?k.length-1+" more.":k[1].n+"."):k[0].n+" came along.",40);}
@@ -13779,8 +13780,8 @@ function enhanceLife(L) {
       "beforeend",
       '<path d="M11 19h8v5h-8zM21 19h8v5h-8zM19 21h2" fill="none" stroke="#302438"/>',
     );
-  access($("who"), () => journal(L));
-  $("who").title = "Profile, goals and journal";
+  access($("who"), () => (hasStory(L) ? openStory(L) : journal(L)));
+  $("who").title = hasStory(L) ? "Your story so far" : "Profile, goals and journal";
   const recent = [L.world, ...(S.recent || []).filter((k) => k !== L.world)];
   S.recent = recent.slice(0, 5);
   $("stats")
@@ -13876,7 +13877,37 @@ function statInfo(L, i, el) {
         "No recorded changes yet."),
   );
 }
-function journal(L) {
+// ===== Your story so far =====
+// What opens when you tap your name on Earth Prime: the main story, what's come back, and who's still around. The full journal is one more tap.
+const cbSaid=d=>"You were "+d.a+", and you chose: "+d.l+(d.c?". This time: "+d.c:"");
+const hasStory=L=>!!L&&L.alive&&!L.day&&(L.world==="prime"&&!!(msSt(L)?.k||msSt(L)?.step)||(L.threadLog||[]).some(x=>x.l)||(L.cb||[]).some(d=>d.x));
+function openStory(L){
+  const s=msSt(L),h=s&&s.h,M=s&&(s.k||s.step)?msTale(L):null,mine=(L.threadLog||[]).filter(x=>x.w==="prime"&&(x.k||!x.l)),m={};
+  const li=(a,q,t)=>'<li><b>'+a+'</b><p>'+(q?'<small>'+esc(q)+'</small>':'')+esc(t)+'</p></li>',list=x=>'<ol class="lifeS storyS">'+x+'</ol>';
+  let o="";
+  if(M){
+    const all=h?h.seq.length:6,own=mine.filter(x=>(x.k||"cinema")===(s.k||"cinema")),on=L.world==="prime",got=h?cap1(h.w?"your "+h.w:h.nm)+" left you "+MH[s.k].got+".":"";
+    o+='<h3 class="storyH">'+esc(M.n)+'</h3><p class="dim storyC">'+esc([h&&h.w?"Your "+h.w+"'s story, and now it's yours":"",s.step?"Chapter "+s.step+" of "+all:""].filter(Boolean).join(" · ")||(h?got:M.sign))+'</p>';
+    if(h&&(s.step||h.w))o+='<p>'+esc(got)+'</p>';
+    if(own.length)o+=list(own.map(x=>li(x.age,x.l?"You chose: "+x.l:"",x.text)).join(""));
+    o+='<p class="note">'+(s.step>=all?"That's the end of this one.":!on?"It's waiting for you, back on Earth Prime.":!h&&!s.step&&L.age>8?"It never got started.":s.step?"There's more to come.":"It hasn't started yet.")+'</p>';
+  }
+  const cb=L.cb||[],been=cb.filter(d=>d.x&&d.o).sort((a,b)=>b.z-a.z),line=d=>li(d.z,cbSaid(d),d.o);
+  if(been.length)o+='<h4>What came back</h4>'+list(been.slice(0,4).map(line).join(""))+(been.length>4?'<details class="card"><summary>'+(been.length-4)+' more</summary>'+list(been.slice(4).map(line).join(""))+'</details>':"");
+  const left=new Set(cb.filter(d=>!d.x&&CB[d.k]&&L.age<=CB[d.k].max&&cbWho(L,d)&&!cb.some(y=>y.x&&y.k===d.k&&y.i===d.i)).map(d=>d.a+d.l)).size;
+  if(left&&L.world==="prime")o+='<p class="note">'+(been.length?"":"Nothing that you've done has come back yet. ")+(left>1?left+(been.length?" other":"")+" things that you've chosen":"One"+(been.length?" other":"")+" thing that you've chosen")+' might still come back one day.</p>';
+  // the people in it
+  const ppl=[],put=(r,d)=>{if(r&&!ppl.some(x=>x[0]===r))ppl.push([r,d]);},p=partner(L);
+  if(s&&s.friend)put(L.rel.find(r=>r.id===s.friend),"There since chapter one");
+  if(p)put(p,"");kids(L).forEach(k=>put(k,""));
+  been.forEach(d=>{if(d.r)put(L.rel.find(r=>r.id===d.r),"Came back when you were "+d.z);});
+  const here=ppl.filter(([r])=>r.alive&&!r.gone),lost_=ppl.filter(([r])=>!r.alive||r.gone);
+  if(here.length)o+='<h4>Who\'s still around</h4>'+here.map(([r,d])=>{m["p"+r.id]=()=>openPerson(r);return row({a:"p"+r.id,t:r.name,d:r.role+", "+r.age+(d?" · "+d:"")});}).join("");
+  if(lost_.length)o+='<h4>Who isn\'t</h4>'+lost_.map(([r])=>'<p class="dim">'+esc(r.name)+' · '+esc(r.role)+(r.alive?"":", died at "+r.age)+'</p>').join("");
+  m.full=()=>journal(L,()=>openStory(L));
+  sheet("Your story so far",o+'<div class="storyF">'+row({a:"full",t:"Every year, in full",d:"Search it, or save it"})+'</div>');bind(m);
+}
+function journal(L, back) {
   sheet(
     "Life journal",
     `<div class="card"><b>${esc(L.name)}</b><p>${esc(statusLine(L))} · ${esc(L.city)}</p>${esc((L.traits || []).join(" · "))}</div>${
@@ -13896,6 +13927,7 @@ function journal(L) {
  <div class="ol-tools">${olButton("fast", "Advance up to 5 years")}${olButton("bio", "Save biography")}</div>
  <details class="card"><summary>History you shaped</summary>${L.log.flatMap(e=>e.lines.filter(t=>t.startsWith("History:")).map(t=>"<b>Age "+e.age+"</b>"+logLine(t))).join("")||"Complete a local project in Activities to make history."}</details>
  <input type="search" id="historySearch" placeholder="Search your life" aria-label="Search your life"><div id="entries"></div>`,
+    back,
   );
   const draw = () => {
     const q = $("historySearch").value.toLowerCase();
@@ -19115,7 +19147,7 @@ function cbEv(L,id){
     d.x=1;L.cbAt=L.age;let g=f;if(typeof f==="function")[g,out]=f(L);const m=g.$?Math.abs(cbM(L,g.$)):0;
     for(const k in g)if(k==="$")L.cash+=g.$<0?-m:m;else if(k==="cl"){if(r)r.close=clamp(r.close+g.cl);}else if(k==="sc"){if(S_)S_.close=clamp(S_.close+g.sc);}else if(k==="kc"){if(K)K.close=clamp(K.close+g.kc);}else add(L,k,g[k]);
     if(then)cbPut(L,then,0,d.r,say(l));
-    d.z=L.age;return d.o=say(out,m);
+    d.z=L.age;d.c=say(l);return d.o=say(out,m);
   }}))};
 }
 
