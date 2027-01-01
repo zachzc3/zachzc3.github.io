@@ -349,7 +349,7 @@ const mkTitle=(g,s=S)=>{const used=new Set(s?[...(s.told||[]),...(s.films||[]).m
 // Suggested titles and made-up names were checked against IMDb's public lists (exact matches). Players can type any title they like.
 const starName=()=>pick(FIRST)+' '+pick(LAST);
 const newStars=s=>{const gs=eraGenres(s);const out=[];for(let i=0;i<4;i++){const p=1+Math.floor(Math.random()*5);out.push({name:starName(),power:p,spec:pick(gs).id,born:s.year-Math.floor(R(20,35))})}return out};
-const starFee=(s,st)=>st.family&&!st.stage?K(2,s):Math.round(K(4+st.power*st.power*3,s)*(s.up.school?.8:1)*(AFX(s).fee||1)*headFx(s).fee*(s.flags&&s.flags.starCut?1.3:1)*(1-s.influence/600)*(1+Math.min(4,st.jobs||0)*.08-(st.found?.18:0)));
+const starFee=(s,st)=>st.family&&!st.stage?K(2,s):Math.round(K(4+st.power*st.power*3,s)*(s.up.school?.8:1)*(AFX(s).fee||1)*headFx(s).fee*(1-BOND.fee*openRivals(s).filter(i=>allied(s,i)).length)*(s.flags&&s.flags.starCut?1.3:1)*(1-s.influence/600)*(1+Math.min(4,st.jobs||0)*.08-(st.found?.18:0)));
 
 /* ---------- state ---------- */
 let S=null;
@@ -691,7 +691,7 @@ function initializeTalent(s){
   if(x.uid)continue;
   Object.assign(x,{uid:++s.serial,trait:x.prior||pick(Object.keys(dispositions)),happy:65,trust:x.trust??(x.found||x.family?85:55),term:x.term||0,memory:x.history,jobs:x.jobs||0});
  }
- if(!s.dyn&&s.phase!=='setup')startFamily(s);if(s.dyn&&!headOf(s))mendFamily(s);
+ if(!s.dyn&&s.phase!=='setup')startFamily(s);if(s.dyn&&!headOf(s))mendFamily(s);if(s.dyn&&!s.dyn.riv)startRivals(s);
 }
 function headline(s,msg,x){
  s.press.unshift(s.year+' • '+msg);s.press.length=Math.min(30,s.press.length);
@@ -707,7 +707,7 @@ function price(s,x){
 }
 function keyPair(a,b){return [a.uid,b.uid].sort().join('/')}
 function sign(s,x,n){
- x.owner=null;x.away=null;x.term=n;x.grudge=false;mood(x,14);
+ if(x.owner!=null)bondBy(s,x.owner,BOND.poach);x.owner=null;x.away=null;x.term=n;x.grudge=false;mood(x,14);
  headline(s,x.name+' signs for '+n+' releases.',x)
 }
 function transfer(s,x,i){
@@ -1161,7 +1161,7 @@ function resolve(s){
  let ap=g.ap[e]*(s.trend.hot===g.id?HIT.hot:s.trend.cold===g.id?.6:1)*(tired===1?.7:tired===2?.38:1);
  if(tired)notes.push('Audiences had seen '+aPicture(g)+' from you recently.');
  if(s.trend.hot===g.id)notes.push(g.name+' was the hottest ticket in town.');
- let hype=.55+1.6*Math.pow(d.mk/100,.65)+(star?star.power*.05:0)+(m.hype||0)+(fam(s,'ezra')?.2:0)+(sf?((sf.hype&&sf.hype[g.id])||0)+(sf.hypeAll||0):0)+hfx.hype;
+ let hype=.55+1.6*Math.pow(d.mk/100,.65)+(star?star.power*.05:0)+(m.hype||0)+(fam(s,'ezra')?.2:0)+(sf?((sf.hype&&sf.hype[g.id])||0)+(sf.hypeAll||0):0)+hfx.hype+(openRivals(s).some(i=>feuding(s,i))?BOND.hype:0);
  const camp=d.camp&&hasTech(s,d.camp)?TECH.find(x=>x.id===d.camp):null;if(camp){hype+=camp.hype}
  const fameF=HIT.name[0]+s.fame/100*HIT.name[1];
  let clash=1;const clashers=[];
@@ -1220,7 +1220,7 @@ function resolve(s){
  const recent=s.films.slice(-4,-1).concat([{gross}]);const avg=recent.reduce((a,f)=>a+f.gross,0)/recent.length;
  s.rivals.forEach((r,i)=>{const p=r.plan;let rg=Math.max(60000*HIT.rivals*mult(s)*(1+s.films.length*.08),.72*avg)*(.75+r.fame/200)*R(.45,1.7)*(p.genre===s.trend.hot?1.5:p.genre===s.trend.cold?.6:1)*(p.win===d.win?.9:1);const hires=people(s).filter(x=>x.owner===i||x.away===i);
  if(hires.length)notes.push(r.name+' booked '+hires.map(x=>x.name).join(', ')+'.');
- rg=Math.round(rg*(1+Math.min(.45,hires.length*.12))*(i===0?1.14:i===1?.86:R(.65,1.45))*base.gross*(1+PUSH.gross*rivalPush(i))*(r.owner?1.14:1)*(r.stripped?.35:1));r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.q=clamp(Math.min(1.5,hires.filter(x=>x.dir).length*.6)+(i===1?R(6,10):R(4,9.5))+(r.fame-40)/20+s.films.length*.05+base.awards+PUSH.awards*rivalPush(i)-(r.stripped?4:0),1,10);r.last={title:p.title,gross:rg};(r.log??=[]).push({year:s.year,genre:p.genre,gross:rg,q:r.q,won:0});r.log=r.log.slice(-8);season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
+ rg=Math.round(rg*houseFx(s,i).gross*(1+Math.min(.45,hires.length*.12))*(i===0?1.14:i===1?.86:R(.65,1.45))*base.gross*(1+PUSH.gross*rivalPush(i))*(r.owner?1.14:1)*(r.stripped?.35:1));r.total+=rg;r.fame=clamp(r.fame+Math.round(R(-3,4)+(rg>90000*mult(s)?2:0)),5,95);r.q=clamp(Math.min(1.5,hires.filter(x=>x.dir).length*.6)+(i===1?R(6,10):R(4,9.5))+(r.fame-40)/20+s.films.length*.05+base.awards+PUSH.awards*rivalPush(i)+houseFx(s,i).q-(r.stripped?4:0),1,10);r.last={title:p.title,gross:rg};(r.log??=[]).push({year:s.year,genre:p.genre,gross:rg,q:r.q,won:0});r.log=r.log.slice(-8);season.push({name:r.name,title:p.title,gross:rg,color:RIVALS[i].color})});
  season.sort((a,b)=>b.gross-a.gross);
  s.rivals.forEach(r=>r.log.at(-1).place=season.findIndex(x=>x.name===r.name)+1);
  // awards night and box office crown
@@ -1327,7 +1327,7 @@ function rivalAims(s){
  });
 }
 function playTrick(s,i){
- const e=laurels(s),r=s.rivals[i],a=AIMS[i];s.money-=K(TRICK.cost,s);e.trick=s.films.length;
+ const e=laurels(s),r=s.rivals[i],a=AIMS[i];s.money-=K(TRICK.cost,s);e.trick=s.films.length;bondBy(s,i,BOND.trick);
  if(Math.random()<TRICK.risk){s.fame=clamp(s.fame-TRICK.fame,0,100);e.tnews=`The plot against ${r.name} leaks to the papers. Fame −${TRICK.fame}.`;headline(s,e.tnews);return}
  if(a.path==='eco')r.cash=Math.round((r.cash||0)*(1-TRICK.cash));
  else if(a.path==='culture')e.rfans[i]*=1-TRICK.fans;
@@ -1479,16 +1479,18 @@ function viewAwards(s){
 }
 function raids(s){
  const e=empire(s);if(s.year<BOARD.from||s.level==='Matinee')return;
- const mine=worth(s),pool=s.rivals.map((r,i)=>i).filter(i=>!s.rivals[i].yours);if(!pool.length)return;
+ const mine=worth(s),pool=openRivals(s).filter(i=>!allied(s,i));if(!pool.length||e.raid&&allied(s,e.raid.by))return;
  const by=e.raid?.by??pool.sort((a,b)=>(rivalWorth(s,b)-(s.rivals[b].cash||0))*(1+e.own[b]/50)-(rivalWorth(s,a)-(s.rivals[a].cash||0))*(1+e.own[a]/50))[0];
  const strong=rivalWorth(s,by)-(s.rivals[by].cash||0)>=mine*.8;
- if(Math.random()<(strong?.16:0)+(e.own[by]>=20?.14:0)){
+ const odds=(strong?.16:0)+(e.own[by]>=20?.14:0);
+ if(Math.random()<(odds?odds+houseFx(s,by).raid:0)){
+  bondBy(s,by,BOND.raid);
   e.raid={by,pct:(e.raid?.pct||0)+BOARD.block};
   const m=`${s.rivals[by].name} buys up 10% of ${s.studio}. It now holds ${e.raid.pct}%.`;headline(s,m);e.front.push({pct:e.raid.pct,m});
  }
 }
 function claim(s,by,path){const e=empire(s),w={by,path,year:s.year};e.wins.push(w);e.win??=w}
-function takeOver(s,i){const e=empire(s);s.rivals[i].yours=1;s.rivals[i].since=s.year;e.own[i]=100;if(e.raid?.by===i)e.raid=null;s.event={id:'takeover',ri:i,result:null};s.phase='event'}
+function takeOver(s,i){const e=empire(s);s.rivals[i].yours=1;s.rivals[i].since=s.year;e.own[i]=100;if(e.raid?.by===i)e.raid=null;rivalFalls(s,i);s.event={id:'takeover',ri:i,result:null};s.phase='event'}
 function holdNote(s,p,i){return (empire(s).hold[p+(i??'you')]||0)===1&&progress(s,p,i)>=1?' Holding this through the next release wins the game.':''}
 // Rivals close to winning a path, nearest first. last: one more release like this one wins it.
 const NEAR=.8;
@@ -1559,7 +1561,7 @@ function viewEmpire(s){
  const room=s.rivals.map((r,i)=>{
   if(r.yours)return `<div class="card"><h3 style="font-size:22px">${esc(r.name)}</h3><p class="good">${r.stripped?'Broken up. Only the name is left.':`Yours. It pays you 10% of its box office with every release: ${money(Math.round((r.last?.gross||0)*.1))} last time.`}</p></div>`;
   const v=votes(s,i),bought=e.bought.includes(i),bc=blockCost(s,i),sc=bribeCost(s,i);
-  return drawer('board'+i,esc(r.name),`${v} of ${BOARD.win} votes`,`<p class="muted" style="margin-top:4px">${RIVALS[i].boss}, chair · Worth ${money(rivalWorth(s,i))}</p><div>Your votes: <b>${v}</b> of ${BOARD.win} <span class="muted">(${e.own[i]} from shares, ${v-e.own[i]} from the board)</span></div>${bar(v/BOARD.win)}
+  return drawer('board'+i,esc(r.name),`${v} of ${BOARD.win} votes`,`<p class="muted" style="margin-top:4px">${esc(bossName(s,i))}, chair · Worth ${money(rivalWorth(s,i))}</p><div>Your votes: <b>${v}</b> of ${BOARD.win} <span class="muted">(${e.own[i]} from shares, ${v-e.own[i]} from the board)</span></div>${bar(v/BOARD.win)}
   <ul style="list-style:none;padding:0;margin:0 0 12px">${SEATS.map(x=>{const on=backs(s,i,x);return `<li style="margin:8px 0"><b>${x.name}</b> <span class="${on?'good':'muted'}">${on?'With you · 8 votes':x.want}</span>${on?'':`<br><button data-bribe="${i}" data-seat="${x.id}" ${s.money<sc||!e.own[i]||s.fame<BOARD.bribeFame?'disabled':''}>${e.own[i]?`Buy their vote · ${money(sc)}, −${BOARD.bribeFame} fame`:'Buy shares first to win their vote'}</button>`}</li>`}).join('')}</ul>
   <div class="row">${v>=BOARD.win&&e.own[i]?`<button class="go" data-take="${i}">Call the vote and take over</button>`:`<button class="go" data-shares="${i}" ${bought||s.money<bc?'disabled':''}>${bought?'Bought this season':`Buy 10% · ${money(bc)}`}</button>`}</div>${e.own[i]>=20?'<p class="muted" style="margin-bottom:0">They know you’re coming, and may start buying your shares.</p>':''}`)}).join('');
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(30px,5vw,44px);color:var(--gold)">Your empire</h2><button id="back">Back to the lot</button></div>
@@ -1567,7 +1569,7 @@ function viewEmpire(s){
  <p>${e.wins.length?`${esc(empireLine(s))} Each path can be won once, so claim the ones that are left before a rival does.`:`${s.year<EMPIRE.from?`From ${EMPIRE.from}, meet`:'Meet'} one of these goals and hold it for two releases in a row to win it. Taking over every rival wins Power at once. The first to win a path wins the game, and you can go on to win the others. If nobody does, legacy points decide the crown.`}</p>
  <div class="grid2">${PATHS.map(card).join('')}</div>
  <h3 class="sec">What your rivals want</h3><p class="muted">Each rival chases one path, and moves fastest when you leave it alone.${s.year>=TRICK.from?` You can play one dirty trick between pictures. One in four leaks to the papers and costs ${TRICK.fame} fame.`:` Dirty tricks start in ${TRICK.from}.`}</p>${e.tnews?`<p class="card">${esc(e.tnews)}</p>`:''}
- <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px">${s.rivals.map((r,i)=>{if(r.yours)return '';const a=AIMS[i],c=claimed(s,a.path),v=progress(s,a.path,i),cost=K(TRICK.cost,s),used=e.trick===s.films.length;return `<div class="card"><h3 style="font-size:20px">${esc(r.name)}</h3><p class="muted" style="margin-top:4px">${RIVALS[i].boss} ${a.want}</p>${r.stripped?'<p class="muted">Broken up. It is no threat now.</p>':c?`<p class="${c.by===i?'bad':'muted'}">${c.by===i?'Got it':'Too late'}: ${EMPIRE[a.path].name} was won in ${c.year}.</p>`:`<div>${EMPIRE[a.path].name}: <b>${pct(v)}%</b> <span class="muted">${amounts[a.path](i)}${a.path==='eco'&&r.cash?`, ${money(r.cash)} of it in cash`:''}</span></div>${bar(v,RIVALS[i].color)}${s.year<TRICK.from?'':`<button data-trick="${i}" ${used||s.money<cost?'disabled':''}>${used?'One trick between pictures':`${a.trick} · ${money(cost)}`}</button>`}`}</div>`}).join('')}</div>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px">${s.rivals.map((r,i)=>{if(r.yours)return '';const a=AIMS[i],c=claimed(s,a.path),v=progress(s,a.path,i),cost=K(TRICK.cost,s),used=e.trick===s.films.length;return `<div class="card"><h3 style="font-size:20px">${esc(r.name)}</h3><p class="muted" style="margin-top:4px">${esc(bossName(s,i))} ${a.want}</p>${r.stripped?'<p class="muted">Broken up. It is no threat now.</p>':c?`<p class="${c.by===i?'bad':'muted'}">${c.by===i?'Got it':'Too late'}: ${EMPIRE[a.path].name} was won in ${c.year}.</p>`:`<div>${EMPIRE[a.path].name}: <b>${pct(v)}%</b> <span class="muted">${amounts[a.path](i)}${a.path==='eco'&&r.cash?`, ${money(r.cash)} of it in cash`:''}</span></div>${bar(v,RIVALS[i].color)}${s.year<TRICK.from?'':`<button data-trick="${i}" ${used||s.money<cost?'disabled':''}>${used?'One trick between pictures':`${a.trick} · ${money(cost)}`}</button>`}`}</div>`}).join('')}</div>
  <h3 class="sec">The boardroom</h3>${open?`<p class="muted">You need ${BOARD.win} votes to take a studio over. Each 1% of shares is a vote, and each board member brings ${BOARD.seat}. You can buy one block per studio between pictures, and each block costs more than the last.</p>
  ${e.raid?`<div class="card" style="border:2px solid var(--bad);margin-bottom:12px"><p class="bad" style="margin-top:0"><b>${esc(s.rivals[e.raid.by].name)} holds ${e.raid.pct}% of your studio.</b> At 50% it takes you over and the game ends.</p><button class="go" id="buyback" ${s.money<backCost(s)?'disabled':''}>Buy back 10% · ${money(backCost(s))}</button></div>`:''}
  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 18px;align-items:start">${room}</div>`:`<p class="muted">Studios start selling shares in ${BOARD.from}. Then you can buy into your rivals, and they can buy into you.</p>`}</div>`;
@@ -1618,10 +1620,10 @@ const EVENTS=[
   text:'Graff is trying to lure one of the stars you were eyeing to Grandhollow with a fat contract and a pink convertible.',
   opts:[{label:'Make a counter-offer',detail:s=>`Costs ${money(k(15,s))}. The star stays available to you.`,cost:s=>k(15,s),go:s=>{s.money-=k(15,s);return 'The star stays. Graff sends you a very cold telegram.'}},
    {label:'Let them go',detail:()=>'You lose one star from your casting list, and Grandhollow gains fame.',go:s=>{const pool=s.stars.map((x,j)=>j).filter(j=>!s.stars[j].family);const i=pick(pool.flatMap(j=>Array(s.stars[j].found?1:3).fill(j)));const n=s.stars[i].name;s.stars.splice(i,1);s.rivals[0].fame+=4;return n+' signs with Grandhollow.'}}]},
- {id:'truce',who:'Delia Marsh',role:'Boss of Thornwick Studios',look:'hat',when:()=>true,
+ {id:'truce',who:'Delia Marsh',role:'Boss of Thornwick Studios',look:'hat',when:s=>!s.rivals[1].yours,
   text:'Delia proposes a gentlemen’s agreement over martinis: Thornwick won’t open a picture in the same week as yours this time.',
-  opts:[{label:'Clink glasses',detail:()=>'Thornwick moves out of your way for the next release.',go:s=>{s.mods.truce=1;return 'Deal. Delia even picks up the check.'}},
-   {label:'No deals',detail:()=>'You look tough. A little fame.',go:s=>{s.fame=clamp(s.fame+2,0,100);return 'The trade papers call you fearless.'}}]},
+  opts:[{label:'Clink glasses',detail:()=>'Thornwick moves out of your way for the next release.',go:s=>{s.mods.truce=1;bondBy(s,1,10);return `Deal. ${bossFirst(s,1)} even picks up the check.`}},
+   {label:'No deals',detail:()=>'You look tough. A little fame.',go:s=>{s.fame=clamp(s.fame+2,0,100);bondBy(s,1,-6);return 'The trade papers call you fearless.'}}]},
  {id:'crooner',who:'Bing Collins',role:'Radio crooner',look:'cap',when:s=>era(s)>=1&&era(s)<=2,
   text:'The most famous voice on radio wants to try pictures. He can’t act, but oh, can he sing.',
   opts:[{label:'Sign him',detail:s=>`Costs ${money(k(10,s))}. Your next Musical gets a big boost.`,cost:s=>k(10,s),go:s=>{s.money-=k(10,s);s.mods.genreQ=Object.assign({},s.mods.genreQ,{musical:1.6});return 'He croons the contract back to you. Charming.'}},
@@ -1727,7 +1729,7 @@ function afterPremiere(){
  {const had=empire(s).wins.length;empireTurn(s);if(s.takenBy!=null){s.phase='end';return}if(s.emp.wins.length>had){s.emp.next=1;s.phase='crown';return}}
  if(finished(s)){s.phase='end';return} s.year+=3;
  
- newTurn(s);newSeason(s);familyYear(s);
+ newTurn(s);newSeason(s);familyYear(s);rivalYear(s);
  const e=era(s);
  if(e>s.eraSeen){s.eraSeen=e;s.event={era:e,result:null};s.phase='event';
   if(e===1){const hit=s.stars.filter(x=>(x.family||x.found)&&Math.random()<.5);hit.forEach(x=>x.power=Math.max(1,x.power-2));if(hit.length)s.news=hit.map(x=>x.name).join(' and ')+(hit.length>1?' flunk':' flunks')+' the voice test. Their star power drops.'}
@@ -1747,7 +1749,7 @@ function currentEvent(s){
  const ev=s.event;if(!ev)return null;
  if(ev.era!=null)return eraCard(s,ev.era);
  const found=EVENTS.find(x=>x.id===ev.id),base=found?dated(s,found):CRISES.find(x=>x.id===ev.id);if(!base)return null;
- const c=Object.assign({},base);if(base.id==='takeover'){const b=RIVALS[ev.ri];Object.assign(c,{who:b.boss,role:'Former boss of '+b.name,title:`${b.name} is yours`,text:'The vote is over before the coffee gets cold. The board stands, one by one, on your side of the table. What happens to the studio is up to you.'})}if(base.id==='walkout'){c.who=ev.star}
+ const c=Object.assign({},base);if(base.id==='takeover'){const b=RIVALS[ev.ri];Object.assign(c,{who:houseOf(s,ev.ri)?.last||bossName(s,ev.ri),role:'Former boss of '+b.name,title:`${b.name} is yours`,text:'The vote is over before the coffee gets cold. The board stands, one by one, on your side of the table. What happens to the studio is up to you.'})}if(base.id==='walkout'){c.who=ev.star}if(base.id==='truce'){c.who=bossName(s,1);c.text=c.text.replace('Delia',bossFirst(s,1))}
  return c;
 }
 
@@ -2381,7 +2383,7 @@ function newKin(s,o){
  for(const k in SKILLS){st[k]=r(1.5,2.6)+(k===lean?.4:0);pt[k]=Math.min(5,r(3.2,4.5)+(k===lean?.5:0))}
  const m={id:++d.n,st,pt,gift:kinPick(d,Object.keys(GIFTS)),flaw:kinPick(d,Object.keys(FLAWS)),loyal:60,look:Math.floor(kinRnd(d)*1e6),...o};if(m.gift==='beloved'&&m.flaw==='hothead')m.flaw='shy';d.kin.push(m);return m;
 }
-function kinFirst(s,y){const used=new Set(s.dyn.kin.map(m=>m.first)),pool=(y<1960?KIN_OLD:KIN_NEW).filter(n=>!used.has(n));return pool.length?kinPick(s.dyn,pool):kinPick(s.dyn,KIN_OLD)+' II'}
+function kinFirst(s,y){const used=new Set([...s.dyn.kin.map(m=>m.first),...(s.dyn.riv||[]).flatMap(h=>[h.boss.first,h.next.first])]),pool=(y<1960?KIN_OLD:KIN_NEW).filter(n=>!used.has(n));return pool.length?kinPick(s.dyn,pool):kinPick(s.dyn,KIN_OLD)+' II'}
 const kinLog=(s,x,big)=>s.dyn.log.push([s.year,x,big?1:0]);
 function startFamily(s){
  const full=(s.founder||'').trim().replace(/\s+/g,' ')||'Billie Lantern',w=full.split(' '),sur=w.length>1?w.pop():full;
@@ -2412,6 +2414,8 @@ function mendFamily(s){
 const cousin=s=>newKin(s,{first:kinFirst(s,s.year-40),born:s.year-44,wed:1,regent:1,st:{craft:2.4,show:2.4,biz:2.8},asked:1});
 function addChild(s,p,first){const m=newKin(s,{first,born:s.year-Math.floor(kinRnd(s.dyn)*3),parent:p.id});p.kids=(p.kids||0)+1;kinLog(s,`${m.first} is born to ${p.first||kinName(s,p)}.`);return m}
 const inLine=(s,m)=>m.id===s.dyn.head||m.parent===s.dyn.head;
+// A rival that is still standing, or -1 once you own them all.
+const rivalFor=s=>{const n=kinRnd(s.dyn),l=openRivals(s);return l.length?l[Math.floor(n*l.length)]:-1};
 // Three years pass for the family. quiet settles every question by itself.
 function familyYear(s,quiet){
  const d=s.dyn,card=c=>d.cards.push(c),H=()=>headOf(s);
@@ -2432,14 +2436,15 @@ function familyYear(s,quiet){
  const parent=d.kin.filter(m=>around(m)&&kinAge(s,m)>=KIN.adult).find(due);
  if(quiet){
   if(up)up.loyal=45;g.filter(m=>!m.asked).forEach(m=>{m.asked=1;m.post=kinPick(d,Object.keys(SKILLS))});if(wed)wed.wed=1;if(parent)addChild(s,parent,kinFirst(s,s.year));return}
- if(up)card({t:'restless',m:up.id,ri:Math.floor(kinRnd(d)*3)});
+ if(up)card({t:'restless',m:up.id,ri:rivalFor(s)});
  else if(eighteen)card({t:'age',m:eighteen.id});
- else if(wed){if(inLine(s,wed))card({t:'wed',m:wed.id,ri:Math.floor(kinRnd(d)*3)});else wed.wed=1}
+ else if(wed){if(inLine(s,wed))card({t:'wed',m:wed.id,ri:rivalFor(s)});else wed.wed=1}
  else if(age>=64&&!h.nudged&&heirs(s).length||age>=73&&h.nudged===1&&heirs(s).length){h.nudged=(h.nudged||0)+1;card({t:'elder',m:h.id})}
  else if(parent){if(inLine(s,parent)){const a=kinFirst(s,s.year);let b=a;for(let i=0;i<9&&b===a;i++)b=kinFirst(s,s.year);card({t:'birth',m:parent.id,names:a===b?[a]:[a,b]})}else addChild(s,parent,kinFirst(s,s.year))}
 }
 // The question a family card asks, and what each answer does.
 function kinCard(s){
+ if(['meet','back','feud','rnew'].includes(s.dyn.cards[0].t))return rivalCard(s,s.dyn.cards[0]);
  const c=s.dyn.cards[0],m=kinOf(s,c.m),n=m&&kinName(s,m),d=s.dyn,rival=s.rivals[c.ri],post=k=>({label:k==='school'?'Send them to film school':`Start them ${postAt(k)}`,detail:()=>`${POSTS[k].learn}.${k==='school'?` Costs ${money(bill(KIN.school,s))} per release until they’re ${KIN.schoolAge}.`:''}`,go:()=>{m.asked=1;m.post=k;kinLog(s,`${m.first} ${k==='school'?'leaves for film school':`starts work ${postAt(k)}`}.`);return `${m.first} starts on Monday.`}});
  if(c.t==='saga'){const h=headOf(s),r=d.kin.filter(x=>x.ruled).length;return {m:h,title:`Meet the ${d.sur} family`,text:`Your studio is a family business now. ${r>1?`The founder, ${kinName(s,d.kin[0])}, has already passed it on. `:''}${kinName(s,h)} runs it today, at ${kinAge(s,h)}. Heads of the family grow old, so train the next one before you need them. You’ll find everyone under “The family” on your lot.`,opts:[{label:'Good to meet them',detail:()=>'',go:()=>''}]}}
  if(c.t==='birth')return {m,title:'A new arrival',text:`${n} has a baby. One day this child might run the studio. What will you call them?`,opts:c.names.map(x=>({label:`${x} ${d.sur}`,detail:()=>'',go:()=>{addChild(s,m,x);return `Welcome to Hollywood, ${x}. The projectionist sends a tiny pair of 3D glasses.`.replace('3D glasses',s.year<1952?'tap shoes':'3D glasses')}}))};
@@ -2447,11 +2452,11 @@ function kinCard(s){
  if(c.t==='wed')return {m,title:`${m.first} is getting married`,text:`${n} has met someone at a premiere, and it’s serious. But the family has other ideas about who would make a good match.`,opts:[
   {label:'Let them marry for love',detail:()=>'They’ll be more loyal to you for good.',go:()=>{m.wed=1;m.loyal=Math.min(100,m.loyal+20);kinLog(s,`${m.first} marries for love.`);return 'There isn’t a dry eye on the back lot.'}},
   {label:'Steer them to a banker’s family',detail:()=>`The wedding gift is ${money(K(KIN.dowry,s))} for the studio, but they’ll resent it.`,go:()=>{m.wed=1;m.loyal-=15;s.money+=K(KIN.dowry,s);kinLog(s,`${m.first} marries into a banking family.`);return 'The cake is shaped like a vault.'}},
-  {label:`Steer them to the family behind ${rival.name}`,detail:()=>`${rival.name} loses 6 fame and you gain 3, but they’ll resent it.`,go:()=>{m.wed=1;m.loyal-=15;rival.fame=clamp(rival.fame-6,5,95);s.fame=clamp(s.fame+3,0,100);kinLog(s,`${m.first} marries into the family behind ${rival.name}.`);return 'Two studios share one wedding photographer. He charges both.'}}]};
- if(c.t==='restless')return {m,title:`${m.first} is ready to walk`,text:`${n} feels overlooked, and ${rival.name} is offering them an office with a window.`,opts:[
+  ...(rival&&!rival.yours?[{label:`Steer them to the ${houseOf(s,c.ri).sur} family`,detail:()=>`${feuding(s,c.ri)?'Ends the feud and makes':'Makes'} ${rival.name} your ally, and you gain 3 fame. But they’ll resent it.`,go:()=>{m.wed=1;m.match=c.ri;m.loyal-=15;endFeud(s,c.ri,0,', with a wedding');bondBy(s,c.ri,BOND.married);s.fame=clamp(s.fame+3,0,100);kinLog(s,`${m.first} marries into the ${houseOf(s,c.ri).sur} family of ${rival.name}.`);return 'Two studios share one wedding photographer. He charges both.'}}]:[])]};
+ if(c.t==='restless')return {m,title:`${m.first} is ready to walk`,text:`${n} feels overlooked, and ${rivalStudio(s,c.ri)} is offering them an office with a window.`,opts:[
   {label:'Name them as your heir',detail:()=>d.named&&d.named!==m.id?`They stay, but ${kinOf(s,d.named).first} loses that promise and won’t forget it.`:'They stay, and expect to run the studio next.',go:()=>{const was=kinOf(s,d.named);if(was&&was!==m)was.loyal-=25;d.named=m.id;m.loyal=Math.max(m.loyal,0)+45;kinLog(s,`${m.first} is named heir to the studio.`,0);return `${m.first} unpacks their boxes.`}},
   {label:'Give them a share of the profits',cost:()=>K(KIN.settle,s),detail:()=>`Costs ${money(K(KIN.settle,s))}. They stay.`,go:()=>{s.money-=K(KIN.settle,s);m.loyal=Math.max(m.loyal,0)+35;return 'They fold the check neatly and ask about lunch.'}},
-  {label:'Let them go',detail:()=>`They join ${rival.name}, which gains 6 fame. You lose 2.`,go:()=>{m.went=c.ri;m.post=null;if(d.named===m.id)d.named=null;rival.fame=clamp(rival.fame+6,5,95);s.fame=clamp(s.fame-2,0,100);kinLog(s,`${m.first} leaves the family business for ${rival.name}.`);return 'Their parking space is empty by noon.'}}]};
+  (pal=>({label:'Let them go',detail:()=>`They join ${rivalStudio(s,c.ri)}${rival?', which gains 6 fame':''}. You lose 2.${pal?` ${pal.name} goes with them.`:''} They may want to come home one day.`,go:()=>{m.went=c.ri;m.left=s.year;m.post=null;if(d.named===m.id)d.named=null;if(pal){pal.owner=c.ri;headline(s,`${pal.name} follows ${m.first} to ${rival.name}.`,pal)}if(rival){rival.fame=clamp(rival.fame+6,5,95);bondBy(s,c.ri,-10)}s.fame=clamp(s.fame-2,0,100);kinLog(s,`${m.first} leaves the family business for ${rivalStudio(s,c.ri)}.`);return 'Their parking space is empty by noon.'}}))(rival?starFriend(s):null)]};
  const hand=(x,how)=>({label:`${how==='death'?'':'Hand over to '}${kinName(s,x)}, ${kinAge(s,x)}${x.id===d.named?' (your named heir)':''}`,detail:()=>kinBlurb(x),go:()=>{passStudio(s,x,how);return how==='death'?`${kinName(s,x)} sits down in the big chair. It squeaks.`:`${kinName(s,x)} gets the corner office. The old head keeps a key.`}});
  if(c.t==='elder')return {m,title:'Time to think about the chair',text:`${n} is ${kinAge(s,m)}. Heads of the studio slow down from ${KIN.slow}. Handing over in good time keeps the old head on as an adviser, and the town loves a fresh start.`,opts:[...heirs(s).slice(0,3).map(x=>hand(x,'hand')),{label:'Stay in the chair',detail:()=>'You can hand over at any time from “The family” on your lot.',go:()=>'Not yet, then. The chair is comfortable.'}]};
  const l=heirs(s,KIN.adult);return {m,title:`${m.first||n} ${m.first?d.sur+' ':''}is gone`.replace(`${n} ${d.sur} `,n+' '),text:`${n} died at ${m.died-m.born}, after running the studio since ${m.ruled[0]}. The flag on the water tower is at half-mast. Who takes over? ${d.named?'Your named heir will settle in faster.':'Nobody was named as heir, so the next picture will suffer while the town waits to see.'}`,opts:l.slice(0,4).map(x=>hand(x,'death'))};
@@ -2460,7 +2465,7 @@ const postAt=k=>`${k==='craft'?'on':'in'} the ${POSTS[k].name.toLowerCase()}`;
 const kinBlurb=x=>`${Object.keys(SKILLS).map(k=>`${SKILLS[k].name} ${stars5(Math.round(x.st[k]))}`).join(' · ')}${x.gift?`. ${GIFTS[x.gift].name}, ${FLAWS[x.flaw].name.toLowerCase()}`:''}.`;
 // A small portrait, the same for life except that the hair goes gray.
 function kinFace(s,m,size=56){
- const a=(m.died||s.year)-m.born,skin=['#f6d3b3','#e8b88f','#c98f62','#9a6540'][(s.dyn.kin[0].look+m.look%2)%4],hair=a>=64?'#d9d4cf':['#2c1a12','#6b3e1e','#a8642a','#d9a441','#111'][m.look%5],kid=a<13,long=m.look%3===0,r=kid?15:18;
+ const a=(m.died||s.year)-m.born,skin=['#f6d3b3','#e8b88f','#c98f62','#9a6540'][((m.skin??s.dyn.kin[0].look)+m.look%2)%4],hair=a>=64?'#d9d4cf':['#2c1a12','#6b3e1e','#a8642a','#d9a441','#111'][m.look%5],kid=a<13,long=m.look%3===0,r=kid?15:18;
  return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true" style="flex:none${m.died?';filter:grayscale(1);opacity:.7':''}"><circle cx="32" cy="32" r="30" fill="#5e1628" stroke="${m.id===s.dyn.head?'#f2c14e':'#8a3a4c'}" stroke-width="3"/><path d="M12 56 Q14 ${kid?50:46} 32 ${kid?49:45} Q50 ${kid?50:46} 52 56 Q42 62 32 62 Q22 62 12 56Z" fill="${['#2b4c7e','#3e8e5c','#8a5a2b','#4a3b6b'][m.look%4]}"/>${long?`<ellipse cx="32" cy="34" rx="${r+4}" ry="${r+3}" fill="${hair}"/>`:''}<ellipse cx="32" cy="32" rx="${r-3}" ry="${r}" fill="${skin}"/><path d="M${33-r} 30 Q${32-r+2} ${31-r} 32 ${31-r} Q${32+r-2} ${31-r} ${31+r} 30 Q${m.look%2?36:26} ${36-r} ${33-r} 30Z" fill="${hair}"/><circle cx="26" cy="33" r="1.8" fill="#2c0812"/><circle cx="38" cy="33" r="1.8" fill="#2c0812"/><path d="M27 41 Q32 45 37 41" stroke="#2c0812" stroke-width="1.8" fill="none" stroke-linecap="round"/>${m.look%5===2||a>=70?'<g fill="none" stroke="#2c0812" stroke-width="1.4"><circle cx="26" cy="33" r="4.5"/><circle cx="38" cy="33" r="4.5"/><path d="M30.5 33h3"/></g>':''}</svg>`;
 }
 const loyalWord=m=>m.loyal>=75?['Devoted','good']:m.loyal>=45?['Content','muted']:m.loyal>=30?['Grumbling','bad']:['Ready to leave','bad'];
@@ -2474,19 +2479,128 @@ function viewHouse(s){
  const d=s.dyn,h=headOf(s),fx=headFx(s),adv=adviser(s),g=grown(s),kids=d.kin.filter(m=>around(m)&&kinAge(s,m)<KIN.adult),pc=v=>Math.round(Math.abs(v)*100),say=[];
  if(Math.abs(fx.q)>=.05)say.push([fx.q>0,`Pictures come out ${Math.abs(fx.q)>=.35?'much ':''}${fx.q>0?'better':'worse'}`]);if(Math.abs(fx.hype)>=.02)say.push([fx.hype>0,`${fx.hype>0?'More':'Less'} opening buzz`]);if(pc(fx.run-1))say.push([fx.run<1,`Running costs ${pc(fx.run-1)}% ${fx.run<1?'lower':'higher'}`]);if(pc(fx.build-1))say.push([fx.build<1,`Buildings ${pc(fx.build-1)}% ${fx.build<1?'cheaper':'dearer'}`]);if(fx.fee<1)say.push([1,'Stars 10% cheaper']);if(fx.gross>1)say.push([1,'Pictures earn 3% more']);if(fx.fame)say.push([fx.fame>0,`${Math.abs(fx.fame)} ${fx.fame>0?'more':'less'} fame per release`]);if(fx.snob)say.push([0,'Worse Comedy and Horror pictures']);
  const person=m=>{const [w,c]=loyalWord(m);return fold('kin'+m.id,`${esc(m.first)}, ${kinAge(s,m)}${m.id===d.named?'<span class="tag hot">Heir</span>':''}`,`${m.regent?'Cousin':m.post?POSTS[m.post].name:'<span class="bad">No post</span>'} · <span class="${c}">${w}</span>`,`<div style="display:flex;gap:14px;align-items:center">${kinFace(s,m,64)}${skillBars(m)}</div>${traitLine(m)}<div class="sec" style="font-size:18px;margin:10px 0 6px">Post</div><div class="choices">${Object.keys(POSTS).filter(k=>k!=='school'||kinAge(s,m)<KIN.schoolAge).map(k=>`<button class="opt ${m.post===k?'on':''}" data-post="${k}" data-kin="${m.id}" aria-pressed="${m.post===k}"><b>${POSTS[k].name}</b><small>${POSTS[k].learn}${k==='school'?` · ${money(bill(KIN.school,s))} per release`:''}</small></button>`).join('')}</div><div class="row" style="margin-top:10px">${m.id===d.named?'':`<button data-heir="${m.id}">Name as heir</button>`}${mayHand(s)&&kinAge(s,m)>=KIN.ready?`<button class="go" data-hand="${m.id}">Hand over the studio</button>`:''}</div>`)};
- const branch=m=>{const own=d.kin.filter(x=>x.parent===m.id);return `<li><div class="leaf">${kinFace(s,m,40)}<span><b class="${m.ruled?'gold':''}">${esc(m.first||kinName(s,m))}</b><br><small class="muted">${m.born}${m.died?`–${m.died}`:''}${m.ruled?` · ran the studio ${m.ruled[0]}–${m.ruled[1]||'now'}`:m.went!=null?` · left for ${esc(s.rivals[m.went].name)}`:''}</small></span></div>${own.length?`<ul>${own.map(branch).join('')}</ul>`:''}</li>`};
+ const branch=m=>{const own=d.kin.filter(x=>x.parent===m.id);return `<li><div class="leaf">${kinFace(s,m,40)}<span><b class="${m.ruled?'gold':''}">${esc(m.first||kinName(s,m))}</b><br><small class="muted">${m.born}${m.died?`–${m.died}`:''}${m.ruled?` · ran the studio ${m.ruled[0]}–${m.ruled[1]||'now'}`:m.went!=null?` · ${s.dyn.riv?.[m.went]?.kin===m.id&&!m.died?'runs':'left for'} ${esc(rivalStudio(s,m.went))}`:''}</small></span></div>${own.length?`<ul>${own.map(branch).join('')}</ul>`:''}</li>`};
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(28px,5vw,44px);color:var(--gold)">The ${esc(d.sur)} family</h2><button id="back">Back to the lot</button></div>
  <section class="card" style="margin-top:12px;border-color:var(--gold)"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${kinFace(s,h,84)}<div><h3 style="font-size:24px">${esc(kinName(s,h))}</h3><div class="muted">Age ${kinAge(s,h)} · runs the studio since ${h.ruled[0]}</div>${skillBars(h)}</div></div>${traitLine(h)}
  <p style="margin:8px 0">${say.length?say.map(([ok,x])=>`<span class="${ok?'good':'bad'}">${ok?'+':'−'} ${x}</span>`).join(' &nbsp; '):'A steady hand, with no special strengths or weaknesses.'}</p>
  ${adv?`<p class="muted" style="margin:6px 0">${esc(kinName(s,adv))} stays on as an adviser and covers the weakest skill.</p>`:''}<p class="${kinAge(s,h)>=KIN.slow?'bad':'muted'}" style="margin:6px 0 0">${kinAge(s,h)>=KIN.slow?'They’re slowing down, and lose a little of every skill with each release.':h.regent?'They’re keeping the chair warm until an heir is ready.':`They’ll start to slow down at ${KIN.slow}. You can hand over from ${KIN.handAge}, once an heir is ${KIN.ready}.`}</p></section>
  <h3 class="sec">Next in line</h3><p class="muted" style="margin-top:0">Posts teach a skill, and a relative who is good at theirs helps the studio right away. Anyone without a post grows restless.</p>
  ${g.length?g.map(person).join(''):'<p>Nobody is old enough to work here yet.</p>'}${kids.length?`<p>Growing up: ${kids.map(m=>`${esc(m.first)}, ${kinAge(s,m)}`).join(' · ')}</p>`:''}
+ ${rivalHouses(s)}
  <div class="grid2" style="margin-top:12px"><section class="card"><h3 class="sec" style="margin-top:0">Family tree</h3><ul class="tree">${d.kin.filter(m=>!m.parent).map(branch).join('')}</ul><p style="margin:12px 0 0"><label>Family name <input type="text" id="famname" maxlength="18" value="${esc(d.sur)}" style="width:170px"></label></p></section>
  <section class="card"><h3 class="sec" style="margin-top:0">Family album</h3>${d.log.length?`<ul class="story">${d.log.slice(-14).reverse().map(([y,x])=>`<li><b>${y}</b><span>${esc(x)}</span></li>`).join('')}</ul>`:'<p class="muted">Empty pages, for now.</p>'}</section></div></div>`;
 }
 function viewKin(s){
- const c=s.dyn.cards[0],done=c.result!=null,k=done?c.shown:kinCard(s);if(!done)c.shown={title:k.title,m:{id:k.m.id},text:k.text};const m=kinOf(s,k.m.id);
- return header(s)+`<div class="wrap modal"><div class="card"><h2 style="font-size:clamp(28px,5vw,40px);color:var(--gold);margin-bottom:12px">${esc(k.title)}</h2><div class="evt">${kinFace(s,m,130)}<div><p style="margin-top:0">${done?'':esc(k.text)}</p>${done?`<p style="font-size:18px"><b>${esc(c.result)}</b></p><button class="go" id="kindone">Back to the lot</button>`:k.opts.map((o,i)=>{const ok=!o.cost||o.cost()<=s.money,dt=o.detail();return `<div style="margin:10px 0"><button class="${i?'':'go'}" data-kinopt="${i}" ${ok?'':'disabled'} style="width:100%;text-align:left">${esc(o.label)}${ok?'':' (can’t afford)'}</button>${dt?`<div class="muted" style="margin-top:4px">${esc(dt)}</div>`:''}</div>`}).join('')}</div></div></div></div>`;
+ const c=s.dyn.cards[0],done=c.result!=null,k=done?c.shown:kinCard(s);if(!done)c.shown={title:k.title,m:{id:k.m?.id},ri:k.ri,text:k.text};const m=kinOf(s,k.m?.id);
+ return header(s)+`<div class="wrap modal"><div class="card"><h2 style="font-size:clamp(28px,5vw,40px);color:var(--gold);margin-bottom:12px">${esc(k.title)}</h2><div class="evt">${k.ri!=null?bossFace(s,k.ri,130):kinFace(s,m,130)}<div><p style="margin-top:0">${done?'':esc(k.text)}</p>${done?`<p style="font-size:18px"><b>${esc(c.result)}</b></p><button class="go" id="kindone">Back to the lot</button>`:k.opts.map((o,i)=>{const ok=!o.cost||o.cost()<=s.money,dt=o.detail();return `<div style="margin:10px 0"><button class="${i?'':'go'}" data-kinopt="${i}" ${ok?'':'disabled'} style="width:100%;text-align:left">${esc(o.label)}${ok?'':' (can’t afford)'}</button>${dt?`<div class="muted" style="margin-top:4px">${esc(dt)}</div>`:''}</div>`}).join('')}</div></div></div></div>`;
+}
+/* ---------- the rival families ---------- */
+// Each rival studio is a family business too. Its head grows old and hands over, and every new head competes in their own way.
+const HOUSES=[{sur:'Graff',first:'Cornelius',born:1882},{sur:'Marsh',first:'Delia',born:1896},{sur:'Tuck',first:'Ambrose',born:1889}];
+const STYLES={classic:{name:'Old school',desc:'Runs the place the way it has always been run.'},showman:{name:'Showman',desc:'Their pictures earn more, but win fewer awards.',gross:1.07,q:-.3},artist:{name:'Artist',desc:'Their pictures win more awards, but earn a little less.',gross:.96,q:.45},shark:{name:'Shark',desc:'More likely to buy up your shares.',raid:.03},careful:{name:'Careful',desc:'Smaller pictures, and little interest in your shares.',gross:.95,raid:-.08}};
+const BOND={ally:40,feud:-50,married:45,drift:4,gift:14,fight:-30,shares:-12,bribe:-8,poach:-8,trick:-20,raid:-10,giftCost:25,flowers:4,peaceCost:60,hype:.05,fee:.04,raidOdds:.03,back:6,backOdds:.35};
+const styleOf=m=>({craft:'artist',show:'showman',biz:'shark'})[Object.keys(SKILLS).sort((a,b)=>m.st[b]-m.st[a])[0]];
+const houseOf=(s,i)=>s.dyn?.riv?.[i],openRivals=s=>s.rivals.map((r,i)=>i).filter(i=>!s.rivals[i].yours);
+// One of your own can end up running a rival. kin holds their id.
+const rivalKin=(s,i)=>{const h=houseOf(s,i);return h?.kin?kinOf(s,h.kin):null};
+const bossFirst=(s,i)=>rivalKin(s,i)?.first||houseOf(s,i)?.boss.first||HOUSES[i].first;
+const bossName=(s,i)=>{const m=rivalKin(s,i),h=houseOf(s,i);return m?kinName(s,m):h?`${h.boss.first} ${h.sur}`:RIVALS[i].boss};
+const bossAge=(s,i)=>s.year-(rivalKin(s,i)||houseOf(s,i).boss).born;
+const feuding=(s,i)=>!!houseOf(s,i)?.feud&&!s.rivals[i].yours;
+const allied=(s,i)=>{const h=houseOf(s,i);return !!h&&!h.feud&&h.bond>=BOND.ally&&!s.rivals[i].yours};
+const marriedInto=(s,i)=>s.dyn.kin.find(m=>m.match===i&&around(m));
+const rivalStudio=(s,i)=>s.rivals[i]?.name||'an independent outfit';
+// Good or bad turns between you and a rival family. Far enough down, it becomes a feud, which only peace, a marriage or a new head can end.
+function bondBy(s,i,n){const h=houseOf(s,i);if(h)h.bond=clamp(h.bond+n,-100,h.feud?-50:100)}
+function endFeud(s,i,bond,why){const h=houseOf(s,i);if(!h.feud)return;kinLog(s,`The feud with ${rivalStudio(s,i)} ends after ${s.year-h.feud||'less than three'} years${why}.`,1);h.feud=null;h.bond=bond}
+function houseFx(s,i){const h=houseOf(s,i);if(!h)return {gross:1,q:0,raid:0};const x=STYLES[h.boss.style]||{};return {gross:(x.gross||1)*(h.fresh?.85:1),q:x.q||0,raid:(x.raid||0)+(h.feud?BOND.raidOdds:0)}}
+function rivalPerson(s,i,born){
+ const h=s.dyn.riv[i],r=s.dyn.rnd,used=new Set([...s.dyn.kin.map(m=>m.first),...s.dyn.riv.flatMap(x=>[x?.boss?.first,x?.next?.first,...(x?.past||[])])]),all=born<1940?KIN_OLD:KIN_NEW,pool=all.filter(n=>!used.has(n));
+ return {first:pool.length?kinPick(r,pool):kinPick(r,all)+' II',born,style:kinPick(r,['showman','artist','shark','careful']),look:Math.floor(kinRnd(r)*1e6),skin:h.skin};
+}
+function startRivals(s){
+ const d=s.dyn,now=s.year;d.rnd={seed:(d.kin[0].look*31+17)%2147483646+1};d.riv=[];d.wait=[];
+ HOUSES.forEach((x,i)=>{d.riv[i]={sur:x.sur,bond:0,feud:null,fresh:0,kin:null,past:[x.first],skin:Math.floor(kinRnd(d.rnd)*4)};d.riv[i].boss={first:x.first,born:x.born,style:'classic',look:Math.floor(kinRnd(d.rnd)*1e6),skin:d.riv[i].skin,since:1925};d.riv[i].next=rivalPerson(s,i,x.born+27+Math.floor(kinRnd(d.rnd)*6))});
+ if(now<=1925)return;
+ for(let y=1928;y<=now;y+=3){s.year=y;rivalYear(s,true)}s.year=now;d.riv.forEach(h=>h.fresh=0);if(!d.cards.length&&openRivals(s).length)d.cards.push({t:'meet'});
+}
+// Someone new runs a rival. A relative who left you, and was not welcomed back, may be the one.
+function rivalHeir(s,i,quiet){
+ const d=s.dyn,h=d.riv[i],r=d.rnd,old=rivalKin(s,i);if(old&&!old.died){old.died=s.year;kinLog(s,`${kinName(s,old)}, head of ${rivalStudio(s,i)}, dies at ${kinAge(s,old)}.`)}
+ const was=bossName(s,i),mine=quiet||h.kin?null:d.kin.find(m=>m.went===i&&!m.died&&kinAge(s,m)>=26&&kinAge(s,m)<=62);h.kin=null;
+ if(mine&&kinRnd(r)<(mine.sworn?.8:.5)){
+  h.kin=mine.id;h.boss={first:mine.first,born:mine.born,style:styleOf(mine),look:mine.look,since:s.year};
+  if(mine.sworn&&!h.feud){h.feud=s.year;h.bond=-70}
+  kinLog(s,`${mine.first} of your own family takes over ${rivalStudio(s,i)}.`,1);
+ }else{
+  const grownUp=s.year-h.next.born>=24;h.boss={...(grownUp?h.next:rivalPerson(s,i,s.year-38-Math.floor(kinRnd(r)*8))),since:s.year};h.past.push(h.boss.first);
+  if(grownUp)h.next=rivalPerson(s,i,Math.max(s.year-20,h.boss.born+26+Math.floor(kinRnd(r)*8)));
+  kinLog(s,`${h.boss.first} ${h.sur} takes over ${rivalStudio(s,i)}.`);
+ }
+ h.fresh=1;h.soft=!!h.feud&&!h.kin&&kinRnd(r)<.5;
+ // Old goodwill and grudges fade a little, and the new head brings a first impression of their own. A relative's depends on how you parted.
+ if(!h.feud)h.bond=clamp(Math.round(h.bond*.7+(h.kin?-15:-30+kinRnd(r)*45)),-45,90);
+ if(!quiet){headline(s,`${bossName(s,i)} takes over ${rivalStudio(s,i)}`);d.wait=d.wait.filter(c=>c.ri!==i);d.wait.push({t:'rnew',ri:i,y:s.year,was,boss:h.boss.first})}
+}
+function rivalYear(s,quiet){
+ const d=s.dyn,r=d.rnd;
+ for(const i of openRivals(s)){const h=d.riv[i];h.fresh=0;
+  const rest=marriedInto(s,i)?BOND.married:0;if(!h.feud)h.bond+=clamp(rest-h.bond,-BOND.drift,BOND.drift);else if(!quiet)s.fame=clamp(s.fame-1,0,100);
+  const a=bossAge(s,i);if(kinRnd(r)<(a<60?0:a<70?.1:a<78?.3:a<86?.5:.8))rivalHeir(s,i,quiet);
+  if(h.bond<=BOND.feud&&!h.feud){h.feud=s.year;h.bond=Math.min(h.bond,-60);kinLog(s,`A feud begins with ${bossName(s,i)} of ${rivalStudio(s,i)}.`,1);d.wait=d.wait.filter(c=>c.ri!==i||c.t!=='feud');d.wait.push({t:'feud',ri:i,y:s.year})}
+ }
+ if(quiet)return;
+ for(const m of d.kin)if(m.went!=null&&!m.died){const runs=d.riv.some((h,i)=>h.kin===m.id&&!s.rivals[i].yours),a=kinAge(s,m);m.left??=s.year-3;
+  if(runs)continue;if(a>=72&&kinRnd(r)<.3){m.died=s.year;kinLog(s,`${kinName(s,m)} dies at ${a}, far from the family lot.`)}
+  else if(!m.back&&a<=66&&s.year-m.left>=BOND.back&&kinRnd(r)<BOND.backOdds){m.back=1;d.wait.push({t:'back',m:m.id,ri:m.went,y:s.year})}}
+ // Your own family's questions come first, and there is never more than one a season.
+ if(d.cards.length)return;
+ d.wait=d.wait.filter(c=>{const m=c.m&&kinOf(s,c.m);return s.year-c.y<=9&&(c.t==='back'?m&&!m.died&&m.went!=null&&!d.riv.some(h=>h.kin===m.id):!s.rivals[c.ri].yours&&(c.t!=='rnew'||d.riv[c.ri].boss.first===c.boss)&&(c.t!=='feud'||d.riv[c.ri].feud))});
+ if(d.wait.length)d.cards.push(d.wait.shift());
+}
+// A studio you take over sends your relatives home.
+function rivalFalls(s,i){
+ const d=s.dyn;if(!d?.riv)return;const back=d.kin.filter(m=>m.went===i&&!m.died);d.riv[i].last=bossName(s,i);d.riv[i].kin=null;d.riv[i].feud=null;
+ back.forEach(m=>{m.went=null;m.loyal=50;kinLog(s,`${m.first} comes home from ${rivalStudio(s,i)}.`)});openRivals(s).forEach(j=>bondBy(s,j,-10));
+}
+// Whoever leaves tends to take a friend along: a free star who has worked with you before.
+const starFriend=s=>people(s).filter(x=>!x.dir&&!x.family&&!x.term&&!unavailable(x)&&x.jobs).sort((a,b)=>b.jobs-a.jobs||b.power-a.power)[0];
+function rivalCard(s,c){
+ const d=s.dyn,i=c.ri,r=s.rivals[i],h=houseOf(s,i),name=rivalStudio(s,i),own=rivalKin(s,i);
+ if(c.t==='meet')return {ri:openRivals(s)[0],title:'The families across the street',text:`The other studios are family businesses too. ${andList(openRivals(s).map(j=>`${bossName(s,j)}, ${bossAge(s,j)}, runs ${rivalStudio(s,j)}`))}. They grow old and hand over, like you do, and they remember how you treat them. You’ll find them on your family page.`,opts:[{label:'Good to know',detail:()=>'',go:()=>''}]};
+ if(c.t==='back'){const m=kinOf(s,c.m);return {m,title:`${m.first} wants to come home`,text:`${kinName(s,m)} left for ${name} in ${m.left}. Now they’re at your gate with a suitcase and everything they’ve learned.`,opts:[
+  {label:'Welcome them back',detail:()=>`They return with better skills.${r?` ${name} loses 4 fame and won’t like it.`:''}`,go:()=>{m.went=null;m.loyal=55;for(const k in SKILLS)m.st[k]=Math.min(5,Math.round((m.st[k]+.5)*100)/100);if(r&&!r.yours){r.fame=clamp(r.fame-4,5,95);bondBy(s,i,-10)}kinLog(s,`${m.first} comes home.`);return 'Their old mug is still in the commissary.'}},
+  {label:'Turn them away',detail:()=>r?`They won’t forget it, and could run ${name} one day.`:'They won’t ask again.',go:()=>{m.sworn=1;kinLog(s,`${m.first} is turned away at the gate.`);return 'They pick up the suitcase. “You’ll be hearing my name.”'}}]}}
+ if(c.t==='feud')return {ri:i,title:`${bossFirst(s,i)} has had enough`,text:`${bossName(s,i)} of ${name} tells the papers exactly what they think of you. It’s a feud now. It costs you 1 fame with every release and they’re keener to buy your shares, but the gossip sells tickets: your pictures open with more buzz.`,opts:[
+  {label:'Answer back in the papers',detail:()=>'You gain 3 fame now, and the feud digs in.',go:()=>{s.fame=clamp(s.fame+3,0,100);bondBy(s,i,-20);return 'The evening edition sells out by five.'}},
+  {label:'Settle it now',cost:()=>K(BOND.peaceCost,s),detail:()=>`Costs ${money(K(BOND.peaceCost,s))}. The feud ends.`,go:()=>{s.money-=K(BOND.peaceCost,s);endFeud(s,i,-10,'');return 'You share a booth, a bottle and a very long silence.'}},
+  {label:'Say nothing',detail:()=>'The feud goes on. You can make peace later from your family page.',go:()=>'Silence. The columnists fill it in for you.'}]};
+ const age=bossAge(s,i),x=STYLES[h.boss.style],intro=own?`${kinName(s,own)}, who left your family’s studio, now runs ${name}. ${h.feud?'They haven’t forgiven you, and they know all your tricks.':'They know all your tricks.'}`:`${c.was} is gone, and ${bossName(s,i)}, ${age}, now runs ${name}.`;
+ const opts=h.feud&&h.soft?[{label:'Shake hands',detail:()=>'The feud ends.',go:()=>{endFeud(s,i,5,', with a handshake');return 'Nobody can quite remember how it started.'}},{label:'Not after all that',detail:()=>'The feud passes to a new generation. You gain 2 fame.',go:()=>{h.soft=false;s.fame=clamp(s.fame+2,0,100);return 'The hand hangs there a moment, then goes back in its pocket.'}}]
+  :[{label:own?'Send a family photograph':'Send flowers',cost:()=>K(BOND.flowers,s),detail:()=>`Costs ${money(K(BOND.flowers,s))}. ${h.feud?'It won’t end the feud, but it’s noticed.':'They’ll think better of you.'}`,go:()=>{s.money-=K(BOND.flowers,s);bondBy(s,i,15);return 'A short note comes back, in very good handwriting.'}},
+   {label:'Hire away their best people',cost:()=>K(30,s),detail:()=>`Costs ${money(K(30,s))}. ${name} loses 6 fame, and they’ll resent it.`,go:()=>{s.money-=K(30,s);r.fame=clamp(r.fame-6,5,95);bondBy(s,i,-25);return 'Three of their department heads know the way to your gate already.'}},
+   {label:'Leave them to it',detail:()=>'Nothing changes.',go:()=>'You read about it over breakfast and turn the page.'}];
+ return {ri:i,title:own?`${own.first} is the competition`:`${name} has a new head`,text:`${intro} ${x.name}: ${x.desc.charAt(0).toLowerCase()+x.desc.slice(1)} Their next picture will suffer while they settle in.${h.feud&&!own?h.soft?' They’d like to end the old feud.':' They’ve inherited the feud, and seem to enjoy it.':''}`,opts};
+}
+function bondWord(s,i){const h=houseOf(s,i);return h.feud?['Feud','bad']:allied(s,i)?['Allies','good']:h.bond>=15?['Friendly','good']:h.bond<=-15?['Cold','bad']:['Neutral','muted']}
+const bossFace=(s,i,size)=>kinFace(s,rivalKin(s,i)||houseOf(s,i).boss,size);
+function rivalHouses(s){
+ if(!s.dyn.riv)return '';
+ return `<h3 class="sec">The other families</h3><p class="muted" style="margin-top:0">Each new head runs their studio in their own way. Allies never buy your shares, and each one makes your stars ${Math.round(BOND.fee*100)}% cheaper. A feud costs fame, but the gossip sells tickets.</p>${s.rivals.map((r,i)=>{
+  const h=houseOf(s,i);if(r.yours)return `<div class="card" style="margin-bottom:10px"><b>${esc(r.name)}</b> <span class="muted">· You took it over from ${esc(h.last||bossName(s,i))}.</span></div>`;
+  const [w,c]=bondWord(s,i),own=rivalKin(s,i),x=STYLES[h.boss.style]||STYLES.classic,tie=marriedInto(s,i),used=h.act===s.films.length,na=s.year-h.next.born,gift=K(BOND.giftCost,s),peace=K(BOND.peaceCost,s);
+  return fold('riv'+i,`${esc(bossName(s,i))}, ${bossAge(s,i)}`,`${esc(r.name)} · <span class="${c}">${w}</span>`,`<div style="display:flex;gap:14px;align-items:center">${bossFace(s,i,64)}<div><b>${x.name}</b><br><span class="muted">${x.desc}</span></div></div>
+   <p>${own?`${esc(own.first)} grew up on your lot, and has run ${esc(r.name)} since ${h.boss.since}. `:`Has run ${esc(r.name)} since ${h.boss.since}. `}${!own&&na>=0?`Next in line: ${esc(h.next.first)}, ${na||'a newborn'}.`:'Nobody is next in line yet.'}</p>
+   <p>${h.feud?`You’ve been feuding since ${h.feud}. It costs 1 fame per release, and adds opening buzz.`:allied(s,i)?'You’re allies. They won’t buy your shares.':h.bond<=-15?'They don’t trust you. Push much further and it becomes a feud.':h.bond>=15?'They like you. A little more goodwill makes you allies.':'They have no strong feelings about you yet.'}${tie?` ${esc(tie.first)} married into the family, which keeps you close.`:''} ${h.feud?'':'Poaching their stars, buying their shares and dirty tricks sour things.'}</p>
+   <div class="row">${h.feud?`<button class="go" data-riv="${i}" data-act="peace" ${s.money<peace?'disabled':''}>Make peace · ${money(peace)}</button>`:`<button data-riv="${i}" data-act="gift" ${used||s.money<gift?'disabled':''}>Send a gift · ${money(gift)}</button><button data-riv="${i}" data-act="fight" ${used?'disabled':''}>Pick a fight · +2 fame</button>`}</div>${used&&!h.feud?'<p class="muted" style="margin-bottom:0">One move per family between pictures.</p>':''}`)}).join('')}`;
+}
+function rivalMove(s,i,act){
+ const h=houseOf(s,i);if(!h||s.rivals[i].yours)return;
+ if(act==='peace'){const c=K(BOND.peaceCost,s);if(!h.feud||s.money<c)return;s.money-=c;endFeud(s,i,-10,'');h.act=s.films.length;return}
+ if(h.feud||h.act===s.films.length)return;
+ if(act==='gift'){const c=K(BOND.giftCost,s),was=allied(s,i);if(s.money<c)return;s.money-=c;bondBy(s,i,BOND.gift);if(!was&&allied(s,i))kinLog(s,`An alliance with ${rivalStudio(s,i)}.`)}
+ else{s.fame=clamp(s.fame+2,0,100);bondBy(s,i,BOND.fight)}
+ h.act=s.films.length;
 }
 /* ---------- sound ---------- */
 // Everything you hear is made on the spot: no audio files. Sound stays off until the player turns it on.
@@ -2965,12 +3079,13 @@ app.addEventListener('click',e=>{
   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>done(true),old);else old();return}
  if(b.id==='crownon'){if(s.emp.next){delete s.emp.next;afterPremiere()}else s.phase='lot';render();return}
  if(b.id==='buyback'){const e=empire(s),c=backCost(s);if(!e.raid||s.money<c)return;s.money-=c;e.raid.pct-=BOARD.block;if(e.raid.pct<=0)e.raid=null;render();return}
- if(b.dataset.shares!=null){const i=+b.dataset.shares,e=empire(s),c=blockCost(s,i);if(s.money<c||e.bought.includes(i))return;s.money-=c;e.own[i]+=BOARD.block;e.bought.push(i);headline(s,`${s.studio} now holds ${e.own[i]}% of ${s.rivals[i].name}.`);render();return}
- if(b.dataset.bribe!=null){const i=+b.dataset.bribe,c=bribeCost(s,i);if(s.money<c||s.fame<BOARD.bribeFame)return;s.money-=c;s.fame-=BOARD.bribeFame;empire(s).paid[i].push(b.dataset.seat);render();return}
+ if(b.dataset.shares!=null){const i=+b.dataset.shares,e=empire(s),c=blockCost(s,i);if(s.money<c||e.bought.includes(i))return;s.money-=c;e.own[i]+=BOARD.block;e.bought.push(i);bondBy(s,i,BOND.shares);headline(s,`${s.studio} now holds ${e.own[i]}% of ${s.rivals[i].name}.`);render();return}
+ if(b.dataset.bribe!=null){const i=+b.dataset.bribe,c=bribeCost(s,i);if(s.money<c||s.fame<BOARD.bribeFame)return;s.money-=c;s.fame-=BOARD.bribeFame;empire(s).paid[i].push(b.dataset.seat);bondBy(s,i,BOND.bribe);render();return}
  if(b.dataset.take!=null){const i=+b.dataset.take;if(votes(s,i)>=BOARD.win)takeOver(s,i);render();return}
  if(b.id==='house'){openFolds.clear();s.phase='house';render();return}
  if(b.dataset.kinopt!=null&&s.phase==='kin'){const c=s.dyn.cards[0],o=kinCard(s).opts[+b.dataset.kinopt];if(o.cost&&o.cost()>s.money)return;const x=o.go();if(x)c.result=x;else{s.dyn.cards.shift();s.phase='lot'}render();return}
  if(b.id==='kindone'){s.dyn.cards.shift();s.phase='lot';render();return}
+ if(b.dataset.riv!=null&&b.dataset.act){rivalMove(s,+b.dataset.riv,b.dataset.act);render();return}
  if(b.dataset.post){const m=kinOf(s,+b.dataset.kin);m.post=m.post===b.dataset.post?null:b.dataset.post;m.asked=1;render();return}
  if(b.dataset.heir){const m=kinOf(s,+b.dataset.heir),was=kinOf(s,s.dyn.named),go=()=>{if(was)was.loyal-=25;s.dyn.named=m.id;m.loyal=Math.min(100,m.loyal+15);kinLog(s,`${m.first} is named heir to the studio.`);render()};if(was)confirmBox(`${esc(was.first)} was promised the studio, and won’t forget it. Name ${esc(m.first)} instead?`,go,`Name ${esc(m.first)}`,'Keep the promise',true);else go();return}
  if(b.dataset.hand){const m=kinOf(s,+b.dataset.hand),o=heirs(s).filter(x=>x!==m);confirmBox(`Hand the studio to ${esc(kinName(s,m))}? This can’t be undone. ${esc(kinName(s,headOf(s)))} stays on as an adviser.${o.length?` ${andList(o.map(x=>esc(x.first)))} will feel passed over.`:''}`,()=>{passStudio(s,m,'hand');openFolds.clear();render();window.scrollTo?.(0,0)},'Hand over','Not yet',true);return}
@@ -3033,7 +3148,7 @@ window.claude?.hot?.snapshot?.(()=>({s:S}));
 sound.load();soundTaps();
 const start=d=>{S=(d&&d.s)||null;if(S&&(S.phase==='premiere'||S.phase==='shoot')&&S.last){S.phase='premiere';S.last.seen=true}render()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
-window.__mm={headFx,familyYear,passStudio,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
+window.__mm={rivalYear,rivalHeir,houseOf,houseFx,bossName,allied,bondBy,headFx,familyYear,passStudio,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
 }
 </script>
 </body>
