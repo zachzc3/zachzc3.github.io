@@ -279,7 +279,7 @@ if (typeof document === "undefined") { module.exports = {game}; return; }
 /* ================= the player ================= */
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const CSS = `.lvg{margin:16px 0;background:var(--card,#fff);color:var(--ink,#111);border:1px solid var(--line,#ddd);border-radius:10px;padding:18px}
-.lvg h2{margin:0 0 4px}.lvg p{margin:0}.lvg .v-s{color:var(--mute,#666);font-size:14px}
+.lvg h2{margin:0 0 4px}.lvg p{margin:0}.lvg button:disabled{opacity:.4;cursor:default}.lvg .v-s{color:var(--mute,#666);font-size:14px}
 .lvg button,.lvg select{width:auto;min-height:42px;padding:0 14px;cursor:pointer}.lvg .v-go{background:var(--ink,#111);color:var(--card,#fff);border-color:var(--ink,#111);font-weight:600}
 .lvg .v-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}.lvg .v-bar label{display:flex;gap:8px;align-items:center;margin:0;font-size:14px;color:var(--mute,#666)}
 .lvg .v-sb{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;background:#15171a;color:#f5f3ec;border-radius:10px 10px 0 0;padding:10px 16px;margin-top:14px}
