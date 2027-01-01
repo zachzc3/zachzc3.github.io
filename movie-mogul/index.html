@@ -463,7 +463,7 @@ function newTurn(s,first){
  while(s.stars.length<3)s.stars.push({name:starName(),power:1+Math.floor(Math.random()*5),spec:pick(gs).id});
  ageCast(s);s.lostProspects=(s.prospects||[]).length;s.prospects=[];
  SCHOOLS.forEach(sc=>{const lv=(s.schools||{})[sc.id]||0;for(let i=0;i<lv;i++)s.prospects.push({name:starName(),role:pick(Object.keys(ROLES)),t:Math.round(clamp(R(1,3)+lv*.8,1,5)*10)/10,school:sc.name})});
- s.draft=null;
+ s.draft=null;s.deals=null;
 }
 
 /* ---------- making a picture ---------- */
@@ -558,12 +558,21 @@ const GEM_FEE={4:9,5:16},talentStars=u=>clamp(Math.round(u.t),1,5);
 const unkFee=(s,u)=>K(u&&hasStaff(s,'talent')&&GEM_FEE[talentStars(u)]||2,s);
 function leadVal(s,d,key){if(key[0]==='s'){const st=s.stars[+key.slice(1)];return st?st.power*.3+(st.spec===d.genre?.6:0):0}const u=d.unk[+key.slice(1)];return u?u.t*.25-.3:0}
 function leadFee(s,d){if(!d.lead)return 0;if(d.lead[0]==='s'){const st=s.stars[+d.lead.slice(1)];return st?starFee(s,st):0}return unkFee(s,d.unk[+d.lead.slice(1)])}
-function genPlot(s,d){const pool=(PITCHES[d.genre]||PITCHES.comedy).slice();const n=hasStaff(s,'editor')?4:3;d.pitches=[];for(let i=0;i<n&&pool.length;i++){const t=pool.splice(Math.floor(Math.random()*pool.length),1)[0];const v=R(-.8,1.2);d.pitches.push({t,v,bid:s.year>=1931&&i===2&&s.rivals.some(r=>r.plan.genre===d.genre)?K(12,s):0,gut:v+R(-.9,.9)})}d.plot=0;
+// Each season deals one set of scripts and places per genre, and one set of unknowns. Leaving the Greenlight screen
+// and coming back shows the same ones. Staff hired mid-season add their extra choices to what is already there.
+function genPlot(s,d){
+ const deal=((s.deals??={}).plots??={})[d.genre];
+ if(!deal){dealPlot(s,d);s.deals.plots[d.genre]={pitches:d.pitches,locs:d.locs};return}
+ if(deal.pitches.length<(hasStaff(s,'editor')?4:3)){const t=pick((PITCHES[d.genre]||PITCHES.comedy).filter(t=>!deal.pitches.some(p=>p.t===t)));const v=R(-.8,1.2);deal.pitches.push({t,v,bid:0,gut:v+R(-.9,.9)})}
+ if(hasStaff(s,'location')&&deal.locs.length<4){const fits=l=>l.fits.includes(d.genre),left=LOCS.filter(l=>!deal.locs.includes(l.id)),fit=left.filter(fits);deal.locs.push(pick(fit.length&&!LOCS.some(l=>fits(l)&&deal.locs.includes(l.id))?fit:left).id)}
+ d.pitches=deal.pitches;d.locs=deal.locs;d.plot=0;d.loc=0;
+}
+function dealPlot(s,d){const pool=(PITCHES[d.genre]||PITCHES.comedy).slice();const n=hasStaff(s,'editor')?4:3;d.pitches=[];for(let i=0;i<n&&pool.length;i++){const t=pool.splice(Math.floor(Math.random()*pool.length),1)[0];const v=R(-.8,1.2);d.pitches.push({t,v,bid:s.year>=1931&&i===2&&s.rivals.some(r=>r.plan.genre===d.genre)?K(12,s):0,gut:v+R(-.9,.9)})}d.plot=0;
  const fit=LOCS.filter(l=>l.fits.includes(d.genre)),other=LOCS.filter(l=>!l.fits.includes(d.genre));const ls=[];
  if(hasStaff(s,'location')&&fit.length)ls.push(pick(fit).id);
  while(ls.length<(hasStaff(s,'location')?3:2)){const l=pick(Math.random()<.5&&fit.length?fit:other).id;if(!ls.includes(l))ls.push(l)}
  d.locs=['backlot',...ls.sort(()=>Math.random()-.5)];d.loc=0;}
-function genCast(s,d){d.unk=[];const n=hasStaff(s,'talent')?3:2;for(let i=0;i<n;i++)d.unk.push({name:starName(),t:Math.min(5,R(0,5)+(s.flags&&s.flags.ownTalent?1:0))});
+function genCast(s,d){const n=hasStaff(s,'talent')?3:2;d.unk=(s.deals??={}).unk??=[];while(d.unk.length<n)d.unk.push({name:starName(),t:Math.min(5,R(0,5)+(s.flags&&s.flags.ownTalent?1:0))});
  // At least one always works for scale, so a B-picture never costs more than the lot screen says.
  if(d.unk.every(u=>GEM_FEE[talentStars(u)]))d.unk[0].t=R(1,3.4);
  d.lead='u'+Math.max(0,d.unk.findIndex(u=>unkFee(s,u)===unkFee(s)))}
@@ -1825,24 +1834,24 @@ function studioSVG(s,o={}){
 
 /* ---------- views ---------- */
 const rankOf=s=>{const all=legacyTable(s);return {pos:all.findIndex(a=>a.you)+1,all}};
-function header(s){const r=rankOf(s).pos;return `<div class="bar"><span class="name">${esc(s.studio)}</span>
+function header(s){const {pos,all}=rankOf(s),r=all.some(x=>x.pts)?`#${pos} of 4`:'None yet';return `<div class="bar"><span class="name">${esc(s.studio)}</span>
  <span class="stat">Year<b>${s.year}</b></span><span class="stat">Era<b>${period(s)[0].replace('The ','')}</b></span>
  <span class="stat">Bank<b class="${s.money<0?'bad':''}">${money(s.money)}</b></span>
  <span class="stat">Fame<b>${s.fame}</b><span class="fame"><i style="width:${s.fame}%"></i></span></span>
- <span class="stat">${s.phase==='end'&&empire(s).win?'Points':'Rank'}<b>#${r} of 4</b></span></div>`}
+ <span class="stat">${s.phase==='end'&&empire(s).win?'Points':'Rank'}<b>${r}</b></span></div>`}
 
-const levelHints={Matinee:'More forgiving ticket sales.',Studio:'About one in six films loses money.',Mogul:'Tougher rivals and bigger risks.'};
+const levelHints={Matinee:'More forgiving ticket sales.',Studio:'A fair fight. Even a careful studio has a few flops.',Mogul:'Tougher rivals and bigger risks.'};
 function viewTitle(){
  const saved=load();
  return `<div class="wrap"><div class="hero"><div>
  <h1>Movie Mogul</h1><p style="color:var(--gold);letter-spacing:.24em">DIRECTOR’S CUT</p>
  <p style="font-size:19px;max-width:31em"><b>Hollywood, 1925.</b><br>Your family has a little money and big ambitions. Can you build the greatest movie studio of all time?</p>
+ ${saved?`<p><button class="go" id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p><p class="muted">Or start a new studio:</p>`:''}
  <label for="sname">Studio name</label>
  <input type="text" id="sname" maxlength="28" value="Lanternfish Pictures" style="display:block;width:100%;max-width:320px;margin-top:6px">
  <p><label>Difficulty <select id="level" aria-describedby="levelHint"><option>Matinee</option><option selected>Studio</option><option>Mogul</option></select></label></p>
  <p class="muted" id="levelHint" aria-live="polite">${levelHints.Studio}</p>
- <div class="row"><button class="go" id="start">Open the Gates</button><button id="tutorial">Play Tutorial</button></div>
- ${saved?`<p style="margin-top:14px"><button id="cont">Continue ${esc(saved.studio)} (${saved.year})</button></p>`:''}
+ <div class="row"><button class="${saved?'':'go'}" id="start">Open the Gates</button><button id="tutorial">Play Tutorial</button></div>
  <details style="margin-top:20px"><summary class="gold" style="cursor:pointer">How to play</summary>
  <p class="muted" style="margin:6px 0 0">Pick a genre and read the trend. Split the budget: star-driven genres want stars, effects-driven ones want effects. Marketing fills seats on opening weekend. Dodge rival releases, answer the oddballs who knock on your door, and spend your profits to grow the lot.</p>
  </details>
@@ -2210,8 +2219,15 @@ function showCoach(s){
  const tips={Genre:`Start with ${G(s.trend.hot).name.toLowerCase()}. The genre tagged Hot sells the most tickets.`,Lead:'Pick someone cheap. A big star can cost more than your whole first picture.',Budget:'A feature is a good first picture. A B-picture is safer but earns less.','Release window':'Pick a season where no rival is marked “Same genre!”. A higher season number means more tickets.','Fine-tune':'Skip this for now. It’s already set up for you.'};
  app.querySelectorAll('.sec').forEach(x=>{const m=tips[x.textContent.trim()];if(m)x.insertAdjacentHTML('afterend',`<div class="coach tip"><p>${m}</p></div>`)});
 }
+// Redrawing replaces every button, so note which one had focus and find its twin afterwards.
+const focusKey=el=>!el||!app.contains(el)?'':el.id?'#'+CSS.escape(el.id):el.tagName+Object.entries(el.dataset).map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
+// Screens where you make several choices in a row keep their place on the page.
+const STEADY=['setup','make','build','research','agency','empire','culture','awards'];
+const CHOICES='button.opt:is([data-area],[data-fam],[data-g],[data-t],[data-p],[data-l],[data-loc],[data-w],[data-dir],[data-sty],[data-fest],[data-camp])';
+let shown=null;
 function render(){
- const scroll=window.scrollY,keep=S&&S.phase==='make'&&document.getElementById('roll');
+ const same=S&&S.phase===shown&&STEADY.includes(shown),key=same?focusKey(document.activeElement):'';
+ const scroll=window.scrollY,keep=same;shown=S?S.phase:null;
  const archiveOpen=[...app.querySelectorAll('.vault details')].map(x=>x.open);
  if(anim){clearInterval(anim.t);anim.to.forEach(clearTimeout);anim=null}
  if(!S){app.innerHTML=viewTitle();return}
@@ -2219,11 +2235,14 @@ function render(){
  if(S.phase==='lot'&&S.bid)S.phase='offer';
  if(S.phase==='lot')rivalNews(S);
  const v={agency,empire:viewEmpire,culture:viewCulture,awards:viewAwards,crown:viewCrown,offer:offerScreen,talks,decision,research:viewResearch,setup:viewSetup,lot:viewLot,make:viewMake,shoot:viewShoot,premiere:viewPremiere,event:viewEvent,build:viewBuild,end:viewEnd}[S.phase]||viewLot;
- app.innerHTML=v(S);if(S.tut)showCoach(S);save();
+ app.innerHTML=v(S);shown=S.phase;if(S.tut)showCoach(S);save();
+ app.querySelectorAll(CHOICES).forEach(x=>x.setAttribute('aria-pressed',x.classList.contains('on')));
  if(S.phase==='premiere')playPremiere(S.last.seen);
  if(S.phase==='shoot')playShoot(false);
  app.querySelectorAll('.vault details').forEach((x,i)=>{if(archiveOpen[i]&&S.phase==='lot')x.open=true});
  window.scrollTo?.(0,keep||archiveOpen.some(Boolean)&&S.phase==='lot'?scroll:0);
+ // A button that went away, such as one you just bought with, hands focus to the way back.
+ if(key&&key!=='BUTTON'){const el=app.querySelector(key);(el&&!el.disabled?el:document.getElementById('back'))?.focus({preventScroll:true})}
 }
 // Redraw without losing the reader's place.
 function stay(){const y=window.scrollY;render();window.scrollTo(0,y)}
@@ -2231,7 +2250,7 @@ function confirmBox(msg,yes,ok='Yes',no='Cancel',safe=false){
  const y=`<button class="${safe?'':'go'}" id="cy">${ok}</button>`,n=`<button class="${safe?'go':''}" id="cn">${no}</button>`;
  ovl.innerHTML=`<div class="ovl"><div class="card" role="alertdialog" aria-modal="true" aria-describedby="cmsg"><p id="cmsg">${msg}</p><div class="row">${safe?n+y:y+n}</div></div></div>`;
  const back=document.activeElement,cy=document.getElementById('cy'),cn=document.getElementById('cn');
- cy.onclick=()=>{ovl.innerHTML='';yes()};cn.onclick=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true})};(safe?cn:cy).focus();
+ cy.onclick=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true});yes()};cn.onclick=()=>{ovl.innerHTML='';back?.focus?.({preventScroll:true})};(safe?cn:cy).focus();
 }
 // What a between-pictures button would cost, or 0 if it isn't a purchase.
 function spendOf(s,b){
