@@ -4133,9 +4133,11 @@ function certify() {
     g.library.at(-1).challenge+=g.scenario.complete?" · Completed":" · Missed";
   }
   render();
-  nextChapter();
+  nextChapter(true);
 }
-function nextChapter() {
+function nextChapter(celebrate = false) {
+  // November gets a full screen. The rest of this covers nominations and campaigns that end early.
+  if (general() && states.every((s) => g.final?.[s.code])) return finalScreen(celebrate);
   modal(
     g.won
       ? "Elected president"
