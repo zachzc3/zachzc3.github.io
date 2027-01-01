@@ -39,6 +39,10 @@ input[type=range]{width:100%;accent-color:var(--gold);min-height:32px}
 .fame i{display:block;height:100%;background:var(--gold)}
 .grid2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
 @media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.grid2.even{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.grid2.even{grid-template-columns:minmax(0,1fr)}}
+.why{list-style:none;margin:8px 0 0;padding:0}.why li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.why li:first-child{border-top:0}.why b{white-space:nowrap}#why h3{font-size:22px}
+.ledger{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ledger div{display:flex;flex-direction:column}.ledger b{font-size:clamp(20px,5vw,30px);line-height:1.2}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
 .lot{width:100%;display:block;border-radius:14px;border:1px solid var(--line);background:#5a1a2a}
 .paper{background:#f4e6c8;color:#2a1510;border-radius:6px;padding:16px;font-family:Georgia,serif;box-shadow:0 6px 0 #00000040}
@@ -1005,15 +1009,77 @@ const HIT={sales:{Matinee:.68,Studio:.79,Mogul:.9},b:1.15,event:1.15,steady:.36,
 // Below Mogul, a picture that follows a loss gets the better of two tries, so bad luck doesn't pile up.
 const turnout=risk=>{const z=Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random());return Math.exp(clamp(z,-2.2,2.2)*(HIT.steady+HIT.wild*risk))};
 const PAR=4.2; // the quality at which ticket sales are neither helped nor hurt
+/* ---------- why a picture did well or badly ---------- */
+// Every line is what one thing did to ticket sales, measured against an ordinary choice: an average script, an average
+// unknown, a 30% marketing budget. It uses the numbers resolve() used, so it must change when they do.
+// v is quality (it moves sales through the reviews), x multiplies sales directly, luck marks what nobody controls.
+const USUAL={match:.8,prod:.93,lead:.33,story:.2,hype:1.28,season:1.04,reach:1.01};
+function explain(s,d,z){
+ const {g,e,q,raw,lucky}=z,a=aPicture(g),name=g.name.toLowerCase(),rows=[],score=n=>clamp(critics(n)+lucky,.5,10);
+ const viaReviews=v=>Math.pow(q/score(raw-v),HIT.craft);
+ // For a streaming exclusive the payout is fixed, so only what moved the reviews counts.
+ const add=(good,bad,{v=0,x=1,tip='',luck=0})=>{const f=(v?viaReviews(v):1)*(d.stream?1:x);rows.push({t:f>=1?good:bad,f,tip:f<1?tip:'',luck,rev:!!v})};
+ const big=z.prod,ideal=Math.round(big*g.ideal/5)*5;
+ add(`Money went where ${a} needs it`,`The money split didn’t suit ${a}`,{v:4*(z.match-USUAL.match),tip:`Next time you make ${a}, try about ${ideal}% stars and ${big-ideal}% effects under “Where money goes”.`});
+ add('',`Marketing ate into the filming budget`,{v:Math.min(0,2*(Math.min(1,z.prod/75)-USUAL.prod)),tip:'Move some marketing money back into stars and effects.'});
+ if(z.star)add(`${z.star.name} in the lead`,`${z.star.name} didn’t lift the picture`,{v:z.star.power*.3+(z.star.spec===g.id?.6:0)+(s.flags.starCut?.4:0)-USUAL.lead,tip:`Cast someone who is best in ${name}.`});
+ if(z.unk)add(`${z.unk.name}, an unknown, could really act`,`${z.unk.name} was out of their depth`,{v:z.unk.t*.25-.3-USUAL.lead,tip:hasStaff(s,'talent')?'Pick the unknown with the most raw talent, or pay for a known star.':s.year>=1928?'Hire a talent scout to see which unknowns can act.':'Try a known star you can afford. Unknowns are a gamble until you can hire a talent scout.'});
+ add('A strong script','A weak script',{v:z.pitch.v-USUAL.story,tip:hasStaff(s,'editor')?'Pick the pitch your story editor rates highest.':'Hire a story editor to see how good each script really is.'});
+ const lane=(lanes[d.plot]||'').split(' · ')[0].toLowerCase();
+ add(`The story’s style: ${lane}`,`The story’s style: ${lane}`,{v:[0,.85,-.25,-.35][d.plot],x:[1.16,.78,1.12,1][d.plot],tip:'Pick a “Broad appeal” story when you need ticket sales.'});
+ if(g.id!=='animation'){const nm=z.locId==='backlot'?'your own back lot':LOCS.find(x=>x.id===z.locId).name.replace(/^(The|An?) /,'the ').replace(/^[A-Z]/,c=>c.toLowerCase());add(`Filming at ${nm}`,`Filming at ${nm}`,{v:z.lb,tip:`Look for a location that suits ${a}.`})}
+ if(e>=1&&!s.up.sound)add('','A silent picture in the age of sound',{v:-2.5,tip:'Build the Sound stage before your next picture.'});
+ if(e>=2&&!s.up.color)add('','Black and white looked dated',{v:-(e>=3?2:1.2),tip:'Build the Color lab before your next picture.'});
+ const who=names(s)[z.director];
+ if(z.director)add(`${who} directing`,`${who} directing`,{v:z.dirQ,x:z.director===2?1.2:1,tip:'An experimental director is a gamble. Choose someone steadier when you can’t afford a flop.'});
+ const [,yes,no]=dilemmas[d.problem];
+ add(`Final cut: “${d.cut?yes:no}”`,`Final cut: “${d.cut?yes:no}”`,{v:z.cutQ,x:cuts[d.problem][d.cut?1:3]});
+ if(z.partner)add('The supporting cast','The supporting cast',{v:z.partner.spec===g.id||s.pairs.includes([(z.star||z.unk).name,z.partner.name].sort().join('|'))?.95:.22});
+ add('A happy cast','Unhappy people on set',{v:(d.bonus||0)+z.cast.reduce((n,x)=>n+(x.happy-60)/120,0),tip:'Keep your people happy in the talent office, or meet their demands.'});
+ add('What visitors left behind','What visitors left behind',{v:(z.m.q||0)+(z.m.genreQ?z.m.genreQ[g.id]??(z.m.otherQ||0):0),x:z.m.cut?1-z.m.cut:1});
+ add(`${g.name} was the hottest ticket in town`,`Audiences were tired of ${a.replace(/^an? /,'')}${/picture$/.test(a)?'s':' pictures'}`,{x:s.trend.hot===g.id?HIT.hot:s.trend.cold===g.id?.6:1,tip:'Check The Daily Reel first, and skip the genre that is cooling off.'});
+ add('','You made one like this recently',{x:z.tired===1?.7:z.tired===2?.38:1,tip:`Give ${name} a rest for two pictures. Crowds want something new.`});
+ const loved=eraGenres(s).filter(x=>canMake(s,x)).sort((x,y)=>y.ap[e]-x.ap[e]).slice(0,2).map(x=>x.name.toLowerCase());
+ add(`${g.name} suits ${ERAS[e].name.replace('The ','the ')}`,`${g.name} is out of step with ${ERAS[e].name.replace('The ','the ')}`,{x:z.ap,tip:`These days crowds like ${loved.join(' and ')} best.`});
+ add('Strong opening buzz','Not enough buzz',{x:z.hype/USUAL.hype,tip:`Put more into marketing. This one got ${d.mk}%.`});
+ add('A good season for it','A slow season for it',{x:winMult(s,d.win,g.id)/USUAL.season});
+ // Rivals: say what the best window would have done, unless a rival jumped in without warning.
+ const week=w=>s.rivals.reduce((n,r)=>n*(r.plan.win!==w?1:r.plan.genre===g.id?.88*.82:.88),winMult(s,w,g.id)),best=WINDOWS.map(w=>w.id).sort((x,y)=>week(y)-week(x))[0],gain=Math.round((week(best)/week(d.win)-1)*100);
+ add('','Rivals opened the same season',{x:z.clash,tip:z.ambush||gain<5?'':`Opening in the ${best==='holiday'?'holiday season':best} instead would have sold about ${gain}% more. Check where rivals land before you pick.`});
+ add(d.kind+' of an earlier picture',d.kind+' too soon after the last one',{x:z.franchise,tip:'Wait two releases between installments, and 15 years before a remake.'});
+ add('Right story for the times','Out of step with the times',{x:z.history});
+ if(e===3&&z.ti<2)add('','Families stayed home with the TV',{x:hasTech(s,'wide')?.925:.85,tip:lvl(s,'lot')?'Make a Prestige picture or bigger while television is the threat.':'Build the Bigger back lot. Prestige pictures get families away from the TV.'});
+ if(z.bundle)add('Star and director package','',{x:1.12});
+ if(d.leak)add('Gossip about the feud','',{x:1.25});
+ if(s.flags.ruling)add('','A share of sales you signed away earlier',{x:s.flags.ruling});
+ add('Your studio’s name and reach','Your studio isn’t well known yet',{x:z.reach/USUAL.reach});
+ add('Critics were in a good mood','Critics were in a bad mood',{v:lucky,luck:1});
+ add('Word of mouth','Word of mouth',{x:z.luck,luck:1});
+ const seen=rows.filter(x=>x.t&&Math.abs(x.f-1)>=.05),up=seen.filter(x=>x.f>1).sort((x,y)=>y.f-x.f),down=seen.filter(x=>x.f<1).sort((x,y)=>x.f-y.f);
+ const fix=down.find(x=>x.tip&&x.f<.95),pick4=l=>l.slice(0,4).map(({t,f,luck,rev})=>({t,f,luck,rev}));
+ const tip=z.star&&z.lost&&z.fee>z.budget&&!d.stream?`${z.star.name} cost more than the film itself. Save big names for bigger pictures, or cast an unknown.`:
+  fix?fix.tip:z.lost&&down[0]?.luck?'This was mostly bad luck. Keep enough in the bank to survive one like it.':
+  fansKeen(s,d)?'Nothing to fix here. Keep the series going while the fans are this keen.':`Nothing much to fix. Change genre next time, though: a second ${name} picture in a row sells about 30% fewer tickets.`;
+ return {up:pick4(up),down:pick4(down),tip};
+}
+function whyHTML(L){
+ const w=L.why,pct=f=>{const n=Math.round((f-1)*100);return (n<0?'−':'+')+Math.abs(n)+'%'};
+ const list=(l,none,c)=>l.length?`<ul class="why">${l.map(x=>`<li><span>${esc(x.t)}${x.luck?' <small class="muted">luck</small>':''}</span><b class="${c}">${L.film.exclusive?(x.f>1?'Better reviews':'Worse reviews'):pct(x.f)}</b></li>`).join('')}</ul>`:`<p class="muted">${none}</p>`;
+ return `<div class="grid2 even" id="why" style="margin-top:12px"><section class="card"><h3 class="good">What helped</h3>${list(w.up,'Nothing stood out.','good')}</section><section class="card"><h3 class="bad">What hurt</h3>${list(w.down,'Nothing went wrong.','bad')}</section></div>
+  <p class="muted" style="margin:6px 2px 0">${L.film.exclusive?'The streaming payout was fixed, so these only changed the reviews.':'How much each one changed ticket sales, compared with an ordinary choice.'}</p>
+  <div class="coach" id="tip" style="margin:12px 0 0"><b class="gold">For your next picture</b><p>${esc(w.tip)}</p></div>`;
+}
+// How close the vote was, so a surprise win or a near miss makes sense.
+const voteNote=(a,f)=>a.gap==null?'':a.you?(a.gap<.5?'By a whisker.':a.cat==='Best Picture'&&f.q<6?'It was a weak year.':a.gap>2?'It wasn’t close.':''):a.gap<.5?'You just missed out.':'';
 function resolve(s){
  const initialFame=s.fame;const d=s.draft,g=G(d.genre),e=era(s),ti=TIERS.findIndex(t=>t.id===d.tier),big=ti>1&&s.level!=='Matinee',base=RIVALS_EDGE[s.level]||RIVALS_EDGE.Studio,push=pushback(s),rivalPush=(top=>i=>push*(i===top?1:PUSH.others))(topRival(s));
- const c=draftCost(s,d);const star=d.lead&&d.lead[0]==='s'?s.stars[+d.lead.slice(1)]:null;const unk=d.lead&&d.lead[0]==='u'?d.unk[+d.lead.slice(1)]:null;const pitch=d.pitches?d.pitches[d.plot]:null;const locId=d.locs?d.locs[d.loc]:'backlot';const notes=[];
+ const c=draftCost(s,d);const star=d.lead&&d.lead[0]==='s'?s.stars[+d.lead.slice(1)]:null;const unk=d.lead&&d.lead[0]==='u'?d.unk[+d.lead.slice(1)]:null;const pitch=d.pitches?d.pitches[d.plot]:null;const locId=d.locs?d.locs[d.loc]:'backlot';const notes=[];let ambush='';
  if(!pitch.bid&&d.pitches.some(x=>x.bid)){
  const buyer=s.rivals.find(r=>r.plan.genre===d.genre);
  if(buyer){buyer.fame=Math.min(95,buyer.fame+4);notes.push(buyer.name+' bought the contested script.')}
  }
  if(s.year>=1940&&Math.random()<.15){
- const rival=s.rivals[2];rival.plan.win=d.win;notes.push(rival.name+' surprised you with a same-week release.');
+ const rival=s.rivals[2];rival.plan.win=d.win;ambush=rival.name;notes.push(rival.name+' surprised you with a same-week release.');
  }
  const prod=d.st+d.fx;const ratio=prod?d.st/prod:.5;
  const match=clamp(1-Math.abs(ratio-g.ideal)*1.8,0,1);
@@ -1038,13 +1104,13 @@ function resolve(s){
   const chemistry=partner.spec===g.id||s.pairs.includes([lead.name,partner.name].sort().join('|'));
   q+=chemistry?.95:.22;if(chemistry)notes.push('The supporting cast had great chemistry.')
  }
- q+=([0,1,0,R(-1,2)][director]??1.2)+(d.cut?cuts[d.problem][0]:d.problem===2?R(-1,2):cuts[d.problem][2])+[0,.85,-.25,-.35][d.plot];
+ const dirQ=[0,1,0,R(-1,2)][director]??1.2,cutQ=d.cut?cuts[d.problem][0]:d.problem===2?R(-1,2):cuts[d.problem][2];q+=dirQ+cutQ+[0,.85,-.25,-.35][d.plot];
  const cast=team(s,d).filter(Boolean);
  q+=(d.bonus||0)+cast.reduce((a,x)=>a+(x.company?1:0)+(x.trait==='Workhorse'?.35:0)+(x.happy-60)/120,0);
  if(star&&partner&&['Friends','Married'].includes(s.bonds[keyPair(star,partner)]?.status))q+=.55;
  if(d.extra)notes.unshift('Negotiated expenses '+money(d.extra)+'.');
  if(s.year>=2000&&d.fx>=40)q+=.65;
- const lucky=R(-1,1)*CRITICS_CURVE.luck;q=clamp(critics(q)+lucky,.5,10);if(pitch){if(pitch.v>.8&&q>=6)notes.push('Critics loved the story.');else if(pitch.v<-.3)notes.push(q>=7.5?'A strong cast and crew rescued a shaky script.':'The script had problems.')}
+ const lucky=R(-1,1)*CRITICS_CURVE.luck,raw=q;q=clamp(critics(q)+lucky,.5,10);if(pitch){if(pitch.v>.8&&q>=6)notes.push('Critics loved the story.');else if(pitch.v<-.3)notes.push(q>=7.5?'A strong cast and crew rescued a shaky script.':'The script had problems.')}
  let found=null;if(unk&&unk.t>=4){found=unk.name;notes.unshift(unk.name+' steals the show! A new star is born.');s.stars.push({name:unk.name,power:3,spec:g.id,found:1,born:s.year-22,jobs:1})}
  if(match<.5)notes.push(g.ideal>=.6?'Critics wanted more star power for '+aPicture(g)+'.':g.ideal<=.4?'The effects felt cheap for '+aPicture(g)+'.':'The money went to the wrong places.');
  const keen=fansKeen(s,d),tired=keen?0:s.films.slice(-2).filter(f=>f.genre===g.id).length;
@@ -1058,7 +1124,7 @@ function resolve(s){
  s.rivals.forEach(r=>{if(r.plan.win===d.win){clash*=.88;if(r.plan.genre===g.id){clash*=.82;clashers.push(r.name)}}});
  if(clashers.length)notes.push(clashers.join(' and ')+' opened '+aPicture(g)+' the same week.');
  let extra=(AFX(s).gross||1)*(fam(s,'mae')?1.05:1)*(s.up.euro?1.1:1)*(s.up.world?1.08:1)*(s.up.giant&&ti>1?1.1:1)*(s.flags.global?1.06:1)*(s.flags.heroes&&['adventure','scifi'].includes(g.id)?1.12:1)*(s.flags.merch&&['adventure','scifi','animation'].includes(g.id)?1.15:1);
- let gross=c.budget*Math.pow(q/PAR,HIT.craft)*ap*hype*fameF*winMult(s,d.win,g.id)*clash*extra*R(.85,1.15);
+ let swing;let gross=c.budget*Math.pow(q/PAR,HIT.craft)*ap*hype*fameF*winMult(s,d.win,g.id)*clash*extra*(swing=R(.85,1.15));
  if(m.cut){gross*=1-m.cut;notes.push('The theater chain took its cut.')}
  if(e===3&&ti<2){gross*=hasTech(s,'wide')?.925:.85;notes.push('Small pictures struggled to pull families away from their TV sets.')}
  if(s.flags.ruling)gross*=s.flags.ruling;
@@ -1087,6 +1153,8 @@ function resolve(s){
  if(share)notes.push('Talent share '+money(share)+'.');
  if(!d.stream)notes.push('Season ×'+winMult(s,d.win,g.id).toFixed(2)+' · audience response ×'+reception.toFixed(2)+' · competition ×'+clash.toFixed(2));
  
+ const why=explain(s,d,{g,e,ti,q,raw,lucky,match,prod,star,unk,pitch,lb,locId,director,dirQ,cutQ,partner,cast,m,ap:g.ap[e],tired,hype,reach:fameF*extra*(s.year>=1990&&s.up.euro?1.2:1),clash,ambush,luck:reception*swing,franchise:franchise*(era(s)>=7&&d.kind?1.2:1),history,bundle,fee:c.fee,budget:c.budget,lost:gross<c.total});
+ const bills={over,share};
  // weekly run
  const decay=.38+q*.045;let w=[];for(let i=0;i<6;i++)w.push(Math.pow(decay,i));w[0]*=clamp(hype/1.2,.7,1.6);
  const sum=w.reduce((a,b)=>a+b,0);const weeks=w.map(x=>Math.round(gross*x/sum));
@@ -1116,7 +1184,7 @@ function resolve(s){
  const lv=d.lead?leadVal(s,d,d.lead):0;const awards=AWARD_CATS.map((cat,ci)=>{
   const ent=[{name:s.studio,title:d.title,you:1,sc:buzz+(ci===0?q+s.prestige/200+(s.up.museum?.3:0)+R(-.6,.6):ci===1?lv*2.5+q*.35+R(-.8,.8):q*.35+d.fx/25+lvl(s,'fx')*.6+(fam(s,'felix')?.5:0)+(s.up.digital?.5:0)+(s.up.virtual?.5:0)+R(-.8,.8))}];
   s.rivals.forEach((r,i)=>ent.push({name:r.name,title:r.plan.title,ri:i,sc:ci===0?r.q+R(-.6,.6):r.q*.35+R(.5,4.5)+(ci===2?e*.1:0)+PUSH.craft*rivalPush(i)}));
-  ent.sort((a,b)=>b.sc-a.sc);const w=ent[0];if(w.you)s.trophies.push({year:s.year,cat,title:d.title});else {s.rivals[w.ri].tro=(s.rivals[w.ri].tro||0)+1;const rl=s.rivals[w.ri].log.at(-1);rl.won++;if(!ci)rl.best=1}return {cat,name:w.name,title:w.title,you:!!w.you}});
+  ent.sort((a,b)=>b.sc-a.sc);const w=ent[0];if(w.you)s.trophies.push({year:s.year,cat,title:d.title});else {s.rivals[w.ri].tro=(s.rivals[w.ri].tro||0)+1;const rl=s.rivals[w.ri].log.at(-1);rl.won++;if(!ci)rl.best=1}const mine=ent.find(x=>x.you),gap=w.you?w.sc-ent[1].sc:w.sc-mine.sc;return {cat,name:w.name,title:w.title,you:!!w.you,gap}});
  const crown=d.stream?season.find(x=>!x.you):season[0];if(crown.you)s.crowns=(s.crowns||0)+1;else{const ri=s.rivals.findIndex(r=>r.name===crown.name);s.rivals[ri].crowns=(s.rivals[ri].crowns||0)+1}
  // studio income
  const {income,dividend,running}=seasonBooks(s);
@@ -1126,7 +1194,7 @@ function resolve(s){
  s.money+=gross+income-upkeep;s.career+=gross;s.fame=clamp(s.fame+df+(s.up.park?(s.premium?-2:2):0)-Math.floor(s.fame/17),0,100);
  const film={kind:d.kind,root:d.root,directed:names(s)[director],title:d.title,genre:g.id,year:s.year,tier:d.tier,cost:c.total,gross,q:Math.round(q*10)/10,verdict:verdict[0],star:star?star.name:unk?unk.name:null,style:sf?d.style:null,camp:camp?camp.id:null,stars:reviews.reduce((a,x)=>a+x.stars,0),won:awards.filter(a=>a.you).length,best:awards[0].you,exclusive:!!d.stream,crown:!!crown.you,place:season.findIndex(x=>x.you)+1};
  s.films.push(film);const goals=settleGoals(s);
- s.last={film,weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,dividend,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain,goals};
+ s.last={film,why,bills,news:[...(laurels(s).pnews||[]),...(found?[found+' steals the show! A new star is born.']:[]),...(ambush&&!d.stream?[ambush+' surprised you with a same-week release.']:[])],weeks,opening,reviews,verdict,df:s.fame-initialFame,season,income,upkeep,dividend,notes,profit:gross-c.total,awards,crown:{name:crown.name,you:!!crown.you},lmWon,lmMiss,lmTry:tryLm?tryLm.name:null,rivalLm,kpGain,goals};
  finishFilm(s,d,film,star,notes);careerUpdate(s,d,film,star);if(lmWon)s.news=`${s.studio} makes history with “${d.title}”: ${lmWon.toLowerCase()}!`;
  s.mods={};
  if(!lmWon)s.news=d.stream?`“${d.title}” is streaming in every living room.`:verdict[0]==='Flop'?`“${d.title}” sinks at the box office.`:roi>=1.6?`“${d.title}” packs theaters coast to coast!`:`“${d.title}” finishes its run.`;
@@ -2055,11 +2123,12 @@ function viewPremiere(s){
  <div class="card" style="margin-top:14px"><div class="muted">${f.exclusive?'Weekly streaming payouts':'Weekly box office'}</div><div class="weeks">${L.weeks.map((w,i)=>`<div id="wk${i}" data-h="${Math.max(4,w/mx*100)}"></div>`).join('')}</div><div class="wlab">${L.weeks.map((w,i)=>`<span>Wk ${i+1}<br><b id="amount${i}"></b></span>`).join('')}</div></div>
  <p id="crowd" aria-live="polite"></p><div id="race"></div><div id="final" style="display:none">
   <div style="text-align:center"><span class="stamp ${L.verdict[0]==='Flop'?'sink':'shine'}" style="color:${L.verdict[1]};border-color:${L.verdict[1]}">${L.verdict[0]}</span></div>
-  <div class="grid2"><div class="card"><div class="muted">Total gross</div><div style="font-size:30px;font-weight:700">${money(f.gross)}</div>
-   <p style="margin:6px 0">Cost ${money(f.cost)} · <span class="${L.profit>=0?'good':'bad'}">${L.profit>=0?'Profit':'Loss'} ${money(Math.abs(L.profit))}</span></p>
-   <p class="muted" style="margin:0">Studio income ${money(L.income)} · running costs ${money(L.upkeep)}${L.dividend?` (${money(L.dividend)} of it dividends)`:''} · fame ${L.df>=0?'+':''}${L.df}${L.kpGain?' · know-how +'+L.kpGain:''}</p>
-   ${L.notes.length?`<ul style="margin:10px 0 0;padding-left:18px">${L.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
-  ${L.lmWon?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-bottom:12px"><div class="muted">A landmark picture!</div><h2 style="color:var(--gold);font-size:28px">${esc(L.lmWon.replace(/^./,c=>c.toUpperCase()))}</h2><div class="muted">It’s yours for good. Fame +8.</div></div>`:''}</div>${(L.goals||[]).map(g=>g.you?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-top:12px"><div class="muted">Grand ambition reached!</div><h2 style="color:var(--gold);font-size:28px">${g.name}</h2><div class="muted">${GOAL_PTS} legacy points.</div></div>`:`<p class="bad" style="text-align:center">Time ran out on “${g.name}.” ${esc(g.by)} takes the ${GOAL_PTS} points.</p>`).join('')}<div class="grid2" style="margin-top:12px">${L.awards?`<div class="card"><div class="muted">Gilded Marquee Awards</div>${L.awards.map(a=>`<div class="row" style="gap:8px;margin:8px 0;flex-wrap:nowrap">${trophySVG(a.you?'#f2c14e':'#9b6b78')}<div><b>${a.cat}</b><br>${a.you?'<span class="good">You won</span> for “'+esc(a.title)+'”':esc(a.name)+' for “'+esc(a.title)+'”'}</div></div>`).join('')}<p style="margin:8px 0 0">Box office crown: ${L.crown.you?'<b class="good">yours</b>':esc(L.crown.name)}</p>${L.lmMiss?`<p class="muted">Not a landmark this time: ${esc(L.lmMiss)}.</p>`:''}${(L.rivalLm||[]).map(x=>`<p class="bad" style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
+  <div class="card" id="money"><div class="ledger"><div><span class="muted">${f.exclusive?'Payout':'Ticket sales'}</span><b>${money(f.gross)}</b></div><div><span class="muted">Cost</span><b>${money(f.cost)}</b></div><div><span class="muted">${L.profit>=0?'Profit':'Loss'}</span><b class="${L.profit>=0?'good':'bad'}">${money(Math.abs(L.profit))}</b></div></div>
+   ${L.bills&&(L.bills.over||L.bills.share)?`<p class="muted" style="margin:10px 0 0">The cost includes ${[L.bills.over?money(L.bills.over)+' of reshoots and overruns':'',L.bills.share?money(L.bills.share)+' in talent shares':''].filter(Boolean).join(' and ')}.</p>`:''}
+   <p class="muted" style="margin:6px 0 0">Studio income ${money(L.income)} · running costs ${money(L.upkeep)}${L.dividend?` (${money(L.dividend)} of it dividends)`:''} · fame ${L.df>=0?'+':'−'}${Math.abs(L.df)}${L.kpGain?' · know-how +'+L.kpGain:''}</p>
+   ${L.news?.length?`<ul style="margin:10px 0 0;padding-left:18px">${L.news.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>
+  ${L.why?whyHTML(L):''}${L.notes.length?`<details class="drawer"${L.why?'':' open'}><summary><b>Production notes</b><span>${L.notes.length}</span></summary><div class="body"><ul style="margin:0;padding-left:18px">${L.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div></details>`:''}
+  ${L.lmWon?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-top:12px"><div class="muted">A landmark picture!</div><h2 style="color:var(--gold);font-size:28px">${esc(L.lmWon.replace(/^./,c=>c.toUpperCase()))}</h2><div class="muted">It’s yours for good. Fame +8.</div></div>`:''}${(L.goals||[]).map(g=>g.you?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-top:12px"><div class="muted">Grand ambition reached!</div><h2 style="color:var(--gold);font-size:28px">${g.name}</h2><div class="muted">${GOAL_PTS} legacy points.</div></div>`:`<p class="bad" style="text-align:center">Time ran out on “${g.name}.” ${esc(g.by)} takes the ${GOAL_PTS} points.</p>`).join('')}<div class="grid2" style="margin-top:12px">${L.awards?`<div class="card"><div class="muted">Gilded Marquee Awards</div>${L.awards.map(a=>`<div class="row" style="gap:8px;margin:8px 0;flex-wrap:nowrap">${trophySVG(a.you?'#f2c14e':'#9b6b78')}<div><b>${a.cat}</b><br>${a.you?'<span class="good">You won</span> for “'+esc(a.title)+'”':esc(a.name)+' for “'+esc(a.title)+'”'}${(n=>n?` <span class="muted">${n}</span>`:'')(voteNote(a,f))}</div></div>`).join('')}<p style="margin:8px 0 0">Box office crown: ${L.crown.you?'<b class="good">yours</b>':esc(L.crown.name)}</p>${L.lmMiss?`<p class="muted">Not a landmark this time: ${esc(L.lmMiss)}.</p>`:''}${(L.rivalLm||[]).map(x=>`<p class="bad" style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
   <div class="card"><div class="muted">This season’s releases</div><div class="hbars">${L.season.map(x=>`<div class="r"><span>${x.you?'<b>'+esc(x.title)+'</b>':esc(x.title)}<br><span class="muted">${esc(x.name)}</span></span><span class="t"><i style="width:${x.gross/L.season[0].gross*100}%;background:${x.you?'var(--gold)':x.color}"></i></span><span>${money(x.gross)}</span></div>`).join('')}</div></div></div>
  </div>
  <div class="row" style="justify-content:center;margin:18px 0"><button id="skip">Skip ahead</button><button class="go" id="next" style="display:none">Back to the lot</button></div></div>`;
@@ -2206,7 +2275,7 @@ function coach(s){
   talks:[4,'A production meeting','Things go wrong on every set. Each choice shows what it costs and what it does.'],
   shoot:[4,'Your picture is shooting','When it wraps, review the rough cut. You get one last choice there.'],
   decision:[4,'One last choice','Quality wins better reviews. The sales number multiplies your tickets, so ×1.12 means 12% more.'],
-  premiere:[5,'Opening night','Watch the reviews and ticket sales come in, then find Cost and Profit. Hits also bring fame, which sells your next picture. Three years pass between pictures.'],
+  premiere:[5,'Opening night','Watch the reviews and ticket sales come in, then see what helped, what hurt and a tip for next time. Hits also bring fame, which sells your next picture. Three years pass between pictures.'],
   event:[0,'Someone wants a word','Visitors turn up between pictures. Each choice says what it costs, so check your bank balance before you say yes.'],
   offer:[0,'A rival wants your star','Read the price first. Losing a star is fine if the money is better spent on your next picture.']}[s.phase];
 }
