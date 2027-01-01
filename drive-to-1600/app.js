@@ -3963,14 +3963,25 @@ function pause() {
   clearInterval(timer);
   timer = null;
 }
+// Election night runs from 6 PM to 4 AM ET in half-hour steps.
+const nightRules = {
+  count: 9, // Steps a state takes to count
+  swing: 0.57, // How far early batches can mislead in a tied state
+  calm: 0.07, // Final margin where that is mostly gone, so a called state rarely shows the loser ahead
+  least: 0.12,
+  // The desk calls a state this many steps after its polls close once the final margin is this big. Closer states wait for the count.
+  calls: [[0.2, 1], [0.12, 3], [0.08, 5], [0.05, 7]],
+};
 function live(s) {
   let result = g.final[s.code],
-    delay =
-      s.code === "AK" || s.code === "HI"
-        ? 9
-        : Math.round((950 - s.pos[0]) / 120);
+    delay = Math.round((closing[s.code] - 18) * 2),
+    // The last polls close late, so those states count faster to finish by 4 AM.
+    length = Math.min(nightRules.count, 18 - delay),
+    ranked = result.v.slice().sort((a, b) => b - a),
+    gap = (ranked[0] - ranked[1]) / result.n,
+    swing = Math.max(nightRules.least, nightRules.swing * (1 - gap / nightRules.calm));
   let rows = result.rows.map((r, i) => {
-    let t = clamp((g.night - delay - (i % 4) * 0.6) / 9);
+    let t = clamp((g.night - delay - (i % 4) * 0.6) / length);
     let mailFirst = states.indexOf(s) % 2 === 0;
     let v = r.v.map((n, j) =>
       Math.round(
@@ -3981,7 +3992,7 @@ function live(s) {
                 ? 0
                 : ((j === 0) !== !!g.p ? 1 : -1) *
                   (mailFirst ? 1 : -1) *
-                  0.57 *
+                  swing *
                   t *
                   (1 - t)),
           ),
@@ -3992,12 +4003,15 @@ function live(s) {
   });
   let r = tally(rows, s),
     left = result.n - r.n;
-  r.called =
-    (g.settings[7] !== 2 &&
-      r.n &&
-      r.v.slice().sort((a,b)=>b-a)[0] - r.v.slice().sort((a,b)=>b-a)[1] > left &&
-      g.third !== 2) ||
-    !left;
+  const callable = g.settings[7] !== 2 && g.third !== 2 && r.n > 0,
+    lead = r.v.slice().sort((a, b) => b - a),
+    wait = nightRules.calls.find(([size]) => gap >= size)?.[1];
+  r.called = (callable && (lead[0] - lead[1] > left || g.night >= delay + wait)) || !left;
+  // A projection always names the final winner, even if the early count is behind.
+  if (r.called && left) {
+    r.a = result.a.slice();
+    r.won = result.won;
+  }
   r.left = left;
   return r;
 }
@@ -4043,9 +4057,9 @@ function night() {
    .map((n, i) => n + " " + fmt(sum(ps, (r) => r.v[i])) + (total ? " (" + pct(sum(ps, (r) => r.v[i]) / total) + ")" : ""))
    .join(
      " · ",
-   )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed ? `${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed` : "All states called"}</span></div><progress max=538 value=${totals[0]}></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Calls wait until a lead exceeds remaining ballots. Ranked races wait for all returns.</p></article>
+   )}</p><div class=tools>${join(names().map((n, i) => "<b>" + n + " · " + totals[i] + " EV</b>"))} <span>${unclaimed ? `${unclaimed} uncalled · ${Math.max(0, 270 - totals[0])} needed` : "All states called"}</span></div><progress max=538 value=${totals[0]}></progress><p>Modeled chance of 270 · ${pct(forecast)} · 200 simulations using prior lean and current leads</p><p>${fmt(left)} ballots outstanding · Simulated mail and in-person batches report in different orders. Clear winners are called soon after the polls close. Close states wait until a lead exceeds the remaining ballots. Ranked races wait for all returns.</p></article>
  <section class=grid><article class=map><svg id=atlas viewBox="-12 -5 1018 632"></svg>${button("← National map", "home()")}</article>
- <article class=pad><h2>${s.name} · ${s.ev} EV</h2><p>${r.called ? "Called for " + names()[leaderIndex(r.a)] : "Counting"} · ${fmt(r.left)} outstanding</p><select onchange="choose(stateIndex,+this.value)"><option value=-1>Statewide</option>${join(s.cs.map((c, i) => `<option value=${i} ${county === i ? "selected" : ""}>${c.name}</option>`))}</select>${shares(a)}<p>${fmt(a.n)} votes counted · ${fmt((county < 0 ? g.final[s.code] : g.final[s.code].rows[county]).n - a.n)} left</p>${r.left && !g.third ? "<p>To win this state you need " + (needed <= 0 ? "no more votes" : needed > r.left ? "more votes than remain" : pct(needed / r.left) + " of outstanding ballots") + ".</p>" : ""}<hr><h3>Closest reporting states</h3>${join(
+ <article class=pad><h2>${s.name} · ${s.ev} EV</h2><p>${r.called ? (r.left ? "Projected for " : "Called for ") + names()[leaderIndex(r.a)] : "Counting"} · ${fmt(r.left)} outstanding</p><select onchange="choose(stateIndex,+this.value)"><option value=-1>Statewide</option>${join(s.cs.map((c, i) => `<option value=${i} ${county === i ? "selected" : ""}>${c.name}</option>`))}</select>${shares(a)}<p>${fmt(a.n)} votes counted · ${fmt((county < 0 ? g.final[s.code] : g.final[s.code].rows[county]).n - a.n)} left</p>${r.left && !r.called && !g.third ? "<p>To win this state you need " + (needed <= 0 ? "no more votes" : needed > r.left ? "more votes than remain" : pct(needed / r.left) + " of outstanding ballots") + ".</p>" : ""}<hr><h3>Closest reporting states</h3>${join(
    states
      .filter((s, i) => ps[i].n)
      .sort(

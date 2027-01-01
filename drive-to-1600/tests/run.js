@@ -2808,6 +2808,28 @@ test("Rival rebuttals and wire stories don't repeat back to back", () => {
   assert.equal(c.eval("g.t = 3; rebuttalLine(1) === rebuttalLine(1)"), true, "Same line within one debate");
 });
 
+test("Election night calls safe states early, close ones late, and never the wrong winner", () => {
+  const c = loadGame();
+  const nights = (setup) => JSON.parse(c.eval(`start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); g.t = 18; g.firstReleases = true; ${setup}; beginNight();
+    var nightLog = []; for (g.night = 0; g.night <= 20; g.night++) nightLog.push(states.map(live).map((r, i) => [r.called, leaderIndex(r.a), r.n, r.left, leaderIndex(g.final[states[i].code].a)]));
+    JSON.stringify(nightLog)`));
+  for (const setup of ["", "g.third = 1", "g.third = 2", "g.settings[7] = 2"]) {
+    const steps = nights(setup);
+    steps.forEach((now, t) => now.forEach(([called, winner, , , final], i) => {
+      if (called) assert.equal(winner, final, `${setup} state ${i} step ${t}`);
+      if (t && steps[t - 1][i][0]) assert.ok(called, "A call is never taken back");
+    }));
+    assert.ok(steps[20].every((r) => r[0] && !r[3]), "Everything is counted by 4 AM");
+  }
+  const steps = nights("");
+  const closes = JSON.parse(c.eval("JSON.stringify(states.map((s) => (closing[s.code] - 18) * 2))"));
+  steps.forEach((now, t) => now.forEach((r, i) => t <= closes[i] && assert.equal(r[2], 0, "No votes before the polls close")));
+  const gaps = JSON.parse(c.eval("JSON.stringify(states.map((s) => { const r = g.final[s.code]; return Math.abs(r.v[0] - r.v[1]) / r.n; }))"));
+  const waits = gaps.map((gap, i) => [gap, steps.findIndex((now) => now[i][0]) - closes[i]]);
+  assert.ok(waits.filter(([gap]) => gap >= 0.2).every(([, wait]) => wait === 1), "Safe states are called half an hour after closing");
+  assert.ok(steps[8].filter((r) => r[0]).length >= 15, "Plenty is called by 10 PM");
+});
+
 test("Debate answers mark your position and warn before you break a signature issue", () => {
   for (const party of [0, 1]) {
     const c = loadGame();
