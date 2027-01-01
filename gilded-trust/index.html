@@ -1120,10 +1120,19 @@ const TUT=[
  {k:"survey",h:"Survey for resources",d:"Choose the gold-outlined ? on the map, then press Survey. Your surveyors uncover that hex and its neighbors. Oil shows as a black derrick."},
  {k:"claim",h:"Stake a claim",d:"Select the highlighted oil deposit and press Stake a claim. Found nothing? Survey another ? hex."},
  {k:"build",h:"Open a refinery",d:"Select the highlighted city of Buffalo and press Open a refinery. Refineries turn oil from connected claims into money each year."},
- {k:"track",h:"Connect it with track",d:"Press Lay up to 3 hexes of track, then click hexes from your claim toward the refinery's city. For the guided route, use the highlighted hex beside Buffalo. End the year to see your earnings."},
+ {k:"track",h:"Connect it with track",d:"Press Lay up to 3 hexes of track, then click the gold-outlined hex. Keep following the gold outline until your claim reaches the refinery. Oil only earns once it's connected."},
  {k:"end",h:"End the year",d:"Press the gold End button. Your rivals move, the Ledger reports the year, and you get 3 fresh actions."},
  {k:"done",h:"That's a full turn",d:"Each year: survey, claim, build and connect. Watch the stock exchange, because owning 6 of a rival's 10 shares lets you take them over. Try Propose a deal to buy a truce, and keep an eye on your secret goal for bonus points. Form a trust after 1882 or have the best score when the game ends."}];
-function tutStep(){if(ui.tut==null)return null;const d=ui.tutDone||{};return TUT.findIndex(s=>!d[s.k])}
+function tutStep(){if(ui.tut==null)return null;const d=ui.tutDone||{};const i=TUT.findIndex(s=>!d[s.k]);if(i===3&&tutLink().done){tutMark("track");return tutStep()}return i}
+// The track lesson: is the oil claim connected to a refinery yet, and if not, which hex comes next on the cheapest way there?
+function tutLink(){
+ const me=P(),oil=i=>S.cells[i].claim===me.id&&S.cells[i].res==="oil";
+ const from=ui.claimHex!=null&&oil(ui.claimHex)?ui.claimHex:S.cells.findIndex(c=>oil(c.i));
+ const sites=S.cities.filter(ct=>ct.works.some(w=>w.o===me.id&&w.t==="oil"));
+ if(from<0||!sites.length)return{done:false,next:null};
+ if(route(from,me.id,ci=>sites.includes(S.cities[ci])))return{done:true,next:null};
+ const todo=sites.map(ct=>pathLand(from,ct.i,me.id)).filter(Boolean).map(p=>p.filter(i=>S.cells[i].track==null)).sort((a,b)=>a.length-b.length)[0]||[];
+ return{done:false,next:todo.find(i=>trackOk(me,i))??null}}
 function tutMark(k){if(ui.tut!=null){ui.tutDone=ui.tutDone||{};ui.tutDone[k]=true}}
 function tutCard(){const i=tutStep();if(i==null||i<0)return"";const s=TUT[i];const out=S.ap<=0&&i<4;
  return`<div class="card tutcard"><div class="tut-top"><span>Tutorial · step ${i+1} of ${TUT.length}</span><button class="linkbtn" data-act="tutSkip">Skip</button></div><h3>${esc(s.h)}</h3><p>${esc(s.d)}</p>${out?`<p><b>You're out of actions this year.</b> Press End to get three more, then pick up here.</p>`:""}${s.k==="done"?`<button class="btn primary" data-act="tutSkip">Finish the tutorial</button>`:""}</div>`}
@@ -1291,9 +1300,10 @@ function render(){
  const top=s=>app.querySelector(s),mw=top(".mapscroll"),as=top("aside");const mt=mw?.scrollTop||0;const ml=mw?mw.scrollLeft:0,at=as&&as.dataset.sheet===(ui.sheet||"")?as.scrollTop:0;
  draw();
  const mw2=top(".mapscroll"),as2=top("aside");if(mw2){mw2.scrollLeft=ml;mw2.scrollTop=mt};if(as2)as2.scrollTop=at;
- if(!ui.modal&&mw2&&tutStep()===0&&!ml){
-  const hint=mw2.querySelector(".hint");
-  if(hint)mw2.scrollLeft=hint.getBoundingClientRect().left-mw2.getBoundingClientRect().left-mw2.clientWidth/2
+ const hint=!ui.modal&&mw2&&ui.tut!=null?mw2.querySelector(".hint"):null;
+ if(hint&&ui.hinted!==hint.dataset.i){
+  ui.hinted=hint.dataset.i;
+  mw2.scrollLeft+=hint.getBoundingClientRect().left-mw2.getBoundingClientRect().left-mw2.clientWidth/2
  }
  if(ui.reveal){ui.reveal=false;showHex()}}
 const TABS=[["moves","Moves"],["money","Money"],["rivals","Rivals"]];
@@ -1359,7 +1369,7 @@ function mapSVG(){
  if(step===0)hint=S.cells.find(c=>c.kind==="land"&&c.city<0&&!vis(c)&&c.res==="oil");
  if(step===1)hint=S.cells[ui.discovery];
  if(step===2&&buffalo)hint=S.cells[buffalo.i];
- if(step===3&&buffalo&&ui.claimHex!=null)hint=nbrs(ui.claimHex).map(i=>S.cells[i]).find(c=>c.kind==="land"&&c.track==null&&nbrs(c.i).includes(buffalo.i));
+ if(step===3)hint=S.cells[tutLink().next];
  const me=P(),M=30,C0=openCol(),XO=(COLS-18)*W,w=(COLS-C0)*W+W/2+4,h=ROWS*1.5*R+R/2+4,TW=w+2*M,TH=h+2*M+14;
  let s=`<svg id="map" style="width:${ui.zoom||100}%;min-width:${6.8*(ui.zoom||100)}px" viewBox="0 0 ${TW.toFixed(0)} ${TH.toFixed(0)}" role="img" aria-label="Game board of the Northeast and Midwest">${BOARD_DEFS}`;
  s+=`<rect x="2" y="2" width="${TW-4}" height="${TH-4}" rx="12" fill="#1d3a30" stroke="url(#b-frame)" stroke-width="4"/><rect x="${M-12}" y="${M-12}" width="${w+24}" height="${h+24}" fill="#d9c89c" stroke="#a77e22" stroke-width="1.5"/><rect x="${M-8}" y="${M-8}" width="${w+16}" height="${h+16}" fill="none" stroke="#a77e22" stroke-width=".6"/>`;
@@ -1560,7 +1570,7 @@ function act(a,d){const me=S?P():null;
   case"toIntro":save();S=null;ui={...ui,screen:"setup",modal:null,picks:[],focus:null,tut:null};try{scrollTo(0,0)}catch(e){}return render();
   case"endNow":{const ranked=alive().sort((a,b)=>finalScore(b)-finalScore(a));S.over={kind:"called",who:ranked[0].id};S.mode=null;ui.modal=null;break}
   case"len":ui.len=d.v==="short"?"short":"full";return render();
-  case"tutorial":ui={...ui,n:1,picks:["rock"],focus:"rock",len:"short",seed:1870,discovery:null,claimHex:null,tut:0,tutDone:{}};return act("start",{});
+  case"tutorial":ui={...ui,n:1,picks:["rock"],focus:"rock",len:"short",seed:1870,discovery:null,claimHex:null,hinted:null,tut:0,tutDone:{}};return act("start",{});
   case"tutSkip":ui.tut=null;return render();
   case"deal":{const r=alive().filter(q=>q.id!==me.id);ui.deal={t:r.length?r[0].id:null,kind:"truce",ci:null,cash:100,sh:0};ui.modal={kind:"deal"};return render()}
   case"dealT":ui.deal={...ui.deal,t:+d.t,result:null};return render();
@@ -1615,7 +1625,7 @@ function act(a,d){const me=S?P():null;
   case"track":ui.sheet=null;S.mode="track";S.modeLeft=3;S.modeUsed=false;break;
   case"trackDone":S.mode=null;break;
   case"strike":ui.sheet=null;return afterEnd(settleStrike(d.c));
-  case"end":ui.sheet=null;tutMark("end");return afterEnd(humanDone())}
+  case"end":ui.sheet=null;if(tutStep()===4)tutMark("end");return afterEnd(humanDone())}
  render()}
 function afterEnd(r){if(r==="next")return beginYear(true);render()}
 function startScenario(k){const sc=SCENARIOS.find(x=>x.id===k);if(!sc)return;ui={...ui,n:1,picks:[sc.ty],focus:sc.ty,len:"full",seed:Math.floor(Math.random()*1e6),tut:null,modal:null};
@@ -1623,7 +1633,7 @@ function startScenario(k){const sc=SCENARIOS.find(x=>x.id===k);if(!sc)return;ui=
  if(sc.start>START){const me=S.players[0];me.ai=true;let g=0;while(S.year<sc.start&&g<20&&!S.over){startTurn();let r=endTurn();while(r==="strike")r=settleStrike("pay");g++}me.ai=false;S.moves={};S.jabs=[]}
  sc.setup();ui.screen="game";beginYear(false);try{scrollTo(0,0)}catch(e){}}
 function beginYear(showSummary){const items=startTurn();let sum="";if(showSummary&&!multi()){const me=P();if(me&&me.last)sum=`Last turn you grossed ${money(me.last.gross)} and paid ${money(me.last.upkeep)} in upkeep${me.last.int?` and ${money(-me.last.int)} in interest`:""}${me.last.divIn?`, and collected ${money(me.last.divIn)} in dividends`:""}. Your share of ${IND[me.ind].name.toLowerCase()} stands at ${Math.round(me.share*100)}%.`}ui.trophyNew=trophyCheck(false);ui.modal={kind:"news",items,summary:sum,jabs:(S.jabs||[]).slice()};S.jabs=[];S.sel=-1;render()}
-function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){tutMark("track");if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0)S.mode=null}render();return}S.sel=i;ui.sheet="hex";ui.reveal=true;render()}
+function click(i){if(S.mode==="track"){const me=P();if(A.track(me,i)){const lesson=ui.tut!=null&&!ui.tutDone?.track;if(!S.modeUsed){S.ap--;S.modeUsed=true}S.modeLeft--;if(S.modeLeft<=0||(lesson&&tutLink().done))S.mode=null}render();return}S.sel=i;ui.sheet="hex";ui.reveal=true;render()}
 
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({S,ui}));
