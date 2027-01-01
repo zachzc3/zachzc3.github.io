@@ -14,6 +14,11 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Otherlives">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f4e79">
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
@@ -11208,7 +11213,7 @@ const ICON={
 };
 const ico=k=>'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[k]+'</svg>';
 
-function theme(w){const r=document.documentElement.style;r.setProperty("--g",w.pal.ground);r.setProperty("--acc",w.pal.acc);}
+function theme(w){const r=document.documentElement.style;r.setProperty("--g",w.pal.ground);r.setProperty("--acc",w.pal.acc);document.querySelector("meta[name=theme-color]")?.setAttribute("content",w.pal.ground);}
 
 // Earth Prime family album. Keep generated details stable across reloads.
 // How common each look is in different parts of the world: skin from light to dark, then hair and eyes in the Life Designer's order.
@@ -12564,6 +12569,24 @@ function openSwap(f,back){// what you'd get, and what you'd lose
   sheet(f.undo?"Go back?":"Load this copy?",'<h4>'+(f.undo?"What was here before":"In the file"+(f.at?", from "+esc(f.at):""))+'</h4><div class="card">'+inIt(f.s)+'</div><h4>Here now</h4><div class="card">'+inIt(S)+'</div><p class="note">This replaces everything that\'s here now. If it\'s the wrong one, you can go back.</p><div class="pin"><button class="btn pri wide" data-a="go">'+(f.undo?"Go back to it":"Load it")+'</button></div>',back);
   m.go=()=>{if(putIn(f.s)){toast(f.undo?"That's how it was before.":"Loaded. Everybody's here.");resume();}else{back();toast("That copy is damaged, so nothing was changed.");}};bind(m);
 }
+// ----- On the home screen -----
+// The browser's own offer to install is held back, so it never pops up. It's used when you ask for it.
+let APP_ASK=null,APP_IN=false;
+const isApp=()=>navigator.standalone===true||matchMedia("(display-mode:standalone)").matches;
+const appOk=()=>"serviceWorker" in navigator&&isSecureContext&&/^http/.test(location.protocol)&&window.top===window;
+const canApp=()=>appOk()&&!isApp()&&!APP_IN;
+const isIos=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();APP_ASK=e;});
+addEventListener("appinstalled",()=>{APP_ASK=null;APP_IN=true;const b=$("hlApp");if(b)b.remove();});
+if(appOk()){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));if(isApp()&&navigator.storage?.persist)navigator.storage.persist().catch(()=>{});}
+function getApp(){
+  if(APP_ASK){const a=APP_ASK;APP_ASK=null;a.prompt();return;}
+  const ios=isIos(),u=navigator.userAgent,any=!!S.cur||S.graves.length>0,m={};
+  const how=ios?["Tap the Share button in your browser.","Choose <b>Add to Home Screen</b>.","Tap <b>Add</b>."]:/Android/.test(u)?["Open your browser's menu.","Choose <b>Install app</b> or <b>Add to Home screen</b>."]:/Macintosh/.test(u)&&/Safari/.test(u)&&!/Chrome|Firefox/.test(u)?["Open the <b>File</b> menu.","Choose <b>Add to Dock</b>."]:["Look for <b>Install</b> in the address bar, or in your browser's menu.","If it isn't there, this browser can't do it. Chrome and Edge can."];
+  sheet("Get the app",'<p class="lead">Otherlives can have its own icon, open full screen, and work with no internet.</p><ol>'+how.map(x=>"<li>"+x+"</li>").join("")+"</ol>"+
+    (any&&(ios||/Macintosh/.test(u)&&/Safari/.test(u)&&!/Chrome|Firefox/.test(u))?'<div class="card"><b>Take your lives with you</b><p>The app starts empty, because it keeps its own lives. Save a copy here first, and then load it in the app, under Move or back up your lives.</p></div>'+row({a:"copy",t:"Save a copy of your lives",d:"Do this before you start playing in the app."}):""),openHome);
+  m.copy=()=>openCopy(getApp);bind(m);
+}
 function openCopy(back){
   if(typeof back!=="function")back=openRecords;const again=()=>openCopy(back),m={},old=beforeThis(),any=!!S.cur||S.graves.length>0,name="otherlives-"+dayKey()+".txt";
   let can=false;const mk=t=>new File([t],name,{type:"text/plain"});try{can=!!(navigator.canShare&&navigator.canShare({files:[mk("x")]}));}catch(e){}
@@ -13388,7 +13411,7 @@ function renderHome() {
     </section>
     <div class="hm-foot" role="group" aria-label="Your things">
       ${S.graves.length || L ? `<button type="button" id="hlMuseum">Life museum</button><button type="button" id="hlTrees">Family trees</button><button type="button" id="hlTrophies">Trophies</button>` : ""}
-      <button type="button" id="hlSlots">Save slots</button><button type="button" id="hlImport">Move or back up your lives</button><button type="button" id="hlPrefs">Preferences</button>
+      <button type="button" id="hlSlots">Save slots</button><button type="button" id="hlImport">Move or back up your lives</button><button type="button" id="hlPrefs">Preferences</button>${canApp() ? `<button type="button" id="hlApp">Get the app</button>` : ""}
     </div>
   </div>`;
 
@@ -13432,6 +13455,7 @@ function renderHome() {
   if ($("hlMuseum")) { $("hlMuseum").onclick = ()=>museum(openHome); $("hlTrees").onclick = openTrees; $("hlTrophies").onclick = () => trophyRoom(openHome); }
   $("hlSlots").onclick = slots;
   $("hlPrefs").onclick = openPrefs;
+  if ($("hlApp")) $("hlApp").onclick = getApp;
 }
 function openNew() {
   openHome();
