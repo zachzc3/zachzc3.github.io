@@ -29,29 +29,29 @@ function football(o, e, rec) {
   const start = (t, y) => { poss = t; yl = y; down = 1; dist = Math.min(10, 100 - y); D = {t, a: y, b: y, n: 0, sec: 0, q: per(), clock: clk(sec)}; };
   const end = res => { if (D) { D.b = clamp(yl, 0, 100); D.res = res; if (rec) drives.push({...D, xa: X(D.t, D.a), xb: X(D.t, D.b)}); D = null; } };
   const kick = t => start(1 - t, R() < .6 ? 25 : clamp(Math.round(24 + randn() * 7), 8, 60));
-  const td = (t, how, from, to) => {
+  const td = (t, how, from, to, kind) => {
     add(t, 6); const d = score[t] - score[1 - t]; let extra = "";
     const two = (d === -2 || d === 1 && q === 3 && sec < 600 || d === 5 && q === 3) && yr[t] >= (o.college ? 1958 : 1994);
     if (ot && !o.college) extra = ""; else if (two) { if (R() < .47) { add(t, 2); extra = " The two-point try is good."; } else extra = " The two-point try fails."; }
     else if (R() < lerp(yr[t], [[1920, .7], [1950, .9], [2014, .99], [2016, .945]])) { add(t, 1); extra = " Kick is good."; } else extra = " The kick is no good.";
-    push(how + extra, from, to, {big: "TOUCHDOWN", team: t, w: 3, nodown: 1});
+    push(how + extra, from, to, {big: "TOUCHDOWN", team: t, w: 3, nodown: 1, kind});
   };
   const snap = () => {   // one play; returns "score", "change" or ""
     const t = poss, d = score[t] - score[1 - t], E = e[t], late = q === 3 && sec < 300, half = (q === 1 || q === 3) && sec < 120 && (q === 1 || d <= 0), to100 = 100 - yl;
     const run = s => { if (ot && o.college) return; const u = Math.min(sec, s); sec -= u; st[t].top += u; if (D) D.sec += u; };
     const fgD = to100 + 17, fgP = 1 / (1 + Math.exp((fgD - fgMid[t]) / 5.5));
-    const tryFG = () => { const y0 = yl, ok = R() < fgP; run(5); if (ok) { add(t, 3); push(`${N[t]} field goal from ${fgD} yards is good.`, y0, 105, {big: "FIELD GOAL", team: t, w: 2.5, nodown: 1, kick: 1}); end("Field goal"); return "score"; } push(`${N[t]} field goal from ${fgD} yards is no good.`, y0, 102, {w: 1.6, nodown: 1, kick: 1}); end("Missed FG"); start(1 - t, clamp(100 - yl + 7, 20, 99)); return "change"; };
-    if (q === 3 && d > 0 && sec < (4 - down) * 40 && !ot) { run(41); push(`${N[t]} takes a knee.`, yl, yl - 1, {w: .6}); yl = Math.max(1, yl - 1); down++; if (down > 4) { end("Downs"); start(1 - t, 100 - yl); return "change"; } return ""; }
+    const tryFG = () => { const y0 = yl, ok = R() < fgP; run(5); if (ok) { add(t, 3); push(`${N[t]} field goal from ${fgD} yards is good.`, y0, 105, {big: "FIELD GOAL", team: t, w: 2.5, nodown: 1, kick: 1, kind: "kick"}); end("Field goal"); return "score"; } push(`${N[t]} field goal from ${fgD} yards is no good.`, y0, 102, {w: 1.6, nodown: 1, kick: 1, kind: "kick"}); end("Missed FG"); start(1 - t, clamp(100 - yl + 7, 20, 99)); return "change"; };
+    if (q === 3 && d > 0 && sec < (4 - down) * 40 && !ot) { run(41); if (D) D.n++; push(`${N[t]} takes a knee.`, yl, yl - 1, {w: .6, kind: "run"}); yl = Math.max(1, yl - 1); down++; if (down > 4) { end("Downs"); start(1 - t, 100 - yl); return "change"; } return ""; }
     if (!ot && ((q === 1 && sec < 12) || (q === 3 && sec < 25 && d <= 0 && d >= -3)) && fgP > .25) return tryFG();
     if (down === 4) {
       const need = (late && d < 0 && (sec < 150 || yl > 45)) || (ot && o.college && d < -3), must = late && d < -3, go = need && (must || fgP < .4) || (!need && dist <= 2 && yl > 52 && R() < lerp(yr[t], [[1980, .12], [2015, .25], [2024, .5]]));
       if (!go && fgP > .5 && !must) return tryFG();
-      if (!go && !(ot && o.college)) { const n = clamp(Math.round(41 + randn() * 7), 20, 62); let y = yl + n; const tb = y >= 100; run(10); push(`${N[t]} punts${tb ? " into the end zone" : ` ${n} yards`}.`, yl, Math.min(y, 102), {nodown: 1, kick: 1}); end("Punt"); start(1 - t, tb ? 20 : clamp(100 - y, 3, 90)); return "change"; }
+      if (!go && !(ot && o.college)) { const n = clamp(Math.round(41 + randn() * 7), 20, 62); let y = yl + n; const tb = y >= 100; run(10); push(`${N[t]} punts${tb ? " into the end zone" : ` ${n} yards`}.`, yl, Math.min(y, 102), {nodown: 1, kick: 1, kind: "kick"}); end("Punt"); start(1 - t, tb ? 20 : clamp(100 - y, 3, 90)); return "change"; }
     }
     if (D) D.n++;
     const pen = R();
-    if (pen < .025 && yl > 20) { const y0 = yl; push(`Holding on ${N[t]}, 10 yards.`, y0, yl - 10, {w: .8}); yl -= 10; dist += 10; return ""; }
-    if (pen > .965 && to100 > 16) { const g = R() < .6 ? 5 : 15, y0 = yl; push(`Penalty on ${N[1 - t]}, ${g} yards.`, y0, yl + g, {w: .8}); yl += g; dist -= g; if (dist <= 0) { down = 1; dist = Math.min(10, 100 - yl); st[t].fd++; } return ""; }
+    if (pen < .025 && yl > 20) { const y0 = yl; push(`Holding on ${N[t]}, 10 yards.`, y0, yl - 10, {w: .8, kind: "pen"}); yl -= 10; dist += 10; return ""; }
+    if (pen > .965 && to100 > 16) { const g = R() < .6 ? 5 : 15, y0 = yl; push(`Penalty on ${N[1 - t]}, ${g} yards.`, y0, yl + g, {w: .8, kind: "pen"}); yl += g; dist -= g; if (dist <= 0) { down = 1; dist = Math.min(10, 100 - yl); st[t].fd++; } return ""; }
     let ps = passShare[t]; if (down >= 3) ps += dist > 5 ? .28 : dist > 2 ? .1 : -.2; if (down === 2 && dist > 8) ps += .08; if ((late || half) && d < 0 || half && q === 1) ps += .25; if (late && d > 0) ps -= .35; if (to100 < 4) ps -= .2;
     const y0 = yl, was = [down, dist], third = down === 3; let g, txt, pass = R() < ps, stop = false; if (third) st[t].t3++;
     if (pass) {
@@ -59,20 +59,20 @@ function football(o, e, rec) {
       if (r < sk) { g = -Math.round(4 + R() * 6); txt = `${N[t]} quarterback is sacked for a loss of ${-g}.`; }
       else if (r < sk + it) {
         const far = clamp(Math.round(6 + R() * 22), 1, to100 + 5), at = Math.min(99, yl + far); st[t].to++; run(8);
-        if (R() < .07) { push(`${N[t]} pass is intercepted.`, y0, at, {w: 1.4}); end("Interception"); start(1 - t, 100 - at); yl = 100; td(1 - t, `${N[1 - t]} returns the interception for a touchdown.`, 100 - at, 104); end("Return TD"); return "score"; }
-        push(`${N[t]} pass is intercepted by ${N[1 - t]}.`, y0, at, {big: "INTERCEPTION", team: 1 - t, w: 1.8}); end("Interception"); start(1 - t, clamp(100 - at + Math.round(R() * 12), 2, 95)); return "change";
+        if (R() < .07) { push(`${N[t]} pass is intercepted.`, y0, at, {w: 1.4, kind: "pass", lost: 1}); end("Interception"); start(1 - t, 100 - at); yl = 100; td(1 - t, `${N[1 - t]} returns the interception for a touchdown.`, 100 - at, 104, "run"); end("Return TD"); return "score"; }
+        push(`${N[t]} pass is intercepted by ${N[1 - t]}.`, y0, at, {big: "INTERCEPTION", team: 1 - t, w: 1.8, kind: "pass", lost: 1}); end("Interception"); start(1 - t, clamp(100 - at + Math.round(R() * 12), 2, 95)); return "change";
       }
       else if (r < sk + it + (1 - sk - it) * (1 - clamp(.595 + .03 * E, .25, .88))) { g = 0; stop = true; txt = `${N[t]} pass falls incomplete.`; }
       else { g = Math.round(1 + -Math.log(1 - R()) * (8.4 + .75 * E) + randn() * 2); if (R() < .05) g += Math.round(R() * 30); g = clamp(g, -3, to100); txt = g > 0 ? `${N[t]} complete for ${g}.` : `${N[t]} complete for no gain.`; }
     } else { g = Math.round(3.5 + .42 * E + randn() * 3.3); if (R() < .05 + .006 * E) g += Math.round(-Math.log(1 - R()) * 16); g = clamp(g, -5, to100); txt = g > 0 ? `${N[t]} runs for ${g}.` : g === 0 ? `${N[t]} stopped for no gain.` : `${N[t]} run loses ${-g}.`; }
     run(stop ? 6 : (half || late && d < 0) ? 15 : late && d > 0 ? 42 : 33 + R() * 8);
     yl += g; st[t].yd += g; st[t][pass ? "pa" : "ru"] += g;
-    if (yl >= 100) { if (third) st[t].m3++; st[t].fd++; yl = 100; td(t, `${N[t]} ${pass ? "pass" : "run"} of ${g} ${g === 1 ? "yard" : "yards"} for a touchdown.`, y0, 104); end("Touchdown"); return "score"; }
-    if (yl <= 0) { add(1 - t, 2); yl = 0; push(`${N[t]} is tackled in the end zone for a safety.`, y0, -3, {big: "SAFETY", team: 1 - t, w: 2.5, nodown: 1}); end("Safety"); start(1 - t, 35); return "safety"; }
-    if (!stop && R() < .011 * Math.exp(-.08 * E)) { st[t].to++; push(txt + ` Fumble, and ${N[1 - t]} recovers.`, y0, yl, {big: "FUMBLE", team: 1 - t, w: 1.8}); end("Fumble"); start(1 - t, 100 - yl); return "change"; }
+    if (yl >= 100) { if (third) st[t].m3++; st[t].fd++; yl = 100; td(t, `${N[t]} ${pass ? "pass" : "run"} of ${g} ${g === 1 ? "yard" : "yards"} for a touchdown.`, y0, 104, pass ? "pass" : "run"); end("Touchdown"); return "score"; }
+    if (yl <= 0) { add(1 - t, 2); yl = 0; push(`${N[t]} is tackled in the end zone for a safety.`, y0, -3, {big: "SAFETY", team: 1 - t, w: 2.5, nodown: 1, kind: pass ? "pass" : "run"}); end("Safety"); start(1 - t, 35); return "safety"; }
+    if (!stop && R() < .011 * Math.exp(-.08 * E)) { st[t].to++; push(txt + ` Fumble, and ${N[1 - t]} recovers.`, y0, yl, {big: "FUMBLE", team: 1 - t, w: 1.8, kind: pass ? "pass" : "run", lost: 1}); end("Fumble"); start(1 - t, 100 - yl); return "change"; }
     dist -= g; down++;
     if (dist <= 0) { down = 1; dist = Math.min(10, 100 - yl); st[t].fd++; if (third) st[t].m3++; txt += " First down."; }
-    push(txt, y0, yl, {down: was, los: X(t, y0), fd: X(t, Math.min(100, y0 + was[1])), w: Math.abs(g) > 19 ? 1.3 : 1});
+    push(txt, y0, yl, {down: was, los: X(t, y0), fd: X(t, Math.min(100, y0 + was[1])), w: Math.abs(g) > 19 ? 1.3 : 1, kind: pass ? "pass" : "run"});
     if (down > 4) { end("Downs"); start(1 - t, 100 - yl); return "change"; }
     return "";
   };
@@ -292,11 +292,18 @@ const CSS = `.lvg{margin:16px 0;background:var(--card,#fff);color:var(--ink,#111
 .lvg .v-cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;margin-top:16px}.lvg h3{font-size:16px;margin:0 0 6px}
 .lvg .v-log{max-height:300px;overflow:auto;font-size:14px;line-height:1.35}.lvg .v-log div{padding:5px 0;border-bottom:1px solid var(--line,#ddd);display:grid;grid-template-columns:82px 1fr auto;gap:8px}.lvg .v-log small{color:var(--mute,#666);font-size:12.5px}.lvg .v-log .v-k{font-weight:650}
 .lvg table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;margin:0 0 14px}.lvg td,.lvg th{padding:4px 6px;border-bottom:1px solid var(--line,#ddd);text-align:center;white-space:nowrap}.lvg td:first-child,.lvg th:first-child{text-align:left;white-space:normal}
-.lvg .v-ls{overflow-x:auto}.lvg .v-wp{display:block;width:100%;height:110px}.lvg .v-dr{display:grid;grid-template-columns:86px 1fr 118px;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}.lvg .v-dr svg{width:100%;height:16px;display:block}.lvg .v-dr em{font-style:normal;color:var(--mute,#666)}
-@media(max-width:760px){.lvg .v-cols{grid-template-columns:minmax(0,1fr)}.lvg{padding:14px}.lvg .v-sb{padding:8px 10px;gap:6px}.lvg .v-sb b{font-size:28px}.lvg .v-sb span{font-size:14px}.lvg .v-sb .v-ck{min-width:66px;font-size:14px}.lvg .v-dr{grid-template-columns:70px 1fr 96px}.lvg .v-log div{grid-template-columns:70px 1fr auto}}`;
+.lvg .v-ls{overflow-x:auto}.lvg .v-wp{display:block;width:100%;height:110px}.lvg .v-drs{max-height:520px;margin-bottom:14px}.lvg .v-log button.v-dr{display:grid;grid-template-columns:72px 1fr 118px;gap:8px;align-items:center;width:100%;min-height:44px;padding:4px;margin:0;border:0;border-bottom:1px solid var(--line,#ddd);border-radius:0;background:none;color:inherit;font:inherit;font-size:12.5px;line-height:1.3;text-align:left}.lvg .v-log button.v-dr:hover,.lvg .v-log button.v-dr[aria-expanded=true]{background:color-mix(in srgb,var(--ink,#111) 7%,transparent)}.lvg .v-dr svg{width:100%;height:18px;display:block}.lvg .v-dr em{font-style:normal;color:var(--mute,#666)}.lvg .v-dr span b,.lvg .v-dr span em{display:block}
+.lvg .v-log .v-open{display:block;padding:0 0 8px}.lvg .v-open svg{display:block;width:100%;height:auto}.lvg .v-dh,.lvg .v-log .v-dh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:center;background:#15171a;color:#f5f3ec;padding:8px 16px 0;font-size:14px;border:0}.lvg .v-log .v-dh{padding:8px 10px}.lvg .v-key{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center;font-size:13px;color:#cfd2d6}.lvg .v-key i{width:16px;height:9px;border-radius:2px;margin-left:8px}.lvg .v-key i:first-child{margin-left:0}.lvg .v-key .v-no{width:10px;height:10px;box-sizing:border-box;border:2.5px solid #9aa0a6;border-radius:50%;background:#fff}
+@keyframes lvgCut{from{clip-path:var(--cut)}to{clip-path:inset(-9px -60px)}}.lvg .v-now{animation:lvgCut var(--ms,.5s) linear}
+@media(max-width:760px){.lvg .v-cols{grid-template-columns:minmax(0,1fr)}.lvg{padding:14px}.lvg .v-sb{padding:8px 10px;gap:6px}.lvg .v-sb b{font-size:28px}.lvg .v-sb span{font-size:14px}.lvg .v-sb .v-ck{min-width:66px;font-size:14px}.lvg .v-log button.v-dr{grid-template-columns:60px 1fr 100px}.lvg .v-log div{grid-template-columns:70px 1fr auto}}`;
 const L = (x1, y1, x2, y2, x = "") => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${x}/>`;
 const FIELD = {
-  football: c => { let s = `<rect width="1200" height="480" fill="#2f7a3d"/>`; for (let i = 0; i < 10; i += 2) s += `<rect x="${100 + i * 100}" width="100" height="480" fill="#347f42"/>`; s += `<rect width="100" height="480" fill="${c[0]}"/><rect x="1100" width="100" height="480" fill="${c[1]}"/><g stroke="#fff" stroke-width="2" opacity=".75">`; for (let y = 0; y <= 100; y += 5) s += L(100 + y * 10, 0, 100 + y * 10, 480, y % 10 ? 'opacity=".45"' : ""); s += `</g><g fill="#fff" opacity=".85" font-size="30" font-weight="700" text-anchor="middle">`; for (let y = 10; y < 100; y += 10) s += `<text x="${100 + y * 10}" y="404">${y > 50 ? 100 - y : y}</text><text x="${100 + y * 10}" y="96">${y > 50 ? 100 - y : y}</text>`; return ["0 60 1200 360", s + "</g>"]; },
+  football: (c, H = 480) => {   // yard lines every five yards, a tick for every yard, numbers along the top; the drive is stacked below them
+    const f = H > 600 ? 46 : 30; let s = `<rect width="1200" height="${H}" fill="#1f7a34"/><rect width="100" height="${H}" fill="${c[0]}"/><rect x="1100" width="100" height="${H}" fill="${c[1]}"/><g stroke="#fff" stroke-width="2">`;
+    for (let y = 0; y <= 100; y++) s += y % 5 ? L(100 + y * 10, 0, 100 + y * 10, 16, 'opacity=".8"') + L(100 + y * 10, H - 16, 100 + y * 10, H, 'opacity=".8"') : L(100 + y * 10, 0, 100 + y * 10, H, `opacity="${y % 10 ? .4 : .75}"`);
+    s += `</g><g fill="#fff" stroke="#1f7a34" stroke-width="8" paint-order="stroke" font-size="${f}" font-weight="700" text-anchor="middle">`; for (let y = 10; y < 100; y += 10) s += `<text x="${100 + y * 10}" y="${24 + f}">${y > 50 ? 100 - y : y}</text>`;
+    return [`0 0 1200 ${H}`, s + "</g>"];
+  },
   basketball: () => { const half = `<rect x="0" y="170" width="190" height="160" fill="#b9783f"/><circle cx="190" cy="250" r="60"/><path d="M0 30H140A237 237 0 0 1 140 470H0"/><line x1="40" y1="220" x2="40" y2="280"/><circle cx="52" cy="250" r="9" stroke="#e0442c" stroke-width="4"/>`; return ["0 0 940 500", `<rect width="940" height="500" fill="#d9a066"/><g fill="none" stroke="#fff" stroke-width="3"><rect x="1.5" y="1.5" width="937" height="497"/>${L(470, 0, 470, 500)}<circle cx="470" cy="250" r="60"/><g>${half}</g><g transform="translate(940 0) scale(-1 1)">${half}</g></g>`]; },
   soccer: () => { let s = `<rect width="1050" height="680" fill="#2f7d40"/>`; for (let i = 0; i < 10; i += 2) s += `<rect x="${i * 105}" width="105" height="680" fill="#34854a"/>`; const h = `<rect x="2" y="138.5" width="165" height="403"/><rect x="2" y="248.5" width="55" height="183"/><path d="M165 267A91 91 0 0 1 165 413"/><rect x="-8" y="303" width="12" height="74" stroke-width="5"/>`; return ["-12 -4 1074 688", s + `<g fill="none" stroke="#fff" stroke-width="3" opacity=".85"><rect x="1.5" y="1.5" width="1047" height="677"/>${L(525, 0, 525, 680)}<circle cx="525" cy="340" r="91"/><g>${h}</g><g transform="translate(1050 0) scale(-1 1)">${h}</g></g>`]; },
   hockey: () => { const h = `${L(55, 8, 55, 417, 'stroke="#c8323c" stroke-width="2"')}<path d="M55 190A26 26 0 0 1 55 235" fill="#8cc7ea"/><rect x="42" y="199" width="13" height="27" stroke="#c8323c" stroke-width="3"/><circle cx="155" cy="102" r="74" stroke="#c8323c" stroke-width="2"/><circle cx="155" cy="323" r="74" stroke="#c8323c" stroke-width="2"/>${L(375, 2, 375, 423, 'stroke="#2456a8" stroke-width="8"')}`; return ["0 0 1000 425", `<rect x="2" y="2" width="996" height="421" rx="130" fill="#f4f9fc" stroke="#8a949c" stroke-width="4"/><g fill="none">${L(500, 2, 500, 423, 'stroke="#c8323c" stroke-width="6"')}<circle cx="500" cy="212" r="74" stroke="#2456a8" stroke-width="2"/><g>${h}</g><g transform="translate(1000 0) scale(-1 1)">${h}</g></g>`]; },
@@ -317,13 +324,14 @@ function setup(o) {   // a new matchup: put the player away until it is asked fo
   O = o = {...o, names: o.names || cities(o.full), full: o.full || o.names}; if (o.names[0] === o.names[1]) o.names = o.years[0] === o.years[1] ? o.full : o.names.map((n, k) => o.years[k] + " " + n); stop(); G = null; const after = document.getElementById(o.after || "board"); if (!after) return;
   if (!root) { const st = document.createElement("style"); st.textContent = CSS; document.head.append(st); root = document.createElement("section"); root.className = "lvg"; root.setAttribute("aria-label", "Watch a simulated game"); after.after(root); }
   root.innerHTML = `<h2>${TITLE[o.sport]}</h2><p class="v-s">One simulated game, sped up. Anything can happen in one game.</p><div class="v-bar"><button type="button" class="v-go" data-a="new">▶ Watch a game</button>${speedBox()}</div><div class="v-show" hidden></div>`;
-  root.onclick = e => { const b = e.target.closest("button[data-a]"); if (b) act(b.dataset.a); };
+  root.onclick = e => { const b = e.target.closest("button[data-a]"); if (b) act(b.dataset.a, +b.dataset.k); };
   q("select").onchange = e => { try { localStorage.setItem("lvgSpeed", e.target.value); } catch {} if (G && !paused) { stop(); next(); } };
 }
 function speedBox() { let v = "120"; try { v = localStorage.getItem("lvgSpeed") || v; } catch {} return `<label>Whole game in <select>${[["30", "30 seconds"], ["60", "1 minute"], ["120", "2 minutes"], ["300", "5 minutes"], ["900", "15 minutes"]].map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`; }
-function act(a) {
-  if (a === "new") { stop(); G = game(O); G.tot = G.ev.reduce((s, e) => s + e.w, 0); i = 0; paused = false; build(); show(true); next(); }
+function act(a, k) {
+  if (a === "new") { stop(); G = game(O); G.tot = G.ev.reduce((s, e) => s + e.w, 0); i = 0; paused = false; openD = -1; drawnD = ""; build(); show(true); next(); }
   else if (!G) return;
+  else if (a === "drive") { openD = openD === k ? -1 : k; drives(G.ev[i]); const b = q(`[data-k="${k}"]`); if (b) b.focus(); }
   else if (a === "pause") { paused = !paused; stop(); show(false); if (!paused) next(); }
   else if (a === "step") { stop(); paused = true; if (i < G.ev.length - 1) i++; show(true); }
   else if (a === "end") { stop(); i = G.ev.length - 1; paused = true; show(false); }
@@ -331,15 +339,36 @@ function act(a) {
 const wait = e => +q("select").value * 1000 * e.w / G.tot;
 function next() { if (i >= G.ev.length - 1) return; timer = setTimeout(() => { i++; show(true); next(); }, wait(G.ev[i])); }
 function build() {
-  const [vb, f] = FIELD[O.sport](O.colors), c = O.colors, n = O.full.map((x, k) => `${(O.labels || O.years)[k]} ${esc(x)}`);
+  const [vb, f] = FIELD[O.sport](O.colors, O.sport === "football" ? fieldH() : undefined), c = O.colors, n = O.full.map((x, k) => `${(O.labels || O.years)[k]} ${esc(x)}`);
   q(".v-go").textContent = "▶ Watch another"; const sh = q(".v-show"); sh.hidden = false;
   sh.innerHTML = `<div class="v-sb"><div><i style="background:${c[0]}"></i><span>${n[0]}</span><b></b></div><div class="v-ck"><span></span><small></small></div><div><i style="background:${c[1]}"></i><span>${n[1]}</span><b></b></div></div>
-<div class="v-fd"><svg viewBox="${vb}" role="img" aria-label="The ${O.sport === "basketball" ? "court" : O.sport === "hockey" ? "rink" : "field"}, showing the current play">${f}<g class="v-mk"></g><g class="v-dy"></g></svg><div class="v-pop" hidden></div></div><div class="v-call"></div>
+<div class="v-fd"><svg viewBox="${vb}" role="img" aria-label="The ${O.sport === "basketball" ? "court" : O.sport === "hockey" ? "rink" : "field"}, showing the current play">${f}<g class="v-mk"></g><g class="v-dy"></g></svg><div class="v-pop" hidden></div></div>${O.sport === "football" ? `<div class="v-dh"><b></b>${key()}</div>` : ""}<div class="v-call"></div>
 <div class="v-bar"><button type="button" data-a="pause">Pause</button><button type="button" data-a="step">Next play</button><button type="button" data-a="end">Skip to final</button></div>
-<div class="v-cols"><div>${O.sport === "football" ? `<h3>Drive chart</h3><div class="v-drs v-log" style="margin-bottom:14px"></div>` : `<h3>${O.sport === "basketball" ? "Runs and late lead changes" : O.sport === "baseball" ? "Scoring plays" : "Goals"}</h3><div class="v-sc v-log" style="max-height:190px;margin-bottom:14px"></div>`}<h3>Play by play</h3><div class="v-all v-log"></div></div>
+<div class="v-cols"><div>${O.sport === "football" ? `<h3>Every drive</h3><p class="v-s">Pick a drive to see its plays.</p><div class="v-drs v-log"></div>` : `<h3>${O.sport === "basketball" ? "Runs and late lead changes" : O.sport === "baseball" ? "Scoring plays" : "Goals"}</h3><div class="v-sc v-log" style="max-height:190px;margin-bottom:14px"></div>`}<h3>Play by play</h3><div class="v-all v-log"></div></div>
 <div><h3>Chance of winning</h3><p class="v-s v-wt"></p><svg class="v-wp" viewBox="0 0 400 110" preserveAspectRatio="none" role="img" aria-label="Chance of winning through the game"></svg><div class="v-ls"><table class="v-lt"></table></div><table class="v-st"></table></div></div><p class="v-s">${ABOUT[O.sport]}</p>`;
 }
 const SX = x => 100 + x * 10;
+/* a drive chart: one arrow per play, top to bottom, colored by the kind of play */
+const KIND = {run: ["#2b5cff", "Run"], pass: ["#e3261b", "Pass"], pen: ["#ffdc1e", "Penalty"], kick: ["#fff", "Kick"]};
+const fieldH = () => matchMedia("(max-width:760px)").matches ? 800 : 480;
+const playsOf = (k, E) => E.filter(x => x.kind && x.nd === k && !x.last);
+function stack(P, H, live) {   // returns the arrows, and where the last one runs
+  const top = H > 600 ? 96 : 72, gap = Math.min(H > 600 ? 62 : 40, (H - top - 26) / Math.max(1, P.length)), h = gap * .66; let out = "", y = 0;
+  P.forEach((x, i) => {
+    const a = SX(x.from), b = SX(x.to), d = Math.sign(b - a) || (x.poss ? -1 : 1), len = Math.abs(b - a), c = KIND[x.kind][0], now = live && i === P.length - 1; y = top + gap * (i + .5);
+    const edge = `stroke="#06210d" stroke-width="2"`, tip = Math.min(h * .55, len); let g;
+    if (x.kind === "kick") g = `<path d="M${a} ${y}H${b}" stroke="${c}" stroke-width="${h * .28}" stroke-dasharray="${h * .5} ${h * .4}" fill="none"/>`;
+    else if (!len) g = `<circle cx="${a}" cy="${y}" r="${h * .36}" fill="#fff" stroke="${c}" stroke-width="${h * .2}"/>`;
+    else g = `<path d="M${a} ${y - h / 2}H${b - d * tip}L${b} ${y}L${b - d * tip} ${y + h / 2}H${a}Z" fill="${c}" ${edge}/>`;
+    if (x.lost) { const r = h * .42, m = b + d * (r + 8); g += `<path d="M${m - r} ${y - r}L${m + r} ${y + r}M${m + r} ${y - r}L${m - r} ${y + r}" stroke="#fff" stroke-width="${h * .26}" stroke-linecap="round"/>`; }
+    out += `<g${now ? ` class="v-now" style="--cut:${d > 0 ? "inset(-9px 100% -9px 0)" : "inset(-9px 0 -9px 100%)"}"` : ""}><title>${esc(x.txt)}</title>${g}</g>`;
+  });
+  return [out, y, h];
+}
+const driveName = (t, P) => { const n = P.filter(x => x.kind === "run" || x.kind === "pass"), l = P.filter(x => x.kind !== "kick" && !(x.lost && x.kind === "pass")), y = l.length ? Math.round((l[l.length - 1].to - l[0].from) * (t ? -1 : 1)) : 0; return [n.length, clampY(y, l, t)]; };
+const clampY = (y, l, t) => l.length ? Math.min(y, t ? l[0].from : 100 - l[0].from) : 0;
+const key = () => `<span class="v-key">${Object.values(KIND).map(([c, n]) => `<i style="background:${c}"></i>${n}`).join("")}<i class="v-no"></i>No gain</span>`;
+let openD = -1, drawnD = "";
 function show(anim) {
   const e = G.ev[i], c = O.colors, n = O.names, E = G.ev.slice(0, i + 1), sp = O.sport;
   const b = root.querySelectorAll(".v-sb b"); b[0].textContent = e.score[0]; b[1].textContent = e.score[1];
@@ -352,7 +381,7 @@ function show(anim) {
   const row = (x, k) => `<div><small>${esc(x.per)}${x.clock ? " " + x.clock : ""}</small><span${k ? ' class="v-k"' : ""}>${esc(x.txt)}</span><small>${x.score.join("–")}</small></div>`;
   q(".v-all").innerHTML = E.slice(-60).reverse().map(x => row(x, x.big)).join("");
   const sc = q(".v-sc"); if (sc) sc.innerHTML = E.filter(x => sp === "basketball" ? x.big : sp === "baseball" ? x.runs : x.shot === "goal").reverse().map(x => row(x)).join("") || `<p class="v-s">None yet.</p>`;
-  const dr = q(".v-drs"); if (dr) dr.innerHTML = G.drives.slice(0, e.nd).reverse().map(d => { const l = Math.min(d.xa, d.xb), w = Math.abs(d.xa - d.xb), y = d.b - d.a; return `<div class="v-dr" style="border:0"><em>${d.q} ${d.clock}</em><svg viewBox="0 0 100 10" preserveAspectRatio="none"><rect width="100" height="10" fill="#2f7a3d"/><path d="M50 0V10M25 0V10M75 0V10" stroke="#fff" stroke-width=".3" opacity=".6"/><rect x="${l}" y="2" width="${Math.max(1, w)}" height="6" fill="${c[d.t]}" stroke="#fff" stroke-width=".4"/><rect x="${d.xb - .8}" y="0" width="1.6" height="10" fill="#fff"/></svg><span><b>${esc(d.res)}</b><br><em>${d.n} plays, ${y} yd</em></span></div>`; }).join("") || `<p class="v-s">The first drive is under way.</p>`;
+  if (sp === "football") drives(e);
   const pc = v => (v > .995 && !e.last ? ">99" : v < .005 && !e.last ? "<1" : Math.round(v * 100)) + "%"; q(".v-wt").textContent = e.draw != null ? `${n[0]} ${pc(e.wp)} · draw ${pc(e.draw)} · ${n[1]} ${pc(1 - e.wp - e.draw)}` : `${n[0]} ${pc(e.wp)} · ${n[1]} ${pc(1 - e.wp)}`;
   const X = k => k / (G.ev.length - 1) * 400, pts = E.map((x, k) => [X(k), 5 + 100 * (1 - x.wp - (x.draw || 0) / 2)]), ln = pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ");
   q(".v-wp").innerHTML = `<defs><clipPath id="lvgU"><rect width="400" height="55"/></clipPath><clipPath id="lvgD"><rect y="55" width="400" height="55"/></clipPath></defs><path d="M0 55H400" stroke="currentColor" opacity=".35" vector-effect="non-scaling-stroke"/>${[0, 1].map(t => `<g clip-path="url(#lvg${t ? "D" : "U"})"><polygon points="0,55 ${ln} ${X(i)},55" fill="${c[t]}" opacity=".55"/></g>`).join("")}<polyline points="${ln}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
@@ -360,6 +389,13 @@ function show(anim) {
   const hd = j => sp === "soccer" ? ["1st", "2nd", "ET1", "ET2"][j] : sp === "hockey" && j > 2 ? "OT" : sp === "football" && j > 3 || sp === "basketball" && j >= (O.college ? 2 : 4) ? "OT" : j + 1;
   q(".v-lt").innerHTML = `<tr><th></th>${Array.from({length: k}, (_, j) => `<th>${hd(j)}</th>`).join("")}<th>${sp === "baseball" ? "R" : "T"}</th></tr>` + (sp === "baseball" ? [1 - O.home, O.home] : [0, 1]).map(t => `<tr><td>${esc(n[t])}</td>${Array.from({length: k}, (_, j) => `<td>${P[t][j] ?? ""}</td>`).join("")}<td><b>${e.score[t]}</b></td></tr>`).join("");
   q(".v-st").innerHTML = `<tr><th></th><th>${esc(n[0])}</th><th>${esc(n[1])}</th></tr>` + STAT[sp].map(([key, l, f]) => `<tr><td>${l}</td>${e.stats.map(s => `<td>${f ? f(s) : s[key]}</td>`).join("")}</tr>`).join("");
+}
+function drives(e) {   // the list of finished drives; redrawn only when it changes, so a focused row keeps its focus
+  const k = e.nd + "/" + openD, el = q(".v-drs"), c = O.colors; if (k === drawnD) return; drawnD = k; const H = fieldH();
+  el.innerHTML = G.drives.slice(0, e.nd).map((d, n) => {
+    const P = playsOf(n, G.ev), s = Math.sign(d.xb - d.xa) || 1, tip = Math.min(3, Math.abs(d.xb - d.xa)), on = n === openD, [vb, f] = on ? FIELD.football(c, H) : []; 
+    return `<button type="button" class="v-dr" data-a="drive" data-k="${n}" aria-expanded="${on}"><em>${d.q} ${d.clock}</em><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="10" fill="#1f7a34"/><path d="M50 0V10M25 0V10M75 0V10" stroke="#fff" stroke-width=".3" opacity=".6"/>${tip ? `<path d="M${d.xa} 1.5H${d.xb - s * tip}L${d.xb} 5L${d.xb - s * tip} 8.5H${d.xa}Z" fill="${c[d.t]}" stroke="#fff" stroke-width=".5"/>` : `<rect x="${d.xa - .6}" y="1" width="1.2" height="8" fill="#fff"/>`}</svg><span><b>${esc(d.res)}</b><em>${d.n} ${d.n === 1 ? "play" : "plays"}, ${d.b - d.a} yd</em></span></button>${on ? `<div class="v-open"><svg viewBox="${vb}" role="img" aria-label="${esc(O.names[d.t])} drive, play by play">${f}${stack(P, H)[0]}</svg><div class="v-dh"><b>${esc(O.names[d.t])} ${d.t ? "◀" : "▶"}</b>${key()}</div></div>` : ""}`;
+  }).reverse().join("") || `<p class="v-s">The first drive is under way.</p>`;
 }
 const dot = (x, y, c, r, o = "") => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="#fff" stroke-width="2.5" ${o}/>`;
 function run(pts, ms, arc, ball) {   // move the ball along a path
@@ -370,11 +406,15 @@ function run(pts, ms, arc, ball) {   // move the ball along a path
 function draw(e, E, anim) {
   const sp = O.sport, c = O.colors, mk = q(".v-mk"), dy = q(".v-dy"), ms = anim ? Math.min(900, wait(e) * .7) : 0; let s = "", m = "";
   if (sp === "football") {
-    const y = 240, a = SX(e.from), b = SX(e.to);
-    if (e.down) s += L(SX(e.los), 0, SX(e.los), 480, 'stroke="#2f6fe0" stroke-width="5"') + L(SX(e.fd), 0, SX(e.fd), 480, 'stroke="#ffd52e" stroke-width="5"');
-    const D = e.nd === G.drives.length ? null : G.drives[e.nd]; const from = D && D.t === e.poss ? SX(D.xa) : a;
-    s += `<rect x="${Math.min(from, a)}" y="${y - 9}" width="${Math.abs(from - a)}" height="18" fill="${c[e.poss]}" stroke="#fff" stroke-width="2" opacity=".85"/>${L(a, y, b, y, 'stroke="#fff" stroke-width="5" stroke-dasharray="3 9" stroke-linecap="round"')}<text x="${clamp(a, 130, 1070)}" y="${y - 34}" text-anchor="middle" font-size="26" font-weight="700" fill="#fff" stroke="#0008" stroke-width="5" paint-order="stroke">${e.last ? "" : e.poss ? "◀" : "▶"}</text><g class="v-bl"><ellipse rx="17" ry="11" fill="#7a3d17" stroke="#fff" stroke-width="2.5"/></g>`;
-    dy.innerHTML = s; run([[a, y], [b, y]], ms, e.kick ? 130 : Math.abs(b - a) > 60 ? 40 : 0, q(".v-bl")); return;
+    const H = +q(".v-fd svg").getAttribute("viewBox").split(" ")[3], k = e.last && i ? G.ev[i - 1].nd : e.nd, P = playsOf(k, E), D = G.drives[k], [out, yy, h] = stack(P, H, anim && e.kind);
+    if (e.down && e.fd > 0 && e.fd < 100) s += L(SX(e.fd), H > 600 ? 84 : 64, SX(e.fd), H, 'stroke="#ffb020" stroke-width="5"');
+    const a = SX(e.from), b = SX(e.to), y = e.kind ? yy : H / 2, d = Math.sign(b - a) || 1, z = (h || 20) / 24;
+    if (!e.kind && !e.last) s += `<path d="M${a} ${y}H${b}" stroke="#fff" stroke-width="6" stroke-dasharray="12 10"/>`;
+    dy.style.setProperty("--ms", ms + "ms");
+    dy.innerHTML = s + out + (e.last ? "" : `<g class="v-bl"><ellipse rx="${16 * z}" ry="${10 * z}" fill="#7a3d17" stroke="#fff" stroke-width="2.5"/></g>`);
+    const t = P.length ? P[0].poss : e.poss, n = D && E.some(x => x.nd > k) || e.last ? D : null, [np, yd] = driveName(t, P);
+    q(".v-dh b").textContent = `${O.names[t]} ${t ? "◀" : "▶"} ${n ? n.n : np} ${(n ? n.n : np) === 1 ? "play" : "plays"}, ${n ? n.b - n.a : yd} yards`;
+    if (!e.last) run([[a, y], [b + (e.lost || e.kind === "kick" ? 0 : d * 18 * z), y]], ms, e.kick ? Math.min(90, y - 30) : 0, q(".v-bl")); return;
   }
   if (sp === "basketball") {
     const P = E.filter(x => x.kind === "made" || x.kind === "miss"); mk.innerHTML = P.slice(-90).map(x => x.kind === "made" ? dot(...x.xy, c[x.team], 7, 'opacity=".85"') : `<path d="M${x.xy[0] - 5} ${x.xy[1] - 5}l10 10m0 -10l-10 10" stroke="${c[x.team]}" stroke-width="3" opacity=".55"/>`).join("");
