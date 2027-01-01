@@ -239,6 +239,7 @@ select{font:inherit;padding:9px;background:#172232;color:#fff;border:1px solid #
  #purse{margin-top:10px}#purse>div{grid-template-columns:54px minmax(0,1fr)}}
 .saves{display:grid;gap:10px;margin:16px 0 0;max-width:560px}.save{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}.save>button{grid-column:1/-1;text-align:left;overflow-wrap:anywhere}.save p{margin:0;font-size:14px}.save .row{gap:6px;flex-wrap:nowrap}.save .row button{padding:8px 10px;font-size:14px}#titlenote:empty{display:none}
 .skills{display:grid;grid-template-columns:auto auto;gap:2px 12px;justify-content:start;font-size:15px;margin-top:4px}
+.vow{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.vow h4{margin:0 0 4px;font-size:18px;color:var(--gold)}.vow p{margin:4px 0 8px}
 .tree,.tree ul{list-style:none;margin:0;padding:0}.tree ul{margin-left:19px;padding-left:16px;border-left:2px solid var(--line)}.tree li{margin:8px 0}.leaf{display:flex;gap:10px;align-items:center;line-height:1.25}
 .later{margin:0;padding:0;list-style:none}.later li{padding:8px 0;border-top:1px solid var(--line)}.later li:first-child{border:0}</style>
 
@@ -1315,7 +1316,7 @@ function resolve(s){
  let df=Math.round((q-5.5)*1.6+(roi>=1.6?3:roi>=1?1:roi<.6?-3:roi<.8?-2:0)+(camp&&camp.id==='premiere'&&roi>=1.6?3:0));
  // A studio nobody has heard of has less to lose, so a bad patch never becomes the end of the road.
  if(df<0)df=Math.round(df*clamp(s.fame/40,.2,1));
- const kpGain=1+Math.floor(q/4)+(s.up.school?1:0)+(hasStaff(s,'director')?1:0);s.kp=(s.kp||0)+kpGain;
+ const kpGain=1+Math.floor(q/4)+(s.up.school?1:0)+(hasStaff(s,'director')?1:0)+(s.dyn&&keptVow(s,'range')?VOW_FX.range.kp:0);s.kp=(s.kp||0)+kpGain;
  // landmark race
  let lmWon=null,lmMiss=null;const tryLm=openLms(s).find(l=>l.genre===g.id);
  if(tryLm){if(ti>=tryLm.tier&&q>=tryLm.q&&(!tryLm.win||tryLm.win===d.win)){s.lm[tryLm.id]='you';lmWon=tryLm.name;s.fame=clamp(s.fame+8,0,100)}
@@ -1835,10 +1836,10 @@ function eraCard(s,e){
 // A season asks for your attention twice at most: ambitions, events, chapters, offers, family questions and meetings all count.
 // An offer for one of your stars is the first to wait for a quieter year.
 function afterPremiere(crowned){
- const s=S;s.notes=[];nextSeason(s,crowned);if(s.phase==='end'||s.phase==='crown')return;
+ const s=S;if(!crowned){s.notes=[];settleVow(s)}nextSeason(s,crowned);if(s.phase==='end'||s.phase==='crown')return;
  const kin=s.dyn?.cards.length?1:0,n=(crowned?1:0)+(s.phase==='lot'?0:1);
  if(s.bid&&n+kin>=CALM.stops){s.bid=null;s.lastBid=0}
- s.stops=n+kin+(s.bid?1:0);if(!s.stops&&calmSeason(s))s.stops=1;
+ s.stops=n+kin+(s.bid?1:0);if(vowSeason(s))s.stops++;if(!s.stops&&calmSeason(s))s.stops=1;
 }
 function nextSeason(s,crowned){
  {const had=empire(s).wins.length;empireTurn(s);if(s.takenBy!=null){s.phase='end';return}if(s.emp.wins.length>had){s.emp.next=1;s.phase='crown';return}}
@@ -2734,6 +2735,7 @@ function headFx(s){
  for(const k in st){const best=Math.max(3,...grown(s).filter(m=>m.post===k).map(m=>m.st[k]));st[k]+=(best-3)/3}
  fx.q=.2*(st.craft-3);fx.hype=.06*(st.show-3);fx.run=1-.05*(st.biz-3);fx.build=1-.04*(st.biz-3);
  for(const t of [GIFTS[h.gift],FLAWS[h.flaw]])if(t){fx.q+=t.q||0;fx.hype+=t.hype||0;fx.gross*=t.gross||1;fx.run*=t.run||1;fx.build*=t.build||1;fx.fee*=t.fee||1;fx.fame+=t.fame||0;fx.snob+=t.snob||0}
+ for(const id of new Set((s.dyn.kept||[]).map(k=>k.id))){const t=VOW_FX[id];fx.q+=t.q||0;fx.hype+=t.hype||0;for(const k of ['gross','fee','run','build'])fx[k]*=t[k]||1}
  fx.q-=s.dyn.shock||0;fx.hype+=s.dyn.honey||0;return fx;
 }
 function newKin(s,o){
@@ -2759,6 +2761,7 @@ function passStudio(s,m,how,quiet){
  d.head=m.id;m.ruled=[s.year,null];m.post=null;d.named=null;m.loyal=100;
  if(how==='hand'){d.honey=.12}else if(how==='death'){d.shock=chosen?.2:.5;if(!quiet)s.fame=clamp(s.fame-(chosen?2:5),0,100)}
  kinLog(s,how==='death'?`${kinName(s,m)} takes over the studio.`:`${kinName(s,old)} hands the studio to ${kinName(s,m)}.`,1);
+ if(!quiet)askVow(s);
 }
 // For a short time, calling a boardroom vote emptied the player's own chair by mistake. Put back whoever was in it.
 function mendFamily(s){
@@ -2781,7 +2784,7 @@ function familyYear(s,quiet){
  const d=s.dyn,card=c=>d.cards.push(c),H=()=>headOf(s);
  for(const m of d.kin){if(!around(m))continue;const a=kinAge(s,m);
   if(m.post==='school'&&a>KIN.schoolAge){m.post=null}
-  if(m.post){for(const k in SKILLS)m.st[k]=Math.max(m.st[k],Math.min(m.pt[k],Math.round((m.st[k]+(m.post===k?.5:m.post==='school'?.3:.1)*lateFx(s).kin)*100)/100));m.loyal=Math.min(100,m.loyal+3)}
+  if(m.post){for(const k in SKILLS)m.st[k]=Math.max(m.st[k],Math.min(m.pt[k],Math.round((m.st[k]+(m.post===k?.5:m.post==='school'?.3:.1)*lateFx(s).kin*(keptVow(s,'house')?VOW_FX.house.kin:1))*100)/100));m.loyal=Math.min(100,m.loyal+3)}
   else if(m.id!==d.head&&!m.ruled&&a>=KIN.ready)m.loyal-=6;
   if(m.id===d.head){if(a>=KIN.slow)for(const k in SKILLS)m.st[k]=Math.max(1,Math.round((m.st[k]-.2)*100)/100);else if(m.id>1&&a<60)for(const k in SKILLS)m.st[k]=Math.max(m.st[k],Math.min(m.pt[k],Math.round((m.st[k]+.1)*100)/100))}
   if(kinRnd(d)<(a<60?0:a<70?.05:a<78?.15:a<86?.35:.7)){m.died=s.year;kinLog(s,`${kinName(s,m)} dies at ${a}.`)}
@@ -2805,6 +2808,7 @@ function familyYear(s,quiet){
 // The question a family card asks, and what each answer does.
 function kinCard(s){
  if(['meet','back','feud','rnew'].includes(s.dyn.cards[0].t))return rivalCard(s,s.dyn.cards[0]);
+ if(s.dyn.cards[0].t==='vow')return vowCard(s,s.dyn.cards[0]);
  if(s.dyn.cards[0].t==='calm')return calmCard(s,s.dyn.cards[0]);
  const c=s.dyn.cards[0],m=kinOf(s,c.m),n=m&&kinName(s,m),d=s.dyn,rival=s.rivals[c.ri],post=k=>({label:k==='school'?'Send them to film school':`Start them ${postAt(k)}`,detail:()=>`${POSTS[k].learn}.${k==='school'?` Costs ${money(bill(KIN.school,s))} per release until they’re ${KIN.schoolAge}.`:''}`,go:()=>{m.asked=1;m.post=k;kinLog(s,`${m.first} ${k==='school'?'leaves for film school':`starts work ${postAt(k)}`}.`);return `${m.first} starts on Monday.`}});
  if(c.t==='saga'){const h=headOf(s),r=d.kin.filter(x=>x.ruled).length;return {m:h,title:`Meet the ${d.sur} family`,text:`Your studio is a family business now. ${r>1?`The founder, ${kinName(s,d.kin[0])}, has already passed it on. `:''}${kinName(s,h)} runs it today, at ${kinAge(s,h)}. Heads of the family grow old, so train the next one before you need them. You’ll find everyone under “The family” on your lot.`,opts:[{label:'Good to meet them',detail:()=>'',go:()=>''}]}}
@@ -2834,17 +2838,17 @@ const skillBars=m=>`<div class="skills">${Object.keys(SKILLS).map(k=>`<span>${SK
 const traitLine=m=>m.gift?`<p style="margin:6px 0"><b class="good">${GIFTS[m.gift].name}.</b> ${GIFTS[m.gift].desc} <b class="bad">${FLAWS[m.flaw].name}.</b> ${FLAWS[m.flaw].desc}</p>`:'';
 function familyLine(s){
  const h=headOf(s),n=heirs(s).length,kids=s.dyn.kin.filter(m=>around(m)&&kinAge(s,m)<KIN.ready).length,named=kinOf(s,s.dyn.named),idle=grown(s).filter(m=>!m.post&&!m.regent).length,sad=grown(s).find(m=>m.loyal<42&&!m.regent);
- return sad?`${sad.first} is unhappy.${sad.post?'':' Give them a post.'}`:`${kinName(s,h)}, ${kinAge(s,h)}, runs the studio. ${kinAge(s,h)>=KIN.slow?(n?'It’s time to hand over.':'They’re slowing down, and nobody is ready.'):named?`${named.first} is next in line.`:idle?`${idle} ${idle>1?'relatives need':'relative needs'} a post.`:n?`${n} possible heir${n>1?'s':''}.`:kids?`${kids} ${kids>1?'children are':'child is'} growing up.`:'No heirs yet.'}`;
+ return sad?`${sad.first} is unhappy.${sad.post?'':' Give them a post.'}`:`${kinName(s,h)}, ${kinAge(s,h)}, runs the studio. ${kinAge(s,h)>=KIN.slow?(n?'It’s time to hand over.':'They’re slowing down, and nobody is ready.'):named?`${named.first} is next in line.`:idle?`${idle} ${idle>1?'relatives need':'relative needs'} a post.`:n?`${n} possible heir${n>1?'s':''}.`:kids?`${kids} ${kids>1?'children are':'child is'} growing up.`:'No heirs yet.'}${h.vow&&!h.vow.kept?` Ambition: ${vowCount(s,h.vow)}.`:''}`;
 }
 function viewHouse(s){
  const d=s.dyn,h=headOf(s),fx=headFx(s),adv=adviser(s),g=grown(s),kids=d.kin.filter(m=>around(m)&&kinAge(s,m)<KIN.adult),pc=v=>Math.round(Math.abs(v)*100),say=[];
- if(Math.abs(fx.q)>=.05)say.push([fx.q>0,`Pictures come out ${Math.abs(fx.q)>=.35?'much ':''}${fx.q>0?'better':'worse'}`]);if(Math.abs(fx.hype)>=.02)say.push([fx.hype>0,`${fx.hype>0?'More':'Less'} opening buzz`]);if(pc(fx.run-1))say.push([fx.run<1,`Running costs ${pc(fx.run-1)}% ${fx.run<1?'lower':'higher'}`]);if(pc(fx.build-1))say.push([fx.build<1,`Buildings ${pc(fx.build-1)}% ${fx.build<1?'cheaper':'dearer'}`]);if(fx.fee<1)say.push([1,'Stars 10% cheaper']);if(fx.gross>1)say.push([1,'Pictures earn 3% more']);if(fx.fame)say.push([fx.fame>0,`${Math.abs(fx.fame)} ${fx.fame>0?'more':'less'} fame per release`]);if(fx.snob)say.push([0,'Worse Comedy and Horror pictures']);
+ if(Math.abs(fx.q)>=.05)say.push([fx.q>0,`Pictures come out ${Math.abs(fx.q)>=.35?'much ':''}${fx.q>0?'better':'worse'}`]);if(Math.abs(fx.hype)>=.02)say.push([fx.hype>0,`${fx.hype>0?'More':'Less'} opening buzz`]);if(pc(fx.run-1))say.push([fx.run<1,`Running costs ${pc(fx.run-1)}% ${fx.run<1?'lower':'higher'}`]);if(pc(fx.build-1))say.push([fx.build<1,`Buildings ${pc(fx.build-1)}% ${fx.build<1?'cheaper':'dearer'}`]);if(pc(fx.fee-1))say.push([1,`Stars ${pc(fx.fee-1)}% cheaper`]);if(pc(fx.gross-1))say.push([1,`Pictures earn ${pc(fx.gross-1)}% more`]);if(fx.fame)say.push([fx.fame>0,`${Math.abs(fx.fame)} ${fx.fame>0?'more':'less'} fame per release`]);if(fx.snob)say.push([0,'Worse Comedy and Horror pictures']);
  const person=m=>{const [w,c]=loyalWord(m);return fold('kin'+m.id,`${esc(m.first)}, ${kinAge(s,m)}${m.id===d.named?'<span class="tag hot">Heir</span>':''}`,`${m.regent?'Cousin':m.post?POSTS[m.post].name:'<span class="bad">No post</span>'} · <span class="${c}">${w}</span>`,`<div style="display:flex;gap:14px;align-items:center">${kinFace(s,m,64)}${skillBars(m)}</div>${traitLine(m)}<div class="sec" style="font-size:18px;margin:10px 0 6px">Post</div><div class="choices">${Object.keys(POSTS).filter(k=>k!=='school'||kinAge(s,m)<KIN.schoolAge).map(k=>`<button class="opt ${m.post===k?'on':''}" data-post="${k}" data-kin="${m.id}" aria-pressed="${m.post===k}"><b>${POSTS[k].name}</b><small>${POSTS[k].learn}${k==='school'?` · ${money(bill(KIN.school,s))} per release`:''}</small></button>`).join('')}</div><div class="row" style="margin-top:10px">${m.id===d.named?'':`<button data-heir="${m.id}">Name as heir</button>`}${mayHand(s)&&kinAge(s,m)>=KIN.ready?`<button class="go" data-hand="${m.id}">Hand over the studio</button>`:''}</div>`)};
- const branch=m=>{const own=d.kin.filter(x=>x.parent===m.id);return `<li><div class="leaf">${kinFace(s,m,40)}<span><b class="${m.ruled?'gold':''}">${esc(m.first||kinName(s,m))}</b><br><small class="muted">${m.born}${m.died?`–${m.died}`:''}${m.ruled?` · ran the studio ${m.ruled[0]}–${m.ruled[1]||'now'}`:m.went!=null?` · ${s.dyn.riv?.[m.went]?.kin===m.id&&!m.died?'runs':'left for'} ${esc(rivalStudio(s,m.went))}`:''}</small></span></div>${own.length?`<ul>${own.map(branch).join('')}</ul>`:''}</li>`};
+ const branch=m=>{const own=d.kin.filter(x=>x.parent===m.id);return `<li><div class="leaf">${kinFace(s,m,40)}<span><b class="${m.ruled?'gold':''}">${esc(m.first||kinName(s,m))}</b><br><small class="muted">${m.born}${m.died?`–${m.died}`:''}${m.ruled?` · ran the studio ${m.ruled[0]}–${m.ruled[1]||'now'}${m.vow?.kept?` · <span class="gold">★ ${vowOf(m.vow).name}</span>`:''}`:m.went!=null?` · ${s.dyn.riv?.[m.went]?.kin===m.id&&!m.died?'runs':'left for'} ${esc(rivalStudio(s,m.went))}`:''}</small></span></div>${own.length?`<ul>${own.map(branch).join('')}</ul>`:''}</li>`};
  return header(s)+`<div class="wrap"><div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(28px,5vw,44px);color:var(--gold)">The ${esc(d.sur)} family</h2><button id="back">Back to the lot</button></div>
  <section class="card" style="margin-top:12px;border-color:var(--gold)"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">${kinFace(s,h,84)}<div><h3 style="font-size:24px">${esc(kinName(s,h))}</h3><div class="muted">Age ${kinAge(s,h)} · runs the studio since ${h.ruled[0]}</div>${skillBars(h)}</div></div>${traitLine(h)}
  <p style="margin:8px 0">${say.length?say.map(([ok,x])=>`<span class="${ok?'good':'bad'}">${ok?'+':'−'} ${x}</span>`).join(' &nbsp; '):'A steady hand, with no special strengths or weaknesses.'}</p>
- ${adv?`<p class="muted" style="margin:6px 0">${esc(kinName(s,adv))} stays on as an adviser and covers the weakest skill.</p>`:''}<p class="${kinAge(s,h)>=KIN.slow?'bad':'muted'}" style="margin:6px 0 0">${kinAge(s,h)>=KIN.slow?'They’re slowing down, and lose a little of every skill with each release.':h.regent?'They’re keeping the chair warm until an heir is ready.':`They’ll start to slow down at ${KIN.slow}. You can hand over from ${KIN.handAge}, once an heir is ${KIN.ready}.`}</p></section>
+ ${adv?`<p class="muted" style="margin:6px 0">${esc(kinName(s,adv))} stays on as an adviser and covers the weakest skill.</p>`:''}<p class="${kinAge(s,h)>=KIN.slow?'bad':'muted'}" style="margin:6px 0 0">${kinAge(s,h)>=KIN.slow?'They’re slowing down, and lose a little of every skill with each release.':h.regent?'They’re keeping the chair warm until an heir is ready.':`They’ll start to slow down at ${KIN.slow}. You can hand over from ${KIN.handAge}, once an heir is ${KIN.ready}.`}</p>${vowHTML(s)}</section>${keptHTML(s)}
  <h3 class="sec">Next in line</h3><p class="muted" style="margin-top:0">Posts teach a skill, and a relative who is good at theirs helps the studio right away. Anyone without a post grows restless.</p>
  ${g.length?g.map(person).join(''):'<p>Nobody is old enough to work here yet.</p>'}${kids.length?`<p>Growing up: ${kids.map(m=>`${esc(m.first)}, ${kinAge(s,m)}`).join(' · ')}</p>`:''}
  ${rivalHouses(s)}
@@ -2855,6 +2859,78 @@ function viewKin(s){
  const c=s.dyn.cards[0],done=c.result!=null,k=done?c.shown:kinCard(s);if(!done)c.shown={title:k.title,m:{id:k.m?.id},ri:k.ri,text:k.text};const m=kinOf(s,k.m?.id);
  return header(s)+`<div class="wrap modal"><div class="card"><h2 style="font-size:clamp(28px,5vw,40px);color:var(--gold);margin-bottom:12px">${esc(k.title)}</h2><div class="evt">${k.pic||(k.ri!=null?bossFace(s,k.ri,130):kinFace(s,m,130))}<div><p style="margin-top:0">${done?'':esc(k.text)}</p>${done?`<p style="font-size:18px"><b>${esc(c.result)}</b></p><button class="go" id="kindone">Back to the lot</button>`:k.opts.map((o,i)=>{const ok=!o.cost||o.cost()<=s.money,dt=o.detail();return `<div style="margin:10px 0"><button class="${i?'':'go'}" data-kinopt="${i}" ${ok?'':'disabled'} style="width:100%;text-align:left">${esc(o.label)}${ok?'':' (can’t afford)'}</button>${dt?`<div class="muted" style="margin-top:4px">${esc(dt)}</div>`:''}</div>`}).join('')}</div></div></div></div>`;
 }
+/* ---------- family ambitions ---------- */
+// What each head of the family wants to be remembered for. One a reign, chosen when they take over, and an heir can finish what the last one started.
+// full: how many it takes with a whole career ahead. Fewer years left means fewer needed. suit: the skill that makes it come naturally, which makes it a little easier.
+// perk: what the family keeps for good, once for each kind.
+const VOW_FX={best:{q:.1},raves:{fee:.96},crowns:{gross:1.02},range:{kp:1},fortune:{run:.96},bigger:{build:.94},rival:{hype:.03},house:{kin:1.2}};
+const VOW={from:1931,years:30,least:9,fame:5,again:10};
+const manyOf=(n,w,ws=w+'s')=>`${n} ${n===1?w:ws}`;
+const builtUp=s=>UPS.reduce((a,u)=>a+lvl(s,u.id),0);
+const VOWS=[
+ {id:'best',suit:'craft',full:2,name:'Make the picture of the year',desc:v=>`Win Best Picture${v.need>1?` ${v.need===2?'twice':v.need+' times'}`:''}.`,n:(s,v,f)=>f.filter(x=>x.best).length,perk:'Every picture comes out a little better.'},
+ {id:'raves',suit:'craft',full:4,name:'Win over the critics',desc:v=>`Release ${manyOf(v.need,'picture')} averaging better than four stars.`,n:(s,v,f)=>f.filter(x=>x.stars>12).length,perk:'Stars cost 4% less, because they all want to work here.'},
+ {id:'crowns',suit:'show',full:4,name:'Fill every theater',desc:v=>`Be the season’s top earner ${v.need===1?'once':v.need===2?'twice':v.need+' times'}.`,n:(s,v,f)=>f.filter(x=>x.crown).length,perk:'Every picture earns 2% more.'},
+ {id:'range',suit:'show',full:5,name:'Something for everyone',desc:v=>`Have hits in ${manyOf(v.need,'different genre')}.`,n:(s,v,f)=>new Set(f.filter(isHit).map(x=>x.genre)).size,perk:'You gain 1 more know-how with every release.'},
+ {id:'fortune',suit:'biz',full:1,cash:1,name:'Make the family fortune',desc:v=>`Have ${money(v.need)} in the bank when a picture finishes its run.`,n:s=>Math.max(0,s.money),perk:'Running costs are 4% lower.'},
+ {id:'bigger',suit:'biz',full:5,name:'Leave it bigger than you found it',desc:v=>`Add ${manyOf(v.need,'building or upgrade','buildings or upgrades')} to the lot.`,n:(s,v)=>builtUp(s)-v.was,when:(s,n)=>UPS.reduce((a,u)=>a+(u.year<=s.year+15?u.base.length-lvl(s,u.id):0),0)>n+1,perk:'Buildings cost 6% less.'},
+ {id:'rival',suit:'show',full:6,name:'Show up a rival family',desc:v=>`Earn more than ${v.who} in ${manyOf(v.need,'season')}, or take them over.`,n:(s,v)=>s.rivals[v.ri].yours?v.need:v.won,when:s=>openRivals(s).length>0,perk:'Every picture opens with a little more buzz.'},
+ {id:'house',suit:null,full:2,name:'Raise a family of movie people',desc:v=>`Have ${manyOf(v.need,'relative')} with four stars in any skill. The head of the studio doesn’t count.`,n:s=>s.dyn.kin.filter(m=>around(m)&&m.id!==s.dyn.head&&!m.ruled&&kinAge(s,m)>=KIN.adult&&Math.max(...Object.values(m.st))>=3.5).length,when:(s,n)=>s.dyn.kin.filter(m=>around(m)&&m.id!==s.dyn.head&&!m.ruled&&!m.regent).length>=n,perk:'Relatives learn 20% faster in their posts.'}
+];
+const vowOf=v=>VOWS.find(x=>x.id===v.id);
+const keptVow=(s,id)=>(s.dyn.kept||[]).find(k=>k.id===id);
+// Clearly better at one thing than the other two.
+const bestSkill=m=>{const [a,b]=Object.keys(SKILLS).sort((x,y)=>m.st[y]-m.st[x]);return m.st[a]>m.st[b]?a:null};
+const vowNow=(s,v)=>Math.min(v.need,vowOf(v).n(s,v,s.films.slice(v.at)));
+const vowCount=(s,v)=>vowOf(v).cash?`${money(vowNow(s,v))} of ${money(v.need)}`:`${vowNow(s,v)} of ${v.need}`;
+const vowPrize=(s,id)=>keptVow(s,id)?`You gain ${VOW.again} fame. The family already has the lasting reward for this one.`:VOWS.find(x=>x.id===id).perk;
+function makeVow(s,m,id){
+ const x=VOWS.find(x=>x.id===id),part=clamp(KIN.slow-kinAge(s,m),VOW.least,VOW.years+6)/VOW.years,easy=bestSkill(m)===x.suit&&!!x.suit,v={id,by:[m.id],from:s.year,at:s.films.length,easy};
+ if(x.cash){const big=Math.max(s.money*(1+1.6*part),K(150+250*part,s))*(easy?.8:1),step=10**Math.floor(Math.log10(big))/2;v.need=Math.ceil(big/step)*step}
+ else v.need=Math.max(1,Math.round(x.full*part)-(easy?1:0));
+ if(id==='bigger')v.was=builtUp(s);
+ if(id==='rival'){const l=openRivals(s);if(!l.length)return null;v.ri=l.find(i=>feuding(s,i))??l.reduce((a,b)=>s.rivals[b].fame>s.rivals[a].fame?b:a);v.who=`the ${houseOf(s,v.ri)?.sur||''} family of ${s.rivals[v.ri].name}`.replace('the  family of ','');v.won=0}
+ return v;
+}
+// Three to choose from: one that suits them, and rewards the family doesn't have yet before ones it does.
+function offerVows(s,m,skip){
+ const ok=VOWS.filter(x=>x.id!==skip).filter(x=>{const v=makeVow(s,m,x.id);return v&&(!x.when||x.when(s,v.need))&&vowNow(s,v)<v.need}),key=x=>(keptVow(s,x.id)?10:0)+Math.random();
+ const l=ok.map(x=>[key(x),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),b=bestSkill(m),own=b&&l.find(x=>x.suit===b),n=skip?2:3;
+ return [...(own?[own]:[]),...l.filter(x=>x!==own)].slice(0,n).map(x=>x.id);
+}
+// The question comes straight after the handover, as part of the same visit. A cousin keeping the chair warm isn't asked.
+function askVow(s){
+ const d=s.dyn,h=headOf(s);if(!h||h.regent||h.vow||d.cards.some(c=>c.t==='vow'))return false;
+ const old=d.kin.filter(m=>m.ruled&&m.id!==h.id&&m.ruled[1]===h.ruled[0]&&m.vow&&!m.vow.kept&&!m.vow.passed).at(-1),left=old&&!(old.vow.ri!=null&&s.rivals[old.vow.ri].yours)?old:null;
+ h.asked2=1;d.cards.splice(d.cards.length?1:0,0,{t:'vow',m:h.id,old:left?.id??null,ids:offerVows(s,h,left?.vow.id)});return true;
+}
+function vowCard(s,c){
+ const m=kinOf(s,c.m),age=kinAge(s,m),n=Math.floor((KIN.slow-age)/3),old=c.old!=null&&kinOf(s,c.old),from=m.ruled[0]===s.year,start=(v,say)=>{m.vow=v;return say};
+ const pick1=id=>{const x=VOWS.find(x=>x.id===id),v=makeVow(s,m,id);return {label:x.name,detail:()=>`${x.desc(v)}${v.easy?` It comes naturally to ${m.first||kinName(s,m)}.`:''} If they manage it: ${vowPrize(s,id).replace(/^./,a=>a.toLowerCase())}`,go:()=>{kinLog(s,`${m.first||kinName(s,m)} sets out to ${x.name.toLowerCase()}.`);if(old)kinLog(s,`${old.first||kinName(s,old)}’s ambition is left unfinished.`);return start(v,`${m.first||kinName(s,m)} writes it on a card and pins it over the desk.`)}}};
+ return {m,title:`What will ${m.first||kinName(s,m)} be remembered for?`,text:`${kinName(s,m)} ${from?'has the big chair now, and the whole town is watching':`has run the studio since ${m.ruled[0]}, and has been wondering what it’s all for`}. ${n>1?`At ${age}, they have time for about ${n} pictures before they start to slow down.`:`At ${age}, they don’t have long.`} They can choose one family ambition. If they run out of time, the next in line can take it up.`,opts:[
+  ...(old?[{label:`Finish what ${old.first||kinName(s,old)} started`,detail:()=>`${vowOf(old.vow).desc(old.vow)} So far: ${vowCount(s,old.vow)}. If they manage it: ${vowPrize(s,old.vow.id).replace(/^./,a=>a.toLowerCase())}`,go:()=>{kinLog(s,`${m.first} takes up ${old.first||kinName(s,old)}’s unfinished ambition.`);const v={...old.vow,by:[...old.vow.by,m.id]};old.vow.passed=m.id;return start(v,`The card over the desk stays where it is.`)}}]:[]),
+  ...c.ids.map(pick1),
+  {label:'Just keep the doors open',detail:()=>'No ambition for now. You can choose one later from “The family” on your lot.',go:()=>`${m.first||kinName(s,m)} gets on with the day’s work.`}]};
+}
+// After each picture: has the head of the studio done what they set out to do?
+function settleVow(s){
+ const d=s.dyn,h=d&&headOf(s),v=h?.vow;if(!v||v.kept)return;
+ if(v.ri!=null&&!s.rivals[v.ri].yours){const mine=s.films.at(-1),t=s.rivals[v.ri].log?.at(-1);if(mine&&t&&t.year===mine.year&&mine.gross>t.gross)v.won++}
+ if(vowNow(s,v)<v.need)return;
+ const x=vowOf(v),again=!!keptVow(s,v.id),who=v.by.map(id=>kinOf(s,id)).filter(Boolean),names=andList(who.map(m=>m.first||kinName(s,m)));
+ v.kept=s.year;(d.kept??=[]).push({id:v.id,by:v.by,year:s.year});s.fame=clamp(s.fame+(again?VOW.again:VOW.fame),0,100);
+ kinLog(s,`${names} ${who.length>1?'finish':'finishes'} a family ambition: ${x.name.toLowerCase()}.`,1);
+ note(s,`${h.first||kinName(s,h)} did it`,`“${x.name}” is done${who.length>1?`, and ${andList(who.slice(0,-1).map(m=>m.first||kinName(s,m)))} would be proud`:''}. You gain ${again?VOW.again:VOW.fame} fame.${again?'':` From now on: ${x.perk.replace(/^./,a=>a.toLowerCase())}`}`);
+}
+// The founder, and whoever runs a studio saved before ambitions existed, are asked once in a season with nothing else from the family.
+const vowSeason=s=>{const h=s.dyn&&headOf(s);return !!h&&s.year>=VOW.from&&s.stops<CALM.stops&&!h.asked2&&!s.dyn.cards.length&&askVow(s)};
+function vowHTML(s){
+ const h=headOf(s),v=h.vow,x=v&&vowOf(v);if(h.regent)return '';
+ if(!v)return `<div class="vow"><h4>Family ambition</h4><p>${esc(h.first||kinName(s,h))} hasn’t chosen one yet.</p><button id="askvow">Choose an ambition</button></div>`;
+ const before=v.by.slice(0,-1).map(id=>kinOf(s,id)).filter(Boolean);
+ return `<div class="vow"><h4>Family ambition: ${x.name}</h4><p>${esc(x.desc(v))}${before.length?` ${esc(before[0].first||kinName(s,before[0]))} started it in ${v.from}.`:''}</p>${v.kept?`<p class="good">Done in ${v.kept}.</p>`:`<div class="prog" role="progressbar" aria-label="${esc(x.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(100*vowNow(s,v)/v.need)}"><i style="width:${100*vowNow(s,v)/v.need}%"></i></div><p><b>${vowCount(s,v)}</b> <span class="muted">If they manage it: ${esc(vowPrize(s,v.id).replace(/^./,a=>a.toLowerCase()))}</span></p>`}</div>`;
+}
+const keptHTML=s=>{const l=(s.dyn.kept||[]).filter((k,i,a)=>a.findIndex(x=>x.id===k.id)===i);return l.length?`<section class="card" id="kept" style="margin-top:12px"><h3 class="sec" style="margin-top:0">What the family has built up</h3><ul class="story">${l.map(k=>`<li><b>${k.year}</b><span>${vowOf(k).name}, by ${esc(andList(k.by.map(id=>kinOf(s,id)).filter(Boolean).map(m=>m.first||kinName(s,m))))}. <span class="good">${vowOf(k).perk}</span></span></li>`).join('')}</ul></section>`:''};
 /* ---------- quiet seasons ---------- */
 // When nothing else asks for you, the studio has one small moment, made from its own past. One click, a small kindness either way.
 // when: what the moment is about, saved on the card, or nothing if the studio has no such thing yet.
@@ -3685,6 +3761,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.shares!=null){const i=+b.dataset.shares,e=empire(s),c=blockCost(s,i);if(s.money<c||e.bought.includes(i))return;s.money-=c;e.own[i]+=BOARD.block;e.bought.push(i);bondBy(s,i,BOND.shares);headline(s,`${s.studio} now holds ${e.own[i]}% of ${s.rivals[i].name}.`);render();return}
  if(b.dataset.bribe!=null){const i=+b.dataset.bribe,c=bribeCost(s,i);if(s.money<c||s.fame<BOARD.bribeFame)return;s.money-=c;s.fame-=BOARD.bribeFame;empire(s).paid[i].push(b.dataset.seat);bondBy(s,i,BOND.bribe);render();return}
  if(b.dataset.take!=null){const i=+b.dataset.take;if(votes(s,i)>=BOARD.win)takeOver(s,i);render();return}
+ if(b.id==='askvow'){if(askVow(s))s.phase='lot';render();return}
  if(b.id==='house'){openFolds.clear();s.phase='house';render();return}
  if(b.dataset.kinopt!=null&&s.phase==='kin'){const c=s.dyn.cards[0],o=kinCard(s).opts[+b.dataset.kinopt];if(o.cost&&o.cost()>s.money)return;const was=kinCard(s).title,x=o.go();if(x)note(s,was,x);s.dyn.cards.shift();s.phase='lot';render();return}
  if(s.phase==='chapter'&&(b.id==='chapgo'||b.id==='chapnext'||b.dataset.trad)){const L=s.late;if(b.id==='chapgo')L.show=null;else{if(b.dataset.trad){if(!L.last.offers.includes(b.dataset.trad)||L.trad.includes(b.dataset.trad))return;L.trad.push(b.dataset.trad)}openChapter(s);L.show=null}s.phase=L.show?'chapter':'lot';render();return}
@@ -3693,7 +3770,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.riv!=null&&b.dataset.act){rivalMove(s,+b.dataset.riv,b.dataset.act);render();return}
  if(b.dataset.post){const m=kinOf(s,+b.dataset.kin);m.post=m.post===b.dataset.post?null:b.dataset.post;m.asked=1;render();return}
  if(b.dataset.heir){const m=kinOf(s,+b.dataset.heir),was=kinOf(s,s.dyn.named),go=()=>{if(was)was.loyal-=25;s.dyn.named=m.id;m.loyal=Math.min(100,m.loyal+15);kinLog(s,`${m.first} is named heir to the studio.`);render()};if(was)confirmBox(`${esc(was.first)} was promised the studio, and won’t forget it. Name ${esc(m.first)} instead?`,go,`Name ${esc(m.first)}`,'Keep the promise',true);else go();return}
- if(b.dataset.hand){const m=kinOf(s,+b.dataset.hand),o=heirs(s).filter(x=>x!==m);confirmBox(`Hand the studio to ${esc(kinName(s,m))}? This can’t be undone. ${esc(kinName(s,headOf(s)))} stays on as an adviser.${o.length?` ${andList(o.map(x=>esc(x.first)))} will feel passed over.`:''}`,()=>{passStudio(s,m,'hand');openFolds.clear();render();window.scrollTo?.(0,0)},'Hand over','Not yet',true);return}
+ if(b.dataset.hand){const m=kinOf(s,+b.dataset.hand),o=heirs(s).filter(x=>x!==m);confirmBox(`Hand the studio to ${esc(kinName(s,m))}? This can’t be undone. ${esc(kinName(s,headOf(s)))} stays on as an adviser.${o.length?` ${andList(o.map(x=>esc(x.first)))} will feel passed over.`:''}`,()=>{passStudio(s,m,'hand');openFolds.clear();if(s.dyn.cards.length)s.phase='lot';render();window.scrollTo?.(0,0)},'Hand over','Not yet',true);return}
  if(b.id==='agency'){openFolds.clear();s.phase='agency';render();return}
  if(b.dataset.agent){const y=scrollY;officeAction(s,b);render();scrollTo(0,y);return}
  if(b.dataset.answer){answer(s,b.dataset.answer);s.phase='lot';render();return}
@@ -3753,7 +3830,7 @@ window.claude?.hot?.snapshot?.(()=>({s:S}));
 sound.load();soundTaps();
 const start=d=>{S=(d&&d.s)||null;if(S&&(S.phase==='premiere'||S.phase==='shoot')&&S.last){S.phase='premiere';S.last.seen=true}render()};
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
-window.__mm={calmSeason,QUIET,storyCardSVG,openChapter,chapterTurn,chapterTable,newcomer,lateFx,LATE_CRISES,rivalYear,rivalHeir,houseOf,houseFx,bossName,allied,bondBy,headFx,familyYear,passStudio,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
+window.__mm={VOWS,makeVow,askVow,settleVow,vowNow,offerVows,calmSeason,QUIET,storyCardSVG,openChapter,chapterTurn,chapterTable,newcomer,lateFx,LATE_CRISES,rivalYear,rivalHeir,houseOf,houseFx,bossName,allied,bondBy,headFx,familyYear,passStudio,heirs,headOf,kinOf,kinAge,startFamily,get S(){return S},resolve,newTurn,fresh,sound,makeBand,TUNES,noteNo,chordOf};
 }
 </script>
 </body>
