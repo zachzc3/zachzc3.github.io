@@ -57,6 +57,7 @@ Live game: https://zachzc3.github.io/drive-to-1600/
 - campaign88: full-width desktop stats, Campaign Wire changes since the previous turn, new electoral vote calls and a one-point rapport cost for answering a primary rival. The optional `trailOpen`, `trailPrior` and rival `countered` fields start on first use.
 - campaign89: bug fixes. Winning the nomination ends any primary rival's attack ads, so a new running mate is no longer shown attacking you. Debate rivals say "since the primaries" only in the general election.
 - campaign90: the opening debate answers mark your own position, and warn when an answer would break a signature issue. No rules or odds changed. Scripted players must answer with `g.platform`, not the first button: that is always the Democratic side, and made Republicans look unable to win a nomination.
+- campaign91: election night pacing, in `live()` and `nightRules` (`app.js`). States start counting at their real poll closing times (`closing` in `midterm.js`) and clear winners are projected from the final result, so a call is never wrong. Close states still wait for the count. In simulated nights about 16 states are called by 9 PM and 27 by 10 PM, up from 1 and 4, and 270 usually comes between 11:30 PM and 2:30 AM. Winners and vote totals are the same as before.
 
 To run it, start a server in the repository root, then open http://localhost:8000/drive-to-1600/
 
