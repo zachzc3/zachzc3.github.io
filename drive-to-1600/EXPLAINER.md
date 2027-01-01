@@ -55,6 +55,7 @@ Live game: https://zachzc3.github.io/drive-to-1600/
 
 - Previous version before campaign88: `backup-campaign87.html` uses frozen copies of `app.js`, `rivals.js`, `desktop.js` and `style.css` with saves under `drive1600-backup87:`. Earlier backups that shared these live files now use the same copies.
 - campaign88: full-width desktop stats, Campaign Wire changes since the previous turn, new electoral vote calls and a one-point rapport cost for answering a primary rival. The optional `trailOpen`, `trailPrior` and rival `countered` fields start on first use.
+- campaign89: bug fixes. Winning the nomination ends any primary rival's attack ads, so a new running mate is no longer shown attacking you. Debate rivals say "since the primaries" only in the general election.
 
 To run it, start a server in the repository root, then open http://localhost:8000/drive-to-1600/
 

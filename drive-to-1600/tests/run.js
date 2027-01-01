@@ -2808,6 +2808,29 @@ test("Rival rebuttals and wire stories don't repeat back to back", () => {
   assert.equal(c.eval("g.t = 3; rebuttalLine(1) === rebuttalLine(1)"), true, "Same line within one debate");
 });
 
+test("Rivals only mention the primaries once they're over", () => {
+  const c = loadGame(), random = Math.random;
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true })");
+  const heard = (turn) => JSON.parse(c.eval(`var heard = []; for (let i = 0; i < 30; i++) { Math.random = () => (i % 10) / 10; g.t = ${turn}; delete g.rebuttal?.key; heard.push(rebuttalLine(1)); } JSON.stringify(heard)`));
+  try {
+    assert.ok(heard(4).every((x) => !/since the primaries/.test(x)), "Not while the primaries are on");
+    assert.ok(heard(14).some((x) => /since the primaries/.test(x)), "Still used in the fall");
+  } finally {
+    Math.random = random;
+  }
+});
+
+test("A primary rival's attack ads end when you win the nomination", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.t = 11; g.primary = { CA: { v: [9, 0, 0, 0, 0, 0, 0], a: [9999, 0, 0, 0, 0, 0, 0], n: 9, y: 9, q: 1, won: 9999, rows: [] } }; g.rivals.attack = { by: g.people[1].name, hit: 1, answered: false }");
+  assert.match(c.eval("rivalAlert()"), /Under attack/);
+  c.eval("nominate(1, true)");
+  assert.equal(c.eval("general() && g.mate === g.people[1].name"), true);
+  assert.equal(c.eval("g.rivals.attack"), null);
+  assert.equal(c.eval("rivalAlert()"), "", "Your running mate isn't attacking you");
+  assert.equal(c.eval("rivalSupport()"), 0);
+});
+
 test("Answering their ads blunts their steady spending, and online ads win some back", () => {
   const c = loadGame();
   c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true }); g.t = 11; g.primary = { CA: { v: [9, 0, 0, 0, 0, 0, 0], a: [9999, 0, 0, 0, 0, 0, 0], n: 9, y: 9, q: 1, won: 9999, rows: [] } }; nominate(0, true); g.cash = 400000");

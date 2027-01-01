@@ -3304,7 +3304,7 @@ function rebuttalLine(kind) {
   const key = g.t + "-" + kind,
     last = g.rebuttal?.line;
   if (g.rebuttal?.key !== key) {
-    const list = rebuttalLines[kind].filter((x) => x !== last);
+    const list = rebuttalLines[kind].filter((x) => x !== last && (general() || !x.includes("since the primaries")));
     g.rebuttal = { key, line: list[Math.floor(Math.random() * list.length)] };
   }
   return g.rebuttal.line;
@@ -3878,6 +3878,8 @@ function nominate(i, auto = false) {
       nominationMedals(clinched);
     }
     g.m += change;
+    // Primary attack ads stop here. The one behind them may be your running mate now.
+    if (g.rivals) g.rivals.attack = null;
     g.dealAttack = null;
     attackDeal();
     for (let k in g.field) g.field[k] *= 0.5;
