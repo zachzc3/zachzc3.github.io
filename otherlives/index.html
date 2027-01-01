@@ -12049,7 +12049,7 @@ function openPassport(back=openRecords){
   h+='<div class="card">🥉 Turn 18 · 🥈 Found a project · 🥇 Reach 100<br>Start in Activities from age 6. Medals unlock at 18.</div>';
   for(const w of Object.keys(threadGifts)){
     const g=S.civic?.[w]?.gift;
-    if(g)h+='<div class="card"><b>'+esc(WM[w].name)+'</b> · '+esc(g.name)+' left future lives '+esc(threadGifts[w][g.choice])+'</div>';
+    if(g)h+='<div class="card"><b>'+esc(WM[w].name)+'</b> · '+esc(g.name)+' left future lives '+esc(giftT(w,g))+'</div>';
   }
   m2.museum=()=>museum(()=>openPassport(back));
   h+=row({a:"museum",t:"Museum of Other Lives",d:"Leave a gift for your next life",r:museumCount()+" / "+WORLDS.length*3});
@@ -14201,14 +14201,8 @@ function ageBtn() {
   if (S.cur?.age !== before && prefs().buzz) navigator.vibrate?.(20);
 }
 
-// One thread per Earth. Record the actual outcome so later lives can inherit it.
+// One thread per Earth (Earth Prime has its own, in MS). Record the actual outcome so later lives can inherit it.
 const threads = {
- prime:[
- ["The cinema next door closes. A kid your age is picking letters off the marquee.","Spell both your names","You left two names above the locked doors.","Save the last reel","You rescued a film nobody had seen in years."],
- ["The council wants the cinema demolished. What will you show at the hearing?","Collect neighbors’ stories","You filled the hearing room with old moviegoers.","Draw up a housing plan","You found room for twelve apartments."],
- ["The old foyer is yours to manage on weekends.","Start a film club","You ran free matinees for the neighborhood.","Open a tenants’ office","You helped families fight evictions."],
- ["A buyer wants the building. The neighborhood gets one last vote.","Protect the cinema","You secured a public cinema for the next generation.","Put tenants in charge","You founded a housing cooperative."]
- ],
  horizon13:[
  ["A kid at the bakery has spent the family’s last hour on bread. Your afternoon is free.","Share the delivery route","You earned six hours carrying warm loaves.","Learn to bake","You learned the starter is older than the town."],
  ["The bakery ledger shows a debt beside every newborn’s name.","Organize a work party","You banked twelve hours for the night shift.","Challenge the ledger","You got the nursery debt erased."],
@@ -14241,7 +14235,7 @@ const threadGifts={
  horizon17:["Free passage","Archive access"]
 };
 function threadHistory(L){
- return (L.threadLog||[]).map(x=>'<p><b>'+esc(WM[x.w]?.name||x.w)+' · '+x.age+'</b> '+esc(x.text)+'</p>').join("");
+ return (L.threadLog||[]).map((x,i,a)=>(x.l&&MS[x.k]&&a.findIndex(y=>y.l&&y.k===x.k)===i?'<p><b>'+esc(MS[x.k].n)+'</b></p>':'')+'<p><b>'+(x.l?x.age+' · '+esc(x.l):esc(WM[x.w]?.name||x.w)+' · '+x.age)+'</b> '+esc(x.text)+'</p>').join("");
 }
 // Keep one civic record per timeline even after older biographies roll off.
 function preserveWorld(L){
@@ -14249,7 +14243,7 @@ function preserveWorld(L){
  const archive=S.civic??={};
  const page=w=>archive[w]??={};
  for(const [w,choice] of Object.entries(L.threadGifts||{})){
-  if(threadGifts[w])page(w).gift={name:L.name,choice};
+  if(threadGifts[w])page(w).gift={name:L.name,choice,k:w==="prime"?msSt(L)?.k:undefined};
  }
  if(L.px?.f?.st>=2&&L.px.f.st<9)page("prime").firm={name:L.name,company:L.px.f.nm};
  if(L.keptLaw)page(L.keptLaw.world).law={name:L.name,text:L.keptLaw.text};
@@ -14295,7 +14289,7 @@ function firmEvent(L){
 }
 function threadYear(L,q){
  civicYear(L,q);
- const w=L.world,rows=threads[w];
+ const w=L.world,rows=threads[w];if(w==="prime"&&!L.day&&!L.jail)return msYear(L,q);
  if(!rows||L.day||L.jail)return;
  if(L.age===1)q.unshift(firstSign(L));
  if(L.age<6)return;
@@ -14318,7 +14312,7 @@ function threadYear(L,q){
  if(n===0&&L.age>8)return;
  q.unshift(threadEvent(L,"thread:"+w+":"+n));
 }
-function threadEvent(L,id){
+function threadEvent(L,id){if(id.startsWith("thread:prime"))return msEv(L,id);
  const [,w,k]=id.split(":"),n=Number(k),state=L.threads?.[w],row=threads[w]?.[n];
  if(!row||!state||state.step!==n||L.world!==w)return null;
  const x=legacy(L),friend=L.rel.find(r=>r.id===state.friend&&r.alive&&!r.gone);
@@ -14360,15 +14354,270 @@ function threadEvent(L,id){
  }});
  return {id,t:callback+row[0]+extra,c};
 }
+// ===== Earth Prime's main stories =====
+// Every life on Earth Prime gets one of these, and it lasts from the first birthday to about 70. The last few lives' stories are left out, so it's nearly always a new one.
+// MS[key] = {n: its name, sign: what's there on your first birthday, ch: six chapters, gift: what each answer to chapter four leaves for later lives, at: a fixed age for a chapter}
+// A chapter is (c, p) => [what happens, ...[label, effects, what comes of it]]. c is your answers so far, and p is true while your friend from chapter one is still around.
+// {N} is the friend, {e} {E} {t} {h} are he He him his. An effect is a stat, cl: closeness, $: share of a year's costs.
+// L.threads.prime = {k: which story, step, choices, labs: what you chose, ages, friend, pn and ps: the friend's name and sex, kept in case they go}
+const MS={
+cinema:{n:"The cinema",sign:"A strip of film from the local cinema catches the sun on your blanket.",gift:["free matinees","housing assistance"],ch:[
+  ()=>["The cinema next door's closed. There's a kid your age up a ladder, picking the letters off the sign. {E} says that {h} name's {N}, and there's a spare Q.",
+    ["Spell both your names",{hap:5,cl:20},"You left two names up, over the locked doors. You were one letter short, so you shared it."],
+    ["Save the last reel",{sma:5,cl:8},"You found the last film, under a seat. You and {N} held it up to the window. It was mostly a man getting out of a car."]],
+  (c,p)=>["The council wants to knock the cinema down. There's a meeting, and anybody can speak. "+(p?"{N}'s put your name on the list. {E} didn't ask.":"Somebody's put your name on the list."),
+    ["Read out what people remember",{rep:6,hap:3},"You'd got forty people's stories. One was about a first kiss, and both of them were in the room. They weren't married to each other. The council's put it off."],
+    ["Show them a plan for flats",{sma:5,rep:3},"You'd drawn twelve flats, and left the screen in the middle. The council asked for your architect's number. You gave them your mother's."]],
+  (c,p)=>["They've given you the keys to the old foyer, at weekends. It smells of carpet. It's yours to do what you like with.",
+    ["Show free films",{hap:5,rep:3},"You show free films on Saturdays. The projector's older than you are. People clap when it works."],
+    ["Help people with their rent",{rep:5,sma:3},"You put out a table and a kettle, and you help people with letters about their rent. Nine families have been able to stay where they are."],
+    ...(p?[["Ask {N} to run it with you",{cl:15,hap:8},"You and {N} run it together. You don't agree about anything. It's packed."]]:[])],
+  ()=>["Somebody wants to buy the whole building. The street gets one vote on it. Everybody's looking at you, because you've got the keys.",
+    ["Keep it a cinema",{hap:6,rep:5},"It's a cinema for good now, and the street owns it. You've got your own seat. It's the one with the spring."],
+    ["Give it to the people who need homes",{rep:8,sma:2},"It's homes now, and everybody who lives there owns a bit of it. They left the screen up. It's somebody's kitchen wall."]],
+  c=>c[3]?["The boiler's gone in the old cinema, and it's freezing. There are twelve homes on that boiler, and your name's on the door.",
+      ["Pay for a new one",{$:-0.2,rep:9},"It cost you {$}. They've named it after you. People ring up to say that you're making a funny noise."],
+      ["Put everybody in the foyer",{hap:8,rep:5},"All twelve families slept in the foyer, with the popcorn machine on. Two of them got married. It wasn't right away."]]
+    :["It's a big night at your cinema, and nobody's come. It's raining, and there's a better one in town. There's one kid in the front row, and the film's about to start.",
+      ["Show it anyway",{hap:8,rep:5},"You showed it. The kid told the whole school about having a cinema to themselves. You've been full every Friday since."],
+      ["Let the kid work the projector",{hap:6,sma:2,rep:2},"You've never had to do it yourself since. The kid's there every Friday, and shouts at people who talk."]],
+  (c,p)=>[(p?"{N}'s turned up with a ladder. The old sign's being mended, and nobody else knows where the letters go. Neither of you should be up a ladder.":"The old sign's being mended, and they've asked you where the letters go. {N} would've known. {E} had a system."),
+    c[0]?["Put up the name of that first film",{hap:11},"It's the one with the man getting out of the car. People have queued for it."]
+      :["Put both your names up",{hap:12,cl:10},"There they are again. You were still one letter short."],
+    ["Let the kids choose",{hap:9,rep:2},"It says BUM. It's going to say that until Thursday. You've taken a photograph."]]]},
+
+tree:{n:"The tree",sign:"A leaf's come in through the window, and landed on your birthday cake. It's nearly as big as you are.",gift:["a tree to sit under","a wood that wasn't there before"],ch:[
+  ()=>["There's an enormous tree at the end of your road, and today there's a voice coming out of it. It belongs to {N}, who's your age, and who can't get down.",
+    ["Climb up",{hap:6,cl:20},"Now there were two of you who couldn't get down. You were up there until supper. You could see everybody's washing."],
+    ["Talk {t} down",{sma:5,cl:10},"'Left foot. No, your other left.' It took an hour. {N} says that you've got a very calm voice for somebody so small."]],
+  (c,p)=>["There's an orange cross on the tree. The council wants to make room for eleven parking spaces. "+(p?"{N}'s got a rope, a flask and a lot of biscuits.":"You've got a rope, a flask and a lot of biscuits."),
+    ["Sit in the tree",{hap:6,rep:5,hea:-2},"You sat in it for two nights. Somebody's dad sent up a pizza, on a pole. They've painted over the cross."],
+    ["Count what lives in it",{sma:7,rep:2},"You counted nine birds, two squirrels and a very rare moth. They're not allowed to move the moth. Nobody's seen it since, and you haven't said so."]],
+  ()=>["A storm's taken the top off the tree, and now it leans. There's a man with a saw. He says that he can save it or he can cut it back, and it's all the same to him.",
+    ["Save all of it",{$:-0.06,hap:6},"It's got a metal belt on now, and a crutch. It cost you {$}. It looks like a bishop."],
+    ["Cut off the half that leans",{sma:3,hap:4},"You kept the wood, and had it made into a chair. It's a good chair. It leans."]],
+  ()=>["They're going to build on the whole road. The builder says that he'll listen to one person, and it's you, because you're the one who rings him every day.",
+    ["Make them build round the tree",{rep:8,hap:4},"There's a bend in the road now, for no reason that a stranger could see. Everybody slows down for it. It's the safest road in {city}."],
+    ["Save its seeds instead",{sma:4,rep:5,hap:-2},"It came down on a Tuesday, and you stayed to the end. You've got a thousand seeds, in egg boxes, in every room that you've got."]],
+  c=>c[3]?["You've run out of egg boxes. The little trees are up to your knees, and there's one in the bath. There's a hill outside {city} that nobody wants, because nothing grows on it.",
+      ["Buy the hill",{$:-0.25,hap:9,rep:4},"It cost you {$}. The trees didn't think much of it, for the first year. Neither did you. Then it rained."],
+      ["Plant them there at night",{hap:10,rep:3,hea:-2},"It took you nine nights. The paper called it a mystery. There's a picture of it, and one of your gloves is in it."]]
+    :["It's the hottest summer that anybody can remember, and everybody's under your tree. There's a queue for the shade. Somebody's started selling tickets.",
+      ["Buy all the tickets",{$:-0.02,rep:7,hap:5},"It came to {$}. You gave them all out again. The person selling them was nine, and had done very well."],
+      ["Make a rota",{sma:3,rep:5,hap:3},"Everybody gets twenty minutes, and the old ones get forty. It's still up on the trunk. People are polite there, and nowhere else."]],
+  (c,p)=>c[3]?["There's a wood on the hill, and you can get lost in it. You've just done it. You planted every one of these, and you've no idea where you are.",
+      ["Stay lost for a bit",{hap:12,hea:2},"It was the best afternoon that you've had in years. An owl looked at you as if you'd come about the rent."],
+      ["Shout",{hap:8,cl:10},p?"'Left foot!' somebody shouted back. It was {N}. {E}'d been following you, with sandwiches.":"Four people came, and they were all lost as well. You had a sandwich each, and then you all went downhill."]]
+    :[p?"{N}'s at the bottom of the tree, with a rope. Neither of you has been up it for a very long time. 'Somebody'll talk us down,' {e} says.":"There's a voice coming out of the tree. It's about six, and it can't get down. {N} couldn't, either, that first time.",
+      ["Go up",{hap:12,hea:-2},"You got as far as the first branch, and it was plenty. You can still see everybody's washing."],
+      ["Stay down, and give directions",{hap:8,sma:2},"'Left foot. No, your other left.' You've still got the voice for it."]]]},
+
+piano:{n:"The piano",sign:"Somebody upstairs is playing the piano, very badly. You've stopped crying to listen.",gift:["music lessons for nothing","a piano that anybody can play"],ch:[
+  ()=>["There's a piano out on the pavement, with a note on it. 'Free,' it says. 'One key doesn't work.' There's another kid looking at it. That's {N}. You've both just looked at each other.",
+    ["Push it home together",{hap:6,cl:20},"It took four hours, and it went down one hill by itself. It's in your hall now. You've got to climb over it to go to bed."],
+    ["Play it where it is",{rep:3,hap:5,cl:10},"You played the only tune that you know. Somebody threw a coin, and then somebody threw a shoe. You were out there until they let you bring the piano in."]],
+  ()=>["There's a competition, and you've learned one piece. You've learned it without the key that doesn't work. This piano's got all of them.",
+    ["Play it the way you know it",{hap:5,rep:5},"You left a gap every time, just where the key doesn't work. The judge wrote 'very brave silences'. You came second."],
+    ["Play all the notes",{sma:6,hap:-1},"It was perfect, and it didn't sound like yours. You came first. Somebody in your family said that it was 'nice'."]],
+  (c,p)=>["There's a job going, playing in the bar of a big hotel, for people who'll be talking. "+(p?"{N}'s got a van, and thinks that you should take the piano round the villages.":"There's also a man with a van, who thinks that you should take the piano round the villages."),
+    ["Take the hotel job",{$:0.3,hap:-1},"They paid you {$}. Nobody ever listened, except for a man who cried into some olives."],
+    ["Get in the van",{hap:10,$:-0.04,cl:10},"You played in nine villages, a field and a swimming pool. The pool was empty. It sounded wonderful. It cost you {$} in petrol."]],
+  ()=>["A man's come to look at your piano. He's gone very quiet, and he's put some gloves on. It's worth a fortune, he says. He'd have to mend the key.",
+    ["Sell it, and start a music school",{rep:7,hap:2},"It paid for a whole school, with eleven pianos in it. None of them's any good. There's a clean square on your floor where it was. You still walk round it."],
+    ["Put it back out for everybody",{hap:8,rep:5},"It lives at the station now, and the man's put his gloves away. There's a note on it. 'Free,' it says. 'One key doesn't work.' Somebody's always playing it."]],
+  c=>c[3]?["It's two in the morning at the station, and the trains have stopped. You couldn't sleep, so you've come to see the piano. There's a man asleep on it, in a very good suit.",
+      ["Play something quiet",{hap:9,rep:2},"He woke up at the end. He'd missed his train, and he was getting married at noon. You rang him a taxi. You've been sent some cake."],
+      ["Put your coat over him",{hap:6,rep:5},"In the morning he'd gone, and so had the coat. There was a tune in the piano stool, written out by hand. It's called 'Somebody's Coat'."]]
+    :["There's a girl at your music school who's better than you are. She's nine. She's asked you what's missing, because she can hear that there's something.",
+      ["Tell her about the gap",{hap:8,sma:3},"She tried it with the gap in. She looked at you for a long time. She's put one in everything since."],
+      ["Say that nothing's missing",{hap:-3,rep:3},"She nodded. She's very famous now. She told the papers that she's still looking for it."]],
+  (c,p)=>[c[3]?"They're closing the station, and they want you to have the piano back. It's on the pavement outside your house, with its note on. There's a kid looking at it.":"Your music school's giving a concert, and they've found you something to play. It's come in under a sheet, with a note on. 'One key doesn't work,' it says. They've bought it back.",
+    ["Play the only tune you know",{hap:12,cl:6},"You left the gap in. It's the best bit. "+(c[0]?"Somebody threw a shoe.":p?"{N} got up, and pushed the piano a bit nearer.":"You played it again, in case anybody had missed it.")],
+    ["Let a kid have a go",{hap:10,rep:3},"They played it very badly. Somewhere upstairs, a baby stopped crying to listen."]]]},
+
+clock:{n:"The clock",sign:"The town clock's just struck thirteen, for your birthday. Everybody laughed. It isn't supposed to do that.",gift:["a clock that's very nearly right","a workshop where you can learn to mend things"],ch:[
+  ()=>["The town clock's stopped, at ten past four. There's a ladder up the inside, and the little door's open. There's a kid called {N} in there already. {E}'s got jam on {h} hands.",
+    ["Go up the ladder",{hap:6,cl:18},"There's a whole room up there. You and {N} both shouted 'bong' out of the window. Four people checked their watches."],
+    ["Find out why it's stopped",{sma:6,cl:10},"It was jam. 'It was like that when I got here,' said {N}. You've never told anybody."]],
+  (c,p)=>["The old clock keeper wants to teach somebody how to wind it. It's every morning, at six, and it's a very big key. He's looking at you"+(p?", and then at {N}.":"."),
+    ["Say that you'll do it",{hea:3,sma:3},"You did it every morning until you left school. You were never late once. Nor was anybody else, and they've got you to thank."],
+    p?["Share it with {N}",{cl:15,hap:5},"You never worked out who did Sundays. The town was eight minutes slow for a whole summer, and nobody minded."]
+      :["Say that you'll do it at seven",{hap:5,rep:2},"The town gets up an hour later now. They've sent you a card."]],
+  ()=>["You've got the key now. The clock's a minute fast, and it's been a minute fast for years. Everybody's used to it. They all catch the bus by it.",
+    ["Put it right",{sma:5,rep:-4},"It's right now. Forty people missed the bus. They've all been round to see you."],
+    ["Leave it alone",{rep:5,hap:4},"You had a word with the bus instead. The whole town's a minute ahead of everybody else, and rather proud of it."]],
+  ()=>["They want to put up a screen where the clock is. It'd tell the time, and the weather, and sell shoes. They've come to tell the clock keeper. That's you.",
+    ["Chain yourself to the big hand",{rep:7,hea:-2,hap:3},"It was ten to three when you did it. By twenty past you were upside down, and in all the papers. The clock's staying."],
+    ["Ask for a workshop to keep it in",{sma:5,rep:3},"They've got their screen, and you've got a workshop with the old clock in it. There are six young people in there who want to know how it goes."]],
+  c=>c[3]?["All the screens in {city} have gone off, and nobody knows what time it is. They've come to your workshop, because you've got a clock. There's a queue. They've brought chairs.",
+      ["Shout it out of the window",{hap:8,rep:5},"You did it every hour until midnight. You did the weather as well. It was raining on you."],
+      ["Charge them for it",{$:0.05,rep:-3,hap:3},"You made {$}. One of them asked for a receipt, with the time on it."]]
+    :["It's the middle of the night, and the clock's striking. It's got to forty, and it isn't stopping. Every light in {city}'s on.",
+      ["Run up there in your pyjamas",{hea:-2,rep:6,hap:5},"It was a pigeon. You both got a clap when you came out. It had struck a hundred and twelve."],
+      ["Let it finish",{hap:9,rep:-3},"It stopped at three hundred. Everybody was out in the street by then, talking. Some of them had lived next door for years, and never met."]],
+  (c,p)=>["It's six in the morning, and it's your last day with the key. It's still a very big key. There's somebody small at the "+(c[3]?"workshop door":"bottom of the ladder")+". They've got jam on their hands.",
+    ["Give them the key",{hap:11,rep:3},"They had to carry it with both arms. It struck thirteen, on your birthday. It isn't supposed to do that."],
+    ["Have one more day first",{hap:10,cl:10},p?"You rang {N}, and {e} came round. You both shouted 'bong' out of the window. Four people looked at their phones.":"You shouted 'bong' out of the window, all by yourself. Four people looked at their phones. Then you gave them the key."]]]},
+
+letter:{n:"The letter",sign:"There's a letter on your birthday pile that isn't yours. It's for somebody called Odile. Nobody here knows an Odile.",gift:["letters that got there in the end","an office for lost letters"],ch:[
+  ()=>["There's another letter for Odile. There's one every spring, and she hasn't lived in your house for forty years. {N} from next door thinks that you should open it.",
+    ["Open it",{sma:5,cl:16},"'Still here,' it says. 'Still got your umbrella. J.' You and {N} read it eleven times."],
+    ["Write back",{hap:5,rep:2,cl:12},"You put 'She's moved. Sorry.' You got an answer, all of your own. 'Thank you,' it said. 'I've still got her umbrella. I'll keep trying. J.'"]],
+  (c,p)=>["It's spring, and it's this year's letter. It's a short one. 'I'm getting a bit old for this,' it says. 'I'm at the sea, at number nine, if you ever come. J.'",
+    ["Go to the sea",{hap:8,cl:10},(p?"You and {N} got the train. ":"You got the train. ")+"J's called Jonas, and he's eighty. He made toast. The umbrella's yellow. He'd only borrowed it for the afternoon."],
+    ["Look for Odile",{sma:7},"You wrote to nine Odiles. One of them's a goat. One of them wrote back. 'What did he say about the umbrella?' it said."]],
+  ()=>["It's taken years, but you've got both addresses now. There's Jonas, at the sea. There's Odile, up in the hills. Each of them thinks that the other one forgot.",
+    ["Write to them both",{hap:7,rep:3},"You wrote the same letter twice. There was nothing for a month. Then there was a photograph of a railway platform, a bit out of focus. There's something yellow in it."],
+    ["Take her the umbrella yourself",{hap:8,hea:1},"It rained the whole way, and you didn't put it up. Odile did. She stood under it in her garden until it got dark, and then she asked you about the trains."]],
+  ()=>["Jonas and Odile have both gone now, in the same winter. They've left you a box. He was a postman, it turns out. There are forty letters in it that never got there. 'You'll know what to do,' it says.",
+    ["Deliver them all",{hap:6,rep:7,$:-0.05},"It took you three years, and {$} in trains. You delivered an apology, two proposals and a bill. One of the proposals said yes. It was sixty years late."],
+    ["Open an office for lost letters",{sma:4,rep:6},"It's one room, with a bell. People bring you letters that never got there, and you put them up on the wall. It's a very good wall."]],
+  c=>c[3]?["Somebody's come to your office to collect a letter. It's been on the wall for twenty years. They've got it in their hand, and they can't open it.",
+      ["Read it to them",{hap:8,rep:4},"It was a recipe for soup, and at the bottom it said 'Come home.' They've rung you from there. The soup needs salt."],
+      ["Put the kettle on, and wait",{hap:6,sma:2,rep:3},"They had four cups, and took it home shut. They come in every spring. They've still not opened it, and they're much happier."]]
+    :["There's one letter left from the box. You've been putting it off. It's got your own name on it, and it was posted before you were born.",
+      ["Open it",{hap:9},"It was for somebody else, with the same name. 'It's going to be all right,' it says. That's all. You've kept it. You've got the right name for it."],
+      ["Post it again",{hap:7,rep:2},"It came back on Thursday. You've posted it again. It comes round every spring now, and you look forward to it."]],
+  (c,p)=>[p?"There's a letter on the mat. It's from {N}, who could've just rung. 'Still here,' it says. 'Still got your umbrella.'":"There's a letter on the mat. It's for whoever had your house before you. 'Still here,' it says. 'Still got your umbrella.'",
+    p?["Go round and get it",{hap:12,cl:12},"You both stood under it. It wasn't raining."]
+      :["Find out who it's for",{hap:11,rep:3},"It took you a month. You put it into the right hand yourself. The hand was shaking a bit, and so was yours."],
+    ["Write back",{hap:10,cl:8},"'Keep it,' you wrote. 'It might rain.' You get one every spring now."]]]},
+
+soup:{n:"The soup",sign:"Somebody's let you lick a spoon. It's soup, from the stall by the station. You've gone completely still.",gift:["free soup, for anybody who's cold","the best soup in the city"],ch:[
+  ()=>["There's a soup stall by the station, and the pot's never been empty. They just keep adding to it. {N}'s family runs it, and {e}'s your age. {E} says that you can put in one thing.",
+    ["Put in a carrot",{hap:5,cl:18},"There's a bit of your carrot in there now, and there always will be. You think about it a lot."],
+    ["Ask what's in it",{sma:5,cl:10},"'Everything,' said {N}. You asked for a list. There were a hundred and six things on it, and one of them was 'Tuesday'."]],
+  (c,p)=>[(p?"{N}'s whole family's":"The whole family at the soup stall's")+" in bed with flu, and somebody's got to stir the pot. If it stops, it's over. It's a school night.",
+    ["Stir it all night",{hea:-3,rep:5,cl:15},"You stirred for eleven hours. You fell asleep in maths, with the spoon in your hand. Nobody took it off you."],
+    ["Get your whole class to do it",{sma:2,rep:4,hap:5,cl:6},"Everybody did ten minutes. Somebody put a sweet in. It's been a bit better ever since, and nobody's owned up."]],
+  ()=>["A big company's tasted the soup, and they want to put it in tins. They need somebody who knows it to sign for it. That's you, these days.",
+    ["Sign",{$:0.5,hap:-3},"They paid you {$}. It doesn't taste of anything. Your face is on the tin, and you're laughing at a carrot."],
+    ["Send them off with a bowl of it",{rep:5,hap:6},"They came back the next day, without their suits on. They come every day now. One of them's learned to stir."]],
+  ()=>["They're moving the station, and the stall's got to go. You've got the pot in your arms, and it's still hot. You can't hold it for long. Where are you taking it?",
+    ["Somewhere that nobody has to pay",{rep:8,hap:5,$:-0.1},"It's in an old hall, and it's free. It cost you {$} to get going. You can't tell who's poor in there. They've all just got soup."],
+    ["To a place of your own",{$:0.3,hap:6},"You've got nine tables, and there's one thing on the menu. It's made you {$} already. The queue goes round the corner."]],
+  ()=>["It's the morning, and the pot's cold. It's never been cold before. It was your turn to watch it. Nobody knows yet, and they'll all be here in an hour.",
+    ["Tell everybody",{rep:5,hap:7},"Nobody said anything. Then somebody went home, and came back with a jar. They'd kept some in the freezer since their wedding. So had eleven other people."],
+    ["Start again, and say nothing",{hap:-6,sma:3},"Nobody's noticed. One old man said that it's the best it's ever been. You went and stood in the cupboard."]],
+  c=>["It's your birthday, and they've put a chair by the pot for you. There's a child next to it, up on tiptoe, holding a carrot. 'Can I put in one thing?' they say.",
+    ["Say yes",{hap:12},c[0]?"That's a hundred and seven things. You've added it to the list, just under 'Tuesday'.":"There are two carrots in there now. You'll have to think about both of them."],
+    c[4]?["Say that it went cold once",{hap:10,rep:3},"It's taken you years to say it. 'We know,' they all said. 'You were in the cupboard. We could hear you.'"]
+      :["Ask for the spoon",{hap:10,hea:3},"They let you lick it. You went completely still."]]]},
+
+team:{n:"The worst team in the country",sign:"Somebody's put a football scarf on you. It's longer than you are. Everybody else who's wearing one looks a bit sad.",gift:["a team that wins things","a team that anybody can play for"],ch:[
+  ()=>["Your local football team hasn't won for eleven years. There are nine people watching. One of them's called {N}, and {e}'s your age. {E} looks at you. 'Are you lost?' {e} says.",
+    ["Stay until the end",{hap:5,cl:20},"It was six nil. {N} gave you half a pie. You've got a favourite team now, and there's nothing that you can do about it."],
+    ["Shout some advice",{sma:3,rep:4,cl:12},"'Try kicking it the other way!' you shouted. They did, and it hit the post. Nobody in the stand had seen that before."]],
+  (c,p)=>["Your team's one player short, and they've looked round the crowd. There are eight people in it. You've got the right shoes on.",
+    ["Play",{hea:3,hap:7,rep:3},"You were on for four minutes. You touched the ball once, with your face, and it went in. You still lost, but it was only five one."],
+    ["Start a band in the stand",{hap:6,rep:4,cl:8},"You had a drum, and "+(p?"{N}":"a man called Keith")+" had a trumpet. The other team asked if you could stop. It's the nearest that you've come to winning."]],
+  ()=>["Your team's run out of money. It's got one ball, a goat that does the grass, and you. They've still never won a match, in all the time that you've been coming.",
+    ["Put some of your own money in",{$:-0.12,rep:6,hap:3},"You put in {$}. They've got two balls now. The goat's had its teeth done."],
+    ["Write them a song about losing",{hap:7,rep:5},"Everybody knows it now. Other teams sing it, when they lose. They pay you in pies."]],
+  ()=>["You've won. It was one nil, off somebody's knee. You run the club these days, and you've never seen it happen before. A rich man was watching. He'd like to buy it, and make it good.",
+    ["Let him",{$:0.5,rep:3,hap:-3},"He paid you {$}. They win every week. There are nine thousand people there, and you can't get a pie."],
+    ["Stay bad, and let anybody play",{hap:9,rep:5},"There's a grandmother on the left, and two dentists at the back. You've not won since. There's a waiting list."]],
+  c=>c[3]?["It's a cup match, and it's against the best team in the country. There's been a mistake somewhere. It's on television. Your goalkeeper's a librarian, and she's got a cold.",
+      ["Tell them all to enjoy it",{hap:10,rep:5},"It was nineteen nil. Your goalkeeper got their captain's shirt, and told him that he'd got a book overdue."],
+      ["Park a bus in the goal",{rep:7,hap:7},"You parked an actual bus in the goal. There's no rule about it, because nobody had ever thought of it. It was nil nil until they found the keys."]]
+    :["The rich man's gone, and he's taken the players, and the roof. There are nine people in the stand. You know all of them.",
+      ["Start again",{$:-0.1,hap:10,rep:5},"It cost you {$} for a ball and some socks. You lost eight nil, and everybody sang. You'd missed it so much."],
+      ["Ring round the old players",{hap:8,hea:-1,rep:3},"They all came, and they're all over fifty. It was an hour before anybody noticed that they'd got no ball."]],
+  (c,p)=>["It's Saturday, it's raining, and it's six nil. "+(p?"You and {N} have got half a pie each.":"You've got half a pie. You've left the other half on the next seat, for {N}.")+" There's a kid in the row in front, who looks lost.",
+    ["Give them your scarf",{hap:12,rep:2},"It was longer than they were. They've got a favourite team now, and there's nothing that they can do about it."],
+    ["Ask if they've got the right shoes",{hap:11},"They were on for four minutes, and it went in off their face. "+(c[1]?"You nearly fell out of the stand.":"You told them that it's a tradition.")]]]},
+
+radio:{n:"The radio station",sign:"There's a voice on the radio, saying happy birthday to you. It's a very small station. It's in the shed next door.",gift:["a voice in the dark","a radio station that anybody can talk on"],ch:[
+  ()=>["There's a radio station in the shed next door. An old lady called Bea runs it, and she needs somebody to read the weather. There's a kid in there already, called {N}, being an owl.",
+    ["Read the weather",{rep:4,hap:5,cl:14},"You looked out of the window, and said what you saw. 'Wet,' you said. Bea says that it's the most accurate it's ever been."],
+    ["Do animals as well",{hap:7,cl:18},"You were a duck. A real one answered. {N} says that it was the best show yet, and there have only been two."]],
+  ()=>["Bea's had a letter about the show. It's the first one ever. They don't say who they are. 'You're the only voices that I hear all day,' it says.",
+    ["Say goodnight to them, every night",{hap:6,rep:3},"You do it at the very end. 'And goodnight to you,' you say. Then you leave a gap, in case."],
+    ["Find out who it is",{sma:5,hap:3},"It's the man at number thirty, who never opens his curtains. You haven't told him that you know. You just read out nicer news."]],
+  ()=>["Bea's left you the shed. You've got the microphone, the kettle and one listener. A big station's rung you as well. They want your voice, and they'll pay for it.",
+    ["Take the job, and do the shed on Sundays",{$:0.3,hea:-2},"They've paid you {$}. A million people hear you every morning. On Sundays there's only one, and you get nervous."],
+    ["Stay in the shed",{hap:7,rep:4},"There are forty people listening now. You know what every one of them had for tea."]],
+  ()=>["There's a storm, and there's no light in {city}, and no phones. There's only your shed, which runs off an old battery. Yours is the only voice that there is.",
+    ["Talk until it's light",{rep:9,hea:-3,hap:3},"You talked for fourteen hours. You read out who was safe, and then you read out a cookbook. Somebody had a baby during the puddings. They've promised you that the station can stay for good."],
+    ["Pass the microphone round",{rep:5,hap:9},"Everybody who could get to the shed had a go. There was a joke, a will and a proposal. It's never gone back to being just you."]],
+  c=>["Your first listener still writes to you, every week, and there hasn't been a letter for a month. There's a light on at number thirty, but the curtains are shut.",
+    ["Go round",{hap:9,rep:3},c[1]?"'You always knew, didn't you?' he said. 'The news got so much better.' He was in bed with a bad leg. You did that night's show from his kitchen.":"He was in bed with a bad leg, and the radio on. 'You leave a gap,' he said. 'After goodnight.' He'd been answering it, all this time."],
+    ["Ask for him on the air",{rep:5,hap:8},"'If you're there, open your curtains,' you said. You went outside to look. Everybody in the road had done it. So had he."]],
+  (c,p)=>["It's your last show. You've got the kettle, and the microphone, and one minute left.",
+    ["Say goodnight, and leave a gap",{hap:12},"You left a gap. Then the phone rang. It didn't stop until two in the morning."],
+    ["Be a duck",{hap:11,cl:10},(p?"{N} was an owl, from the back of the shed. ":"")+(c[0]?"A real duck answered. It can't have been the same one.":"A real duck answered. You finished with the weather. 'Wet,' you said.")]]]},
+
+tin:{n:"The tin",sign:"There's a biscuit tin on the top shelf, and you can't have it. You've just worked out that it rattles.",at:{5:70},gift:["nine thousand tins, and no peeking","a letter that's a mile long"],ch:[
+  ()=>["A kid called {N} has got a biscuit tin and a spade. You're each going to bury one thing, and dig it up when you're seventy. You've shaken hands on it. What are you putting in?",
+    ["Your best marble",{hap:3,cl:20},"It was your very best one, and it hurt. {N} put in a tooth."],
+    ["A secret, on a bit of paper",{sma:4,cl:18},"You folded it up nine times. {N} put in a tooth, and asked you if it was about {t}. It was, a bit."]],
+  (c,p)=>[p?"{N}'s going to a school on the other side of {city}. You're both looking at the place where the tin is. 'We could just have a look,' {e} says.":"You're looking at the place where the tin is. {N} isn't here. You could just have a look.",
+    ["Leave it where it is",{cl:12,hap:4},"You put a stone on top, so that you'd know where it was. There are quite a lot of stones there."],
+    ["Dig it up, and add something",{hap:6,cl:8},"You put in a photograph of the two of you. {N}'s got {h} eyes shut. You buried it a bit deeper this time."]],
+  ()=>["There's a fence round the place where the tin is, and a digger. It's going to be a supermarket.",
+    ["Climb in and get it",{hap:6,rep:-3,hea:-1},"You got it. You also got a good look at a very big dog. It's buried in the park now, and hardly anybody knows where."],
+    ["Ask them nicely",{rep:4,hap:4},"They moved it for you, with the digger, very slowly. The driver took his hat off. It's in the corner of the car park, and it's got its own space."]],
+  ()=>["{city} wants to bury something under the new square, for people to open in a hundred years. Somebody's told them that you've done it before. They're all looking at you.",
+    ["Have a tin from every house",{rep:7,hap:5},"There were nine thousand of them, and nobody would say what was in theirs. You've never seen so many people look so pleased with themselves."],
+    ["Have one letter, from everybody",{sma:5,rep:5,hap:2},"It's a mile long. It starts with 'Sorry about the buses.' Somebody's drawn round their baby's hand, in the middle."]],
+  (c,p)=>p?["{N}'s in hospital, and {e}'s asked for you. 'I might not get to seventy,' {e} says. 'So you'd better tell me what you put in.'",
+      ["Tell {t}",{cl:14,hap:5},c[0]?"You told {t}. 'I knew it was about me,' said {N}. {E} was so pleased that {e} was home in a week.":"'A marble?' said {N}. 'I put in a tooth!' {E} laughed until the nurse came. {E} was home in a week."],
+      ["Say that {e}'ll have to wait and see",{cl:16,hap:7},"{N} was furious. {E} was home in a week. {E}'s started eating vegetables."]]
+    :["You've been dreaming about the tin. There are twenty years to go. {N} would never know.",
+      ["Leave it there",{hap:7,sma:2},"You'd shaken hands on it. You went and put another stone on top."],
+      ["Just have a look",{hap:-5},"You got as far as the lid. Then you put it all back, and said sorry to it."]],
+  (c,p)=>[p?"It's time. {N}'s at the door with a spade. {E}'s brought some biscuits, for the tin.":"It's time. You both said seventy, and you shook hands on it. There's only you here, and a spade.",
+    ["Dig it up",{hap:13,cl:12},(c[0]?"'I hope that we're always friends,' it said. You'd folded it nine times. "+(p?"{N} read it, and then had to go and look at a hedge.":"You read it out loud, in case."):"It was a marble and a tooth. "+(p?"{N} tried the tooth. It doesn't fit.":"They're on your windowsill now. They get the sun in the morning."))+(c[1]?" There was the photograph, too. {N}'s still got {h} eyes shut.":"")],
+    ["Leave it for somebody else",{hap:10,rep:3,cl:8},"You put a note on the top. 'This isn't yours,' it says. 'But go on.'"]]]}
+};
+const MS_AGE=[6,14,23,33,49,67],msSt=L=>L.threads?.prime,msTale=L=>MS[msSt(L)?.k]||MS.cinema;
+const giftT=(w,g)=>w==="prime"?(MS[g.k]||MS.cinema).gift[g.choice]:threadGifts[w][g.choice];
+function msStart(L){// one that hasn't been seen for a while
+  const late=S.msL??=[],o=Object.keys(MS).filter(k=>!late.includes(k)),k=pick(o.length?o:Object.keys(MS));
+  late.push(k);while(late.length>Object.keys(MS).length-3)late.shift();
+  (L.threads??={}).prime={k,step:0,choices:[]};
+}
+function msWhen(L,s){const n=s.step,f=msTale(L).at?.[n];return f||MS_AGE[n]+(n?Math.floor(mix(L,"ms"+n)*3):0);}
+function msYear(L,q){
+  if(L.age===1&&!msSt(L))msStart(L);
+  if(L.age===1)q.unshift(firstSign(L));
+  if(L.age<6)return;
+  const s=(L.threads??={}).prime??={k:"cinema",step:0,choices:[]};s.k??="cinema";
+  if(!s.arrived){
+    s.arrived=1;const g=S.civic?.prime?.gift;
+    if(g){if(g.choice)L.cash+=Math.round(W(L).cost/4);else add(L,"hap",8);lg(L,g.name+" lived here before you, and left something behind: "+giftT("prime",g)+".");}
+  }
+  const n=s.step;if(n>=6||L.age<msWhen(L,s)||(!n&&L.age>8)||(n&&L.age-(s.ages?.[n-1]??-9)<5))return;
+  const e=msEv(L,"thread:prime:"+n);if(e)q.unshift(e);
+}
+function msEv(L,id){
+  const s=msSt(L),n=+id.split(":")[2];if(!s||s.step!==n||n>5||L.world!=="prime")return null;
+  const M=msTale(L);
+  if(!n&&!s.pn){s.ps=ch(0.5)?"m":"f";s.pn=newName(L,s.ps);}
+  let pal=s.friend&&L.rel.find(r=>r.id===s.friend);if(pal){s.pn=pal.name;s.ps=pal.sex;}
+  const p=!!(pal&&pal.alive&&!pal.gone),t=they({sex:s.ps||"m"}),nm=s.pn?first(s.pn):"Somebody";
+  const say=(x,m)=>x.replace(/\{N\}/g,nm).replace(/\{e\}/g,t[0]).replace(/\{E\}/g,cap1(t[0])).replace(/\{t\}/g,t[1]).replace(/\{h\}/g,t[2]).replace(/\{city\}/g,L.city).replace(/\{\$\}/g,m?fmt(L,m):"");
+  const [tx,...o]=M.ch[n](s.choices.map(c=>c===1?1:0),p),was=s.labs?.[n-1];
+  return {id,cb:M.n+(was?" · You were "+s.ages[n-1]+", and you chose: "+was:""),t:say(tx),req:l=>msSt(l)?.step===n,c:o.map(([l,g,out],i)=>({l:say(l),f:L=>{
+    if(s.step!==n)return "";
+    if(!n){pal=mkRel(L,"Friend",{age:L.age,close:50,name:s.pn,sex:s.ps});s.friend=pal.id;}
+    const m=g.$?Math.abs(cbM(L,g.$)):0;
+    for(const k in g)if(k==="$")L.cash+=g.$<0?-m:m;else if(k==="cl"){if(pal&&pal.alive&&!pal.gone)pal.close=clamp(pal.close+g.cl);}else add(L,k,g[k]);
+    s.choices.push(i);(s.labs??=[])[n]=say(l);(s.ages??=[])[n]=L.age;s.step++;
+    const text=say(out,m);
+    if(n===3)(L.threadGifts??={}).prime=i;
+    if(n===5)(L.tales=L.tales||[]).push("prime");
+    (L.threadLog??=[]).push({w:"prime",k:s.k||"cinema",l:s.labs[n],age:L.age,text});return text;
+  }}))};
+}
 const firstSigns={
- prime:"A strip of film from the local cinema catches the sun on your blanket.",
  horizon13:"A neighbor brings you an hour for your birthday. It comes on a wooden spool.",
  horizon14:"Your cake has one candle and a sugar number for your last birthday.",
  horizon15:"A baby with your face reaches through the mirror to shake hands.",
  horizon17:"A train pulls in carrying next year’s birthday presents."
 };
 function firstSign(L){
- return {id:"firstSign",t:firstSigns[L.world]+(L.world==="horizon14"?" It says "+legacy(L).deadline+".":""),c:[
+ return {id:"firstSign",t:(L.world==="prime"?msTale(L).sign:firstSigns[L.world])+(L.world==="horizon14"?" It says "+legacy(L).deadline+".":""),c:[
  {l:"Reach for it",f:l=>{add(l,"sma",3);return "You got a closer look. Everyone took pictures.";}},
  {l:"Hide under the table",f:l=>{add(l,"hap",3);return "Someone crawled under there with you. You both laughed.";}}]};
 }
