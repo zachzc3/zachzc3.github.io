@@ -821,7 +821,10 @@ function answer(s,a){
 function team(s,d){
  return [d.lead?.startsWith('s')?s.stars[+d.lead.slice(1)]:null,d.partner?s.stars[d.partner]:null,d.dir?s.filmmakers[d.dir-1]:null]
 }
+// At most one meeting every three pictures, and none when the season has already asked you enough.
+const CALM={talk:3,stops:2};
 function castingNews(s,d){
+ if((s.stops||0)>=CALM.stops||s.films.length-(s.talked??-9)<CALM.talk)return null;
  const [lead,other,dir]=team(s,d),bond=lead&&other?s.bonds[keyPair(lead,other)]:null;
  if(bond&&['Feuding','Divorced'].includes(bond.status))return {type:'split',uid:other.uid,text:bond.label+' refuse to share a set.'};
  if(dir&&s.year>=1970&&(dir.trait==='Perfectionist'||dir.jobs>=2)&&s.year-dir.incident!==3)return {type:'budget',uid:dir.uid,text:dir.name+' wants a new finale. The shoot could run 40% over budget.'};
@@ -850,12 +853,12 @@ function talks(s){
 }
 function extraCost(s,d){return Math.round(draftCost(s,d).budget*(d.talk.type==='budget'?.4:d.talk.type==='split'?.24:.12))}
 function shoot(s,d){
- s.money-=draftCost(s,d).total;d.problem=Math.floor(Math.random()*4);s.phase='shoot'
+ s.money-=draftCost(s,d).total;d.problem=Math.floor(Math.random()*4);d.reel=pickReel(s,d);s.phase='shoot'
 }
 function bargain(s,a){
  const d=s.draft,t=d.talk,x=people(s).find(x=>x.uid===t.uid),[lead,other]=team(s,d);
  if(a==='favorite'){d.lead='s'+s.stars.findIndex(y=>y.uid===t.favorite);d.partner='';d.override=true;s.phase='make';return}
- if(a==='cancel'){s.phase='lot';s.draft=null;return}
+ if(a==='cancel'){delete s.talked;s.phase='lot';s.draft=null;return}
  if(a==='replace'||a==='take'){
   x.grudge=true;mood(x,-25);transfer(s,x,Math.floor(Math.random()*3));s.blacklist=(s.blacklist||0)+2;
   if(x.dir)d.dir=0;else if(x===lead)d.lead='u0';else d.partner='';
@@ -981,12 +984,53 @@ function crewPanel(s,d){
  <p><label>Supporting player <select id="partner"><option value="">Ensemble</option>${s.stars.map((x,i)=>d.lead==='s'+i||unavailable(x)?'':`<option value="${i}" ${d.partner===String(i)?'selected':''}>${esc(x.name)} · ${money(Math.round(starFee(s,x)/4))}</option>`).join('')}</select></label></p>
  <p class="muted">Supporting players add quality. Match a specialty or reunite a pair for extra chemistry. Five-star leads earn 8% of gross.</p>`
 }
-const dilemmas=[
- ['The final reel is missing a chase.','Stage a rooftop pursuit','Keep the quiet ending'],
- ['Preview crowds hate the tragic ending.','Reshoot for a happy ending','Trust the original cut'],
- ['The star wants a bigger finale.','Bring back the orchestra','Let the star improvise'],
- ['A storm wrecks the set.','Rebuild on a soundstage','Use the ruins on camera']
-];
+// One question from the set of every picture. k picks what the answers do (see cuts): 0 thrill or quiet, 1 please the crowd or stay true,
+// 2 play safe or gamble, 3 fix it properly or make do. g: only these genres. from and to: only these years.
+const REELS=[
+ {id:'chase',k:0,q:'The final reel is missing a chase.',a:'Stage a rooftop pursuit',b:'Keep the quiet ending'},
+ {id:'drags',k:0,q:'The middle of the picture drags.',a:'Shoot a big new set piece',b:'Trim it and trust the story'},
+ {id:'laugh',k:0,q:'The preview crowd laughs in the wrong place.',a:'Add a real joke there',b:'Hold the silence longer'},
+ {id:'villain',k:0,q:'The villain is very quiet.',a:'Give them a grand entrance',b:'Let the stillness do the work'},
+ {id:'slow',k:0,q:'Nothing happens in the first ten minutes.',a:'Open with a daring rescue',b:'Keep the slow start'},
+ {id:'monster',k:0,g:['horror'],q:'You hardly ever see the monster.',a:'Build a bigger monster',b:'Keep it in the shadows'},
+ {id:'pie',k:0,g:['comedy'],q:'The pie fight has only one pie.',a:'Order four hundred pies',b:'Make the one pie count'},
+ {id:'duel',k:0,g:['western'],q:'The duel is over in a second.',a:'Stage a longer shootout',b:'Leave it at one shot'},
+ {id:'battle',k:0,g:['war','epic'],q:'The great battle happens off screen.',a:'Film the battle',b:'Stay with the people who wait'},
+ {id:'trailer',k:0,from:1976,q:'The trailer gives away the best scene.',a:'Shoot an even bigger one',b:'Change the trailer instead'},
+ {id:'tragic',k:1,q:'Preview crowds hate the tragic ending.',a:'Reshoot for a happy ending',b:'Trust the original cut'},
+ {id:'soap',k:1,q:'A soap maker wants to be in the picture.',a:'Reshoot with plenty of soap',b:'Keep the soap out of it'},
+ {id:'long',k:1,q:'The theaters want twenty minutes gone.',a:'Recut it short and fast',b:'Keep every minute'},
+ {id:'puzzle',k:1,q:'Nobody understands the last scene.',a:'Film a scene that explains it',b:'Let them argue about it'},
+ {id:'sidekick',k:1,q:'The crowd likes the sidekick more than the hero.',a:'Shoot more of the sidekick',b:'Stay with the hero'},
+ {id:'kiss',k:1,g:['romance','musical'],q:'The lovers never kiss.',a:'Film the kiss',b:'Leave them longing'},
+ {id:'getaway',k:1,g:['gangster'],q:'The gangster gets away with it.',a:'Film the arrest',b:'Let them walk'},
+ {id:'duck',k:1,g:['animation'],q:'The talking duck frightens small children.',a:'Draw a friendlier duck',b:'Keep the duck fierce'},
+ {id:'sequel',k:1,from:1976,q:'The ending leaves no room for a sequel.',a:'Bring the villain back to life',b:'End it for good'},
+ {id:'finale',k:2,q:'The star wants a bigger finale.',a:'Bring back the orchestra',b:'Let the star improvise'},
+ {id:'pages',k:2,q:'Somebody has lost the last ten pages.',a:'Have them rewritten overnight',b:'Make it up on the day'},
+ {id:'dog',k:2,q:'The dog won’t do as it’s told.',a:'Hire a better behaved dog',b:'Follow the dog'},
+ {id:'giggles',k:2,q:'Two of the cast can’t stop laughing.',a:'Clear the set and start again',b:'Keep the cameras running'},
+ {id:'stranger',k:2,q:'A stranger wanders into the best shot.',a:'Do it all again',b:'Give the stranger a part'},
+ {id:'whisper',k:2,from:1931,q:'The lead has lost their voice.',a:'Wait for it to come back',b:'Film it all in whispers'},
+ {id:'number',k:2,g:['musical'],q:'The big number has no ending.',a:'Hire forty more dancers',b:'Let the dancers decide'},
+ {id:'model',k:2,g:['disaster','scifi'],q:'The model city burns down too soon.',a:'Build a second city',b:'Write the fire into the story'},
+ {id:'temple',k:2,g:['adventure'],q:'The crew has set up at the wrong temple.',a:'Move everyone to the right one',b:'Film at the wrong temple'},
+ {id:'machine',k:2,from:2024,q:'A computer has written its own ending.',a:'Pay writers to fix it',b:'Film what it wrote'},
+ {id:'storm',k:3,q:'A storm wrecks the set.',a:'Rebuild on a soundstage',b:'Use the ruins on camera'},
+ {id:'costumes',k:3,q:'The costumes were sent to the wrong city.',a:'Have new ones made',b:'Raid the old wardrobe'},
+ {id:'goats',k:3,q:'Goats have eaten the scenery.',a:'Paint it all again',b:'Give the goats a scene'},
+ {id:'arm',k:3,q:'The lead has broken an arm.',a:'Wait for it to heal',b:'Write the sling into the story'},
+ {id:'power',k:3,q:'The power is out and the lights are dead.',a:'Bring in generators',b:'Shoot by candlelight'},
+ {id:'horses',k:3,g:['western','epic'],q:'The horses have run off.',a:'Hire a new herd',b:'Film it on mules'},
+ {id:'teapot',k:3,g:['scifi'],q:'The spaceship looks like a teapot.',a:'Build a better spaceship',b:'Film the teapot with pride'},
+ {id:'underwater',k:3,from:1931,q:'Every word sounds as if it’s underwater.',a:'Record it all again',b:'Turn up the music'},
+ {id:'effects',k:3,from:1990,q:'The computer effects look like a cartoon.',a:'Build the real thing',b:'Show them off anyway'}];
+const reelOf=d=>REELS.find(x=>x.id===d.reel)||REELS.find(x=>x.k===d.problem);
+// The one you haven't seen for longest. Among new ones, those made for this genre go first.
+function pickReel(s,d){
+ const seen=s.reels||[],l=REELS.filter(x=>x.k===d.problem&&(!x.g||x.g.includes(d.genre))&&s.year>=(x.from||0)),n=x=>seen.lastIndexOf(x.id),mix=x=>posterSeed(x.id+d.title+s.year);
+ const x=l.sort((a,b)=>n(a)-n(b)||(b.g?1:0)-(a.g?1:0)||mix(a)-mix(b))[0];s.reels=[...seen,x.id].slice(-60);return x.id;
+}
 const cuts=[
  [0,1.26,.7,.92],
  [-.35,1.38,1,.85],
@@ -996,7 +1040,7 @@ const cuts=[
 function decision(s){
  const [q1,m1,q0,m0]=cuts[s.draft.problem];
  if(s.draft.finalCut)return header(s)+`<div class="wrap card"><h2>Final cut granted</h2><p>The creative team chose the original ending.</p><button data-cut="0">Screen the film</button></div>`;
- const [question,a,b]=dilemmas[s.draft.problem],cost=Math.round(draftCost(s,s.draft).budget*.16);
+ const {q:question,a,b}=reelOf(s.draft),cost=Math.round(draftCost(s,s.draft).budget*.16);
  return header(s)+`<div class="wrap"><div class="marquee"><p>On set • ${esc(s.draft.title)}</p><h1>${question}</h1></div><div class="choices">
  <button class="opt" data-cut="1" ${cost>s.money?'disabled':''}>${a}<small>${money(cost)} · ${q1} quality change · sales ×${m1}</small></button>
  <button class="opt" data-cut="0">${b}<small>Free · ${s.draft.problem===2?"−1 to +2 quality":q0+" quality change"} · sales ×${m0}</small></button></div></div>`
@@ -1075,7 +1119,7 @@ function explain(s,d,z){
  if(e>=2&&!s.up.color)add('','Black and white looked dated',{v:-(e>=3?2:1.2),tip:'Build the Color lab before your next picture.'});
  const who=names(s)[z.director];
  if(z.director)add(`${who} directing`,`${who} directing`,{v:z.dirQ,x:z.director===2?1.2:1,tip:'An experimental director is a gamble. Choose someone steadier when you can’t afford a flop.'});
- const [,yes,no]=dilemmas[d.problem];
+ const {a:yes,b:no}=reelOf(d);
  add(`Final cut: “${d.cut?yes:no}”`,`Final cut: “${d.cut?yes:no}”`,{v:z.cutQ,x:cuts[d.problem][d.cut?1:3]});
  if(s.late){const t=themeOf(s).name.replace('The ','the ');add(`${g.name} is what people want in ${t}`,`${g.name} is out of step with ${t}`,{x:themeSales(s,g.id),tip:`In ${t}, try ${themeOf(s).hot.map(x=>G(x).name).join(' or ')}.`})}
  if(headOf(s))add(`${kinName(s,headOf(s))} running the studio`,s.dyn.shock?'A sudden change at the top':`${kinName(s,headOf(s))} running the studio`,{v:z.headQ,tip:s.dyn.shock?'Name an heir early, so the next handover goes smoothly.':'Give relatives posts on the lot, so the next head of the studio is ready.'});
@@ -1728,14 +1772,23 @@ function eraCard(s,e){
  return ev;
 }
 
-function afterPremiere(){
- const s=S;
+// A season asks for your attention twice at most: ambitions, events, chapters, offers, family questions and meetings all count.
+// An offer for one of your stars is the first to wait for a quieter year.
+function afterPremiere(crowned){
+ const s=S;s.notes=[];nextSeason(s,crowned);if(s.phase==='end'||s.phase==='crown')return;
+ const kin=s.dyn?.cards.length?1:0,n=(crowned?1:0)+(s.phase==='lot'?0:1);
+ if(s.bid&&n+kin>=CALM.stops){s.bid=null;s.lastBid=0}
+ s.stops=n+kin+(s.bid?1:0);
+}
+function nextSeason(s,crowned){
  {const had=empire(s).wins.length;empireTurn(s);if(s.takenBy!=null){s.phase='end';return}if(s.emp.wins.length>had){s.emp.next=1;s.phase='crown';return}}
  if(finished(s)){s.phase='end';return} chapterTurn(s);s.year+=3;
  
  newTurn(s);newSeason(s);familyYear(s);rivalYear(s);
  // A chapter's end or beginning comes before anything else that season.
  if(s.forever&&!s.late)startLate(s);if(s.late?.show){s.phase='chapter';return}
+ // After an ambition is won, the new era or the crisis can wait a picture if the family has something to ask.
+ if(crowned&&s.dyn?.cards.length){s.phase='lot';return}
  const e=era(s);
  if(e>s.eraSeen){s.eraSeen=e;s.event={era:e,result:null};s.phase='event';
   if(e===1){const hit=s.stars.filter(x=>(x.family||x.found)&&Math.random()<.5);hit.forEach(x=>x.power=Math.max(1,x.power-2));if(hit.length)s.news=hit.map(x=>x.name).join(' and ')+(hit.length>1?' flunk':' flunks')+' the voice test. Their star power drops.'}
@@ -2124,6 +2177,7 @@ function viewLot(s){
  ${broke?`<p class="bad">You can’t afford even a B-picture (${money(cheapest)}). ${s.loans?`The bank won’t lend again${bankAgain(s)?` until ${bankAgain(s)}`:''}.`:s.level==='Mogul'?'The bank will lend to you once, and never again.':'The bank will lend you a lifeline.'}</p>`:''}
  ${(l=>l.length?`<div class="card" id="oldgear" style="margin:12px 0 0;border-color:var(--gold)">${l.map(x=>`<p style="margin:4px 0">${x}</p>`).join('')}</div>`:'')(oldGear(s))}
  ${(l=>l.length?`<div class="card bad" id="alarms" style="margin:12px 0 0">${l.map(x=>`<p style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:'')(alarms(s))}
+ ${s.notes?.length?`<div class="card" id="notes" role="status" style="margin:12px 0 0">${s.notes.map(x=>`<p style="margin:4px 0"><b class="gold">${esc(x.title)}.</b> ${esc(x.text)}</p>`).join('')}</div>`:''}
  ${openingsHTML(s)}
  <div class="grid2" style="margin-top:16px"><div class="paper"><div class="mast">The Daily Reel</div><div class="date">${period(s)[0]} · ${s.year}</div>
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
@@ -2426,6 +2480,8 @@ function addChild(s,p,first){const m=newKin(s,{first,born:s.year-Math.floor(kinR
 const inLine=(s,m)=>m.id===s.dyn.head||m.parent===s.dyn.head;
 // A rival that is still standing, or -1 once you own them all.
 const rivalFor=s=>{const n=kinRnd(s.dyn),l=openRivals(s);return l.length?l[Math.floor(n*l.length)]:-1};
+// Small news and the outcome of family choices, shown on the lot until the next picture is out.
+const note=(s,title,text)=>{(s.notes??=[]).push({title,text})};
 // Three years pass for the family. quiet settles every question by itself.
 function familyYear(s,quiet){
  const d=s.dyn,card=c=>d.cards.push(c),H=()=>headOf(s);
@@ -2537,7 +2593,7 @@ function startRivals(s){
 // Someone new runs a rival. A relative who left you, and was not welcomed back, may be the one.
 function rivalHeir(s,i,quiet){
  const d=s.dyn,h=d.riv[i],r=d.rnd,old=rivalKin(s,i);if(old&&!old.died){old.died=s.year;kinLog(s,`${kinName(s,old)}, head of ${rivalStudio(s,i)}, dies at ${kinAge(s,old)}.`)}
- const was=bossName(s,i),mine=quiet||h.kin?null:d.kin.find(m=>m.went===i&&!m.died&&kinAge(s,m)>=26&&kinAge(s,m)<=62);h.kin=null;
+ const was=bossName(s,i),close=!!h.feud||allied(s,i),mine=quiet||h.kin?null:d.kin.find(m=>m.went===i&&!m.died&&kinAge(s,m)>=26&&kinAge(s,m)<=62);h.kin=null;
  if(mine&&kinRnd(r)<(mine.sworn?.8:.5)){
   h.kin=mine.id;h.boss={first:mine.first,born:mine.born,style:styleOf(mine),look:mine.look,since:s.year};
   if(mine.sworn&&!h.feud){h.feud=s.year;h.bond=-70}
@@ -2550,7 +2606,10 @@ function rivalHeir(s,i,quiet){
  h.fresh=1;h.soft=!!h.feud&&!h.kin&&kinRnd(r)<.5;
  // Old goodwill and grudges fade a little, and the new head brings a first impression of their own. A relative's depends on how you parted.
  if(!h.feud)h.bond=clamp(Math.round(h.bond*.7+(h.kin?-15:-30+kinRnd(r)*45)),-45,90);
- if(!quiet){headline(s,`${bossName(s,i)} takes over ${rivalStudio(s,i)}`);d.wait=d.wait.filter(c=>c.ri!==i);d.wait.push({t:'rnew',ri:i,y:s.year,was,boss:h.boss.first})}
+ if(!quiet){headline(s,`${bossName(s,i)} takes over ${rivalStudio(s,i)}`);d.wait=d.wait.filter(c=>c.ri!==i);
+  // A feud, an alliance or a relative is worth a question. Anyone else is news, and waits on your family page.
+  if(close||h.kin)d.wait.push({t:'rnew',ri:i,y:s.year,was,boss:h.boss.first,close:1});
+  else note(s,`${rivalStudio(s,i)} has a new head`,`${was} is gone, and ${bossName(s,i)}, ${bossAge(s,i)}, now runs it. ${STYLES[h.boss.style].name}: ${STYLES[h.boss.style].desc.charAt(0).toLowerCase()+STYLES[h.boss.style].desc.slice(1)} You can send a gift from your family page.`)}
 }
 function rivalYear(s,quiet){
  const d=s.dyn,r=d.rnd;
@@ -2565,7 +2624,7 @@ function rivalYear(s,quiet){
   else if(!m.back&&a<=66&&s.year-m.left>=BOND.back&&kinRnd(r)<BOND.backOdds){m.back=1;d.wait.push({t:'back',m:m.id,ri:m.went,y:s.year})}}
  // Your own family's questions come first, and there is never more than one a season.
  if(d.cards.length)return;
- d.wait=d.wait.filter(c=>{const m=c.m&&kinOf(s,c.m);return s.year-c.y<=9&&(c.t==='back'?m&&!m.died&&m.went!=null&&!d.riv.some(h=>h.kin===m.id):!s.rivals[c.ri].yours&&(c.t!=='rnew'||d.riv[c.ri].boss.first===c.boss)&&(c.t!=='feud'||d.riv[c.ri].feud))});
+ d.wait=d.wait.filter(c=>{const m=c.m&&kinOf(s,c.m);return s.year-c.y<=9&&(c.t==='back'?m&&!m.died&&m.went!=null&&!d.riv.some(h=>h.kin===m.id):!s.rivals[c.ri].yours&&(c.t!=='rnew'||c.close&&d.riv[c.ri].boss.first===c.boss)&&(c.t!=='feud'||d.riv[c.ri].feud))});
  if(d.wait.length)d.cards.push(d.wait.shift());
 }
 // A studio you take over sends your relatives home.
@@ -2755,15 +2814,25 @@ function chapterHTML(s){
  <details class="guide" data-fold="chaptable" style="margin:14px 0 0" ${openFolds.has('chaptable')?'open':''}><summary>${t[0].you&&t[0].pts?'You lead this chapter':t[0].pts?`${esc(t[0].n)} leads this chapter`:'Nobody has scored yet'}</summary>${chapterRows(t)}<p class="muted" style="margin:6px 0 0">${CHAPTER.crown} points per box office crown, ${CHAPTER.trophy} per trophy and ${CHAPTER.goal} per goal. ${esc(foe.name)} is the one to beat${L.heat>1?', and every chapter you win makes them try harder':''}.</p></details>${traditionList(s)}</section>`;
 }
 function viewChapter(s){
- const L=s.late,x=L.last,nw=L.new;
- if(L.show==='end'&&x)return header(s)+`<div class="wrap" style="max-width:900px"><div class="marquee"><div class="muted">Chapter ${L.n} · ${L.from} to ${L.to}</div><h1>${x.won?'The chapter is yours':'A chapter slips away'}</h1><div class="muted">${x.won?`${esc(s.studio)} takes the crown for ${themeOf(s).name.replace('The ','the ')}.`:`${esc(x.winner)} takes the crown. They’ll ease off a little next time.`}</div></div>
- <div class="card" style="margin-top:14px">${chapterGoals(s,true)}</div><div class="card" style="margin-top:14px"><h3 class="sec" style="margin-top:0">How the chapter was won</h3>${chapterRows(x.table)}<p class="muted" style="margin-bottom:0">Chapters won so far: <b>${L.won} of ${L.n}</b>. A chapter crown adds ${CHAPTER.legacy} legacy points.</p></div>
- ${x.offers.length?`<div class="card" style="margin-top:14px"><h3 class="sec" style="margin-top:0">Start a tradition</h3><p class="muted" style="margin-top:0">Pick one. Your family keeps it for good.</p>${x.offers.map(id=>TRADITIONS.find(t=>t.id===id)).map((t,i)=>`<div style="margin:10px 0"><button class="${i?'':'go'}" data-trad="${t.id}" style="width:100%;text-align:left">${t.name}</button><div class="muted" style="margin-top:4px">${t.desc}</div></div>`).join('')}</div>`:`<p style="text-align:center;margin:20px 0"><button class="go" id="chapnext">Start the next chapter</button></p>`}
+ const L=s.late,x=L.last;
+ if(L.show==='end'&&x){
+  // The next chapter, worked out on a copy: nothing changes unless you go on. The draws are seeded, so it comes out the same.
+  const n=structuredClone(s);openChapter(n);
+  return header(s)+`<div class="wrap" style="max-width:900px"><div class="marquee"><div class="muted">Chapter ${L.n} · ${L.from} to ${L.to}</div><h1>${x.won?'The chapter is yours':'A chapter slips away'}</h1><div class="muted">${x.won?`${esc(s.studio)} takes the crown for ${themeOf(s).name.replace('The ','the ')}.`:`${esc(x.winner)} takes the crown. They’ll ease off a little next time.`}</div></div>
+ <div class="card" style="margin-top:14px">${chapterRows(x.table)}<p class="muted" style="margin:6px 0 14px">Chapters won so far: <b>${L.won} of ${L.n}</b>. A chapter crown adds ${CHAPTER.legacy} legacy points.</p>${chapterGoals(s,true)}</div>
+ <div class="card" id="nextup" style="margin-top:14px;border-color:var(--gold)"><div class="muted">Next: chapter ${n.late.n} · ${n.late.from} to ${n.late.to}</div><h2 style="font-size:clamp(26px,5vw,38px);color:var(--gold);margin:4px 0 8px">${themeOf(n).name}</h2><p style="margin-top:0">${themeOf(n).text}</p><p>${themeNote(n)}</p>${chapterFoe(n)}<h3 class="sec">Goals for this chapter</h3>${chapterGoals(n)}</div>
+ ${x.offers.length?`<div class="card" style="margin-top:14px"><h3 class="sec" style="margin-top:0">Start a tradition</h3><p class="muted" style="margin-top:0">Pick one to begin the next chapter. Your family keeps it for good.</p>${x.offers.map(id=>TRADITIONS.find(t=>t.id===id)).map((t,i)=>`<div style="margin:10px 0"><button class="${i?'':'go'}" data-trad="${t.id}" style="width:100%;text-align:left">${t.name}</button><div class="muted" style="margin-top:4px">${t.desc}</div></div>`).join('')}</div>`:`<p style="text-align:center;margin:20px 0"><button class="go" id="chapnext">Begin the next chapter</button></p>`}
  <p style="text-align:center;margin:20px 0"><button id="storycard">See your story so far</button> <button id="chapend">End the story here</button></p></div>`;
+ }
  return header(s)+`<div class="wrap" style="max-width:900px"><div class="marquee"><div class="muted">Chapter ${L.n} · ${L.from} to ${L.to}</div><h1>${themeOf(s).name}</h1><div class="muted">${themeOf(s).text}</div></div>
  <div class="card" style="margin-top:14px">${L.n===1?`<p style="margin-top:0">The old race is over, but the town isn’t done with you. From here the story runs in chapters of ${CHAPTER.pictures} pictures, each with its own goals, its own trouble and its own crown. You can end it after any chapter.</p>`:''}<p style="margin:0">${themeNote(s)}</p></div>
- ${nw?`<div class="card" style="margin-top:14px"><div class="evt">${bossFace(s,nw.i,110)}<div><h3 style="font-size:24px">${esc(s.rivals[nw.i].name)}</h3><p>${nw.own?`${esc(nw.was)} is now part of ${esc(s.studio)}, name and all, and a newcomer has opened in its place.`:`A newcomer has bought ${esc(nw.was)} and changed the sign over the gate.`} ${esc(bossName(s,nw.i))}, ${bossAge(s,nw.i)}, runs it, and means to beat you.</p></div></div></div>`:`<div class="card" style="margin-top:14px"><p style="margin:0">${esc(s.rivals[lateRival(s)].name)} is the studio to beat this time.</p></div>`}
+ <div class="card" style="margin-top:14px">${chapterFoe(s)}</div>
  <div class="card" style="margin-top:14px"><h3 class="sec" style="margin-top:0">Goals for this chapter</h3>${chapterGoals(s)}</div><p style="text-align:center;margin:20px 0"><button class="go" id="chapgo">Begin the chapter</button></p></div>`;
+}
+// Who to beat this time: a newcomer if there is one.
+function chapterFoe(s){
+ const nw=s.late.new;
+ return nw?`<div class="evt">${bossFace(s,nw.i,110)}<div><h3 style="font-size:24px">${esc(s.rivals[nw.i].name)}</h3><p>${nw.own?`${esc(nw.was)} joins ${esc(s.studio)}, name and all, and a newcomer opens in its place.`:`A newcomer buys ${esc(nw.was)} and changes the sign over the gate.`} ${esc(bossName(s,nw.i))}, ${bossAge(s,nw.i)}, runs it, and means to beat you.</p></div></div>`:`<p style="margin:0">${esc(s.rivals[lateRival(s)].name)} is the studio to beat this time.</p>`;
 }
 const LATE_TITLES=[[7,'The Everlasting Picture Show'],[4,'Legend of the Silver Screen'],[2,'Head of a Dynasty'],[1,'Keeper of the Flame']];
 /* ---------- sound ---------- */
@@ -3273,14 +3342,14 @@ app.addEventListener('click',e=>{
   const text=historyText(s),done=ok=>{b.textContent=ok?'Copied':'Couldn’t copy. Select the text instead.'};
   const old=()=>{const a=document.createElement('textarea');a.value=text;a.style.position='fixed';a.style.opacity=0;document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}a.remove();done(ok)};
   if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>done(true),old);else old();return}
- if(b.id==='crownon'){if(s.emp.next){delete s.emp.next;afterPremiere()}else s.phase='lot';render();return}
+ if(b.id==='crownon'){if(s.emp.next){delete s.emp.next;afterPremiere(true)}else s.phase='lot';render();return}
  if(b.id==='buyback'){const e=empire(s),c=backCost(s);if(!e.raid||s.money<c)return;s.money-=c;e.raid.pct-=BOARD.block;if(e.raid.pct<=0)e.raid=null;render();return}
  if(b.dataset.shares!=null){const i=+b.dataset.shares,e=empire(s),c=blockCost(s,i);if(s.money<c||e.bought.includes(i))return;s.money-=c;e.own[i]+=BOARD.block;e.bought.push(i);bondBy(s,i,BOND.shares);headline(s,`${s.studio} now holds ${e.own[i]}% of ${s.rivals[i].name}.`);render();return}
  if(b.dataset.bribe!=null){const i=+b.dataset.bribe,c=bribeCost(s,i);if(s.money<c||s.fame<BOARD.bribeFame)return;s.money-=c;s.fame-=BOARD.bribeFame;empire(s).paid[i].push(b.dataset.seat);bondBy(s,i,BOND.bribe);render();return}
  if(b.dataset.take!=null){const i=+b.dataset.take;if(votes(s,i)>=BOARD.win)takeOver(s,i);render();return}
  if(b.id==='house'){openFolds.clear();s.phase='house';render();return}
- if(b.dataset.kinopt!=null&&s.phase==='kin'){const c=s.dyn.cards[0],o=kinCard(s).opts[+b.dataset.kinopt];if(o.cost&&o.cost()>s.money)return;const x=o.go();if(x)c.result=x;else{s.dyn.cards.shift();s.phase='lot'}render();return}
- if(s.phase==='chapter'&&(b.id==='chapgo'||b.id==='chapnext'||b.dataset.trad)){const L=s.late;if(b.id==='chapgo')L.show=null;else{if(b.dataset.trad){if(!L.last.offers.includes(b.dataset.trad)||L.trad.includes(b.dataset.trad))return;L.trad.push(b.dataset.trad)}openChapter(s)}s.phase=L.show?'chapter':'lot';render();return}
+ if(b.dataset.kinopt!=null&&s.phase==='kin'){const c=s.dyn.cards[0],o=kinCard(s).opts[+b.dataset.kinopt];if(o.cost&&o.cost()>s.money)return;const was=kinCard(s).title,x=o.go();if(x)note(s,was,x);s.dyn.cards.shift();s.phase='lot';render();return}
+ if(s.phase==='chapter'&&(b.id==='chapgo'||b.id==='chapnext'||b.dataset.trad)){const L=s.late;if(b.id==='chapgo')L.show=null;else{if(b.dataset.trad){if(!L.last.offers.includes(b.dataset.trad)||L.trad.includes(b.dataset.trad))return;L.trad.push(b.dataset.trad)}openChapter(s);L.show=null}s.phase=L.show?'chapter':'lot';render();return}
  if(b.id==='chapend'){confirmBox('End the story here? You’ll see how it all turned out, and you can still pick it up again from there.',()=>{s.phase='end';render()},'End the story','Not yet');return}
  if(b.id==='kindone'){s.dyn.cards.shift();s.phase='lot';render();return}
  if(b.dataset.riv!=null&&b.dataset.act){rivalMove(s,+b.dataset.riv,b.dataset.act);render();return}
@@ -3317,7 +3386,7 @@ app.addEventListener('click',e=>{
   if(b.dataset.w){d.win=b.dataset.w;d.winPicked=1;render();return}
   if(b.id==='roll'){d.title=(d.title||'').trim()||mkTitle(d.genre);const c=draftCost(s,d);if(c.total>s.money)return;
    if(s.mods.truce){const r=s.rivals[1];if(r.plan.win===d.win)r.plan.win=WINDOWS.find(w=>w.id!==d.win).id}
-   d.talk=castingNews(s,d);if(d.talk)s.phase='talks';else shoot(s,d);render();return}
+   d.talk=castingNews(s,d);if(d.talk){s.talked=s.films.length;s.phase='talks'}else shoot(s,d);render();return}
  }
  if(b.id==='skip'){playPremiere(true);return}
  if(b.id==='skipshoot'){playShoot(true);return}
