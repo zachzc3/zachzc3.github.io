@@ -13903,6 +13903,7 @@ function openStory(L){
   // the people in it
   const ppl=[],put=(r,d)=>{if(r&&!ppl.some(x=>x[0]===r))ppl.push([r,d]);},p=partner(L);
   if(s&&s.friend)put(L.rel.find(r=>r.id===s.friend),"There since chapter one");
+  Object.values(L.jt||{}).forEach(d=>{if(d.w)put(L.rel.find(r=>r.id===d.w),"From work, since you were "+d.wa);});
   if(p)put(p,"");kids(L).forEach(k=>put(k,""));
   been.forEach(d=>{if(d.r)put(L.rel.find(r=>r.id===d.r),"Came back when you were "+d.z);});
   const here=ppl.filter(([r])=>r.alive&&!r.gone),lost_=ppl.filter(([r])=>!r.alive||r.gone);
@@ -19159,7 +19160,7 @@ function cbEv(L,id){
 // One for each field of work, in four chapters. It carries on when you're promoted, and the last chapter can come after you've left.
 // A chapter is (c, your job)=>[what's happening, [label, effects, outcome], [label, effects, outcome]], where c is every answer so far. Effects can be a function that gives [effects, outcome].
 // perf is how you're doing at work, pay is a raise, and $ is a share of a year's costs. {p} is your new pay, and {$} is the money.
-// L.jt[field] = {st: chapters done, yr: years in the field, c: answers, l: labels, a: ages, o: outcomes}. Founders, creators, performers, politicians, doctors and lawyers have their own.
+// L.jt[field] = {w: your friend from work, wa: your age when they joined in, pn and ps: somebody who you haven't asked yet, st: chapters done, yr: years in the field, c: answers, l: labels, a: ages, o: outcomes}. Founders, creators, performers, politicians, doctors and lawyers have their own.
 const JT={
 food:{n:"Table nine",ch:[
   ()=>["There's an old man who comes in every Tuesday, sits at table nine, and orders the soup. It hasn't been on the menu for years. Nobody's ever liked to tell him. Tonight it's your turn.",
@@ -19350,6 +19351,98 @@ journalist:{n:"The pumpkin",ch:[
     ["Unwrap it",{hap:13},"It's a pumpkin, with your name on. He'd scratched it in when it was small, so that it'd grow. He's spelled it wrong."],
     ["Read the front page first",{hap:10,sma:1},c[2]===0?"It's yours, with the wig on it. He's drawn a line under his favourite bit. It's your name.":"It's the one with the balloons. 'I know that you wanted to,' he's written, along the top. You had to sit down on the step, next to it."]]]}
 };
+// Work friends in the job stories. Each chapter has one more answer, which brings somebody from work into it. They're a friend after that, and they stay one when you're promoted or you leave.
+// [label, effects, outcome, which of the first two answers it counts as later on]. {N} is their name, {e} {E} {t} {h} are he, He, him and his. The last chapter's is only there if you've got a friend to share it with.
+const JW={
+food:[
+  ["Ask {N} to cook it",{hap:8,perf:1},"{N} knew how. {E}'d been making it for {h} own supper for years. The old man had two bowls, and he left you a button each.",0],
+  c=>c[0]===0?["Put {N} on a second pan",{hap:8,perf:4},"You did twenty, and {N} did twenty. {E} says that {h} twenty were better. You've had that argument every Tuesday since."]
+    :["Send {N} out with a bowl",{hap:8,rep:2},"{N} was gone for an hour. Then they both came in by the front door, and sat down at table nine, and asked for the menu."],
+  ["Sit the writer in the kitchen, with {N}",{rep:6,hap:8,perf:2},"{N} gave them an onion to do. It said in the paper that it was the best night out they'd had for years. They've been back to do some more."],
+  ["Make it with {N}",{hap:14},"{N} tried it, and put {h} spoon down, and looked at you. Then you both finished it. It took two hours, and you talked about table nine for all of it."]],
+retail:[
+  ["Ask {N} to have a look",{hap:8,sma:1},"{N} had it in bits before you'd finished asking. There was a bean in it. It sang all the way to the door.",0],
+  c=>c[0]===0?["Give {N} the half a piano",{hap:9,rep:4},"{E} can only play half of anything. People come in on Saturdays, to hear how far {e} gets."]
+    :["Ask {N} who let it in",{hap:9},"{N} went red. {E}'d been mending it, in {h} dinner hours. It sings now. You've both said that you don't know a thing about it."],
+  ["Let {N} explain",{hap:9,rep:3},"{N} told him that it was a display. 'What of?' he said. 'A chair,' said {N}. He's ordered forty."],
+  ["Ring {N}",{hap:14},"There was something singing, out at the back, so you held the phone up. Neither of you said anything. Then {N} asked you how much the kettles were."]],
+logistics:[
+  ["Go round the doors with {N}",{hap:9,perf:-3},"You did one side of the street, and {N} did the other. It wasn't any of them. {E}'s called you 'Blue' ever since."],
+  ["Hide it in {N}'s locker",{hap:8,perf:-1},"{N} said that {e} hadn't seen it. {E} said it to four different people, and got better at it each time. You took it home on the Friday.",1],
+  ["Ring {N} first",{hap:13,rep:3},"'Don't you dare knock without me,' said {N}. It took {t} three hours to get there. They were a baby's first shoes. The old lady hugged {N} first, and you've let it go."],
+  ["Open it with {N}",{hap:15},"It was slippers, and there were two pairs. One of them's exactly {N}'s size. You've both got them on."]],
+trades:[
+  ["Show {N}",{hap:9},"{N} laughed so much that {e} put {h} elbow through the other wall. There was a note in that one as well. 'Mind your elbows,' it said."],
+  ["Let {N} choose",{hap:7,perf:4},"{N} shut {h} eyes, and went for the left. All of the lights came on. {E}'s been unbearable about it ever since."],
+  ["Share it with {N}",{hap:9,rep:4,perf:2},"{N} did the wires, and you did the notes, and you'd finished by Friday. {N} read them out on the last night. {E} had to stop twice."],
+  ["Put {N} on",{hap:14},"They read it out again. 'That one isn't {me}'s,' said {N}. 'That's mine.' You'd both been leaving them, for years, and neither of you had ever said."]],
+police:[
+  ["Send {N} to the bank",{hap:8,rep:3},"You got the gnome, and {N} got the robbers. {N} was in the paper. You were on the bus, with Trevor on your knee.",0],
+  ["Show {N}",{hap:9,sma:2},"{N} says that it's Switzerland, and you say that it's Wales. There's a bet on. You've both started getting in early, for the post."],
+  ["Get {N} to hold the torch",{hap:11,rep:1},"There were three of you in the flower bed. {N} put Trevor back a bit crooked, and the boy put him straight. Nobody's written any of it down."],
+  ["Share him with {N}",{hap:14},"You have him for the summer, and {N} has him for the winter. He goes on the bus. There's always a postcard."]],
+nursing:[
+  ["Get {N} to do the feet",{hap:10,perf:-2},"He did the arms, {N} did the feet, and you did the tune. Bed seven asked for it again. You all got told off."],
+  ["Take him home, with {N}",{hap:9,rep:4,perf:-2},"It took the two of you to get him up the stairs. There were posters of him on every wall. {N}'s got one at home now, and it's signed."],
+  ["Dance with {N}",{hap:10,rep:5},"You did it down the middle of the ward, and {N} led. You weren't very good at it. They all got up, to show you how it should go."],
+  ["Ask them to ring {N}",{hap:14,hea:3},"{N} came in {h} coat, with a flask. You did the arms, and {e} did the feet. You both got told off, just like you used to."]],
+teaching:[
+  ["Show {N}",{hap:9},"'It wants a handle,' said {N}, so you drew one. It came back the next day. The door was open, and there was somebody waving.",0],
+  ["Be the tree, with {N}",{hap:10,rep:2},"{N} was the trunk, and you were the leaves. The girl stood at the side, and told you both when to sway. It's the most that she's ever said."],
+  ["Read it out with {N}",{rep:7,hap:10},"You took it in turns. {N} had the last page, and couldn't get to the end of it. So the girl stood up, and she did it."],
+  ["Look at it with {N}",{hap:15},"{N} had to read it out, because you couldn't. Then {e} turned the page. It's a picture of the door. There are two people holding it open."]],
+finance:[
+  ["Ring {N}",{hap:8,sma:2},"{N} came back in, with a flask. You found it at midnight. It was in {N}'s handwriting. You've promised not to say."],
+  ["Look it up with {N}",{hap:9,sma:3,rep:2},"It took you both a week of dinner hours. He was right. It had turned into two pennies. He gave you one of them, and {N} the other."],
+  ["Tell {N} first",{rep:8,hap:8,perf:-2},"{N} had noticed it, too. {E}'d been waiting to see if you had. You went up in the lift together, and you both held on to the folder."],
+  ["Look at {N}",{hap:14},"{N} was in the third row. {E} lifted up one foot, very slowly. It was stuck to the bottom of {h} shoe. Two hundred people cheered."]],
+design:[
+  ["Get {N} to stand still",{hap:7,perf:5},"{N} stood by the door for an hour, and you drew. He's a very good little man. He's got {N}'s knees.",0],
+  ["Go and count them with {N}",{hap:10},"You sat outside a café, and {N} had got to forty by dinner time. {E}'s bought one. {E} wears it to meetings, and says that {e} knows the artist."],
+  ["Get {N} to keep them talking",{hap:11,perf:3},"{N} told them all about grey, for two hours. You'd put him on nine signs by the time that they came out. {N}'s never told a soul."],
+  ["Go with {N}",{hap:14,rep:2},"'That's one of ours,' said {N}, quite loudly. A guard came over, and {N} told him all of it, with the voices. They've never let either of you pay since."]],
+air:[
+  ["Fetch {N}",{hap:9,perf:-1},"{N} took the other sleeve. She told each of you half of the story about her cat. You've tried to put it together since, and it doesn't fit."],
+  ["Take {N} with you",{hap:12},"It's only got two and a half seats. {N} was the half. {E} had the cat on {h} knee the whole way."],
+  ["Get {N} to tell the one about the goat",{hap:10,rep:5,perf:3},"{N} told it to all two hundred of them. You'd landed before {e} got to the end. Nobody would get off."],
+  ["Tell her the one about the goat",{hap:13},"You did it how {N} does it, with the hat. She laughed until the bags came. You rang {N}, to say that it still works."]],
+tech:[
+  ["Ask {N}",{hap:8,sma:1},"{N} put {h} ear to it. 'It's in G,' {e} said. You've both had it in your heads ever since.",1],
+  ["Get {N} to take the other end",{hap:10,perf:2},"It took you both all night, with a very long lead. {N} hummed the whole way, so that it wouldn't feel strange."],
+  ["Let {N} do the talking",{pay:1.05,hap:8},"'It's too early to say,' said {N}. He asked when it wouldn't be. 'It's too early to say,' said {N}. He's put you both up. You're on {p} now."],
+  ["Take {N} to see it",{hap:14},"You both stood and looked at it. Then {N} started to hum. It was about a minute before you noticed that there were two of them."]],
+science:[
+  ["Ask {N}",{hap:8},"{N} thought that it was yours. {E}'s been feeding it for a year. You do the mornings now, and {e} does the nights.",0],
+  ["Show {N}",{hap:9,sma:2,rep:2},"It did it again, for {N}. You looked at each other. You've written it down, and {N}'s signed it, and so has the cleaner."],
+  ["Stand up there with {N}",{rep:7,hap:8,pay:1.04},"'We don't know,' you said. 'We really don't,' said {N}. They'd never heard two people agree before. You're on {p} now."],
+  ["Ring {N}",{hap:14},"{N} brought {h} own chair. You both sat and watched it until it got dark. It turned round, just the once, to have a look at you."]],
+barista:[
+  ["Say that it was {N}",{hap:8},"'It never was,' said {N}. Then {e} wrote 'Gordon' on {h} own badge. So there are two of them now, and they get on very well.",0],
+  ["Swap names with {N}",{hap:10,rep:2},"You've been {N} since the Tuesday, and {N}'s been you. {E}'s had your birthday."],
+  ["Give half of them to {N}",{hap:11,rep:2},"{N} got all forty-five wrong. There was one table with nine Susans on it. People say that it's the best wedding they've ever been to."],
+  ["Ring {N}",{hap:14},"'What have they put?' said {N}. You turned the cup round, to have another look. It said '{N}'. You've still got it."]],
+journalist:[
+  ["Get {N} to check the next one",{hap:7,perf:3},"{N} checked it three times. {E}'d found another way to spell it. The pumpkin man's framed that as well."],
+  ["Take {N} to the shed",{hap:9,sma:3},"There were three of you in there, and one flask. It was the mayor, in a wig. {N} got the photograph. You can see {h} thumb."],
+  ["Print it, with {N}'s name on too",{rep:9,hap:10,perf:2},"You both pressed the button. They'd sold every copy by nine, and the mayor had gone by ten. {N}'s mother bought sixty.",0],
+  ["Take it round to {N}'s",{hap:14},"It's a pumpkin. It's got your name on one side, and {N}'s on the other. He's spelled them both wrong. You had soup for a week."]]
+};
+// Who it is. Somebody you've shared a chapter with, or the person you get on with best at work, or somebody new. They aren't in your life until you've asked them.
+function jtPal(L,f,n){
+  const d=L.jt[f],here=r=>r&&r.alive&&!r.gone,old=d.w&&L.rel.find(r=>r.id===d.w);
+  if(old&&here(old)&&(n>2||old.age<=72))return {r:old,n:first(old.name),s:old.sex};
+  if(n>2||old&&here(old))return null;// nobody to share the last one with, or they've retired
+  const m=L.rel.filter(r=>r.role==="Coworker"&&here(r)&&r.age<=68).sort((a,b)=>b.close-a.close)[0];
+  if(m)return {r:m,n:first(m.name),s:m.sex};
+  if(!d.pn||d.pw!==n){d.pw=n;d.ps=ch(0.5)?"m":"f";d.pn=newName(L,d.ps);}
+  return {r:null,n:first(d.pn),s:d.ps};
+}
+function jtJoin(L,f,p){// they're in it now
+  const d=L.jt[f],r=p.r||mkRel(L,"Coworker",{age:clamp(L.age+rr(-8,8),18,64),close:45,name:d.pn,sex:d.ps});
+  if(d.w!==r.id){d.w=r.id;d.wa=L.age;}r.wf=f;r.close=clamp(r.close+15);
+}
+// Friends from work are still friends when you've gone
+const jtLeft=L=>L.rel.forEach(r=>{if(r.wf&&/^(Old c|C)oworker$/.test(r.role)&&jtOf(L)!==r.wf)r.role=r.close>=40?"Friend":"Old coworker";});
 const JT_ALSO={Nurse:"nursing",Pilot:"air","Commercial pilot":"air",Accountant:"finance",Scientist:"science",Barista:"barista",Journalist:"journalist"};
 const jtOf=L=>{const t=L.job&&!L.job.px&&!L.job.uniform&&L.job.t,f=t&&(JT_ALSO[t]||(TRACK_OF[t]||[])[0]);return f&&JT[f]?f:null;};
 // {when a chapter's due}: years in the field before the first, and then years since the one before
@@ -19357,17 +19450,19 @@ const jtDue=(L,f)=>{const d=(L.jt||{})[f];if(!d||L.world!=="prime")return false;
   return n===0?d.yr>=1&&jtOf(L)===f:n<3?gap>=[0,4,6][n]&&jtOf(L)===f:n===3&&gap>=8&&L.age>=45;};
 function jtYear(L,q){// at most one is offered a year, with a gap between them
   if(!L.alive||L.jail||L.day||L.world!=="prime")return;
-  const f=jtOf(L);if(f)((L.jt??={})[f]??={st:0,yr:0,c:[],l:[],a:[],o:[]}).yr++;
+  jtLeft(L);const f=jtOf(L);if(f)((L.jt??={})[f]??={st:0,yr:0,c:[],l:[],a:[],o:[]}).yr++;
   if(!L.jt||L.age-Math.max(-9,...Object.values(L.jt).flatMap(d=>d.a))<3)return;
   const o=Object.keys(L.jt).filter(k=>jtDue(L,k)).sort((a,b)=>L.jt[b].st-L.jt[a].st);if(o.length){const e=jtEv(L,"jt:"+o[0]+":"+L.jt[o[0]].st);if(e)q.push(e);}
 }
 function jtEv(L,id){
   const [,f,n_]=id.split(":"),n=+n_,d=(L.jt||{})[f];if(!JT[f]||!d||d.st!==n||!jtDue(L,f))return null;
-  const say=(s,m)=>s.replace(/\{city\}/g,L.city).replace(/\{p\}/g,L.job?fmt(L,shownPay(L,L.job.pay)):"").replace(/\{\$\}/g,m?fmt(L,m):""),[tx,...o]=JT[f].ch[n](d.c,L.job?L.job.t:"");
-  return {id,cb:JT[f].n+(n?" · You were "+d.a[n-1]+", and you chose: "+d.l[n-1]:""),t:say(tx),req:l=>!!(l.jt||{})[f]&&l.jt[f].st===n&&jtDue(l,f),c:o.map(([l,g,out],i)=>({l,f:L=>{
-    if(d.st!==n)return "";if(typeof g==="function")[g,out]=g();const m=g.$?Math.abs(cbM(L,g.$)):0;
+  const P=jtPal(L,f,n),th=they({sex:P?P.s:"m"});
+  const say=(s,m)=>s.replace(/\{N\}/g,P?P.n:"").replace(/\{e\}/g,th[0]).replace(/\{E\}/g,cap1(th[0])).replace(/\{t\}/g,th[1]).replace(/\{h\}/g,th[2]).replace(/\{me\}/g,first(L.name)).replace(/\{city\}/g,L.city).replace(/\{p\}/g,L.job?fmt(L,shownPay(L,L.job.pay)):"").replace(/\{\$\}/g,m?fmt(L,m):""),[tx,...o]=JT[f].ch[n](d.c,L.job?L.job.t:"");
+  if(P){const w=JW[f][n];o.push(typeof w==="function"?w(d.c):w);}
+  return {id,cb:JT[f].n+(n?" · You were "+d.a[n-1]+", and you chose: "+d.l[n-1]:""),t:say(tx)+(P&&!(P.r&&P.r.id===d.w)?say(" You could always ask {N}, from work."):""),req:l=>!!(l.jt||{})[f]&&l.jt[f].st===n&&jtDue(l,f),c:o.map(([l,g,out,as],i)=>({l:say(l),f:L=>{
+    if(d.st!==n)return "";if(i===2)jtJoin(L,f,P);if(typeof g==="function")[g,out]=g();const m=g.$?Math.abs(cbM(L,g.$)):0;
     for(const k in g)if(k==="$")L.cash+=g.$<0?-m:m;else if(k==="perf"){if(L.job)L.job.perf=clamp(L.job.perf+g.perf);}else if(k==="pay"){if(L.job)raisePay(L,g.pay);}else add(L,k,g[k]);
-    const text=say(out,m);d.st++;d.c.push(i);d.l.push(l);d.a.push(L.age);d.o.push(text);return text;
+    const text=say(out,m);d.st++;d.c.push(as??i);d.l.push(say(l));d.a.push(L.age);d.o.push(text);return text;
   }}))};
 }
 
@@ -19608,7 +19703,7 @@ function peopleYear(L){
   const alive=L.rel.filter(r=>r.alive&&!r.gone);
   if(L.job&&!L.retired&&L.age>=16){
     const mates=alive.filter(r=>r.role==="Coworker");
-    if(L.cw!==L.job.t){mates.forEach(r=>{r.role="Old coworker";});L.cw=L.job.t;}
+    if(L.cw!==L.job.t){mates.forEach(r=>{if(!r.wf||jtOf(L)!==r.wf)r.role=r.wf&&r.close>=40?"Friend":"Old coworker";});L.cw=L.job.t;}
     else if(mates.length<3&&ch(0.3)){const r=mkRel(L,"Coworker",{age:clamp(L.age+rr(-12,15),17,70),close:rr(30,55)});lg(L,"You've started sitting with "+first(r.name)+" at "+pick(["lunch","the morning break","the end-of-week drinks","the back of the meetings"])+". You can find "+they(r)[1]+" under People.");}
   }
   if(L.age>=19&&L.age<=40&&!L.flags.mentor&&ch(0.06)){L.flags.mentor=1;const r=mkRel(L,"Mentor",{age:L.age+rr(20,35),close:55});lg(L,first(r.name)+", who's done it all before, has said that you can ring "+they(r)[1]+" any time. You can find "+they(r)[1]+" under People.");}
