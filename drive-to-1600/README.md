@@ -30,6 +30,7 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 
 - `index.html` and `style.css`: the page and its look
 - `app.js`: the main game
+- `firststeps.js`: which menus a first campaign shows, and the help topics
 - `expansion.js`: candidate setup, careers, money policies and the war room
 - `issues.js`: signature issues
 - `family.js`: gender, height, partner, children, pets and résumé-based age
