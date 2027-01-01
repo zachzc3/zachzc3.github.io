@@ -16,6 +16,7 @@ const scripts = [
   "research.js",
   "intelligence.js",
   "expansion.js",
+  "firststeps.js",
   "season.js",
   "issues.js",
   "portraits.js",
@@ -197,7 +198,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 44, "Expected 44 versioned assets in index.html");
+  assert.equal(matches.length, 45, "Expected 45 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -2824,6 +2825,59 @@ test("The election night map matches the scoreboard for both parties, and planni
     assert.equal(color(50, 50), "#dce2e2");
     assert.equal(color(0, 0), "#dce2e2", "No votes yet");
   }
+});
+
+test("A first campaign opens its menus over four turns, and nobody else waits", () => {
+  const go = "start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); if (timer) clearInterval(timer)";
+  const c = loadGame();
+  c.eval(go);
+  const seen = () => c.eval('["Weekly plan", "War Room</button>", "Campaign<", "Polls & Data", "Coalition<", "Media<", "Archive<", "Primary budget</button>"].filter((x) => moreTools().replace(/<span class=hqPill.*?<\\/span>/g, "").includes(x)).map((x) => x.replace(/<.*/, "")).join()');
+  assert.equal(c.eval("g.learn"), true);
+  assert.equal(seen(), "", "Launch: the map and four actions");
+  assert.match(c.eval("coach()"), /Skip tutorial.*Show all tools/s);
+  c.eval("g.crisis = 0");
+  assert.match(c.eval("moreTools()"), /Breaking news/, "Urgent news always shows");
+  c.eval("g.crisis = null; g.firstReleases = true; if (!g.spring) startSpring()");
+  assert.equal(seen(), "War Room,Polls & Data", "The budget is already in the to-do strip");
+  c.eval("g.spring.seen = true");
+  assert.equal(seen(), "War Room,Polls & Data,Primary budget");
+  c.eval("warTab = 'Population'; openWar()");
+  const tabs = () => c.eval("warTabs.filter((x) => dialog.innerHTML.includes('onclick=\"' + x[2] + '()\">' + x[0])).map((x) => x[0]).join()");
+  assert.equal(tabs(), "Forecast,Polls,Party lanes,Operations");
+  c.eval("g.t = 1");
+  assert.equal(seen(), "Weekly plan,War Room,Campaign,Polls & Data,Media");
+  c.eval("g.t = 2");
+  const all = "Weekly plan,War Room,Campaign,Polls & Data,Coalition,Media,Archive";
+  assert.equal(seen(), all);
+  assert.match(c.eval("moreTools()"), /stepNote/);
+  c.eval("g.t = 3; moreTools()");
+  assert.equal(c.eval("g.learn"), false, "The introduction ends");
+  // A second campaign, an old save and both ways out show everything at once.
+  c.eval(go);
+  assert.equal(seen(), all);
+  for (const out of ["showAllTools()", "hideCoach()"]) {
+    const d = loadGame();
+    d.eval(go + "; " + out);
+    assert.equal(d.eval("toolLevel()"), 4, out);
+  }
+  const e = loadGame();
+  e.eval(go + "; delete g.learn");
+  assert.equal(e.eval("toolLevel()"), 4, "Saves from before this change");
+  // Restarting during the introduction keeps it.
+  const f = loadGame();
+  f.eval(go + "; " + go);
+  assert.equal(f.eval("toolLevel()"), 1);
+});
+
+test("How to play opens short, with the rest as topics", () => {
+  const c = loadGame();
+  c.eval("start(0, 0, 0, 15, 0, 0, 1, 1, false, { rules: 0, season: true, seed: 77 }); var body = ''; modal = (title, html) => { body = html; }; guide()");
+  const body = c.eval("body"), words = body.split("<h2>")[0].replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length;
+  assert.ok(words <= 180, words + " words before the topics");
+  assert.equal((body.match(/<details>/g) || []).length, 16);
+  assert.match(body, /Survive the October surprise/);
+  c.eval("menuHelp()");
+  assert.match(c.eval("body"), /<details>.*Back to menu/s);
 });
 
 test("The November result screen names the right winner and deciding state, and keeps every next step", () => {

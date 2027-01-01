@@ -15,9 +15,11 @@ const warTabs = [
 let warTab = "Forecast";
 const warTabOf = (title) => warTabs.find((x) => x[1] === title);
 const warTabReady = (tab) => !tab[3] || !!tab[3]();
+// A first campaign starts with the basic tabs. See firststeps.js.
+const warTabShown = (tab) => warTabReady(tab) && (toolLevel() > 3 || warBasics.includes(tab[0]));
 // Opens the tab you used last.
 function openWar() {
-  const tab = warTabs.find((x) => x[0] === warTab && warTabReady(x)) || warTabs.find(warTabReady);
+  const tab = warTabs.find((x) => x[0] === warTab && warTabShown(x)) || warTabs.find(warTabShown);
   globalThis[tab[2]]();
 }
 // The same for a president, over the Oval Office.
@@ -37,7 +39,7 @@ function warFrame(tab, body) {
     room = war ? "War Room" : "White House";
   if (war) warTab = tab[0];
   return `<div class=warHead><h2>${room}</h2><div class=warTabs>${(war ? warTabs : ovalTabs)
-    .filter(warTabReady)
+    .filter((x) => x === tab || (war ? warTabShown(x) : warTabReady(x)))
     .map((x) => `<button ${x === tab ? 'class=on aria-current="page"' : ""} onclick="${x[2]}()">${x[0]}</button>`)
     .join("")}</div><button class=warClose aria-label="Close the ${room}" onclick="dialog.close()">×</button></div><div class=warBody>${body}</div>`;
 }

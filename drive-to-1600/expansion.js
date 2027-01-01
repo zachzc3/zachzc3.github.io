@@ -754,6 +754,7 @@ function moreTools() {
   const deals = commitments().length;
   const needBallot = !general() && g.rules === 4 && !g.filed?.[g.t];
   const hasCrisis = g.crisis != null && !g.done;
+  const level = toolLevel();
   const campaignItems = [
     hqItem("Candidate dossier","Biography, finances & record","profile()"),
     !g.done
@@ -827,21 +828,24 @@ function moreTools() {
     hqItem("Campaign history", "Timeline, past maps & vote export", "historyBook()"),
     hqItem("Encyclopedia", "1788–2024 presidential election archive", "encyclopedia()"),
   ].join("");
+  const note = stepNote();
   return `<div class=desk>
-    <button class=hqPrimary onclick="openWeek()">Weekly plan · ${g.plans.length}</button>
-    <button class="hqPrimary warOpen" onclick="openWar()">War Room</button>
+    ${level === 1 ? note : ""}
+    ${level > 2 ? `<button class=hqPrimary onclick="openWeek()">Weekly plan · ${g.plans.length}</button>` : ""}
+    ${level > 1 ? `<button class="hqPrimary warOpen" onclick="openWar()">War Room</button>` : ""}
+    ${level === 2 && springOpen() && !springAlert() ? `<button onclick="springDesk()">Primary budget</button>` : ""}
     ${moodChip()}
     ${hasCrisis ? `<button class=hqAlert onclick="newsroom()">● Breaking news</button>` : ""}
     ${needBallot ? `<button class=hqAlert onclick="ballotDesk()">File for ballot</button>` : ""}
     ${g.watch && !g.done ? `<button onclick="simulate()">Simulate race</button>` : ""}
     <div class=hqGroups>
-      ${hqMenu("Campaign", !g.done && !invDone && invCount ? `<span class=hqPill title="${invCount} invitations available">${invCount}</span>` : "", campaignItems)}
-      ${hqMenu("Polls & Data", "", pollsItems)}
-      ${hqMenu("Coalition", deals ? `<span class=hqPill>${deals}</span>` : "", coalitionItems)}
-      ${hqMenu("Media", hasCrisis ? `<span class="hqPill alert">!</span>` : "", mediaItems)}
-      ${hqMenu("Archive", "", archiveItems)}
+      ${level < 3 ? "" : hqMenu("Campaign", !g.done && !invDone && invCount ? `<span class=hqPill title="${invCount} invitations available">${invCount}</span>` : "", campaignItems)}
+      ${level < 2 ? "" : hqMenu("Polls & Data", "", pollsItems)}
+      ${level < 4 ? "" : hqMenu("Coalition", deals ? `<span class=hqPill>${deals}</span>` : "", coalitionItems)}
+      ${level < 3 ? "" : hqMenu("Media", hasCrisis ? `<span class="hqPill alert">!</span>` : "", mediaItems)}
+      ${level < 4 ? "" : hqMenu("Archive", "", archiveItems)}
     </div>
-  </div>`;
+  </div>${level > 1 ? note : ""}`;
 }
 function proportional(n, v, limit = 0, salt = 0) {
   const top = Math.max(...v),
@@ -2217,6 +2221,7 @@ function openingBrief(extra = "") {
 }
 function hideCoach() {
   g.coachOff = true;
+  g.learn = false;
   render();
 }
 function coachAct(i) {
@@ -2304,7 +2309,7 @@ function coach() {
       `${place} is covered. You have ${left} and ${money(g.cash)}, and unused moves expire.`,
       raise,
     ];
-  return `<section class=coach><div><small>Campaign manager</small><h2>${title}</h2><p>${text}</p></div><div class=coachActs>${button(...act)}<button class=link onclick="hideCoach()">Skip tutorial</button></div></section>`;
+  return `<section class=coach><div><small>Campaign manager</small><h2>${title}</h2><p>${text}</p></div><div class=coachActs>${button(...act)}<button class=link onclick="hideCoach()">Skip tutorial</button>${toolLevel() < 4 ? allToolsButton() : ""}</div></section>`;
 }
 // Phones only: keeps the four actions and End turn within reach of the map.
 function actionBar(locked) {

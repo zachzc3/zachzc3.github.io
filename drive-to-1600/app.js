@@ -318,7 +318,9 @@ function start(...args) {
   pause();
   clearToast(true);
   saveWarning = "";
+  const learn = firstCampaign();
   initializeCampaign(...args);
+  if (learn) g.learn = true;
   if (!g.opening) dialog.close();
   render();
   if (g.opening) openingBrief();
@@ -1083,8 +1085,12 @@ function guide() {
     );
   modal(
     "How to play",
-    `<p>You’re ${g.name}, running for the ${g.p ? "Republican" : "Democratic"} nomination. Win ${fmt(majority())} delegates across 12 rounds, then 270 electoral votes. Check Results for the calendar.</p>
-<h3>Plan four moves per turn</h3><p>Click a state, then a county. Teal favors you, orange favors your opponent. Darker colors mean a larger lead. The middle shades are within two points of 50%. Target large counties in close states.</p>
+    helpTopics(`<div class=helpIntro><p><b>Your goal.</b> You’re ${g.name}, a ${g.p ? "Republican" : "Democrat"}. Win ${fmt(majority())} delegates to become your party’s nominee, then 270 electoral votes in November to become president.</p>
+<p><b>Your turn.</b> You get about four moves. Click a state on the map, then spend them:</p>
+<ul><li><b>Rallies</b> raise support and can build momentum.</li><li><b>TV ads</b> reach a whole state, but each repeat does less.</li><li><b>Field offices</b> bring out more voters in one county.</li><li><b>Fundraising</b> pays for the rest.</li></ul>
+<p>Put your moves into the states that vote next, then press End turn. Unused moves are lost.</p>
+<p><b>Reading the map.</b> Teal means you’re ahead and orange means your opponent is. Darker means a bigger lead, and gray means no poll yet. On election night the map switches to party colors, blue and red.</p>
+${toolLevel() < 4 ? `<p>More menus appear over your first few turns. ${allToolsButton()}</p>` : ""}</div><h2>More about</h2><h3>How moves and momentum work</h3><p>The middle map shades are within two points of 50%. Target large counties in close states.</p>
 <p>Rallies and ads raise support until the phase ends. Approximate TV markets share a local effect of up to one point. Regional ads reach the whole market, including across state lines. Statewide ads spill into shared markets at half strength. Each repeat in a TV market gains ${Math.round((1 - adRepeat()) * 100)}% less than the last. Markets reset for the general election. Each field office adds votes for you equal to ${g.bg === 0 ? 11 : 8}% of projected base turnout. Half of this bonus survives the convention. Each momentum point adds 0.17 points in primaries and 0.2 points in the general election. End turn settles scheduled contests with up to ±2.5 points of state uncertainty and ±2 county points. Unused actions expire. End a turn without using any and you lose ${quietRules.momentum} momentum and ${Math.round((1 - quietRules.donors) * 100)}% of that turn’s donations, unless you debated.</p>
 <h3>Start with the midterms</h3><p>A new campaign opens on the last midterm night. Use the real 2026 margins or simulate a different night. Every candidate is fictional. If your own seat is up, you run for it too. The winners become your Congress and governors, and the result sets the president’s starting approval.</p>
 <h3>Work the party insiders</h3><p>In 2027 your party votes on its calendar, convention city and debate rules. Spend influence to raise the odds of the rules you want. Experienced officeholders have more of it than newcomers.</p>
@@ -1101,7 +1107,7 @@ function guide() {
 <h3>Hire senior staff</h3><p>Add a press secretary, a political director and up to two voter liaisons. Each has a strength, a drawback and a salary you pay every turn.</p>
 <h3>Survive the October surprise</h3><p>One strikes every fall: a story about you, a story about your opponent, a market crash or a war. You get one response, with the odds shown. The result lasts through Election Day, and some mistakes make officials withdraw their support.</p>
 <h3>Simulation rules</h3><p>Candidates are fictional. ${calendarNote()} ${delegateNote()} By default, Democrats split delegates above 15%. Republicans use a 20% threshold, district winners in some states, and from ${calendarPlan().dates[g.sweepTurn ?? calendarPlan().sweepTurn]} a candidate with 50% of a state takes every delegate. Electoral votes are winner-take-all. The primary map compares you to your strongest rival. County profiles and alternate years are synthetic scenarios using the same modern boundaries and 2024 baseline. Ties at the national threshold do not win.</p>
-<p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`,
+<p>County turnout and general party lean use <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">2024 returns</a> and US Atlas boundaries. Alaska, Connecticut and Kalawao use statewide estimates. Primary preferences are simulated. Progress saves in this browser.</p>`),
   );
 }
 function ledger(sort = 0) {
@@ -4880,11 +4886,10 @@ function resumeRun() {
 function menuHelp() {
   modal(
     "How to play",
-    `<h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
+    helpTopics(`<div class=helpIntro><p><b>Your goal.</b> Win your party’s nomination, then 270 electoral votes in November.</p><p><b>Your turn.</b> You get about four moves. Pick a state on the map and spend them on rallies, TV ads, field offices or fundraising, then press End turn.</p><p><b>New here?</b> Quick Election gives you a ready-made candidate, and your campaign manager suggests each move.</p></div><h2>More about</h2><h3>Choose a path</h3><p>Start a presidential run or win local and statewide office first. Your background, hometown and political archetype shape your opening support.</p>
  <h3>Plan each turn</h3><p>Check the calendar and choose a state on the map. Spend actions on rallies, ads, fundraising or meetings with officials. Select a county for a field office. Use National map to return.</p>
  <h3>Read the polls</h3><p>Polling starts nationwide. Buy internal surveys or wait for state polls as contests approach. Gray states have no selected poll. In the fall, pollsters start with the usual battlegrounds in August and reach every state by October. Early polls are small, so buy your own to be sure. All polling is simulated.</p>
- <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Tied Republican winners split the award evenly, with a draw for any remainder. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. When a Democrat quits, their statewide delegates are divided again among those still running. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>
- ${button("Back to menu", "dialog.close()")}`,
+ <h3>Win the nomination</h3><p>Win a majority of your party’s delegate pool. The simulations cover 50 states and D.C. Democrats split delegates across districts and statewide results at 15%. Republicans use 20% proportional contests, district winners and states where a candidate with 50% takes every delegate. Tied Republican winners split the award evenly, with a draw for any remainder. Custom rules override these defaults. Rivals who quit tend to back a winner, so win states and build alliances early. When a Democrat quits, their statewide delegates are divided again among those still running. Negotiate endorsements carefully. Your promises can follow you into the general election, where the standard goal is 270 electoral votes.</p>`) + ` ${button("Back to menu", "dialog.close()")}`,
   );
 }
 if (g) {
