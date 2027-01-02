@@ -689,7 +689,12 @@ function dirPick(s,d){
 const seasonDraw=(s,w,g)=>s.rivals.reduce((n,r)=>n*(r.plan.win!==w?1:r.plan.genre===g?.88*.82:.88),winMult(s,w,g));
 const bestSeason=(s,g)=>WINDOWS.map(w=>w.id).sort((x,y)=>seasonDraw(s,y,g)-seasonDraw(s,x,g))[0];
 function defaultDraft(s){const gs=GENRES.filter(g=>canMake(s,g));const g=gs.find(x=>x.id===s.trend.hot)||gs[0];const d={title:mkTitle(g.id),genre:g.id,tier:'feature',st:40,fx:30,mk:30,win:bestSeason(s,g.id)};genPlot(s,d);genCast(s,d);if(hasStaff(s,'director'))dirPick(s,d);return d}
-function draftCost(s,d){const t=TIERS.find(x=>x.id===d.tier);const fee=leadFee(s,d)+(d.partner?Math.round(starFee(s,s.stars[d.partner])/4):0);const lc=d.locs?locCost(s,d.locs[d.loc]):0;const bud=Math.round(K(t.base,s)*(d.style&&STYLE_FX[d.style]&&STYLE_FX[d.style].cost||1));const cp=d.camp?K(TECH.find(x=>x.id===d.camp).camp,s):0,fc=d.fest?K(FEST.cost,s):0;return {budget:bud,fee,loc:lc,camp:cp,fest:fc,total:(d.extra||0)+bud+fee+lc+cp+fc+(d.pitches?.[d.plot]?.bid||0)}}
+// A studio that missed the color lab can rent color film for one picture, from the year black and white starts to hurt.
+// A flat fee plus a share of the budget: cheap enough to be a way back, dear enough that the lab wins in the long run.
+const RENT={flat:4,share:.1};
+const canRent=s=>era(s)>=2&&!s.up.color,inColor=(s,d)=>!!(s.up.color||d?.rent&&canRent(s));
+const rentCost=(s,d)=>K(RENT.flat+RENT.share*TIERS.find(t=>t.id===d.tier).base,s);
+function draftCost(s,d){const t=TIERS.find(x=>x.id===d.tier);const fee=leadFee(s,d)+(d.partner?Math.round(starFee(s,s.stars[d.partner])/4):0);const lc=d.locs?locCost(s,d.locs[d.loc]):0;const bud=Math.round(K(t.base,s)*(d.style&&STYLE_FX[d.style]&&STYLE_FX[d.style].cost||1));const cp=d.camp?K(TECH.find(x=>x.id===d.camp).camp,s):0,fc=d.fest?K(FEST.cost,s):0,rc=d.rent&&canRent(s)?rentCost(s,d):0;return {budget:bud,fee,loc:lc,camp:cp,fest:fc,rent:rc,total:(d.extra||0)+bud+fee+lc+cp+fc+rc+(d.pitches?.[d.plot]?.bid||0)}}
 
 const erasText=[
  'Silent pictures • Train performers before the voice tests.',
@@ -1176,7 +1181,7 @@ function explain(s,d,z){
  add(`The story’s style: ${lane}`,`The story’s style: ${lane}`,{v:[0,.85,-.25,-.35][d.plot],x:[1.16,.78,1.12,1][d.plot],tip:'Pick a “Broad appeal” story when you need ticket sales.'});
  if(g.id!=='animation'){const nm=z.locId==='backlot'?'your own back lot':LOCS.find(x=>x.id===z.locId).name.replace(/^(The|An?) /,'the ').replace(/^[A-Z]/,c=>c.toLowerCase());add(`Filming at ${nm}`,`Filming at ${nm}`,{v:z.lb,tip:`Look for a location that suits ${a}.`})}
  if(e>=1&&!s.up.sound)add('','A silent picture in the age of sound',{v:-2.5,tip:'Build the Sound stage before your next picture.'});
- if(e>=2&&!s.up.color)add('','Black and white looked dated',{v:-(e>=3?2:1.2),tip:'Build the Color lab before your next picture.'});
+ if(e>=2&&!inColor(s,d))add('','Black and white looked dated',{v:-(e>=3?2:1.2),tip:'Rent color film when you greenlight your next picture, or build the Color lab.'});
  const who=names(s)[z.director];
  if(z.director)add(`${who} directing`,`${who} directing`,{v:z.dirQ,x:z.director===2?1.2:1,tip:'An experimental director is a gamble. Choose someone steadier when you can’t afford a flop.'});
  const {a:yes,b:no}=reelOf(d);
@@ -1246,7 +1251,7 @@ function resolve(s){
  const lb=locBonus(s,locId,g.id);q+=lb;if(locId!=='backlot'&&lb>=1)notes.push('Shooting on location in '+LOCS.find(x=>x.id===locId).name.replace(/^(The|An?) /,'the ').toLowerCase()+' paid off.');
  if(hasStaff(s,'director'))q+=.6;
  if(e>=1&&!s.up.sound){q-=2.5;notes.push('Audiences laughed at a silent picture in the age of sound.')}
- if(e>=2&&!s.up.color){q-=e>=3?2:1.2;notes.push('Black and white looked dated next to color pictures.')}
+ if(e>=2&&!inColor(s,d)){q-=e>=3?2:1.2;notes.push('Black and white looked dated next to color pictures.')}
  if(shortCrew(s)){if(g.id==='animation'){q-=1;notes.push('Half your animators are overseas, and it shows.')}else if(d.fx>=40){q-=.5;notes.push('With the effects crew overseas, the big scenes looked thin.')}}
  const m=s.mods;q+=m.q||0;if(m.genreQ){q+=m.genreQ[g.id]!=null?m.genreQ[g.id]:(m.otherQ||0)}
  const director=d.dir||0,partner=d.partner?s.stars[d.partner]:null;
@@ -2225,7 +2230,7 @@ function colorAhead(s){
 function oldGear(s){
  const e=era(s),ask=id=>{const u=UPS.find(u=>u.id===id),c=upCost(s,u);return `${c>s.money?'Save up for':'Build'} the ${u.name[0]} (${money(c)}).`};
  return [e>=1&&!s.up.sound?`<b>Your pictures are still silent.</b> Audiences laugh at them now, and every review suffers. ${ask('sound')}`:'',
-  e>=2&&!s.up.color?`<b>You’re still shooting in black and white.</b> It looks dated, and every review suffers. ${ask('color')}`:'',colorAhead(s)].filter(Boolean);
+  e>=2&&!s.up.color?`<b>You’re still shooting in black and white.</b> It looks dated, and every review suffers. ${ask('color')} Until then, you can rent color film for one picture at a time when you greenlight it.`:'',colorAhead(s)].filter(Boolean);
 }
 // Parts of the game that open later. They stay off the lot until their season, then get announced once.
 const OPENINGS=[
@@ -2317,8 +2322,10 @@ function gauges(s,d,c){
  return `<div class="gauges">${rows.map(([k,n,v,w,t])=>`<div><span>${n}</span><span class="track">${bar(k,v,TONE[t])}</span><span class="${t==='mid'?'':t}">${w}</span></div>`).join('')}</div>`;
 }
 const draftPoster=(s,d)=>posterSVG({title:(d.title||'').trim()||'Untitled',genre:d.genre,year:s.year,star:d.lead[0]==='s'?s.stars[+d.lead.slice(1)].name:d.unk[+d.lead.slice(1)].name,directed:names(s)[d.dir||0]},s.studio,{seal:false});
+// A short strip of film, in color or not.
+const filmArt=on=>`<svg viewBox="0 0 64 30" width="64" height="30" aria-hidden="true"><path d="M0 0H64V30H0Z" fill="#0d060a"/><path d="M3 3H61M3 27H61" stroke="#fbefd9" stroke-width="3" stroke-dasharray="4 4"/>${[2,22.5,43].map((x,i)=>`<path d="M${x} 7H${x+19}V23H${x}Z" fill="${(on?['#46e0c8','#f2c14e','#ff7b7b']:['#9a9a9a','#cfcfcf','#6f6f6f'])[i]}"/><circle cx="${x+9.5}" cy="15" r="4.500" fill="${(on?['#ff9db0','#c0392b','#7fb7ff']:['#dedede','#7a7a7a','#bcbcbc'])[i]}"/>`).join('')}</svg>`;
 // What each part of the bill takes from the bank.
-const BILL=[['budget','Budget','#f2c14e'],['rights','rights','#c59cff'],['fee','cast','#ff9db0'],['loc','location','#46e0c8'],['camp','campaign','#7fb7ff'],['fest','festival','#fbefd9']];
+const BILL=[['budget','Budget','#f2c14e'],['rights','rights','#c59cff'],['fee','cast','#ff9db0'],['loc','location','#46e0c8'],['camp','campaign','#7fb7ff'],['fest','festival','#fbefd9'],['rent','color film','#ff8f5a']];
 const billParts=(d,c)=>BILL.map(([k,n,col])=>[k,n,col,k==='rights'?d.pitches[d.plot].bid||0:c[k]||0]).filter(x=>x[3]>0);
 const billBar=(s,d,c)=>`<div class="track spend" aria-hidden="true">${BILL.map(([k,,col])=>{const v=(billParts(d,c).find(x=>x[0]===k)||[])[3]||0;return bar('bill-'+k,v/Math.max(s.money,c.total,1),col)}).join('')}</div>`;
 const SPLIT=[['st','#ff9db0'],['fx','#46e0c8'],['mk','#f2c14e']];
@@ -2331,7 +2338,7 @@ const slideBars=was=>app.querySelectorAll('[data-bar]').forEach(x=>{const from=w
 let madeLast=null,posterWait=0;
 function playMake(s){
  if(!s||s.phase!=='make'){madeLast=null;return}
- const d=s.draft,was=madeLast,now={g:d.genre,t:d.tier,l:d.lead,w:d.win,p:String(d.plot),loc:String(d.loc)};
+ const d=s.draft,was=madeLast,now={g:d.genre,t:d.tier,l:d.lead,w:d.win,p:String(d.plot),loc:String(d.loc),rent:d.rent?'1':'0'};
  madeLast={now,bars:barWidths(),title:d.title};
  if(!app.animate||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  slideBars(was?.bars);
@@ -2379,7 +2386,7 @@ function viewMake(s){
  <div class="stage" style="margin-top:12px"><div id="draftposter">${draftPoster(s,d)}</div><div class="titles">${d.kind?`<p>${d.kind} of ${esc(s.films[d.root].title)} · ${d.kind==='Spin-off'?'Switch genres for a larger audience.':d.kind==='Remake'?'Classics at least 15 years old get a boost.':'Wait two releases between installments for peak demand.'}</p>`:''}<div class="row" style="flex-wrap:nowrap"><input type="text" id="title" aria-label="Title" maxlength="40" value="${esc(d.title)}" style="max-width:420px"><button id="reroll" style="flex:none">Suggest another</button></div><p class="muted hint" style="margin:4px 0 0">Type any title you like, or keep our suggestion.</p>${plansText(s)?`<p class="good" style="margin:4px 0 0">This picture gets ${plansText(s).replace(/^(friendly|lavish)/,'a $1')}.</p>`:''}${phone()?'':gauges(s,d,c)}</div>${phone()?gauges(s,d,c):''}</div>
  ${step('genre',G(d.genre).name+(s.trend.hot===d.genre?'<span class="tag hot">Hot</span>':s.trend.cold===d.genre?'<span class="tag cold">Cooling off</span>':''),`<p class="muted" style="margin-top:0">The Daily Reel says ${G(s.trend.hot).name.toLowerCase()} is hot and ${G(s.trend.cold).name.toLowerCase()} is cooling off.</p>${(()=>{const l=openLms(s).find(x=>x.genre===d.genre);return l?`<div class="card" style="margin-bottom:10px;border-color:var(--gold)"><b>Landmark up for grabs: ${l.name}.</b> <span class="muted">Make it a ${TIERS[l.tier].name.toLowerCase()} or bigger${l.win?', open it in the '+l.win:''}, and get rave reviews to claim it before a rival does.</span></div>`:''})()}<div class="choices">${gcards}</div>`)}
  ${auto?director:lead}
- ${step('budget',(t=>`${t.name} · ${money(K(t.base,s))}`)(TIERS.find(t=>t.id===d.tier)),`<div class="choices">${tcards}</div>${nextTier?`<p class="muted" style="margin-bottom:0">Next size up: ${nextTier.name.toLowerCase()}. ${nextTier.note}.</p>`:''}`)}
+ ${step('budget',(t=>`${t.name} · ${money(K(t.base,s))}${d.rent&&canRent(s)?' · in color':''}`)(TIERS.find(t=>t.id===d.tier)),`<div class="choices">${tcards}</div>${nextTier?`<p class="muted" style="margin-bottom:0">Next size up: ${nextTier.name.toLowerCase()}. ${nextTier.note}.</p>`:''}${canRent(s)?`<div id="film"><p style="margin:14px 0 8px"><b>Film stock.</b> <span class="muted">You don’t have a Color lab, and black and white looks dated now. Bigger pictures need more film, so renting every time ends up costing more than the lab.</span></p><div class="choices"><button class="opt ${d.rent?'':'on'}" data-rent="0">${filmArt(0)}<b>Black and white</b><small>Free · hurts the reviews</small></button><button class="opt ${d.rent?'on':''}" data-rent="1">${filmArt(1)}<b>Rent color film</b><small>${money(rentCost(s,d))} · this picture only</small></button></div></div>`:''}`)}
  ${step('window',`${WINDOWS.find(w=>w.id===d.win).name} · Season ×${winMult(s,d.win,d.genre).toFixed(2)}`,`<div class="choices">${wcards}</div>`)}
  ${tune(`${phone()?'':'<div class="sec">Fine-tune</div>'}<p class="muted" style="margin-top:0">Optional. These are already set, so change only what you want to.</p>
  ${auto?'':story+place}${fold('crew','Director and cast',`${esc(names(s)[d.dir||0])} · ${d.partner?'with '+esc(s.stars[+d.partner].name):'ensemble cast'}`,crewPanel(s,d))}
@@ -2547,7 +2554,7 @@ function movieSVG(s){
  const shoot=cast?draw:`${loc==='backlot'?flat:PLACES[loc]}<g class="take">${(ACTION[g]||ACTION.comedy)(d.title)}</g>${crewSVG(s)}${slate}`;
  // Edit: the picture runs past on a strip of film while the scissors work. Black and white until you have the color lab.
  const cells=[...Array(12)].map((_,i)=>`<svg x="${i*118+8}" y="18" width="102" height="84" viewBox="0 0 300 240" preserveAspectRatio="xMidYMid slice">${view(i)}</svg>`).join(''),holes=y=>`<path d="M0 ${y}H1416" stroke="#fbefd9" stroke-width="7" stroke-dasharray="10 13.600"/>`;
- const edit=`<path d="M0 0H900V320H0Z" fill="#241019"/><path d="M0 232H900V320H0Z" fill="#5a3424"/><g transform="translate(-40 84) rotate(-1.500)"><g class="a-strip"><path d="M0 0H1416V120H0Z" fill="#0d060a"/>${holes(9)}${holes(111)}<g ${s.up.color?'':'style="filter:grayscale(1)"'}>${cells}</g></g></g>${[300,600].map((x,i)=>`<g class="m-spin"><circle cx="${x}" cy="264" r="38" fill="#8a94a8"/><circle cx="${x}" cy="264" r="8" fill="#241019"/>${[0,1,2].map(k=>{const a=k*2.094+i;return `<circle cx="${(x+21*Math.cos(a)).toFixed(1)}" cy="${(264+21*Math.sin(a)).toFixed(1)}" r="9" fill="#241019"/>`}).join('')}</g>`).join('')}<g class="a-float"><g class="a-snip"><path d="M446 196L452 70L460 198Z" fill="#dfe6ee"/><circle cx="440" cy="212" r="13" fill="none" stroke="#ff7b7b" stroke-width="6"/></g><g class="a-snip back"><path d="M446 198L454 70L460 196Z" fill="#b9c4d2"/><circle cx="466" cy="212" r="13" fill="none" stroke="#ff7b7b" stroke-width="6"/></g></g>`;
+ const edit=`<path d="M0 0H900V320H0Z" fill="#241019"/><path d="M0 232H900V320H0Z" fill="#5a3424"/><g transform="translate(-40 84) rotate(-1.500)"><g class="a-strip"><path d="M0 0H1416V120H0Z" fill="#0d060a"/>${holes(9)}${holes(111)}<g ${inColor(s,s.draft)?'':'style="filter:grayscale(1)"'}>${cells}</g></g></g>${[300,600].map((x,i)=>`<g class="m-spin"><circle cx="${x}" cy="264" r="38" fill="#8a94a8"/><circle cx="${x}" cy="264" r="8" fill="#241019"/>${[0,1,2].map(k=>{const a=k*2.094+i;return `<circle cx="${(x+21*Math.cos(a)).toFixed(1)}" cy="${(264+21*Math.sin(a)).toFixed(1)}" r="9" fill="#241019"/>`}).join('')}</g>`).join('')}<g class="a-float"><g class="a-snip"><path d="M446 196L452 70L460 198Z" fill="#dfe6ee"/><circle cx="440" cy="212" r="13" fill="none" stroke="#ff7b7b" stroke-width="6"/></g><g class="a-snip back"><path d="M446 198L454 70L460 196Z" fill="#b9c4d2"/><circle cx="466" cy="212" r="13" fill="none" stroke="#ff7b7b" stroke-width="6"/></g></g>`;
  // Trailer: the poster goes up under the searchlights.
  const when=d.stream?'Streaming soon':{spring:'Coming this spring',summer:'Coming this summer',holiday:'Coming for the holidays'}[d.win]||'Coming soon';
  const trailer=`<path d="M0 0H900V320H0Z" fill="#1b1030"/>${[...Array(26)].map((_,i)=>`<circle cx="${(seed*(i+3)>>>5)%900}" cy="${(seed*(i+7)>>>9)%150}" r="1.300" fill="#fbefd9" opacity=".7"/>`).join('')}<path class="a-beam" d="M300 320L210 -260H340Z" fill="#fff3c4" opacity=".25"/><path class="a-beam back" d="M600 320L560 -260H690Z" fill="#fff3c4" opacity=".25"/><path d="M0 292H900V320H0Z" fill="#0d060a"/><path d="M248 300V176M652 300V176" stroke="#14060b" stroke-width="8"/><path d="M232 24H668V292H232Z" fill="#3a0c18" stroke="#f2c14e" stroke-width="4"/><path class="m-glow" d="M240 32H660V284H240Z" fill="none" stroke="#ffe9a8" stroke-width="5" stroke-dasharray="1 13" stroke-linecap="round"/><g class="a-land">${nest(draftPoster(s,d),258,42,154,231)}</g>
@@ -3616,7 +3623,7 @@ function showCoach(s){
 const focusKey=el=>!el||!app.contains(el)?'':el.id?'#'+CSS.escape(el.id):el.tagName+Object.entries(el.dataset).map(([k,v])=>`[data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(v)}"]`).join('');
 // Screens where you make several choices in a row keep their place on the page.
 const STEADY=['house','setup','make','build','research','agency','empire','culture','awards'];
-const CHOICES='button.opt:is([data-area],[data-fam],[data-g],[data-t],[data-p],[data-l],[data-loc],[data-w],[data-dir],[data-sty],[data-fest],[data-camp])';
+const CHOICES='button.opt:is([data-area],[data-fam],[data-g],[data-t],[data-p],[data-l],[data-loc],[data-w],[data-dir],[data-sty],[data-fest],[data-camp],[data-rent])';
 let shown=null;
 function render(){
  const same=S&&S.phase===shown&&STEADY.includes(shown),key=same?focusKey(document.activeElement):'';
@@ -3810,6 +3817,7 @@ app.addEventListener('click',e=>{
   if(b.dataset.loc!=null){d.loc=+b.dataset.loc;render();return}
   if(b.id==='override'){d.override=1;render();return}
   if(b.dataset.sty!=null){d.style=b.dataset.sty||null;render();return}
+  if(b.dataset.rent!=null){d.rent=+b.dataset.rent;render();return}
   if(b.dataset.fest!=null){d.fest=b.dataset.fest||null;render();return}
   if(b.dataset.camp!=null){d.camp=b.dataset.camp||null;render();return}
   if(b.dataset.t){d.partner='';d.tier=b.dataset.t;if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
