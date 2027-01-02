@@ -576,7 +576,7 @@ function festHtml(){const f=festNow();if(!f||!S.fest){const x=festNext();return 
 const ALB={g:'Golden recruits',h:'Hero ants',e:'Odd events',p:'Pests beaten',s:'Souvenirs',c:'Calendar keepsakes'};
 const albList=k=>k==='g'?R.map(r=>r.id):k==='h'?HNAMES:k==='e'?EVENTS.map(e=>e.id):k==='s'?SOUV.map(x=>x.id):k==='c'?FESTS.map(f=>f.id):OBS.map(o=>o.id);
 const albHas=(k,id)=>!!(S.album&&S.album[k]&&S.album[k][id]);
-const albAdd=(k,id)=>{S.album=S.album||{};S.album[k]=S.album[k]||{};if(S.album[k][id])return false;S.album[k][id]=1;const L=albList(k);if(L.every(x=>S.album[k][x])){setTimeout(()=>toast('Album page finished: <b>'+ALB[k]+'</b>! All crumbs +25%, forever.'),400);}else setTimeout(()=>toast('New in your album: <b>'+ALB[k]+'</b> ('+L.filter(x=>albHas(k,x)).length+' of '+L.length+').'),400);lastRender='';return true;};
+const albAdd=(k,id)=>{S.album=S.album||{};S.album[k]=S.album[k]||{};if(S.album[k][id])return false;S.album[k][id]=1;const L=albList(k);if(L.every(x=>S.album[k][x])){setTimeout(()=>toast('Album page finished: <b>'+ALB[k]+'</b>! All crumbs +25%, forever.'),400);}else small('album',ALB[k]);lastRender='';return true;};
 const albItems=()=>Object.keys(ALB).reduce((a,k)=>a+albList(k).filter(x=>albHas(k,x)).length,0);
 const albPages=()=>Object.keys(ALB).filter(k=>albList(k).every(x=>albHas(k,x))).length;
 const albMult=()=>(1+.005*albItems())*Math.pow(1.25,albPages());
@@ -705,7 +705,6 @@ const TUT=[
  {t:'Keep hiring workers. At 8 recruits, you’ll see the Crumb vault.',ok:s=>s.own.worker>=5},
  {t:'Buy your first upgrade in the Upgrades tab.',ok:s=>Object.keys(s.ups).length>=1},
  {t:'Hire a soldier ant. Soldiers add might, which you need to take over new places.',ok:s=>s.own.soldier>=1},
- {t:'Open Conquer. Probe risks fewer troops. Blitz pays more if you win. Scouts find out what each place is afraid of.',ok:s=>s.tab==='conquer'},
  {t:'When trouble shows up, tap it fast. Golden crumbs are the good kind of trouble, so tap those too. Have fun!',ok:s=>s.tutT&&now()-s.tutT>12000}];
 const inc=(k,n)=>{S.st=S.st||{};S.st[k]=(S.st[k]||0)+(n||1);};
 /* ---------- state ---------- */
@@ -717,8 +716,9 @@ const tierMult=(s,id)=>{let m=1;for(let i=0;i<TIER.length;i++)if(s.ups[id+i])m*=
 const nextOf=r=>R[R.indexOf(r)+1],prevOf=r=>R[R.indexOf(r)-1];
 const isOpen=(s,r)=>r.st<=s.stage||(r.st<=s.stage+1&&prevOf(r)&&s.own[prevOf(r).id]>=25);
 const hundreds=s=>R.filter(r=>s.own[r.id]>=100).length;
+const an=n=>(/^[aeiou]/i.test(n)?'an ':'a ')+n,cap=x=>x[0].toUpperCase()+x.slice(1);
 const MS=[];for(const r of R){const nx=nextOf(r);
- MS.push({id:'ms25_'+r.id,rec:r.id,at:25,ms:1,name:nx?r.pl+' recruit a '+nx.name.toLowerCase():r.pl+' start a fan club',d:nx?(nx.st>0?'A '+nx.name.toLowerCase()+' joins early, before you take over '+STAGES[nx.st].name+', and ':'')+nx.pl.toLowerCase()+' cost 25% less.':'All crumbs +25%.'});
+ MS.push({id:'ms25_'+r.id,rec:r.id,at:25,ms:1,name:nx?r.pl+' recruit '+an(nx.name.toLowerCase()):r.pl+' start a fan club',get d(){return !nx?'All crumbs +25%.':nx.st>S.stage?cap(an(nx.name.toLowerCase()))+' joins early, before you take over '+STAGES[nx.st].name+', and '+nx.pl.toLowerCase()+' cost 25% less.':nx.pl+' cost 25% less.';}});
  MS.push({id:'ms100_'+r.id,rec:r.id,at:100,ms:1,name:'The great '+r.name.toLowerCase()+' parade',d:'Every other recruit makes 5% more crumbs and might.'});}
 MS.forEach(m=>{m.req=s=>s.own[m.rec]>=m.at;m.pr=s=>s.own[m.rec]/m.at;m.hint='Own '+m.at+' '+RI[m.rec].pl.toLowerCase();m.show=s=>isOpen(s,RI[m.rec]);UP[m.id]=m;});
 const fxOn=(k,s)=>((s||S).fx[k]||0)>now();
@@ -741,6 +741,7 @@ function rates(s,offline){
  if(s.plan===1)g*=1.2;
  if(fest('picnic'))g*=1.2;
  if(supply())g*=1.5;
+ g*=1+STEPUP*stepsDone(s);
  let cps=base*g;
  if(!offline){
   if(OB&&OB.kind==='blight'&&!OB.done&&!document.hidden)cps*=.5;
@@ -841,7 +842,7 @@ function setJob(h,v){const [k,id]=(v||'').split(':');
  h.room=k==='room'?id:'';h.run=k==='run'?id:'';buildBg();lastRender='';render();
  if(k==='room')toast('<b>'+esc(h.n)+'</b> now runs the '+esc(ROOMS.find(r=>r.id===id).name)+'. +2 levels!');
  if(k==='run')toast('<b>'+esc(h.n)+'</b> now hires '+esc(RI[id].pl.toLowerCase())+' for you, even while you are away.');}
-function buyUp(id){const u=UP[id];if(!u||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;toast('Upgrade: <b>'+esc(u.name)+'</b>');}
+function buyUp(id){const u=UP[id];if(!u||S.ups[id]||!u.req(S)||S.crumbs<ucost(u))return;S.crumbs-=ucost(u);S.ups[id]=1;}
 /* defense against the armies players really have once they can pay for a place, so preparing decides the odds */
 const DEF=[1,1.6,1.8,2.2,2,1.3,1.3,1.3,1.3,1.3];
 const needMight=()=>{const nx=STAGES[S.stage+1];return nx?nx.might*DEF[S.stage+1]*(1+.015*S.stage)*uniM()*(S.held[S.stage+1]?(S.bossDown===S.stage+1?1.15:1.4-sc('show')):1):0;};
@@ -1160,13 +1161,13 @@ function spawnOb(){
   if(rv.id==='timber'){const n=OB.foes.length;for(let i=0;i<n;i++)OB.foes.push({x:1.0+(n+i)*.02+rnd(0,.02),y:GY+rnd(-.012,.006),hp:1,ph:Math.random()*6,dead:0});}}
  S.obsSeen[o.id]=1;
  if(S.shield&&o.kind!=='blight'){S.shield=0;OB.auto=t+2000;toast('<b>'+esc(OB.name)+'!</b> The wasp\'s cousins showed up to handle it.');}
- else if(o.kind!=='blight'&&r.might>=OB.power*1.6&&!ch('pests')){OB.auto=t+2500;toast('<b>'+esc(OB.name)+'!</b> Your bouncers have it handled.');}
+ else if(o.kind!=='blight'&&r.might>=OB.power*1.6&&!ch('pests')){OB.auto=t+2500;OB.by=' by your bouncers';}
  else{toast('<b>'+esc(OB.name)+'!</b> '+esc(OB.txt),true);play('alarm');}
 }
 const obsGap=()=>1/(1-sc('obs'))/(has('calm')?.6:1);
 function endOb(win,msg){
  if(!OB)return;const r=rates(S,true);
- if(win){S.wins++;scout(22);const reward=Math.max(r.cps*25,r.tap*20,30)*(1+sc('spoils'))*(has('loot')?2:1)*(rk('fast')?3:1)*(chd('pests')?2:1)*(fest('spooky')?3:1);earn(reward);albAdd('p',OB.id);toast('<b>'+esc(OB.name)+'</b> beaten! You found '+fmt(reward)+' crumbs in the mess.');}
+ if(win){S.wins++;scout(22);const reward=Math.max(r.cps*25,r.tap*20,30)*(1+sc('spoils'))*(has('loot')?2:1)*(rk('fast')?3:1)*(chd('pests')?2:1)*(fest('spooky')?3:1);earn(reward);albAdd('p',OB.id);toast('<b>'+esc(OB.name)+'</b> beaten'+(OB.by||'')+'! You found '+fmt(reward)+' crumbs in the mess.');}
  else{S.losses++;let loss=0;
   if(OB.id==='raid'&&OB.rival&&S.plan!==2&&!document.hidden&&S.stage<STAGES.length-1){
    const i=[1,2].find(x=>S.posts?.[x]);
@@ -1279,6 +1280,7 @@ function dailyCheck(r){const k=todayKey();S.st=S.st||{};
  const c=DAILY.find(x=>x.id===S.daily.id);if(!c)return;if(!S.daily.done&&c.src(S)-S.daily.base>=c.n){S.daily.done=1;S.trophies=(S.trophies||0)+1;const g=Math.max(r.cps*300,500);earn(g);play('fanfare');toast('Daily challenge done! You won a <b>golden trophy</b> and '+fmt(g)+' crumbs. Each trophy gives +2% crumbs, forever.');lastRender='';}}
 /* rival tips: each shows once, at the moment it helps, after the starting tips are done */
 const COACH=[
+ {k:'war',on:()=>S.universe===1&&!S.stage&&rates(S).might>0&&(S.crumbs>=stCost(1)*.4||(CO&&CO.c.k==='war'))&&RIVALS[0].id,t:()=>"You can nearly attack McDougal's farm! Save up "+fmt(stCost(1))+' crumbs, then try a Probe.',go:()=>'[data-conquer]'},
  {k:'held',on:()=>S.held[S.stage+1],t:r=>r.q+' got to '+STAGES[S.stage+1].name+' first, but you can win it back. It takes extra might. If you topple her when she leads a raid, you need a lot less.',go:()=>'[data-conquer]'},
  {k:'spy',on:()=>!(S.st||{}).spies&&leadAt(.4,()=>S.crumbs>=spyCost()),t:r=>r.q+' is racing you to '+STAGES[S.stage+1].name+'. Send spies to set her back 25%.',go:r=>'[data-spy="'+r.id+'"]'},
  {k:'truce',on:()=>(S.st||{}).spies&&!(S.st||{}).truces&&leadAt(.5,v=>S.crumbs>=giftCost()&&v.mood>-6&&now()>=v.gift),t:r=>'Rivals can be friends, too. Send '+r.q+' a gift, then sign a truce to freeze her race for 3 minutes.',go:r=>'[data-dip="'+(S.rv[r.id].mood>=30?'truce':'gift')+'"][data-r="'+r.id+'"]'}];
@@ -1296,12 +1298,37 @@ function tutCheck(){const el=$('tut');if(S.tut>=TUT.length){coachCheck();return;
  if(st.ok(S)){el.hidden=true;S.tut++;S.tutT=S.tut===TUT.length-1?now():S.tutT;return;}
  if(S.tut===2&&S.own.worker>=2){el.hidden=true;return;}
  const txt=st.t;if($('tutx').textContent!==txt)$('tutx').textContent=txt;if(el.hidden)el.hidden=false;}
-function checkFeats(r){S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
+/* small news is gathered for half a minute, then told in one message */
+let NEWS=[],newsAt=0;
+function small(kind,text){if(!NEWS.length)newsAt=now();NEWS.push([kind,text]);}
+function tellNews(){
+ if(!NEWS.length||now()-newsAt<30000)return;
+ const of=k=>[...new Set(NEWS.filter(x=>x[0]===k).map(x=>x[1]))],o=[],few=l=>esc(l.slice(0,3).join(', '))+(l.length>3?' and '+(l.length-3)+' more':'');
+ const f=of('feat'),a=of('album'),h=of('hill');NEWS=[];
+ if(h.length)o.push('Your hill grew into <b>'+esc(h[h.length-1])+'</b>.');
+ if(f.length)o.push((f.length>1?f.length+' feats':'Feat')+' unlocked: <b>'+few(f)+'</b> (+'+f.length+'% crumbs).');
+ if(a.length)o.push('New in your album: <b>'+few(a)+'</b>.');
+ toast(o.join(' '));
+}
+/* small goals on the way to the first three places. Each pays crumbs and speeds up the colony until the place is yours */
+const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],STEPUP=.2;
+const stepList=()=>S.universe===1&&!S.chal&&S.stage<3?S.stage?FARSTEPS:STEPS:null;
+const stepsDone=s=>s.goal&&s.goal.i===s.stage+1&&s.universe===1&&!s.chal&&s.stage<3?Math.max(0,s.goal.n-(s.goal.skip||0)):0;
+function stepNow(){const l=stepList(),n=S.goal&&S.goal.i===S.stage+1?S.goal.n:0,skip=n&&S.goal.skip||0;if(!l||n>=l.length)return null;const c=stCost(S.stage+1),from=n?l[n-1]*c:0;return {n:n-skip,of:l.length-skip,at:l[n]*c,k:clamp((S.total-from)/(l[n]*c-from),0,1)};}
+function checkSteps(){
+ const l=stepList();if(!l)return;
+ /* crumbs earned before you got here (or before this update) count, but don't pay */
+ if(!S.goal||S.goal.i!==S.stage+1){const n=l.filter(x=>S.total>=x*stCost(S.stage+1)).length;S.goal={i:S.stage+1,n,skip:n};return;}
+ const g=stepNow();if(!g||g.k<1)return;
+ S.goal.n++;const pay=Math.max(rates(S,true).cps*60,g.at*.1);earn(pay);play('gold');
+ toast('Goal '+(g.n+1)+' of '+g.of+' on the way to '+esc(STAGES[S.stage+1].name)+'! <b>+'+fmt(pay)+' crumbs</b>, and everyone works '+Math.round(STEPUP*100)+'% harder until you take it.');
+}
+function checkFeats(r){tellNews();checkSteps();S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
  for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;if(id==='p1'){
   confetti(.3*W,GY*H);
   toast('<b>★ First worker!</b>Automatic income · +1% crumbs');
   $('toasts').firstElementChild?.classList.add('arrival');
- }else toast('Feat unlocked: <b>'+esc(n)+'</b> (+1% crumbs)');}}
+ }else small('feat',n);}}
 /* time away adds up while the tab is hidden, then shows once */
 const noAway=()=>({s:0,g:0,m:0,h:{},l:[]});let AWAY=noAway(),hidAt=0;
 /* the best things the colony can pay for right now, each one tap away */
@@ -1400,7 +1427,7 @@ function tabSig(){
  return t+Object.keys(S.feats).length+albItems()+(festNow()?S.fest&&S.fest.k+S.fest.done:'')+(S.daily?S.daily.id+S.daily.done+S.daily.date:'')+(S.trophies||0);
 }
 function render(){
- const hl=hillLv();if(hl!==lastHill){const nm=hillName();if(lastHill>=0&&nm!==lastHillName){toast('Your hill grew into a <b>'+esc(nm)+'</b>!');const e=E();floaters.push({x:e[0]*W,y:e[1]*H-20,t:'The hill grew!',b:performance.now()});}lastHill=hl;lastHillName=nm;syncSprites();}
+ const hl=hillLv();if(hl!==lastHill){const nm=hillName();if(lastHill>=0&&nm!==lastHillName){small('hill',an(nm));const e=E();floaters.push({x:e[0]*W,y:e[1]*H-20,t:'The hill grew!',b:performance.now()});}lastHill=hl;lastHillName=nm;syncSprites();}
  const sig=tabSig();
  if(sig!==lastRender){lastRender=sig;build();}
  update();
@@ -1587,8 +1614,9 @@ function update(){
    title='Build your workforce · '+S.own.worker+'/5';ratio=S.own.worker/5;reward='Five workers earn 50 crumbs';
   }else{
    const cost=stCost(S.stage+1);
-   [title,ratio]=can?['Plan attack · '+nx.name,1]:!r.might?['Hire a soldier for Conquer',0]:regroup()?['Troops regrouping · '+secs(regroup()),1-regroup()/120000]:['Reserve '+fmt(cost)+' crumbs',S.crumbs/cost];
+   [title,ratio]=can?['Plan attack · '+nx.name,1]:!r.might?['Hire a soldier for Conquer',0]:regroup()?['Troops regrouping · '+secs(regroup()),1-regroup()/120000]:['Save up '+fmt(cost)+' crumbs',S.crumbs/cost];
    reward=territory[S.stage+1];
+   const g=stepNow();if(g&&!can&&r.might&&!regroup()&&S.crumbs<cost*.5){title='Gather '+fmt(g.at)+' crumbs in total';ratio=g.k;reward='Goal '+(g.n+1)+' of '+g.of+' to '+nx.name+' · bonus crumbs';}
   }
   tags.push('<div class="tag goal">'+esc(title)+'<i style="--p:'+clamp(Math.floor(100*ratio),0,100)+'%"></i><small>'+esc(reward)+'</small></div>');
  }
