@@ -2585,8 +2585,10 @@ function viewPremiere(s){
   ${L.why?whyHTML(L):''}${L.notes.length?`<details class="drawer"${L.why?'':' open'}><summary><b>Production notes</b><span>${L.notes.length}</span></summary><div class="body"><ul style="margin:0;padding-left:18px">${L.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></div></details>`:''}
   ${L.lmWon?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-top:12px"><div class="muted">A landmark picture!</div><h2 style="color:var(--gold);font-size:28px">${esc(L.lmWon.replace(/^./,c=>c.toUpperCase()))}</h2><div class="muted">It’s yours for good. Fame +8.</div></div>`:''}${(L.goals||[]).map(g=>g.you?`<div class="card" style="border:2px solid var(--gold);text-align:center;margin-top:12px"><div class="muted">Grand ambition reached!</div><h2 style="color:var(--gold);font-size:28px">${g.name}</h2><div class="muted">${GOAL_PTS} legacy points.</div></div>`:`<p class="bad" style="text-align:center">Time ran out on “${g.name}.” ${esc(g.by)} takes the ${GOAL_PTS} points.</p>`).join('')}${L.awards?`<div class="card awards" style="margin-top:12px"><div class="muted">Gilded Marquee Awards</div><div class="list">${L.awards.map(a=>`<div class="row prize ${a.you?'mine':''}" style="gap:8px;margin:8px 0;flex-wrap:nowrap">${trophySVG(a.you?'#f2c14e':'#9b6b78')}<div><b>${a.cat}</b><br>${a.you?'<span class="good">You won</span> for “'+esc(a.title)+'”':esc(a.name)+' for “'+esc(a.title)+'”'}${(n=>n?` <span class="muted">${n}</span>`:'')(voteNote(a,f))}</div></div>`).join('')}</div><p style="margin:8px 0 0">Box office crown: ${L.crown.you?'<b class="good">yours</b>':esc(L.crown.name)}</p>${L.lmMiss?`<p class="muted">Not a landmark this time: ${esc(L.lmMiss)}.</p>`:''}${(L.rivalLm||[]).map(x=>`<p class="bad" style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:''}
  </div>
- <div class="row" style="justify-content:center;margin:18px 0"><button id="skip">Skip ahead</button><button class="go" id="next" style="display:none">Back to the lot</button></div></div>`;
+ <div class="total dock setdock"><div id="docked"><span class="muted">Now playing</span></div><div class="row"><button id="skip">Skip ahead</button><button class="go" id="next" style="display:none">Back to the lot</button></div></div></div>`;
 }
+// The way back appears where Skip was, so a double tap on Skip mustn't leave before the results are seen.
+let resultsAt=0;
 function playPremiere(fast){
  const L=S.last,fresh=!L.seen;const tick=document.getElementById('tick');if(!tick)return;let clapped=false;
  const cheer=()=>{if(fresh&&!clapped){clapped=true;sound.fx('crowd',L.film.q)}};
@@ -2600,7 +2602,8 @@ function playPremiere(fast){
   ending();sound.show();reaction();six.forEach(week);race(5);seats(houseShare(L,0));$('pending').innerHTML=header(S);L.seen=true;save();{const x=app.querySelector('.opening [data-poster]');if(x)x.outerHTML=posterButton(S,f,S.films.length-1)}
   if(anim){clearInterval(anim.t);anim.to.forEach(clearTimeout)}anim=null;
   $('ticklab').textContent=f.exclusive?'Total payout':'Ticket sales, six weeks';tick.textContent=money(f.gross);$('opened').textContent=` · opening ${f.exclusive?'payout':'weekend'} ${money(L.opening)}`;earned(L,f.gross);$('stamp').hidden=false;
-  L.reviews.forEach((r,i)=>$('rv'+i).classList.add('show'));$('final').style.display='';$('skip').style.display='none';$('next').style.display='';
+  L.reviews.forEach((r,i)=>$('rv'+i).classList.add('show'));$('final').style.display='';{const held=document.activeElement===$('skip');$('skip').style.display='none';$('next').style.display='';if(held)$('next').focus({preventScroll:true})}resultsAt=Date.now();
+  $('docked').innerHTML=`<b>${L.verdict[0]}</b><div class="${L.profit>=0?'good':'bad'}">${money(Math.abs(L.profit))} ${L.profit>=0?'profit':'loss'}</div>`;
   if(quiet||!app.animate)return;
   const fame=app.querySelector('#pending .fame i');if(oldFame&&fame)fame.animate([{width:oldFame},{width:fame.style.width}],{duration:900,easing:'ease-out'});
   app.querySelector('#pending .cash')?.animate([{transform:'scale(1.15)',color:L.profit>=0?TONE.good:TONE.bad},{transform:'none'}],{duration:800});
@@ -3993,7 +3996,7 @@ app.addEventListener('click',e=>{
  if(b.id==='skip'){playPremiere(true);return}
  if(b.id==='skipshoot'){playShoot(true);return}
  if(b.id==='topremiere'){s.phase='decision';render();return}
- if(b.id==='next'){s.last.seen=true;afterPremiere();render();return}
+ if(b.id==='next'){if(Date.now()-resultsAt<500)return;s.last.seen=true;afterPremiere();render();return}
  if(b.dataset.o!=null&&s.phase==='event'){const c=currentEvent(s);const o=c.opts[+b.dataset.o];s.event.result=o.go(s);render();return}
  if(b.id==='evdone'){s.event=null;s.phase='lot';if(allMine(s)&&!claimed(s,'power')&&!s.forever){claim(s,'you','power');s.phase='crown'}render();return}
 });
