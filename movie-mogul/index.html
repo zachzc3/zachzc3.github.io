@@ -1179,7 +1179,9 @@ const critics=q=>q<=5?q:5+CRITICS_CURVE.top*(1-Math.exp(-(q-5)/CRITICS_CURVE.eas
 const HIT={sales:{Matinee:.68,Studio:.79,Mogul:.9},b:1.15,event:1.15,steady:.36,wild:.5,hot:1.4,craft:1.25,name:[.95,.3],rivals:.42,run:{Matinee:.08,Studio:.1,Mogul:.12}};
 // Turnout around 1: most pictures land near it, a few run away with it and a few sink.
 // Below Mogul, a picture that follows a loss gets the better of two tries, so bad luck doesn't pile up.
-const turnout=risk=>{const z=Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random());return Math.exp(clamp(z,-2.2,2.2)*(HIT.steady+HIT.wild*risk))};
+// Also below Mogul, chance counts for less on a studio's first three pictures, good luck and bad alike, so choices show through.
+const EARLY_LUCK=[.5,.65,.8];
+const turnout=(risk,calm=1)=>{const z=Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random());return Math.exp(clamp(z,-2.2,2.2)*(HIT.steady+HIT.wild*risk)*calm)};
 const PAR=4.2; // the quality at which ticket sales are neither helped nor hurt
 /* ---------- why a picture did well or badly ---------- */
 // Every line is what one thing did to ticket sales, measured against an ordinary choice: an average script, an average
@@ -1306,7 +1308,7 @@ function resolve(s){
  if(s.flags.ruling)gross*=s.flags.ruling;
  if(camp&&camp.id==='tiein'&&['adventure','scifi','animation'].includes(g.id))gross*=1.1;
  const risk=[.14,.31,.56,.1][d.plot]+ti*.055;
- const last=s.films.at(-1),reception=s.level!=='Mogul'&&last&&last.gross<last.cost?Math.max(turnout(risk),turnout(risk)):turnout(risk);
+ const last=s.films.at(-1),calm=s.level==='Mogul'?1:EARLY_LUCK[s.films.length]??1,crowd=()=>turnout(risk,calm),reception=s.level!=='Mogul'&&last&&last.gross<last.cost?Math.max(crowd(),crowd()):crowd();
  const overhead=(d.cut?.16:0)+(atWar(s)&&c.loc?.15:0)+(Math.random()<risk*.42?R(.15,.48):0);
  const over=Math.round(c.budget*overhead);c.total+=over;s.money-=over;
  if(over)notes.push('Extra production costs including reshoots '+money(over)+'.');
