@@ -2354,6 +2354,19 @@ function oldGear(s){
  return [e>=1&&!s.up.sound?`<b>Your pictures are still silent.</b> Audiences laugh at them now, and every review suffers. ${ask('sound')}`:'',
   e>=2&&!s.up.color?`<b>You’re still shooting in black and white.</b> It looks dated, and every review suffers. ${ask('color')} Until then, you can rent color film for one picture at a time when you greenlight it.`:'',colorAhead(s)].filter(Boolean);
 }
+// The one building worth saving for next, in rough order of how much it helps. The money to go leaves enough for a Feature,
+// so reaching the goal never strands the next picture. Silent and black-and-white studios get their own card above instead.
+const GOAL_ORDER=['sound','lot','fx','school','radio','anim','lot','tv','euro','fx','park','museum','fx','world','digital','giant','stream','virtual'];
+function nextGoal(s){
+ if(s.tut||s.money<cheapestCost(s)||oldGear(s).length)return '';
+ const seen={},u=GOAL_ORDER.map(id=>({u:UPS.find(u=>u.id===id),n:seen[id]=(seen[id]||0)+1})).find(({u,n})=>lvl(s,u.id)<n&&s.year+3>=u.year&&(!u.need||s.up[u.need]))?.u;
+ if(!u)return '';
+ const open=s.year>=u.year,then=open?s:{...s,year:s.year+3},cost=upCost(then,u),keep=featureCost(then),need=cost+keep,short=need-s.money;
+ const say=short>0?`<b>${money(short)} to go.</b> That covers ${money(cost)} to build it${open?'':` when it goes on sale in ${then.year}`}, with ${money(keep)} left for a Feature.`
+  :open?`<b>You can build it now</b> for ${money(cost)} and still afford a Feature.`:`<b>You’re on track.</b> It goes on sale in ${then.year} for ${money(cost)}, so try to keep that much back.`;
+ return `<section class="card" id="goal" style="margin:12px 0 0"><div class="row" style="justify-content:space-between"><div style="flex:1 1 240px"><span class="muted">Next goal</span><h3 style="font-size:20px;color:var(--gold)">${u.name[lvl(s,u.id)]}</h3></div>${open&&short<=0?`<button id="goalbuild" data-goal="${u.id}">Go build it</button>`:''}</div>
+ <div class="prog" style="height:8px;margin:8px 0" aria-hidden="true"><i style="width:${clamp(100*s.money/need,0,100).toFixed(1)}%"></i></div><p style="margin:0">${say}</p><p class="muted" style="margin:4px 0 0">${u.desc}</p></section>`;
+}
 // Parts of the game that open later. They stay off the lot until their season, then get announced once.
 const OPENINGS=[
  {id:'awards',from:VOTES.from,name:'Awards and festivals',soon:'awards campaigns',news:'You can now court the voters before your next picture. Trophies count toward the crown.'},
@@ -2378,7 +2391,7 @@ function viewLot(s){
  ${(l=>l.length?`<div class="card" id="oldgear" style="margin:12px 0 0;border-color:var(--gold)">${l.map(x=>`<p style="margin:4px 0">${x}</p>`).join('')}</div>`:'')(oldGear(s))}
  ${(l=>l.length?`<div class="card bad" id="alarms" style="margin:12px 0 0">${l.map(x=>`<p style="margin:4px 0">${esc(x)}</p>`).join('')}</div>`:'')(alarms(s))}
  ${s.notes?.length?`<div class="card" id="notes" role="status" style="margin:12px 0 0">${s.notes.map(x=>`<p style="margin:4px 0"><b class="gold">${esc(x.title)}.</b> ${esc(x.text)}</p>`).join('')}</div>`:''}
- ${openingsHTML(s)}
+ ${nextGoal(s)}${openingsHTML(s)}
  <div class="grid2" style="margin-top:16px"><div class="paper"><div class="mast">The Daily Reel</div><div class="date">${period(s)[0]} · ${s.year}</div>
   <h3>${G(t.hot).name} pictures are packing theaters!</h3>
   <p>Meanwhile audiences are tired of ${G(t.cold).name.toLowerCase()} pictures.</p>
@@ -3969,6 +3982,7 @@ app.addEventListener('click',e=>{
  if(b.id==='green'){openFolds.clear();openFolds.add('genre');allCast=false;s.phase='make';s.draft=null;render();return}
  if(b.id==='research'){s.phase='research';render();return}
  if(b.dataset.tech){const t=TECH.find(x=>x.id===b.dataset.tech);if(t&&techReady(s,t)&&(s.kp||0)>=t.cost){s.kp-=t.cost;s.tech=s.tech||{};s.tech[t.id]=1;s.news=`${s.studio} masters ${t.name.replace(/^The /,'the ').toLowerCase()}.`}render();return}
+ if(b.dataset.goal){buildTab='ups';s.phase='build';render();app.querySelector(`[data-u="${b.dataset.goal}"]`)?.closest('.card').scrollIntoView({block:'center'});return}
  if(b.id==='build'){buildTab='ups';s.phase='build';render();return}
  if(b.id==='back'){s.phase='lot';render();return}
  if(b.id==='loan'){if(s.loans){s.bankrupt=1;s.phase='end'}else{s.loans=1;(s.loanYears??=s.loanYear?[s.loanYear]:[]).push(s.year);s.loanYear=s.year;s.money+=K(TIERS[1].base,s)*1.5;s.fame=clamp(s.fame-8,0,100);s.news='The bank extends a lifeline. Make it count.'}render();return}
