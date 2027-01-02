@@ -211,7 +211,13 @@ dialog .forks{margin-top:14px}
 #camp #amt button{padding-left:3px;padding-right:3px;flex:1 0 auto}
 @media(max-width:360px){#camp #amt button{font-size:12px}#rooms #launchpad button,#rooms #hq{font-size:11px;padding-left:1px;padding-right:1px}#rooms,#rooms #launchpad{gap:3px}}
 #arrive{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#fff;background:#14183ab0;pointer-events:none;animation:arrive 3.2s both}
-#arrive[hidden]{display:none}#arrive small{font-size:18px;font-weight:700}#arrive b{font-size:clamp(34px,10vw,64px);line-height:1.05;font-weight:900;color:#ffd452;text-shadow:0 4px #14183a}
+#arrive[hidden]{display:none}#arrive p{font-weight:700;margin-top:8px}
+.said{display:flex;gap:10px;align-items:center;margin:12px 0}.said .face{width:64px;flex:none;margin:0}.said p{flex:1;position:relative;background:var(--tint);border-radius:12px;padding:12px 14px;margin:0}.said p::before{content:"";position:absolute;left:-8px;top:50%;margin-top:-8px;border:8px solid transparent;border-left:0;border-right-color:var(--tint)}
+dialog .forks.one{grid-template-columns:1fr;gap:8px;margin-top:0}.forks.one .pick{min-height:42px;align-content:center;padding:10px 12px;grid-template-columns:64px 1fr;gap:8px;align-items:center}.forks.one~.mute{margin-top:10px}.tone{font-size:13px;color:var(--hud)}
+.rounds{display:flex;gap:5px;margin:8px 0}.rounds i{flex:1;height:8px;border-radius:4px;background:var(--line)}.rounds .on{background:#ffb400}
+.next .said{margin:10px 0}.next .said p{background:#fff;margin:0}.next .said p::before{border-right-color:#fff}
+@media(max-height:640px){dialog:has(.forks.one){padding:12px}dialog .forks.one{gap:6px}.forks.one .pick{padding:8px 10px;font-size:15px;line-height:1.25}.said .face{width:48px}.said p{padding:8px 12px}dialog:has(.said){font-size:15px}dialog .said{margin:8px 0}dialog:has(.forks.one) .forks.one~.mute{display:none}.verdict{min-height:0;padding:6px 10px}dialog:has(.said){font-size:14px}.forks.one .pick{font-size:14px;padding:7px 10px;grid-template-columns:60px 1fr}dialog:has(.forks.one) .mast{font-size:16px;padding:2px 0;margin:0 0 6px}.forks.one .tone{font-size:12px}}
+.verdict{border-radius:10px;padding:8px 12px;background:#edf1fa;min-height:58px}.verdict.v2{background:#d9f3e4}.verdict.v0{background:#fde3e0}#arrive small{font-size:18px;font-weight:700}#arrive b{font-size:clamp(34px,10vw,64px);line-height:1.05;font-weight:900;color:#ffd452;text-shadow:0 4px #14183a}
 @keyframes arrive{0%{opacity:0;transform:scale(1.25)}12%,80%{opacity:1;transform:none}100%{opacity:0}}
 .boom{animation:boom 2.8s infinite}@keyframes boom{0%{transform:scale(.1);opacity:0}25%{opacity:1}60%{transform:scale(1);opacity:1}100%{transform:scale(1.1);opacity:0}}
 #box.lux svg path:nth-of-type(1){fill:#ffd452}
@@ -361,7 +367,7 @@ body.dark{background:#111a32}
       <svg id="art" viewBox="0 0 600 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
       <svg id="bunting" viewBox="0 0 600 44" preserveAspectRatio="xMidYMin slice" aria-hidden="true" hidden></svg>
       <div id="support"></div><div id="race" hidden></div>
-      <div id="arrive" role="status" hidden><small></small><b></b></div><div id="toast" role="status" hidden></div>
+      <div id="arrive" role="status" hidden><small></small><b></b><p></p></div><div id="toast" role="status" hidden></div>
       <button id="gold" hidden aria-label="Catch the golden ballot"><svg viewBox="0 0 84 64"><path d="M4 8h76v48H4z" fill="#ffc21a" stroke="#14183a" stroke-width="4"/><path d="M58 10h20v44H58z" fill="#e89a00"/><path d="M24 32l12 12 24-26" fill="none" stroke="#14183a" stroke-width="8"/></svg></button>
       <button id="box" aria-label="Cast votes into the ballot box">
         <svg viewBox="0 0 260 240">
@@ -566,7 +572,7 @@ const EFFECTS=[
 // Systems open up one at a time, by elections won in total, so later careers keep them. room = page in strategy().
 const UNLOCKS=[
  {at:2,id:'team',room:0,name:'Team',why:'Recruit campaign managers and give your teams special roles.'},
- {at:3,id:'trail',room:2,name:'Trail',why:'Visit districts, debate and hold rallies before an election.'},
+ {at:3,id:'trail',room:2,name:'Trail',why:'Visit districts, hold town halls and rallies before an election.'},
  {at:4,id:'empire',name:'Empire',why:'Buy ventures that earn influence, even while you are away.'},
  {at:5,was:4,id:'build',room:1,name:'Build',why:'Spend campaign funds on permanent buildings.'},
  {at:6,was:5,id:'party',room:3,name:'Party',why:'Join a party or found your own.'},
@@ -874,6 +880,63 @@ let S=fresh();
 const W=()=>WORLDS[S.world],pr=k=>S.prom[k]||0,pk=k=>S.perk[k]||0;
 let on=()=>{}; // page hook: on(event, data)
 
+// The first person you ever beat keeps coming back: the first race in each new place is against them, after a debate.
+// field.warm and field.cold count how you treated them after beating them. field.moment holds a meeting that still needs an answer.
+const REMATCH=[3,7,9,11];
+const rivalName=()=>W().ladder[0][1].split(/,| · /)[0];
+const bond=()=>field('warm')-field('cold');
+const ally=()=>S.rung===11&&bond()>0; // friends join the ticket for the last race
+const isRival=k=>REMATCH.includes(k)&&!(k===11&&bond()>0);
+const rivalBio=k=>k===3?'back for a rematch':k===11?'who has waited years for this':field('lastTreat')===2?'who remembers your victory lap':field('lastTreat')===1?'who still talks about that handshake':'who never really left';
+const RIVAL_JOB={3:'a reporter now',7:'famous now',9:'back at the newspaper',11:'the favorite now'};
+// Gloating makes them tougher, kindness softens them, and as a running mate they bring voters along.
+const rivalEdge=k=>ally()&&k===11?.9:isRival(k)?Math.max(.9,Math.min(1.1,1-.04*bond())):1;
+const lapVotes=()=>Math.min(M.base*120+perClick()*40,S.rung<rungs().length?officeCost(S.rung)*.25:Infinity); // never more than a quarter of the next fee
+function treat(kind){
+ if(!field('moment'))return 0;
+ S.field.moment=0;S.field.lastTreat=kind?1:2;
+ if(kind){S.field.warm=field('warm')+1;return 0}
+ S.field.cold=field('cold')+1;const n=lapVotes();gain(n);return n;
+}
+// Debates. Three rounds: the rival jokes, promises or attacks, and one kind of reply beats each.
+const TONES=['Joke','Promise','Attack'],BEATS=[1,2,0]; // the reply that beats a joke, a promise, an attack
+const TONE_RULE='A joke beats an attack. An attack beats a promise. A promise beats a joke.';
+const DEBATE_LEAD=.025; // head start per point, as a share of the target. Six points at most.
+// [tone, what they say, your joke, your promise, your attack]
+const LINES=[
+ [0,'I wrote my speech on a napkin. The napkin is polling ahead of you.','Mine is on a tablecloth. I had more to say.','I will publish my whole plan tonight. On paper.','That napkin has more ideas than you do.'],
+ [0,'My opponent shakes so many hands that they left fingerprints on my lunch.','It was a very good lunch.','I will keep meeting voters every single week.','You have not met a voter since spring.'],
+ [0,'I asked my dog who should win. The dog left the room.','Your dog came to my house.','I will open a park for every dog in town.','Even the dog knows your record.'],
+ [0,'They say I have a face for radio. I say let the radio decide.','I have a voice for mime.','I will take questions from anyone, any day.','The radio has heard enough from you too.'],
+ [0,'I came by bus. My opponent came by confetti cannon.','It was faster than your bus.','I will fix that bus route in my first month.','You got on at the last stop, for the cameras.'],
+ [0,'If I lose, I get my weekends back. Vote with your heart.','I will help you pack.','I will work weekends until the job is done.','You have been taking weekends off since Tuesday.'],
+ [1,'I promise free lunch for everybody, forever!','Is there dessert?','I promise lunch and breakfast.','Who pays? You have never shown us the bill.'],
+ [1,'On day one, I will fix every road in the land!','Day two will be quiet, then.','I will fix them by lunchtime.','You promised that last time. I hit the same pothole today.'],
+ [1,'Under my plan nobody will ever wait in line again!','There is a line to read your plan.','I will abolish lines and also corners.','Your own office has a line around the block.'],
+ [1,'I will plant one million trees by Friday!','Somebody warn the squirrels.','I will plant two million.','You cut down the last one for a yard sign.'],
+ [1,'I will lower every price by half!','Then I will take two of everything.','I will lower them by two thirds.','Name one price you have ever lowered.'],
+ [1,'I will answer every letter I get, by hand!','My hand hurts just hearing that.','I will answer them twice.','I wrote to you in March. Still waiting.'],
+ [2,'My opponent once got lost in their own campaign office!','It has two doors. It was a trap.','I will put up better signs.','You got lost in your own sentence.'],
+ [2,'They will say anything to win. Anything!','Anything.','I will only make promises I can keep.','You said the opposite this morning.'],
+ [2,'Where were you when this town needed you?','In line behind you, at the bakery.','I will be here every day from now on.','Where were you? Nobody can remember either.'],
+ [2,'You have never run anything bigger than a bake sale!','It was a very large cake.','I will hire the best people for the job.','Your bake sale caught fire.'],
+ [2,'Your whole campaign is smoke and mirrors!','The mirrors were on sale.','I will open the books to everyone.','Yours is just the smoke.'],
+ [2,'The people are tired of you!','I am tired of me too. It is past my bedtime.','I will get some rest and come back stronger.','They fell asleep during your opening.']];
+const debateReady=k=>REMATCH.includes(k)&&field('debate')!==k+1&&!coaching();
+let stage=null; // the debate on screen: {k, round, pts, line, note}
+function askLine(){
+ let left=LINES.map((_,i)=>i).filter(i=>!(field('said')>>i&1));if(!left.length){S.field.said=0;left=LINES.map((_,i)=>i)}
+ const i=left[Math.floor(Math.random()*left.length)];S.field.said=field('said')|1<<i;return i;
+}
+function startDebate(){stage={k:S.rung,round:0,pts:0,line:askLine(),note:null};S.field.debate=S.rung+1;S.field.lead=0}
+function reply(t){ // 2 points for the reply that beats theirs, 1 for matching it
+ if(!stage||stage.round>2)return;
+ const theirs=LINES[stage.line][0],p=t===BEATS[theirs]?2:t===theirs?1:0;
+ stage.pts+=p;stage.round++;stage.note=[p,theirs,t];S.field.lead=stage.pts;if(stage.round<3)stage.line=askLine();
+ return p;
+}
+const headStart=k=>field('debate')===k+1?DEBATE_LEAD*Math.min(6,field('lead')):0;
+
 function rungs(){ // flat ladder; undecided forks appear as {seg,q,fork}
  const out=[];
  W().ladder.forEach((o,seg)=>{
@@ -882,6 +945,8 @@ function rungs(){ // flat ladder; undecided forks appear as {seg,q,fork}
   if(p)p.of.forEach(x=>out.push({name:x[0],rival:x[1],b:p.b}));
   else o.fork[0].of.forEach((_,i)=>out.push({seg,q:o.q,fork:o.fork,i}));
  });
+ for(const k of REMATCH){const o=out[k];if(!o||o.fork)continue;
+  if(isRival(k))o.rival=rivalName()+', '+rivalBio(k);else if(o.rival.startsWith(rivalName()))o.rival='The last undecided voters'}
  return out;
 }
 // Groundswell: a campaign that stays in one office for a while builds support, so nobody gets stuck for good.
@@ -1017,12 +1082,13 @@ function strength(){
 function raceTarget(k){
  const own=rivalTotal(k);if(coaching())return own;
  const edge=Math.max(.6,Math.min(1.1,own/(officeCost(k)*.4)));
- return Math.max(own,Math.min(own*MATCH.cap,strength()*edge))*Math.max(.4,1-MATCH.ease*field('slump'));
+ return Math.max(own,Math.min(own*MATCH.cap,strength()*edge))*Math.max(.4,1-MATCH.ease*field('slump'))*rivalEdge(k);
 }
 function file(){
  const o=rungs()[S.rung],c=officeCost(S.rung);
  if(!o||o.fork||S.race||S.pending||S.votes<c)return false;
- S.votes-=c;S.race={t:0,dur:duration(),you:0,them:raceTarget(S.rung),cost:c,ev:planNight(),hit:null};return true;
+ S.votes-=c;S.race={t:0,dur:duration(),you:0,them:raceTarget(S.rung),cost:c,ev:planNight(),hit:null};
+ S.race.you=S.race.lead=S.race.them*headStart(S.rung);return true;
 }
 // A surprise holds the result until it is handled (tap it away) or missed (the rival surges 12% per level).
 const SURGE=.12,HIT_TIME=6;
@@ -1037,7 +1103,7 @@ const PUSH={at:.65,finish:.97,max:8};
 function latePush(r){
  if(r.pushed||r.second||coaching()||r.you<r.them*PUSH.at||(r.taps||0)<Math.max(3,r.t))return;
  r.pushed=true;
- const pace=r.you/Math.max(1,r.t),want=Math.min(r.them*PUSH.max,r.you+pace*(r.dur*PUSH.finish-r.t));
+ const pace=(r.you-(r.lead||0))/Math.max(1,r.t),want=Math.min(r.them*PUSH.max,r.you+pace*(r.dur*PUSH.finish-r.t));
  if(want>r.them*1.05){r.them=want;on('push')}
 }
 function tapNight(){
@@ -1053,9 +1119,10 @@ function night(r,dt){ // returns true while a surprise is on
 const rivalNow=r=>{if(r.second)return r.them;const p=Math.min(1,r.t/r.dur);return r.them*Math.min(1,foe()===0?.2+.8*p:p*.75+.25*p*p)};
 function endRace(won){
  const r=S.race,o=rungs()[S.rung];S.race=null;result(won,r,o);
- if(!won){S.losses++;S.field.slump=field('slump')+1;S.votes+=r.cost/2;return on('lost',o)}
+ if(!won){if(isRival(S.rung))S.field.lostTo=1;S.losses++;S.field.slump=field('slump')+1;S.votes+=r.cost/2;return on('lost',o)}
  if(S.scan.length>=3)S.teflon++;
  S.legacy[rivalryKey(S.rung)]=val(rivalryKey(S.rung))+1;
+ if(isRival(S.rung)&&S.rung<11)S.field.moment=S.rung;
  S.field.slump=0;S.held=0;S.rung++;S.wins++;if(S.wins===1&&!val('guide'))S.legacy.guide=1;if(val('guide')===1)endTip();
  if(S.rung>=rungs().length){S.done++;S.fin[S.world]=(S.fin[S.world]||0)+1}
  else{
@@ -1327,6 +1394,7 @@ function arrive(){
  const s=stageOf(S.rung),o=rungs()[S.rung-1];if(!o||s===stageOf(S.rung-1))return false;
  const usa=S.world==='usa',q=$('arrive');
  set(q.children[0],usa?'You made it to':'A bigger stage for');set(q.children[1],usa?PLACES[s]:o.name);
+ set(q.children[2],ally()?rivalName()+' is your running mate':isRival(S.rung)?rivalName()+' is running against you again':'');
  q.hidden=true;void q.offsetWidth;q.hidden=false;clearTimeout(arrive.t);arrive.t=setTimeout(()=>{q.hidden=true;nextToast()},3200);$('toast').hidden=true;
  celebrate();if(s>=4)setTimeout(celebrate,700);
  [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.3),i*140));return true;
@@ -1611,12 +1679,12 @@ function mapReturns(r){
 function paintRun(){
  if(S.race){runKey='';return mapReturns(S.race)}
 
- const L=rungs(),o=L[S.rung],key=[S.world,S.rung,JSON.stringify(S.path),!!S.race,!!S.pending,JSON.stringify(S.scan),S.cut,open('shortcut'),guided()&&!S.wins].join();
+ const L=rungs(),o=L[S.rung],key=[S.world,S.rung,JSON.stringify(S.path),!!S.race,!!S.pending,JSON.stringify(S.scan),S.cut,open('shortcut'),guided()&&!S.wins,bond(),field('debate'),field('lostTo'),S.staff[2]>0].join();
  if(key!==runKey){runKey=key;
   let h='';
   if(!o)h=`<div class="next"><h2>You did it, ${L[L.length-1].name}</h2><p>There is no higher office here. Another world needs you.</p><button class="go" data-do="worlds">Choose your next world</button></div>`;
   else if(o.fork)h=`<div class="next"><h2>${o.q}</h2><p>Pick a route. You can take the other one in a later career.</p><div class="forks">${o.fork.map((f,i)=>`<button class="pick" data-fork="${i}"><h3>${f.name}</h3><span>${f.of.map(x=>x[0]).join(', then ')}</span><span class="mute">${f.why}</span></button>`).join('')}</div></div>`;
-  else h=`<div class="next"><p class="mute">Next election</p><h2>${o.name}</h2><p>Against ${o.rival}${rivalBoost(S.rung)?` · Rematch #${val(rivalryKey(S.rung))} (+${rivalBoost(S.rung)}% target)`:""}</p>${unlocked('trail')?'<button class="alt" data-do="trail">Campaign trail · visits and debate</button>':''}${guided()&&!S.wins?'':`<p><b>${foes[foe()][0]}</b> · ${foes[foe()][1]}</p>`}<div class="bar"><i id="fbar"></i></div><p id="fneed"></p><button class="go" id="fbtn" data-do="file"></button><p class="mute" id="fodds"></p></div>`;
+  else h=`<div class="next"><p class="mute">Next election</p><h2>${o.name}</h2>${isRival(S.rung)||ally()?`<div class="said">${rivalFace(rivalMood())}<p><b>${rivalName()}${ally()?' is your running mate':''}:</b> ${ally()?'I told everyone back home to vote for you. The target is 10% lower.':rivalSays(S.rung)}</p></div>`:''}<p>Against ${o.rival}${rivalBoost(S.rung)?` · Rematch #${val(rivalryKey(S.rung))} (+${rivalBoost(S.rung)}% target)`:""}</p>${unlocked('trail')?'<button class="alt" data-do="trail">Campaign trail · visits and town halls</button>':''}${guided()&&!S.wins?'':`<p><b>${isRival(S.rung)?rivalName()+' is '+RIVAL_JOB[S.rung]:foes[foe()][0]}</b> · ${foes[foe()][1]}</p>`}<div class="bar"><i id="fbar"></i></div><p id="fneed"></p><button class="go" id="fbtn" data-do="file"></button><p class="mute" id="fodds"></p></div>`;
   if(o&&(open('shortcut')||S.scan.length)){
    h+=`<div class="head"><h2>Scandals</h2><span class="mute">${S.scan.length?`Rivals collect ${Math.round(scanHurt()*100)}% more`:'None. For now.'}</span></div><p class="mute">Each win makes every scandal a level worse, up to 3. Each one also has its own effect, and some are worth keeping.</p>`;
    h+=S.scan.map((x,j)=>`<div class="scan"><div><h3>${SCANDALS[x.i][0]}</h3><b class="lv">Level ${x.h}</b></div><p>${SCANDALS[x.i][x.h]}</p><p class="eff ${EFFECTS[x.i][0]?'up':'down'}">${EFFECTS[x.i][0]?'Upside':'Downside'}: ${EFFECTS[x.i][1](x.h)}</p><div class="btns"><button class="alt" data-sorry="${j}"></button><button class="alt" data-cover="${j}"></button></div></div>`).join('');
@@ -1635,7 +1703,7 @@ function paintRun(){
  if(o&&!o.fork){
   const c=officeCost(S.rung),b=$('fbtn');$('fbar').style.width=Math.min(100,S.votes/c*100)+'%';
   set($('fneed'),fmt(Math.min(S.votes,c))+' of '+fmt(c)+' votes to get on the ballot');
-  b.disabled=S.votes<c||!!S.race;set(b,S.race?'Election under way':S.votes<c?'Not enough votes yet':'Start election night');
+  b.disabled=S.votes<c||!!S.race;set(b,S.race?'Election under way':S.votes<c?'Not enough votes yet':debateReady(S.rung)?'Debate night, then the election':'Start election night');
   const p=vps()*(1+.2*manager(3))*duration()/raceTarget(S.rung)*100,wn=worstNight();
   if(guided()&&!S.wins)set($('fodds'),'Then tap fast to collect '+fmt(rivalTotal(0))+' more votes in '+duration()+' seconds. If you lose, you can try again.');
   else set($('fodds'),`Then collect ${fmt(raceTarget(S.rung))} more in ${duration()} seconds to win. `+(p>=100*wn?'Your staff can win this without you.':p>=100?'Your staff can win this if nothing goes wrong on the night.':`Your staff will bring in about ${Math.floor(p)}%. The rest is up to your clicks, which count ${foe()===4?'double.':'triple.'}`)+(S.scan.length?' Your scandals will turn up on the night.':'')+' Lose and you get half your votes back.');
@@ -1645,7 +1713,7 @@ $('run').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.fork!==undefined){S.path[rungs()[S.rung].seg]=+b.dataset.fork;calc();beep(600,.1)}
  else if(b.dataset.do==='trail')strategy(2);
- else if(b.dataset.do==='file'){if(file()){beep(700,.2);$('box').focus({preventScroll:true})}}
+ else if(b.dataset.do==='file'){if(debateReady(S.rung))return debateNight();runNow()}
  else if(b.dataset.do==='worlds')go('world');
  else if(b.dataset.do==='cut')shortcut();
  else if(b.dataset.sorry){const x=S.scan[b.dataset.sorry];if(apologise(x)){toast('You said sorry and meant it. '+SCANDALS[x.i][0]+' is over.');beep(560,.15)}}
@@ -1807,31 +1875,73 @@ document.addEventListener('click',e=>{
  line(1304,36,'zachzc3.github.io/ballot-box');
  const link=document.createElement('a');link.download='ballot-box-victory.png';link.href=canvas.toDataURL();link.click();
 });
+function rivalFace(mood){ // 0 friendly, 1 neutral, 2 cross. Same person every time, greyer as the years pass.
+ const old=S.rung>=7,odd=W().districts||S.world==='mars',skin=odd?'#a99be8':'#f0bd90',hair=old?'#b9bcc9':'#d4562a';
+ return `<svg aria-hidden="true" class="face rival" viewBox="0 0 60 60"><circle cx="30" cy="30" r="29" fill="#bfe6d8"/><path d="M5 58Q8 42 30 42T55 58Z" fill="#3a3f63"/><path d="M24 42l6 7 6-7z" fill="#fff"/><path d="M28 48h4l2 11h-8z" fill="#ffb400"/><rect x="14" y="10" width="32" height="34" rx="15" fill="${skin}"/><path d="M12 24Q9 5 22 7Q28 0 35 6Q50 4 48 24Q42 14 30 16T12 24Z" fill="${hair}"/><g fill="#fff" fill-opacity=".6" stroke="#18233b" stroke-width="2"><circle cx="23" cy="27" r="6"/><circle cx="37" cy="27" r="6"/></g><path d="M29 27h2" stroke="#18233b" stroke-width="2"/><g fill="#18233b"><circle cx="23.500" cy="27" r="2"/><circle cx="36.500" cy="27" r="2"/></g><path d="${['M17 19l9-1M34 18l9 1M23 36q7 7 14 0','M17 19h9M34 19h9M24 38h12','M17 16l9 4M34 20l9-4M23 40q7-6 14 0'][mood]}" stroke="#18233b" stroke-width="2.200" stroke-linecap="round" fill="none"/></svg>`;
+}
+const rivalMood=()=>bond()>0?0:bond()<0?2:1;
+function rivalSays(k){
+ const first=W().ladder[0][0];
+ if(k===3)return field('lostTo')?'I beat you once. I can do it twice.':'You beat me for '+first+'. I kept the poster. I have been practicing.';
+ if(field('lostTo')&&field('lastTreat')!==1)return 'Remember when I beat you? I have it framed.';
+ if(k===11)return 'It started with '+first+'. It ends here.';
+ if(field('lastTreat')===1)return S.staff[2]?'You were decent to me last time. You still owe me for that brownie, though.':'You were decent to me last time. I will still try to win.';
+ if(field('lastTreat')===2)return S.scan.length?'You danced past my house. Now I hear you have a scandal. How sad.':'You danced past my house. Twice. I counted.';
+ return S.scan.length?'I read about your scandal. I read it out loud.':'Miss me?';
+}
+function rivalMoment(){ // after you beat them, decide how to treat them
+ if(!field('moment')||dlg.open||S.race)return;
+ const n=rivalName(),k=field('moment');
+ if(!show(`<h2>${n} is waiting outside</h2><div class="said">${rivalFace(1)}<p>${['Well. You won again. What now?','Twice now. I had a speech ready and everything.','I am running out of offices to lose.'][[3,7,9].indexOf(k)]||'Well. You won again.'}</p></div><div class="forks"><button class="pick" data-treat="1"><h3>Shake their hand</h3><span>They go easier on you next time. Stay friends and they join your ticket for the last race.</span></button><button class="pick" data-treat="0"><h3>Take a victory lap</h3><span>Votes now: +${fmt(lapVotes())}. They come back tougher.</span></button></div>`,true))return;
+ dlg.querySelectorAll('[data-treat]').forEach(b=>b.onclick=()=>{
+  const v=treat(b.dataset.treat==='1');dlg.close();toast(v?'+'+fmt(v)+' votes. '+n+' will remember this.':n+' shakes your hand. They will remember this.');beep(v?880:600,.2);save();paint()});
+}
+function paintDebate(){ // one round per tap. The last reply's verdict sits above the next line.
+ const d=stage,mine=isRival(d.k),n=mine?rivalName():rungs()[d.k].rival,face=m=>mine?rivalFace(m):portrait(foe()+2),L=LINES[d.line],learn=!val('debates');
+ const note=d.note?`<p class="verdict v${d.note[0]}" role="status"><b>${['The crowd groans. +0','A draw. +1','The crowd loves it! +2'][d.note[0]]}</b> ${d.note[0]===1?'You both went with '+['a joke','a promise','an attack'][d.note[1]]+'.':'They went with '+['a joke','a promise','an attack'][d.note[1]]+', and '+['a joke','a promise','an attack'][d.note[2]]+(d.note[0]?' beats it.':' falls flat.')}</p>`:'';
+ const dots='<div class="rounds" aria-label="'+d.pts+' of 6 points">'+[0,1,2,3,4,5].map(i=>'<i class="'+(i<d.pts?'on':'')+'"></i>').join('')+'</div>';
+ if(d.round<3)dlg.innerHTML=`<div class="mast">Question ${d.round+1} of 3</div>${dots}${note||`<p class="mute">${TONE_RULE}</p>`}<div class="said">${face([0,1,2][L[0]])}<p><b>${n.split(',')[0]}${learn?[' jokes:',' promises:',' attacks:'][L[0]]:':'}</b> ${L[1]}</p></div><div class="forks one">${[0,1,2].map(t=>`<button class="pick" data-say="${t}"><b class="tone">${TONES[t]}</b><span>${L[2+t]}</span></button>`).join('')}</div>${note?`<p class="mute">${TONE_RULE}</p>`:''}`;
+ else dlg.innerHTML=`<div class="mast">Debate night</div>${dots}${note}<h2>${d.pts>=5?'You won the debate!':d.pts>=3?'A solid night':'Not your best night'}</h2><div class="said">${face(d.pts>=5?2:d.pts>=3?1:0)}<p>${d.pts>=5?'I want to see those questions again.':d.pts>=3?'See you on election night.':'Thank you. That was wonderful for me.'}</p></div><p>${d.pts?'You start the election with <b>'+Math.round(headStart(d.k)*1000)/10+'% of the votes you need</b>.':'You start the election level.'}</p><div class="btns"><button class="go" id="toPolls">Start election night</button></div>`;
+ dlg.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>{const p=reply(+b.dataset.say);beep([180,420,820][p],.18);if(stage.round===3)S.legacy.debates=val('debates')+1;save();paintDebate()});
+ if($('toPolls'))$('toPolls').onclick=()=>{stage=null;dlg.close();runNow()};
+ const f=dlg.querySelector('button');if(f)f.focus({preventScroll:true});dlg.scrollTop=0;
+}
+function runNow(){if(file()){beep(700,.2);$('box').focus({preventScroll:true})}paint()}
+function debateNight(){ // the first race in each new place starts with a debate
+ if(S.race||S.pending||S.votes<officeCost(S.rung)||dlg.open)return;
+ const k=S.rung,mine=isRival(k);
+ show(`<div class="mast">Debate night</div><h2>${mine?rivalName()+' wants a debate':'One last debate'}</h2><div class="said">${mine?rivalFace(rivalMood()):rivalFace(0)}<p>${mine?rivalSays(k):'I am on your side this time. Go get them. I will hold your coat.'}</p></div><p>Three questions, no clock. Read what they say, then pick a reply. Good answers give you a head start of up to ${DEBATE_LEAD*600}%.</p><p><b>${TONE_RULE}</b></p><div class="btns"><button class="go" id="toStage">Walk on stage</button><button class="alt" id="noStage">Skip the debate</button></div>`);
+ $('toStage').onclick=()=>{startDebate();must=true;paintDebate()};
+ $('noStage').onclick=()=>{S.field.debate=k+1;S.field.lead=0;dlg.close();runNow()};
+}
 function pend(){ // a won election always owes the player a promise
- if(!S.pending||dlg.open)return;
+ if(!S.pending)return rivalMoment();
+ if(dlg.open)return;
  const o=rungs()[S.rung-1];
  show(`<div class="mast">The Daily Ballot</div><h2>★ Election called!</h2>${edition()}<p>You are now <b>${o?o.name:'in office'}</b>. Everything you earn goes up by ${WIN_BONUS*100}%.</p>${UNLOCKS.filter(u=>need(u)===S.wins).map(u=>`<p class="follow"><b>New: ${u.name}.</b> ${u.why}</p>`).join('')}<p style="margin-top:12px">${S.wins===1&&guided()?'Now pick a promise to keep. It boosts you for the rest of this career. Every choice is good.':'Now keep one campaign promise:'}</p><div class="forks">${S.pending.map(k=>`<button class="pick" data-k="${k}"><h3>${PROMISES[k][0]}</h3><span>${PROMISES[k][1]} · +10 ${blocs[Object.keys(PROMISES).indexOf(k)%7]}</span></button>`).join('')}</div>${S.scan.length?`<p class="follow"><b>${S.scan.length>1?'Your scandals followed you':'A scandal followed you'}.</b> <br>${S.scan.map(x=>SCANDALS[x.i][x.h]+' <b>'+EFFECTS[x.i][1](x.h).split(': ')[1].replace(/^./,c=>c.toUpperCase())+'.</b>').join('<br>')}<br>Your next rival collects ${Math.round(scanHurt()*100)}% more. Deal with it in Offices.</p>`:''}${poster()}`,true);
  dlg.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{promise(b.dataset.k);dlg.close();save();if(S.wins===1&&guided())go('camp');else paint();arrive()});
 }
+// Election news shows inside the race panel. Pop-ups would cover the clock.
+function raceNote(t){if(S.race)S.race.note=[t,Date.now()+3000];else toast(t)}
 on=(ev,d)=>{
  if(ev==='week')toast(d.name+' is on! '+d.rule);
  if(ev==='weekgoal'){toast(d.name+' goal done! +'+EVENT_POINTS+' legacy points');beep(988,.4);save()}
  if(ev==='surprise')beep(240,.35,'sawtooth');
- if(ev==='handled'){toast('Handled! Voters are impressed.');beep(900,.2)}
- if(ev==='missed'){toast(nightText(d)[2]+' Your rival surges '+Math.round(SURGE*d.h*100)+'%.');beep(150,.4,'sawtooth')}
+ if(ev==='handled'){raceNote('Handled! Voters are impressed.');beep(900,.2)}
+ if(ev==='missed'){raceNote(nightText(d)[2]+' Your rival surges '+Math.round(SURGE*d.h*100)+'%.');beep(150,.4,'sawtooth')}
  if(ev==='scandal'){toast('Scandal! '+SCANDALS[d.i][1]+' '+EFFECTS[d.i][1](d.h)+'.');beep(200,.3,'sawtooth')}
  if(ev==='runoff'){toast('No majority yet. It goes to a runoff!');beep(620,.3)}
  if(ev==='ach'&&!coaching()&&!/^(crew|role|built|agent)/.test(d[0]))toast('Achievement: '+d[1]);
  if(ev==='swell'){toast('Groundswell! Staff now earn more every minute until you win an office.');beep(520,.2)}
- if(ev==='push'){toast('Late push! Your rival raised the target. Keep tapping!');beep(330,.2)}
+ if(ev==='push'){raceNote('Late push! The target went up. Keep tapping!');beep(330,.2)}
  if(ev==='lost'){
   const miss=S.headline.split(' • ')[1].replace(' votes short of target','');
-  show('<h2>'+(lastGap<.4?'So close!':'Not this time')+'</h2><p>You needed '+miss+' more votes. You got half of what you spent back, and your staff will work twice as fast for 45 seconds.'+(coaching()?'':' Your rival is getting overconfident, so the next try will be easier.')+'</p><p>Collect a few more votes, then try again.</p><div class="btns"><button class="go" id="yes">Keep campaigning</button></div>');
+  show('<h2>'+(lastGap<.4?'So close!':'Not this time')+'</h2><p>You needed '+miss+' more votes. You got half of what you spent back, and your staff will work twice as fast for 45 seconds.'+(coaching()?'':' Your rival is getting overconfident, so the next try will be easier.')+'</p>'+(isRival(S.rung)?'<div class="said">'+rivalFace(0)+'<p><b>'+rivalName()+':</b> '+(bond()>0?'Good race. I mean it. Same time next week?':'I would like to thank everybody who did not vote for you.')+'</p></div>':'')+'<p>Collect a few more votes, then try again.</p><div class="btns"><button class="go" id="yes">Keep campaigning</button></div>');
   if($('yes'))$('yes').onclick=()=>{dlg.close();go('camp')};
   beep(160,.4,'sawtooth')}
  if(ev==='won'){celebrate();beep(784,.4);for(let i=0;i<10;i++)setTimeout(()=>beep(140+Math.random()*120,.08,'sawtooth'),80*i);save();
   if(S.pending)setTimeout(pend,350);
-  else{ if(dlg.open)dlg.close();show(`<h2>${d.name}!</h2>${edition()}${poster()}<p>You started with a tenth of a vote. Now you have beaten ${d.rival} and there is nobody left to run against. In this world, anyway.</p><p style="margin-top:10px">Starting over in a new world banks <b>${lpFor()} legacy points</b> for permanent perks.</p><div class="btns"><button class="go" id="yes">See the other worlds</button><button class="alt" id="no">Enjoy the view</button></div>`);
+  else{ if(dlg.open)dlg.close();show(`<h2>${d.name}!</h2>${edition()}${poster()}<p>You started with a tenth of a vote. ${isRival(11)?'It took five elections, but '+rivalName()+' finally has nothing left to run for.':bond()>0?rivalName()+', the first person you ever beat, was beside you all the way.':''} There is nobody left to run against. In this world, anyway.</p><p style="margin-top:10px">Starting over in a new world banks <b>${lpFor()} legacy points</b> for permanent perks.</p><div class="btns"><button class="go" id="yes">See the other worlds</button><button class="alt" id="no">Enjoy the view</button></div>`);
    if($('yes'))$('yes').onclick=()=>{dlg.close();go('world')};if($('no'))$('no').onclick=()=>{dlg.close();arrive()}}}
 };
 
@@ -1876,7 +1986,7 @@ function paint(){
   g.title=S.gold.risk?'50% chance of ×8 earnings, otherwise lose 5% of saved votes':'Catch the golden ballot';
   g.setAttribute('aria-label',g.title);g.style.left=S.gold.x+'%';g.style.top=S.gold.y+'%'}g.hidden=!S.gold;
  if(!!S.race!==raceOn){raceOn=!!S.race;$('race').hidden=!raceOn;if(raceOn)$('race').innerHTML='<b></b><div class="lane"><span>You</span><span></span></div><div class="bar"><i></i></div><div class="lane"><span></span><span></span></div><div class="bar them"><i></i></div>'}
- if(S.race){const r=S.race,q=$('race').children,n=rivalNow(r);$('race').classList.toggle('simple',coaching());set(q[0],r.hit?'Breaking news! Deal with it, fast.':`${r.recount?'Recount':r.second?'Runoff':'Election night'}: ${Math.max(0,Math.ceil(r.dur-r.t))}s left. Click the box!`);set(q[1].children[1],fmt(r.you)+' of '+fmt(r.them));q[2].firstChild.style.width=Math.min(100,r.you/r.them*100)+'%';set(q[3].children[0],o.rival);set(q[3].children[1],fmt(n));q[4].firstChild.style.width=n/r.them*100+'%'}
+ if(S.race){const r=S.race,q=$('race').children,n=rivalNow(r);$('race').classList.toggle('simple',coaching());set(q[0],r.hit?'Breaking news! Deal with it, fast.':`${r.recount?'Recount':r.second?'Runoff':'Election night'}: ${Math.max(0,Math.ceil(r.dur-r.t))}s left. ${r.note&&Date.now()<r.note[1]?r.note[0]:'Click the box!'}`);set(q[1].children[1],fmt(r.you)+' of '+fmt(r.them));q[2].firstChild.style.width=Math.min(100,r.you/r.them*100)+'%';set(q[3].children[0],o.rival);set(q[3].children[1],fmt(n));q[4].firstChild.style.width=n/r.them*100+'%'}
  for(const b of $('tabs').children){b.setAttribute('aria-selected',b.dataset.tab===tab);$(b.dataset.tab).hidden=b.dataset.tab!==tab}
  $('t-shop').classList.toggle('dot',tab!=='shop'&&(UPS.some(u=>S.up[u[0]]<u[5]&&S.votes>=upCost(u))||
   STAFF.some((s,i)=>S.staff[i]>=trainingGoal(S.training[i])&&S.votes>=trainingCost(i))));
@@ -1936,7 +2046,7 @@ function campaign(o){
  set($('office'),o?o.name||o.q:'Career complete');
  const opponent=o&&!o.fork?'vs. '+o.rival:'';
  if($('opponent').textContent!==opponent){
-  $('opponent').innerHTML=opponent?portrait(foe()+2):'';
+  $('opponent').innerHTML=opponent?isRival(S.rung)?rivalFace(rivalMood()):portrait(foe()+2):'';
   $('opponent').append(opponent);
  }
  $('filing').classList.toggle('ready',!!c&&S.votes>=c&&!r);
@@ -2090,7 +2200,7 @@ function strategy(page=0){
    h+=title(areas[j]+' · '+support(j)+'% support',blocs[v]+' care about '+issues[v].toLowerCase()+'. '+left+' visits left this office.');
    h+=card('Visit · +'+gain+' points','One visit. Support caps at 95%.',()=>{f.visits=field('visits')+1;f['stop'+j]=field('stop'+j)+gain},done||left<=0||support(j)>=95);
    h+=card('Local ads · $40','Add 12 points here.',()=>{S.cash-=40;f['stop'+j]=field('stop'+j)+12},done||S.cash<40||support(j)>=95);
-   h+=title('Debate · '+issues[v],field('debated')?['','One endorsement secured.','Two endorsements secured.','Debate lost. Support fell by 8.'][f.outcome]:blocs[v]+' ask what you will deliver. Win their endorsement for a 4% lower target.');
+   h+=title('Town hall · '+issues[v],field('debated')?['','One endorsement secured.','Two endorsements secured.','The town hall went badly. Support fell by 8.'][f.outcome]:blocs[v]+' ask what you will deliver. Win their endorsement for a 4% lower target.');
    if(!field('debated'))for(const bold of [false,true]){
     const odds=bold?Math.min(90,25+favor(v)):100;
     h+=card(bold?'Promise a sweeping reform · '+odds+'%':'Offer a pilot program','Success earns '+(bold?'two endorsements and +15':'one endorsement and +5')+' support. '+(bold?'Failure costs 8 support.':''),()=>{
