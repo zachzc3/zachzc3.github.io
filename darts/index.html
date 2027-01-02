@@ -116,6 +116,34 @@ h2{font:600 15px Inter,sans-serif;color:var(--mute);margin:20px 0 8px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .row2 button{min-height:52px;border-radius:12px;border:0;font-weight:700}
 .btnG{background:var(--green);color:#fff}.btnP{background:var(--panel2)}.btnR{background:var(--red);color:#fff}
+
+/* Rounds */
+.top{gap:6px}#play .tbtn{padding:0 9px}
+.row2 button:last-child:nth-child(odd){grid-column:1/-1}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:6;overflow-y:auto;overscroll-behavior:contain}
+.sheet .top h2{flex:1;font:700 28px/1.1 "Barlow Condensed",sans-serif;color:var(--ink);margin:0;overflow-wrap:anywhere}
+.sheet .tbtn{min-height:44px}
+.rnote{color:var(--mute);font-size:14px;margin:0 0 10px}
+.rnd{font:600 14px Inter,sans-serif;color:var(--mute);margin:14px 0 6px}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) auto 58px;align-items:center;gap:2px 10px;width:100%;min-height:54px;padding:7px 12px;margin-bottom:5px;border:2px solid transparent;border-radius:12px;background:var(--panel);text-align:left}
+button.rrow{border-color:var(--line)}div.rrow{grid-template-columns:minmax(0,1fr) auto}div.rrow .re{display:none}
+.rrow .rn{font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .rd{grid-column:1;color:var(--mute);font:600 17px/1.2 "Barlow Condensed",sans-serif}
+.rrow .rt{grid-column:2;grid-row:1/3;text-align:right;font:700 26px/1 "Barlow Condensed",sans-serif}
+.rrow .rt small{display:block;margin-top:3px;font:500 12px Inter,sans-serif;color:var(--mute)}
+.rrow .rt.bad{color:#ff6b62}
+.rrow .re{grid-column:3;grid-row:1/3;text-align:right;color:var(--sisal);font-size:14px;font-weight:600}
+.pleg{margin-top:16px;border-top:1px solid var(--line)}
+.pleg summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:600}
+.pleg summary::after{content:"Show";color:var(--sisal);font-size:14px}.pleg[open] summary::after{content:"Hide"}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.slot{min-height:56px;border-radius:12px;border:2px solid var(--line);background:var(--panel);font:700 24px "Barlow Condensed",sans-serif}
+.slot[aria-pressed=true]{border-color:var(--sisal);background:var(--panel2)}
+.slot:disabled{opacity:.4}
+.prev{min-height:66px;margin:8px 0 2px;text-align:center;font-size:14px;color:var(--mute)}
+.prev b{display:block;color:var(--ink);font:700 20px/1.2 "Barlow Condensed",sans-serif}
+.prev .warn{color:var(--sisal)}
+.sheet .dboard{width:min(100%,50vh,520px)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script defer src="/projects.js" data-project="Dt"></script>
@@ -156,7 +184,7 @@ h2{font:600 15px Inter,sans-serif;color:var(--mute);margin:20px 0 8px}
 
 <!-- PLAY -->
 <section id="play" hidden>
-  <div class="top"><span class="title" id="title"></span><button class="tbtn" type="button" id="undoBtn">Undo</button><button class="tbtn" type="button" id="menuBtn">Menu</button></div>
+  <div class="top"><span class="title" id="title"></span><button class="tbtn" type="button" id="undoBtn">Undo</button><button class="tbtn" type="button" id="roundsBtn">Rounds</button><button class="tbtn" type="button" id="menuBtn">Menu</button></div>
   <div class="board" id="scores"></div>
   <table class="ctab" id="cTab" hidden></table>
   <div class="turn"><span class="who" id="who"></span><span class="dchip" id="d0"></span><span class="dchip" id="d1"></span><span class="dchip" id="d2"></span><span class="ttl" id="ttl"></span></div>
@@ -175,6 +203,21 @@ h2{font:600 15px Inter,sans-serif;color:var(--mute);margin:20px 0 8px}
   <h3 id="overTitle"></h3><p id="overText"></p>
   <div id="overStats"></div>
   <div class="row2" id="overBtns"></div>
+</div></div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="shTitle"><div class="wrap">
+  <div class="top"><h2 id="shTitle"></h2><button class="tbtn" type="button" id="shClose">Close</button></div>
+  <div id="rList"></div>
+  <div id="rEdit" hidden>
+    <div class="slots" id="slots"></div>
+    <div class="prev" id="prev" role="status"></div>
+    <svg class="dboard" id="eboard" viewBox="-220 -220 440 440" role="group" aria-label="Dartboard. Tap where the selected dart landed."></svg>
+    <div class="ctrl">
+      <button type="button" class="miss" id="eMiss">Miss</button>
+      <button type="button" id="eClear">Remove dart</button>
+      <button type="button" class="next" id="eSave">Save</button>
+    </div>
+  </div>
 </div></div>
 
 <script>
@@ -204,18 +247,18 @@ function boardSVG(interactive) {
   return s;
 }
 $('heroBoard').innerHTML = boardSVG(false);
-$('dboard').innerHTML = boardSVG(true);
+$('dboard').innerHTML = $('eboard').innerHTML = boardSVG(true);
 const dartLabel = (n, m) => n === 0 ? 'Miss' : n === 25 ? (m === 2 ? 'Bull' : '25') : (m === 3 ? 'T' : m === 2 ? 'D' : '') + n;
 
 // ---------- State ----------
 let setup = {game: '501', players: ['Player 1', 'Player 2'], doubleOut: true, doubleIn: false, legs: 1};
-let match = null, undo = [];
+let match = null, undo = [], past = []; // past: finished legs of this match, for the Rounds list
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
-  if (s) { if (s.setup) setup = Object.assign(setup, s.setup); match = s.match || null; undo = s.undo || []; }
+  if (s) { if (s.setup) setup = Object.assign(setup, s.setup); match = s.match || null; undo = s.undo || []; past = s.past || []; }
   else { const o = JSON.parse(localStorage.getItem(OLDKEY)); if (o && o.setup) setup = Object.assign(setup, o.setup); }
 } catch (e) {}
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({setup, match, undo: undo.slice(-200)})); } catch (e) {} };
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({setup, match, past, undo: undo.slice(-200)})); } catch (e) {} };
 const push = () => { undo.push(JSON.stringify(match)); if (undo.length > 200) undo.shift(); };
 
 // ---------- Checkouts (double out) ----------
@@ -273,7 +316,7 @@ function startMatch() {
   match = {game: setup.game, doubleOut: setup.doubleOut, doubleIn: setup.doubleIn, legs: setup.legs,
     players: names.map(n => ({name: n, legsWon: 0, scored: 0, darts: 0, marks: 0, tons: 0, high: 0})),
     legStarter: 0, legNo: 1, over: false};
-  newLeg(); undo = []; show();
+  newLeg(); undo = []; past = []; show();
 }
 $('startBtn').addEventListener('click', startMatch);
 
@@ -285,6 +328,7 @@ function newLeg() {
     ? match.players.map(() => ({marks: Object.fromEntries(CR.map(n => [n, 0])), pts: 0}))
     : match.players.map(() => ({rem: +match.game, opened: !match.doubleIn, last: null}));
   match.tStart = isCricket() ? 0 : +match.game;
+  trackFrom(match, match);
 }
 
 // ---------- Rendering ----------
@@ -335,9 +379,31 @@ function renderPlay() {
 }
 
 // ---------- Throwing ----------
+// Every turn of the leg is logged as {d: [[number, multiplier], ...], c: 1 once the turn is over}.
+// Replaying the log from `base` (the state when logging began) rebuilds the leg, which is how edits work.
+const clone = o => JSON.parse(JSON.stringify(o));
+function trackFrom(m, from) { m.base = clone({players: from.players, leg: from.leg, turn: from.turn}); m.log = []; }
+function openTurn(m) {
+  let t = m.log[m.log.length - 1];
+  if (!t || t.c) m.log.push(t = {d: []});
+  return t;
+}
+// Games saved before rounds were logged: start logging from the turn in progress.
+function upgrade(m) {
+  if (!m || m.log) return m;
+  const k = m.td.length, from = k ? undo[undo.length - k] : null, start = k ? (from ? JSON.parse(from) : null) : m;
+  trackFrom(m, start && !start.td.length ? start : m);
+  m.base.late = 1;
+  if (start && start !== m) m.log.push({d: m.td.map(({l}) => {
+    l = l.replace(' ✗', '');
+    return l === 'Miss' ? [0, 1] : l === 'Bull' ? [25, 2] : l[0] === 'T' ? [+l.slice(1), 3] : l[0] === 'D' ? [+l.slice(1), 2] : [+l, 1];
+  })});
+  return m;
+}
 let advTimer = null;
-function advance() {
-  const m = match; clearTimeout(advTimer);
+function advance(m = match) {
+  if (m === match) clearTimeout(advTimer);
+  if (m.log && m.log.length) m.log[m.log.length - 1].c = 1;
   m.turn = (m.turn + 1) % m.players.length; m.td = []; m.done = false; m.bust = false;
   if (!isCricket()) m.tStart = m.leg[m.turn].rem;
 }
@@ -345,19 +411,19 @@ function scheduleAdvance() {
   const ref = match; clearTimeout(advTimer);
   advTimer = setTimeout(() => { if (match === ref && match.done && $('over').hidden) { advance(); show(); } }, 1400);
 }
-function closeTurnX01(bust) {
-  const m = match, p = m.players[m.turn], L = m.leg[m.turn];
-  const tot = m.td.reduce((a, d) => a + d.v, 0);
+function closeTurn(m, bust = false) {
+  const p = m.players[m.turn], L = m.leg[m.turn];
   p.darts += 3 - m.td.length;
-  if (bust) { L.rem = m.tStart; L.last = 'Bust'; }
-  else { p.scored += tot; L.last = tot; if (tot >= 100) p.tons++; if (tot > p.high) p.high = tot; }
+  if (!isCricket()) {
+    const tot = m.td.reduce((a, d) => a + d.v, 0);
+    if (bust) { L.rem = m.tStart; L.last = 'Bust'; }
+    else { p.scored += tot; L.last = tot; if (tot >= 100) p.tons++; if (tot > p.high) p.high = tot; }
+  }
   m.done = true; m.bust = bust;
 }
-function throwDart(n, mult) {
-  if (!match || match.over) return;
-  if (match.done) advance(); // tapping straight away counts for the next player
-  push();
-  const m = match, i = m.turn, p = m.players[i], L = m.leg[i];
+// Scores one dart on m. Returns true if it wins the leg.
+function applyDart(m, n, mult) {
+  const i = m.turn, p = m.players[i], L = m.leg[i];
   const v = n === 0 ? 0 : n * mult;
   p.darts++;
   if (isCricket()) {
@@ -368,20 +434,46 @@ function throwDart(n, mult) {
       if (extra && m.leg.some((o, j) => j !== i && o.marks[n] < 3)) L.pts += extra * n;
     } else if (n !== 0) lab += ' ✗';
     m.td.push({l: lab, v: 0});
-    if (CR.every(k => L.marks[k] >= 3) && m.leg.every((o, j) => j === i || L.pts >= o.pts)) { legWon(i); return; }
-    if (m.td.length >= 3) { m.done = true; scheduleAdvance(); }
-    show(); return;
+    if (CR.every(k => L.marks[k] >= 3) && m.leg.every((o, j) => j === i || L.pts >= o.pts)) return true;
+    if (m.td.length >= 3) m.done = true;
+    return false;
   }
   let counted = v;
   if (!L.opened) { if (mult === 2 && n !== 0) L.opened = true; else counted = 0; }
   const left = L.rem - counted;
   m.td.push({l: dartLabel(n, mult) + (counted === 0 && v > 0 ? ' ✗' : ''), v: counted});
   const finishOK = !m.doubleOut || mult === 2;
-  if (left < 0 || (m.doubleOut && left === 1) || (left === 0 && !finishOK)) { closeTurnX01(true); scheduleAdvance(); show(); return; }
+  if (left < 0 || (m.doubleOut && left === 1) || (left === 0 && !finishOK)) { closeTurn(m, true); return false; }
   L.rem = left;
-  if (left === 0) { const tot = m.td.reduce((a, d) => a + d.v, 0); p.scored += tot; L.last = tot; if (tot >= 100) p.tons++; if (tot > p.high) p.high = tot; legWon(i); return; }
-  if (m.td.length >= 3) { closeTurnX01(false); scheduleAdvance(); }
+  if (left === 0) { const tot = m.td.reduce((a, d) => a + d.v, 0); p.scored += tot; L.last = tot; if (tot >= 100) p.tons++; if (tot > p.high) p.high = tot; return true; }
+  if (m.td.length >= 3) closeTurn(m);
+  return false;
+}
+function throwDart(n, mult) {
+  if (!match || match.over) return;
+  if (match.done) advance(); // tapping straight away counts for the next player
+  push();
+  openTurn(match).d.push([n, mult]);
+  if (applyDart(match, n, mult)) { legWon(match.turn); return; }
+  if (match.done) scheduleAdvance();
   show();
+}
+// Plays a log from its base. Returns the resulting match, one row per turn, and who won the leg (or -1).
+function replay(base, log) {
+  const m = {...match, ...clone({players: base.players, leg: base.leg}), turn: base.turn, td: [], done: false, bust: false, log: null, base};
+  m.tStart = isCricket() ? 0 : m.leg[m.turn].rem;
+  const rows = []; let win = -1;
+  for (const t of log) {
+    const i = m.turn, marks = m.players[i].marks;
+    for (const [n, mult] of t.d) { if (m.done) break; if (applyDart(m, n, mult)) { win = i; break; } }
+    if (win < 0 && !m.done && t.c) closeTurn(m);
+    rows.push({p: i, l: m.td.map(d => d.l), tot: m.td.reduce((a, d) => a + d.v, 0), bust: m.bust, marks: m.players[i].marks - marks,
+      left: isCricket() ? m.leg[i].pts : m.leg[i].rem, open: win < 0 && !m.done});
+    if (win >= 0) break;
+    if (m.done) { t.c = 1; advance(m); }
+  }
+  m.log = log.slice(0, rows.length);
+  return {m, rows, win};
 }
 function flash(el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 180); }
 $('dboard').addEventListener('click', e => {
@@ -393,24 +485,23 @@ $('missBtn').addEventListener('click', () => throwDart(0, 1));
 $('nextBtn').addEventListener('click', () => {
   if (!match) return;
   if (match.done) { advance(); show(); return; }
-  push();
-  if (isCricket()) { match.players[match.turn].darts += 3 - match.td.length; } else closeTurnX01(false);
+  push(); openTurn(match); closeTurn(match);
   advance(); show();
 });
 function undoOne() {
   clearTimeout(advTimer);
   if (!undo.length) { $('hint').textContent = 'Nothing to undo'; return; }
-  match = JSON.parse(undo.pop()); show();
+  match = upgrade(JSON.parse(undo.pop())); show();
 }
 $('undoDart').addEventListener('click', undoOne);
 $('undoBtn').addEventListener('click', undoOne);
 $('menuBtn').addEventListener('click', () => overlay({
   title: 'Game menu', text: 'Your game is saved. You can come back to it.',
-  btns: [['Keep playing', 'btnG', hideOver], ['Restart leg', 'btnP', () => { push(); newLeg(); hideOver(); show(); }], ['New game', 'btnR', () => { hideOver(); $('setup').hidden = false; $('play').hidden = true; renderSetup(); }], ['End match', 'btnP', () => { match = null; undo = []; hideOver(); show(); }]]
+  btns: [['Keep playing', 'btnG', hideOver], ['Restart leg', 'btnP', () => { push(); newLeg(); hideOver(); show(); }], ['New game', 'btnR', () => { hideOver(); $('setup').hidden = false; $('play').hidden = true; renderSetup(); }], ['End match', 'btnP', () => { match = null; undo = []; past = []; hideOver(); show(); }]]
 }));
 
 // ---------- Legs and match ----------
-function legWon(i) {
+function legWon(i, undoLabel = 'Undo last dart') {
   clearTimeout(advTimer);
   const m = match, p = m.players[i];
   p.legsWon++;
@@ -420,10 +511,10 @@ function legWon(i) {
   if (p.legsWon >= m.legs) {
     m.over = true;
     overlay({title: `${p.name} wins${m.legs > 1 ? ' the match' : ''}!`, text: (m.legs > 1 ? m.players.map(q => q.legsWon).join(' – ') + ' in legs. ' : '') + (finish ? 'Checked out' + finish + '.' : ''), stats,
-      btns: [['Rematch', 'btnG', () => { hideOver(); startMatch(); }], ['Undo last dart', 'btnP', () => { hideOver(); undoOne(); }], ['New game', 'btnP', () => { hideOver(); match = null; undo = []; show(); }]]});
+      btns: [['Rematch', 'btnG', () => { hideOver(); startMatch(); }], ['See rounds', 'btnP', () => openRounds(true)], [undoLabel, 'btnP', () => { hideOver(); undoOne(); }], ['New game', 'btnP', () => { hideOver(); match = null; undo = []; past = []; show(); }]]});
   } else {
     overlay({title: `${p.name} takes leg ${m.legNo}`, text: (finish ? 'Checked out' + finish + '. ' : '') + `First to ${m.legs} wins the match.`, stats,
-      btns: [['Next leg', 'btnG', () => { hideOver(); m.legNo++; m.legStarter = (m.legStarter + 1) % m.players.length; newLeg(); undo = []; show(); }], ['Undo last dart', 'btnP', () => { hideOver(); undoOne(); }]]});
+      btns: [['Next leg', 'btnG', () => { hideOver(); past.push({no: m.legNo, w: i, base: m.base, log: m.log}); m.legNo++; m.legStarter = (m.legStarter + 1) % m.players.length; newLeg(); undo = []; show(); }], ['See rounds', 'btnP', () => openRounds(true)], [undoLabel, 'btnP', () => { hideOver(); undoOne(); }]]});
   }
   persist();
   if (!m.over) renderPlay();
@@ -438,8 +529,82 @@ function overlay({title, text = '', stats = '', btns}) {
 function hideOver() { $('over').hidden = true; }
 $('overBtns').addEventListener('click', e => { const k = e.target.closest('[data-o]')?.dataset.o; if (k != null) overActs[+k](); });
 
+// ---------- Rounds: look back and fix a turn ----------
+let roundsLocked = false, ed = null; // ed: {k: turn index, d: darts, sel: slot, old: rows before the edit}
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const roundNo = k => Math.floor(k / match.players.length) + 1;
+function rowsHTML(rows, canEdit) {
+  const cr = isCricket(), groups = [];
+  rows.forEach((w, k) => {
+    if (w.open) return;
+    const g = roundNo(k) - 1, tag = canEdit ? 'button' : 'div', name = esc(match.players[w.p].name);
+    (groups[g] = groups[g] || []).push(`<${tag} class="rrow"${canEdit ? ` type="button" data-k="${k}"` : ''}><span class="rn">${name}</span><span class="rd">${w.l.length ? w.l.map(esc).join(' · ') : 'No darts'}</span><span class="rt${w.bust ? ' bad' : ''}">${w.bust ? 'Bust' : cr ? plural(w.marks, 'mark') : w.tot}<small>${w.left} ${cr ? 'points' : 'left'}</small></span><span class="re">${canEdit ? 'Edit' : ''}</span></${tag}>`);
+  });
+  return groups.map((g, i) => `<h3 class="rnd">Round ${i + 1}</h3>${g.join('')}`).reverse().join('');
+}
+function renderRounds() {
+  ed = null; $('rEdit').hidden = true; $('rList').hidden = false;
+  $('shTitle').textContent = match.legs > 1 ? `Rounds, leg ${match.legNo}` : 'Rounds'; $('shClose').textContent = 'Close';
+  const html = rowsHTML(replay(match.base, clone(match.log)).rows, !roundsLocked);
+  const note = !html ? 'No finished turns yet. They show up here after each player throws.'
+    : roundsLocked ? 'This leg is finished. To change a turn, close this and undo first.' : 'Tap a turn to fix it. Scores after it update too.';
+  $('rList').innerHTML = `<p class="rnote">${note}${match.base.late ? ' Turns from before rounds were tracked are not listed.' : ''}</p>${html}`
+    + past.map(h => `<details class="pleg"><summary>Leg ${h.no}, won by ${esc(match.players[h.w].name)}</summary>${rowsHTML(replay(h.base, clone(h.log)).rows, false)}</details>`).reverse().join('');
+}
+function openRounds(locked) {
+  if (!match) return;
+  clearTimeout(advTimer);
+  if (!locked && match.done) { advance(); show(); }
+  roundsLocked = locked; $('sheet').hidden = false; renderRounds(); $('sheet').scrollTop = 0; $('shClose').focus();
+}
+function closeSheet() {
+  if (ed) { const k = ed.k; renderRounds(); $('rList').querySelector(`[data-k="${k}"]`)?.focus(); return; }
+  $('sheet').hidden = true; ($('over').hidden ? $('roundsBtn') : $('overBtns').querySelector('button')).focus();
+}
+function editedLog() { const log = clone(match.log); log[ed.k] = {d: clone(ed.d), c: 1}; return log; }
+function renderEdit() {
+  const cr = isCricket(), {m, rows, win} = replay(match.base, editedLog()), w = rows[ed.k];
+  $('slots').innerHTML = [0, 1, 2].map(j => `<button type="button" class="slot" data-s="${j}" aria-pressed="${j === ed.sel}" aria-label="Dart ${j + 1}: ${ed.d[j] ? dartLabel(...ed.d[j]) : 'none'}" ${j > ed.d.length ? 'disabled' : ''}>${ed.d[j] ? dartLabel(...ed.d[j]) : '·'}</button>`).join('');
+  const notes = [];
+  if (win >= 0) {
+    const at = rows.length - 1, cut = match.log.slice(at + 1).filter(t => t.c || t.d.length).length;
+    notes.push(`${m.players[win].name} wins the leg in round ${roundNo(at)}.${cut ? ` ${plural(cut, 'later turn')} will be removed.` : ''}`);
+  }
+  rows.forEach((q, k) => { const o = ed.old[k]; if (k > ed.k && o && q.bust !== o.bust) notes.push(`${m.players[q.p].name}'s round ${roundNo(k)} ${q.bust ? 'becomes a bust' : 'is no longer a bust'}.`); });
+  $('prev').innerHTML = `<b>${w.bust ? `Bust, back to ${w.left}` : cr ? `${plural(w.marks, 'mark')}, ${w.left} points` : `${w.tot} scored, ${w.left} left`}</b>${notes.length ? `<span class="warn">${esc(notes.join(' '))}</span>` : ''}`;
+  $('eClear').disabled = !ed.d[ed.sel];
+  $('eSave').textContent = win >= 0 ? 'Save and finish' : 'Save';
+}
+function startEdit(k) {
+  const old = replay(match.base, clone(match.log)).rows;
+  ed = {k, d: clone(match.log[k].d), sel: 0, old};
+  $('rList').hidden = true; $('rEdit').hidden = false; $('shClose').textContent = 'Cancel';
+  $('shTitle').textContent = `${match.players[old[k].p].name}, round ${roundNo(k)}`;
+  $('eboard').classList.toggle('cr', isCricket());
+  $('eboard').querySelectorAll('path').forEach(p => p.classList.toggle('off', isCricket() && !CR.includes(+p.dataset.n)));
+  renderEdit(); $('sheet').scrollTop = 0; $('slots').querySelector('button').focus();
+}
+function setDart(n, mult) { ed.d[ed.sel] = [n, mult]; ed.sel = Math.min(2, ed.sel + 1); renderEdit(); }
+function saveEdit() {
+  push();
+  const {m, win} = replay(match.base, editedLog());
+  match = m; ed = null; $('sheet').hidden = true;
+  if (win >= 0) { legWon(win, 'Undo edit'); return; }
+  show(); openRounds(false);
+}
+$('roundsBtn').addEventListener('click', () => openRounds(false));
+$('shClose').addEventListener('click', closeSheet);
+$('rList').addEventListener('click', e => { const k = e.target.closest('[data-k]')?.dataset.k; if (k != null) startEdit(+k); });
+$('slots').addEventListener('click', e => { const j = e.target.closest('[data-s]')?.dataset.s; if (j != null) { ed.sel = +j; renderEdit(); $('slots').children[j].focus(); } });
+$('eboard').addEventListener('click', e => { const t = e.target.closest('[data-n]'); if (t) { flash(t); setDart(+t.dataset.n, +t.dataset.m); } });
+$('eMiss').addEventListener('click', () => setDart(0, 1));
+$('eClear').addEventListener('click', () => { ed.d.splice(ed.sel, 1); renderEdit(); });
+$('eSave').addEventListener('click', saveEdit);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+
 window.__darts = {checkout, throwDart, get match() { return match; }};
 if (match && match.over) match = null;
+upgrade(match);
 if (match && match.done) advance();
 show();
 }
