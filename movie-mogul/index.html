@@ -2208,11 +2208,24 @@ function viewResearch(s){
  <p style="font-size:18px">You have <b>${s.kp||0} know-how</b>. Every picture teaches your crew something, and better pictures teach more. A talent school and a staff director speed it up.</p>
  <div class="grid3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px">${Object.keys(BRANCH).map(b=>`<div><h3 class="sec" style="margin-top:0">${BRANCH[b]}</h3>${col(b)}</div>`).join('')}</div></div>`;
 }
+// Color is the one switch a studio can't easily make late: the lab's price climbs with every era, faster than a small
+// studio's savings. It's on sale for a single release before the first jump, so the warning starts a release earlier.
+// Silent studios hear about sound first.
+const COLOR_AHEAD=1934;
+function colorAhead(s){
+ if(s.up.color||!s.up.sound||s.year<COLOR_AHEAD||era(s)>=2)return '';
+ const u=UPS.find(u=>u.id==='color'),from=ERAS[2].from,open=s.year>=u.year,now=upCost(s,u),later=upCost({...s,year:from},u);
+ const strip=TECH.find(t=>t.id==='color3'),need=TECH.find(t=>t.id===strip.need);
+ const deal=hasTech(s,strip.id)?'':` Research ${strip.name} before you buy to get 30% off.${hasTech(s,strip.need)?'':` It needs ${need.name} first.`}`;
+ const ask=!open?`The ${u.name[0]} goes on sale before your next picture, for ${money(now)}. Start saving now.`
+  :now<=s.money?`Build the ${u.name[0]} now (${money(now)}).`:`The ${u.name[0]} costs ${money(now)}, and you’re ${money(now-s.money)} short.`;
+ return `<b>Color is coming.</b> ${ask} In ${from} the price jumps to ${money(later)}, and black and white starts to look dated.${deal}`;
+}
 // Equipment every rival already has. Each missing piece costs quality on every picture you make.
 function oldGear(s){
  const e=era(s),ask=id=>{const u=UPS.find(u=>u.id===id),c=upCost(s,u);return `${c>s.money?'Save up for':'Build'} the ${u.name[0]} (${money(c)}).`};
  return [e>=1&&!s.up.sound?`<b>Your pictures are still silent.</b> Audiences laugh at them now, and every review suffers. ${ask('sound')}`:'',
-  e>=2&&!s.up.color?`<b>You’re still shooting in black and white.</b> It looks dated, and every review suffers. ${ask('color')}`:''].filter(Boolean);
+  e>=2&&!s.up.color?`<b>You’re still shooting in black and white.</b> It looks dated, and every review suffers. ${ask('color')}`:'',colorAhead(s)].filter(Boolean);
 }
 // Parts of the game that open later. They stay off the lot until their season, then get announced once.
 const OPENINGS=[
