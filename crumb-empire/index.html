@@ -48,7 +48,11 @@ table.stats td:last-child{text-align:right;font-weight:800;color:var(--honey)}
 .best{display:inline-block;background:#5d8a2e;color:#fff;font:800 11px/1 Nunito,sans-serif;padding:3px 6px;border-radius:6px;vertical-align:2px;margin-left:4px}
 .best[hidden]{display:none}
 .saveup{margin:0 0 8px;padding:10px 12px;border-radius:12px;border:2px solid var(--honey);background:#3a2412;line-height:1.4}
-.saveup[hidden]{display:none}
+.saveup[hidden],.saveup .race[hidden]{display:none}
+.saveup .race{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:14px}
+.wide{font-style:normal}
+.saveup .race button{display:block;margin-top:6px;background:var(--honey);color:#2a1808;border:0;border-radius:10px;padding:8px 14px;min-height:44px;font-weight:800}
+.saveup .race button:disabled{opacity:.5}
 #modal .box:focus{outline:none}
 .btns button:disabled{opacity:.5;cursor:default}
 .spec{background:#26170c;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:-4px 0 10px 14px}
@@ -167,6 +171,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
  header{position:sticky;top:0;z-index:6;height:58px;flex-wrap:nowrap;padding:6px 8px;gap:8px}
  h1 small,#sfxB,#musB,#calmB{display:none}
  #res{flex-wrap:nowrap;gap:6px}
+ #qcChip .wide{display:none}
  .chip{padding:4px 8px;white-space:nowrap}
  .chip span{font-size:11px}
  .toast{font-size:13px;padding:5px 10px;line-height:1.35}
@@ -262,7 +267,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
  #hud .more:not([hidden]){display:block;align-self:flex-start;pointer-events:auto;min-height:44px;margin:-7px 0;padding:0;background:none;border:0}
  #hud .more span{display:inline-block;background:rgba(26,15,8,.78);color:#ffe1a6;border-radius:10px;padding:4px 9px;font-size:12px;font-weight:700}
  #list .lead{display:none}
- @media(max-width:350px){.chip.big span{font-size:9px}}
+ @media(max-width:350px){.chip.big span{font-size:9px}header:has(#qcChip:not([hidden])){gap:5px;padding:6px 5px}header:has(#qcChip:not([hidden])) #res{gap:4px}header:has(#qcChip:not([hidden])) .chip{padding:4px 5px}header:has(#qcChip:not([hidden])) .chip b{font-size:14px}header:has(#qcChip:not([hidden])) h1{font-size:14px}header:has(#qcChip:not([hidden])) .hb{padding:0 7px}}
  .war .go{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:3;box-shadow:0 0 0 6px #2d1c10}
  #stage:has(#tut:not([hidden])):not(.compact) #fold{bottom:106px}
  #tabs{position:fixed;inset:auto 0 0;z-index:6;border-top:1px solid #765332;padding:0 0 env(safe-area-inset-bottom);box-shadow:0 -4px 16px #160c0766}
@@ -350,7 +355,7 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
  <div id="res">
   <div class="chip big"><b id="rC">0</b><span id="rCs">0 crumbs a second</span></div>
   <div class="chip"><b id="rM">0</b><span>might</span></div>
-  <div class="chip" id="qcChip" hidden><b id="rQ">0</b><span>quantum crumbs</span></div>
+  <div class="chip" id="qcChip" hidden><b id="rQ">0</b><span>quantum<i class="wide"> crumbs</i></span></div>
  </div>
  <div class="hbtns"><button id="sfxB" class="hb" aria-pressed="false">Sound off</button><button id="musB" class="hb" aria-pressed="false">Music off</button><button id="calmB" class="hb" aria-pressed="false" title="Hides moving extras">Calm off</button><button id="gear" class="hb" aria-label="Menu: save, sound and settings">Menu</button></div>
 </header>
@@ -743,7 +748,7 @@ function rates(s,offline){
  if(s.plan===1)g*=1.2;
  if(fest('picnic'))g*=1.2;
  if(supply())g*=1.5;
- g*=1+(STEPUP[s.stage]||0)*stepsDone(s);
+ g*=1+stepUp(s)*stepsDone(s);
  let cps=base*g;
  if(!offline){
   if(OB&&OB.kind==='blight'&&!OB.done&&!document.hidden)cps*=.5;
@@ -1090,7 +1095,7 @@ function taunt(r,line){toast('<b style="color:'+r.col+'">'+esc(r.q)+':</b> “'+
 const income=n=>{const r=rates(S,true);return (r.cps+r.tap*sc('robo'))*n;};
 const nextCost=()=>stCost(Math.min(S.stage+1,STAGES.length-1));
 const spyCost=()=>(1-sc('spy'))*Math.max(50,Math.min(nextCost()*.03,income(60)));
-function spy(id){const v=S.rv[id],c=spyCost();if(!v||S.held[S.stage+1]||now()<v.spy||S.crumbs<c||v.p<=0)return;S.crumbs-=c;v.p=Math.max(0,v.p-.25);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.spy=now()+45000;S.spied=S.stage+1;inc('spies');
+function spy(id){const v=S.rv[id],c=spyCost();if(!v||S.held[S.stage+1]||now()<v.spy||S.crumbs<c||v.p<=0)return;S.crumbs-=c;v.p=Math.max(0,v.p-.25);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.spy=now()+45000;S.spied=spyKey();inc('spies');
  toast('Your spies swapped '+esc(RV(id).q)+"'s map for a pizza menu. They lost ground!");}
 const giftCost=()=>Math.max(40,Math.min(nextCost()*.02,income(40)));
 const tradeCost=()=>Math.max(80,nextCost()*.04,S.crumbs*.08);
@@ -1292,11 +1297,14 @@ function dailyCheck(r){const k=todayKey();S.st=S.st||{};
  const can=c=>S.stage<STAGES.length-1||!['raid','gift','conq'].includes(c.id);
  if(!S.daily||S.daily.date!==k||(!S.daily.done&&!can(S.daily))){let h=7;for(const ch of k)h=(h*31+ch.charCodeAt(0))>>>0;const D=DAILY.filter(can),c=D[h%D.length];S.daily={date:k,id:c.id,base:c.src(S)||0,done:0};lastRender='';}
  const c=DAILY.find(x=>x.id===S.daily.id);if(!c)return;if(!S.daily.done&&c.src(S)-S.daily.base>=c.n){S.daily.done=1;S.trophies=(S.trophies||0)+1;const g=Math.max(r.cps*300,500);earn(g);play('fanfare');toast('Daily challenge done! You won a <b>golden trophy</b> and '+fmt(g)+' crumbs. Each trophy gives +2% crumbs, forever.');lastRender='';}}
+/* names a place in a universe, so spy tips can come back for each one */
+const spyKey=()=>(S.universe-1)*100+S.stage+1;
 /* rival tips: each shows once, at the moment it helps, after the starting tips are done */
 const COACH=[
  {k:'war',on:()=>S.universe===1&&!S.stage&&rates(S).might>0&&(S.crumbs>=stCost(1)*.4||(CO&&CO.c.k==='war'))&&RIVALS[0].id,t:()=>"You can nearly attack McDougal's farm! Save up "+fmt(stCost(1))+' crumbs, then try a Probe.',go:()=>'[data-conquer]'},
  {k:'held',on:()=>S.held[S.stage+1],t:r=>r.q+' got to '+STAGES[S.stage+1].name+' first, but you can win it back. It takes extra might. If you topple her when she leads a raid, you need a lot less.',go:()=>'[data-conquer]'},
- {get k(){return S.stage&&S.universe===1?'spy'+S.stage:'spy';},on:()=>(S.stage&&S.universe===1?S.spied!==S.stage+1:!(S.st||{}).spies)&&leadAt(.4,()=>S.crumbs>=spyCost()),t:r=>r.q+' is racing you to '+STAGES[S.stage+1].name+'. Send spies to set her back 25%.',go:r=>'[data-spy="'+r.id+'"]'},
+ {get k(){return 'late'+spyKey();},on:()=>S.stage&&leadAt(.7,v=>S.crumbs>=spyCost()&&now()>=v.spy),t:r=>r.q+' has almost reached '+STAGES[S.stage+1].name+'! Send spies now. If she wins, it gets harder to take and you make 10% fewer crumbs.',go:r=>'[data-spy="'+r.id+'"]'},
+ {get k(){return S.stage?'spy'+(S.universe===1?S.stage:spyKey()):'spy';},on:()=>(S.stage?S.spied!==spyKey():!(S.st||{}).spies)&&leadAt(.4,()=>S.crumbs>=spyCost()),t:r=>r.q+' is racing you to '+STAGES[S.stage+1].name+'. Send spies to set her back 25%.',go:r=>'[data-spy="'+r.id+'"]'},
  {k:'truce',on:()=>(S.st||{}).spies&&!(S.st||{}).truces&&leadAt(.5,v=>S.crumbs>=giftCost()&&v.mood>-6&&now()>=v.gift),t:r=>'Rivals can be friends, too. Send '+r.q+' a gift, then sign a truce to freeze her race for 3 minutes.',go:r=>'[data-dip="'+(S.rv[r.id].mood>=30?'truce':'gift')+'"][data-r="'+r.id+'"]'}];
 function leadAt(p,ok){const nx=S.stage+1;if(nx>=STAGES.length||pop(S)<5||S.held[nx])return null;const l=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0],v=S.rv[l.id];return v.p>=p&&v.truce<now()&&ok(v)?l.id:null;}
 let CO=null;
@@ -1324,18 +1332,21 @@ function tellNews(){
  if(a.length)o.push('New in your album: <b>'+few(a)+'</b>.');
  toast(o.join(' '));
 }
-/* small goals on the way to every place up to Planet Earth, in the first universe. The longer roads give a bigger push. Each pays crumbs and speeds up the colony until the place is yours */
-const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],STEPUP=[.2,.2,.2,.5,1,1.2];
-const stepList=()=>S.universe===1&&!S.chal&&S.stage<6?S.stage?FARSTEPS:STEPS:null;
-const stepsDone=s=>s.goal&&s.goal.i===s.stage+1&&s.universe===1&&!s.chal&&s.stage<6?Math.max(0,s.goal.n-(s.goal.skip||0)):0;
-function stepNow(){const l=stepList(),n=S.goal&&S.goal.i===S.stage+1?S.goal.n:0,skip=n&&S.goal.skip||0;if(!l||n>=l.length)return null;const c=stCost(S.stage+1),from=n?l[n-1]*c:0;return {n:n-skip,of:l.length-skip,at:l[n]*c,k:clamp((S.total-from)/(l[n]*c-from),0,1)};}
+/* small goals on the way to every place in the first two universes. The longer roads give a bigger push.
+   STEPUP is how much harder everyone works per goal, by universe and place.
+   In space, goals count from the moment you arrive (goal.from), because you already earned a lot by then */
+const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],SPACESTEPS=[.02,.07,.18,.38,.62,.9],STEPUP=[[.2,.2,.2,.5,1,1.2,.22,.22,.55],[.3,.3,.3,1,2,2.5,.32,.32,.7]];
+const stepUp=s=>!s.chal&&(STEPUP[s.universe-1]||[])[s.stage]||0;
+const stepList=()=>stepUp(S)?S.stage>5?SPACESTEPS:S.stage?FARSTEPS:STEPS:null;
+const stepsDone=s=>s.goal&&s.goal.i===s.stage+1&&stepUp(s)?Math.max(0,s.goal.n-(s.goal.skip||0)):0;
+function stepNow(){const l=stepList(),n=S.goal&&S.goal.i===S.stage+1?S.goal.n:0,skip=n&&S.goal.skip||0;if(!l||n>=l.length)return null;const c=stCost(S.stage+1),got=S.total-(S.goal&&S.goal.i===S.stage+1&&S.goal.from||0),from=n?l[n-1]*c:0;return {n:n-skip,of:l.length-skip,at:l[n]*c,k:clamp((got-from)/(l[n]*c-from),0,1)};}
 function checkSteps(){
  const l=stepList();if(!l)return;
  /* crumbs earned before you got here (or before this update) count, but don't pay */
- if(!S.goal||S.goal.i!==S.stage+1){const n=l.filter(x=>S.total>=x*stCost(S.stage+1)).length;S.goal={i:S.stage+1,n,skip:n};return;}
+ if(!S.goal||S.goal.i!==S.stage+1){const sp=S.stage>5,n=sp?0:l.filter(x=>S.total>=x*stCost(S.stage+1)).length;S.goal={i:S.stage+1,n,skip:n};if(sp)S.goal.from=S.total;return;}
  const g=stepNow();if(!g||g.k<1)return;
  S.goal.n++;const pay=Math.max(rates(S,true).cps*60,g.at*.1);earn(pay);play('gold');
- toast('Goal '+(g.n+1)+' of '+g.of+' on the way to '+esc(STAGES[S.stage+1].name)+'! <b>+'+fmt(pay)+' crumbs</b>, and everyone works '+Math.round(STEPUP[S.stage]*100)+'% harder until you take it.');
+ toast('Goal '+(g.n+1)+' of '+g.of+' on the way to '+esc(STAGES[S.stage+1].name)+'! <b>+'+fmt(pay)+' crumbs</b>, and everyone works '+Math.round(stepUp(S)*100)+'% harder until you take it.');
 }
 function checkFeats(r){tellNews();checkSteps();checkSaving();S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
  for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;if(id==='p1'){
@@ -1463,7 +1474,7 @@ function build(){
   {const hs=S.heroes||[],free=hs.find(x=>!x.run&&!x.room&&!x.trip)||hs.find(x=>!x.trip);
    if(hs.some(x=>x.run))h+='<div class="bar">Managers<button data-mgr aria-pressed="'+!S.mgrOff+'" class="'+(S.mgrOff?'':'on')+'">'+(S.mgrOff?'Paused':'Hiring')+'</button></div>';
    else if(free)h+='<div class="bar">'+esc(free.n)+' could hire recruits for you.<button data-job>Give '+esc(free.n)+' a job</button></div>';}
-  h+='<div class="saveup" data-saveup hidden></div>';
+  h+='<div class="saveup" data-saveup hidden><div></div><div class="race" hidden><span></span><button></button></div></div>';
   let shown=0;
   for(const r of R){
    if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+' <span class="best" hidden>Best value</span></b><small>'+esc(r.d)+'</small><small data-rate></small><small class="scare" data-scare hidden></small>'+(boss(r.id)?'<small class="boss">'+esc(boss(r.id).n)+(boss(r.id).trip?' is exploring, hiring waits':S.mgrOff?' is on a break':' hires these for you')+'</small>':'')+'<span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
@@ -1577,11 +1588,13 @@ function navigation(){
 function update(){
  navigation();
  const r=rates(S);rivalBar();
- $('rC').textContent=fmt(S.crumbs);$('rCs').textContent=fmt(r.cps)+' crumbs a second';$('rM').textContent=fmt(r.might);
+ $('rC').textContent=fmt(S.crumbs);$('rCs').textContent=fmt(r.cps)+(S.qc&&innerWidth<=820?innerWidth<=375?'/sec':' a second':' crumbs a second');$('rM').textContent=fmt(r.might);
  $('qcChip').hidden=!S.qc;$('rQ').textContent=S.qc;
  const L=$('list');
  const best=S.tab==='recruit'&&!saving()?bestBuy(r):'';
- {const el=L.querySelector('[data-saveup]');if(el){const on=saving();el.hidden=!on;if(on){const c=stCost(S.stage+1),hx='<b>🏦 Time to save up</b><br>You are strong enough for '+esc(STAGES[S.stage+1].name)+'. New recruits would take longer to pay off than the attack takes to afford.<br><small>'+fmt(Math.max(0,c-S.crumbs))+' crumbs to go'+eta(c,rates(S,true))+'. Keep Harvest orders while you save, then switch to Guard right before you attack.</small>';if(el.innerHTML!==hx)el.innerHTML=hx;}}}
+ {const el=L.querySelector('[data-saveup]');if(el){const on=saving();el.hidden=!on;if(on){const c=stCost(S.stage+1),hx='<b>🏦 Time to save up</b><br>You are strong enough for '+esc(STAGES[S.stage+1].name)+'. New recruits would take longer to pay off than the attack takes to afford.<br><small>'+fmt(Math.max(0,c-S.crumbs))+' crumbs to go'+eta(c,rates(S,true))+'. Keep Harvest orders while you save, then switch to Guard right before you attack.</small>';const tx=el.firstChild;if(tx.innerHTML!==hx)tx.innerHTML=hx;
+  const id=leadAt(.5,()=>true),rc=el.lastChild;rc.hidden=!id;if(id){const v=S.rv[id],b=rc.lastChild,sp=rc.firstChild,k=spyCost(),cd=v.spy-now(),st='⚠️ '+RV(id).q+' is '+Math.floor(v.p*100)+'% of the way there. If she wins the race, your odds drop.';
+   if(sp.textContent!==st)sp.textContent=st;b.dataset.spy=id;const bt=cd>0?'Spies in '+secs(cd):'Send spies ('+fmt(k)+')';if(b.textContent!==bt)b.textContent=bt;b.disabled=cd>0||S.crumbs<k;}}}}
  for(const el of L.querySelectorAll('[data-buy]')){
   const rc=RI[el.dataset.buy];const n=Math.max(1,buyN(rc)),full=ch('small')&&S.own[rc.id]>=60,c=costOf(rc,n);const ok=c<=S.crumbs&&!full;
   el.style.setProperty('--saved',full?'0%':Math.min(100,100*S.crumbs/c)+'%');el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=(n>1?'x'+n+' for ':'')+fmt(c)+' crumbs'+eta(c,r);if(full)ce.textContent='Full: 60 at most in this challenge';ce.classList.toggle('no',!ok);
@@ -1633,7 +1646,7 @@ function update(){
    [title,ratio]=can?['Plan attack · '+nx.name,1]:!r.might?['Hire a soldier for Conquer',0]:regroup()?['Troops regrouping · '+secs(regroup()),1-regroup()/120000]:['Save up '+fmt(cost)+' crumbs',S.crumbs/cost];
    reward=territory[S.stage+1];
    const g=stepNow();if(saving()){title='Time to save up · '+fmt(cost);}
-   else if(g&&!can&&r.might&&!regroup()&&S.crumbs<cost*.5){title='Gather '+fmt(g.at)+' crumbs in total';ratio=g.k;reward='Goal '+(g.n+1)+' of '+g.of+' to '+nx.name+' · bonus crumbs';}
+   else if(g&&!can&&r.might&&!regroup()&&S.crumbs<cost*.5){title='Gather '+fmt(g.at)+(S.stage>5?' new crumbs':' crumbs in total');ratio=g.k;reward='Goal '+(g.n+1)+' of '+g.of+' to '+nx.name+' · bonus crumbs';}
   }
   tags.push('<div class="tag goal">'+esc(title)+'<i style="--p:'+clamp(Math.floor(100*ratio),0,100)+'%"></i><small>'+esc(reward)+'</small></div>');
  }
