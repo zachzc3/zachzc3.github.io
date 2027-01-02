@@ -1190,7 +1190,7 @@ function platformOptions() {
   if (typeof seedLaneIssues === "function") seedLaneIssues();
 }
 function previewCandidate() {
-  $("#age").value = resumeAge(!$("#branch").hidden, careerPath, $("#education").selectedIndex, runYear());
+  $("#age").value = resumeAge(!$("#branch").hidden, careerPath, $("#education").selectedIndex, runYear(), firstJobAge);
   // Changing the election year moves the whole career with it.
   if (careerYear && careerYear !== runYear())
     for (const stop of careerPath) stop[2] += runYear() - careerYear;
@@ -1214,6 +1214,7 @@ function previewCandidate() {
   if (typeof refreshSetupCards === "function") refreshSetupCards();
   showPicks(career, funds);
   refreshIdentity(career);
+  refreshRoots();
   updateRoleArt();
   refreshBuilder(funds);
   const locked = !career && !careerPath.length;
@@ -1245,18 +1246,12 @@ function setup(settings = false) {
  <div class=surpriseMe><div><b>In a hurry?</b> Get a random candidate, ready to launch. You can still change anything.</div><button type=button onclick="randomCandidate()">${dieSvg}Random candidate</button></div>
  <div class=routes><button class=active onclick="route(0)">Presidential run<p>Start in the primaries.</p></button><button onclick="route(1)">Political career<p>Win two offices first.</p></button></div>
  <div class=identity><div id=portrait></div><div><div class=fields><label>Candidate name<input id=who maxlength=26 value="Alex Carter"></label>
- ${homeFields()}
- ${fieldText("birthplace","Birthplace","City and state")}</div>
+ ${homeFields()}</div>
  <input type=number required min=35 max=80 value=46 id=age hidden>
  <p id=ageNote aria-live=polite></p><div class=looks id=looks>${editor()}</div><div class=lookLinks><button type=button class=link id=moreLooks aria-expanded=false onclick="toggleLooks()">More appearance options</button><button type=button class=link onclick="randomLook()">${dieSvg}Randomize appearance</button></div></div></div>
  <details class=familyFold><summary><b>Your family</b> · Optional. Add a partner, children or pets</summary>${familyCard()}</details>
  <div class=setupSplit>
- <section><h2>Where are you from?</h2><div class=fields>
- <label>Home state<select id=origin onchange="towns()">${states.map((s, i) => `<option value="${i}" ${i === (g.origin ?? 15) ? "selected" : ""}>${s.name}</option>`).join("")}</select></label>
- <label>Home county<select id=town></select></label></div>
- <p>Your state gets a polling boost, with 6 extra points in your home county.</p>
- <button type=button class=link onclick="randomHometown()">${dieSvg}Randomize hometown</button></section>
- <section><h2>Your route</h2><p>Build a résumé for a presidential run, or play through two earlier elections. You can return to any step before announcing.</p></section></div></div>
+ ${rootsFields()}</div></div>
  <div id=backgroundPage class=paper hidden><div class=fields> <label>Education<select id=education><option>High school</option><option>Trade school</option><option selected>College</option><option>Graduate school</option><option>Law school</option></select></label> <label>Professional background<select id=background onchange="perk()">${backgrounds.map((b) => "<option>" + b[0] + "</option>").join("")}</select></label></div><p id=perk></p>${backgroundFields()}</div>
  <div id=careerPage hidden>
  <div class=homeStrip><img id=homeFlag alt=""><div><b id=identityName></b><div id=identityTown></div></div><button class=link onclick="setupPage(0)">Edit character</button></div>
@@ -1297,6 +1292,7 @@ function setup(settings = false) {
   $("#brandPage").oninput = e=>{if(e.target.tagName==="INPUT") previewCandidate();};
   platformOptions();
   towns();
+  resetRoots();
   perk();
   route(0);
   settingsReturn = setupStep = 0;

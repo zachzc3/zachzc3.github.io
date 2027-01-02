@@ -2720,7 +2720,7 @@ function careerBox() {
           careerPath[i + 1][0] !== newcomer;
       return `<div class=careerRow><span class="careerNo job${job}">${i + 1}</span><div class=careerName><b>${name}</b><small>${job === newcomer ? "First run for office" : years + (years === 1 ? " year" : " years") + " · " + pay(careerJobs[job][5]) + "/yr"}${i === last ? ' <span class=perkTag>Active perk</span>' : ""}</small></div><div class=careerTrack>${job === newcomer ? "" : careerBar(stop, range, `title="Drag bar to shift years, or drag either edge to resize." onpointerdown="careerDrag(event,${i})"`)}</div><div class=careerDates>${job === newcomer ? "" : `<span>${isOffice(job) ? "Took office" : "Started"}</span>${yearSelect(i, "from")}<span>Left</span>${yearSelect(i, "to")}`}</div><div class=stopTools>${canUp ? `<button type=button aria-label="Move ${name} earlier" title="Move earlier" onclick="careerMove(${i},-1)">↑</button>` : ""}${canDown ? `<button type=button aria-label="Move ${name} later" title="Move later" onclick="careerMove(${i},1)">↓</button>` : ""}<button type=button aria-label="Remove ${name}" title="Remove" onclick="pickResume(${job})">×</button></div></div>`;
     });
-  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][1]}). You’ll be ${configuration().age} at launch.</p><h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), careerPath, moneyChoice, launchPlan().savings))}${presidentPaths()}`;
+  return `<h3>Your timeline</h3><div class="careerRow careerHead"><div class="careerTrack axis">${careerTicks(range)}<span class=runMark style="left:100%">${end} run</span></div></div>${join(rows)}<p id=careerNote role=status>${rich ? "Voters are starting to distrust a fortune this big. " : ""}Drag a bar (or either edge) or pick years. Your latest role grants its card perk (${pathCards[careerPath[last][0]][1]}). </p>${ageAtStart()}<h3>How voters see you</h3>${traitMeters(traitRows(careerTraits(careerPath), careerPath, moneyChoice, launchPlan().savings))}${presidentPaths()}`;
 }
 // Real careers before a run for president: [job, years, first year]. Eight candidates who never won, then presidents.
 // Only people who have died, and never a made-up face for them. Selected roles, not full résumés.
@@ -2756,6 +2756,17 @@ function pathGroup(from, to = presidents.length) {
       return `<div class=president><div style="grid-column:1/-1"><b>${name}</b><small>${won} run</small></div><div class=careerTrack>${join(path.map((x) => careerBar(x, range)))}</div><ul>${join(path.map(([job, years]) => `<li><i class="job${job}"></i>${resumes[job][0]} <span>${years} years</span></li>`))}</ul><button type=button aria-label="Use ${name}’s path" onclick="borrowPath(${i})">Use this path</button></div>`;
     }),
   )}</div>`;
+}
+// How old the candidate was in the first job. Everything after it adds years.
+function ageAtStart() {
+  const [job, , from] = careerPath[0], since = runYear() - from, age = configuration().age;
+  const first = Math.max(18, pathMinimum(careerPath, runYear()) - since), last = Math.max(first, 80 - since);
+  if (!since) return `<p class=ageStart>You’ll be <b>${age}</b> at launch.</p>`;
+  return `<p class=ageStart><label>Age when you started as ${resumes[job][0].replace(/^[A-TV-Z]/, (x) => x.toLowerCase())} <select aria-label="Age in your first role" onchange="pickStartAge(+this.value)">${join(Array.from({ length: last - first + 1 }, (_, n) => `<option ${first + n === age - since ? "selected" : ""}>${first + n}</option>`))}</select></label> <span>+ ${since} years since ${from} = <b>${age} at launch</b></span></p>`;
+}
+function pickStartAge(age) {
+  firstJobAge = age;
+  careerRedraw("Age in your first role");
 }
 function borrowPath(i) {
   const [, name, won, path] = presidents[i],
@@ -2887,6 +2898,7 @@ function randomCareer() {
     .sort(() => Math.random() - 0.5)
     .slice(0, 1 + Math.floor(Math.random() * 3));
   careerPath = [];
+  firstJobAge = null;
   for (const job of jobs) pickResume(job);
   for (const stop of careerPath)
     if (stop[1])
@@ -2922,6 +2934,7 @@ function roleCard(cls, file, title, note, act) {
 }
 function resumeGrid() {
   careerPath = [];
+  firstJobAge = null;
   careerAxis = null;
   careerYear = 0;
   pathsOpen = null;

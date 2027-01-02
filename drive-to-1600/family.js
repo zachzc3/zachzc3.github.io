@@ -658,10 +658,16 @@ function petArt({ kind, coat }) {
 // Age follows the résumé: schooling, the usual age for the first job, then every year since.
 const schoolAge = [18, 20, 22, 24, 25];
 const startAge = [42, 42, 38, 24, 34, 34, 45, 45, 28];
-function resumeAge(career, path, education, year) {
+// Nobody is made older than this unless the law or their schooling requires it, or the player picks a later start.
+const usualAgeLimit = 62;
+// The player’s own pick for their age in the first job. null uses the usual age.
+let firstJobAge = null;
+function resumeAge(career, path, education, year, chosen = null) {
   const school = schoolAge[education] ?? 22;
   if (career) return Math.max(27, school + 4); // At the first local race, eight years before the presidential run.
   if (!path.length) return 46;
   const [job, , from] = path[0], started = startAge[job] ?? school + 3;
-  return Math.max(pathMinimum(path, year), Math.min(80, year - from + started));
+  const since = year - from,
+    usual = Math.max(Math.min(since + started, usualAgeLimit), since + Math.min(started, school + 3));
+  return Math.max(pathMinimum(path, year), Math.min(80, chosen == null ? usual : since + chosen));
 }

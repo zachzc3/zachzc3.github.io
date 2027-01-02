@@ -37,6 +37,8 @@ For how the game works inside, read [EXPLAINER.md](EXPLAINER.md).
 - `stage.js`: photo banners, the end-turn check and the primary recap
 - `mood.js`: the president's approval, your distance from the president and late deciders
 - `midterm.js`: the midterm election night that opens a campaign
+- `returns.js`: midterm county returns, the rewind bar, House district results and the morning paper
+- `roots.js`: birthplace, colleges and the life map
 - `insider.js`: influence over the party calendar, convention city and debate rules
 - `housemap.js`, `house-data.js`, `house-shapes.json`: House district maps
 - `ownrace.js`: the candidate's own seat on midterm night

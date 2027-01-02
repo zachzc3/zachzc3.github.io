@@ -1,5 +1,7 @@
 // Private objectives never enter the rivals' decision scores.
 const ambitions=["Presidency or bust","Vice presidential hopeful","Cabinet hopeful","Kingmaker","Rising star","Issue candidate","Party loyalist"];
+// How each goal is met. Goals are a personal target: they earn a check mark and never change odds or rivals.
+const ambitionNotes=["Win the White House yourself. Your usual campaign goal.","If you quit the race, join a rival’s ticket and serve as vice president.","If you quit the race, serve in the nominee’s Cabinet.","Quit before the nomination is settled and back the rival who wins it.","Finish with 5 or more visibility from television, speeches and other work for your nominee.","Get a nominee to adopt your top issue as a priority.","Help your party’s nominee win in November."];
 const allyOffices=[
  ["Vice president",0,1,7],["Secretary of State",1,6,7],["Secretary of Defense",2,6],
  ["Treasury secretary",9,1],["Attorney general",1,8],["Commerce secretary",9,0],
@@ -17,7 +19,10 @@ const allyTasks=[
  ["Give convention speech","+4 influence · +3 visibility",4,0,3]
 ];
 function goalField(){
- return '<div class=goalBox><label>Private ambition<select id=ambition>'+ambitions.map(x=>'<option>'+x+'</option>').join("")+'</select></label><small>Only you know your goal. Change it in Campaign HQ.</small></div>';
+ return '<div class=goalBox><label>Private ambition<select id=ambition oninput="showAmbition()">'+ambitions.map(x=>'<option>'+x+'</option>').join("")+'</select></label><p id=ambitionNote>'+ambitionNotes[0]+'</p><small>A personal target that only you see. It doesn’t change your odds, and you can change it in Campaign HQ.</small></div>';
+}
+function showAmbition(){
+ $("#ambitionNote").textContent=ambitionNotes[$("#ambition").selectedIndex]||"";
 }
 function canAlly(){
  return !g.stage&&!g.watch&&!g.gov&&!g.ally&&!general()&&!g.convention&&g.role!==3&&(!g.done||g.partyWinner!=null);
@@ -44,6 +49,7 @@ function talks(){
  ${g.done?"":button("Public praise · 1 action","praiseRival("+i+")",g.ap<1||p.praised===g.year+":"+g.t)}
  ${button("Discuss endorsement","meeting("+i+")")}`:"").join("")+button("Leave talks","dialog.close()"));
  $("#ambition").selectedIndex=g.goal||0;
+ showAmbition();
 }
 function praiseRival(i){
  const p=g.people[i];

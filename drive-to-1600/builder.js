@@ -8,7 +8,7 @@ const selectedText=id=>$("#"+id).selectedOptions[0]?.textContent||"";
 const valueText=(id,fallback="")=>$("#"+id).value.replace(/[^a-zA-Z0-9 .'’!,?-]/g,"").trim()||fallback;
 function backgroundFields(){
   return `<h2>Life before politics</h2><div class=fields>
-    ${fieldText("school","College or university","Optional")}
+    ${schoolFields()}
     ${pickField("degree","Field of study",["Undeclared","Law","Economics","Education","Engineering","Public policy","Medicine","History"])}
     ${fieldText("occupation","Previous occupation","Optional")}
     ${pickField("service","Military service",["Civilian","Veteran","Reserve","Active duty"])}
@@ -111,7 +111,7 @@ function dossierData(){
       if(label==="Net worth")savings+=[100,1200,12000,90000][v];
     });
   }
-  return {records,cash:scaleCash(cash,runYear()),momentum,savings,speech,school:valueText("school"),occupation:valueText("occupation"),birthplace:valueText("birthplace"),degree:selectedText("degree"),service:selectedText("service"),family:selectedText("family"),speaking:selectedText("speaking"),brand:brandData()};
+  return {records,cash:scaleCash(cash,runYear()),momentum,savings,speech,school:collegePlace()?.school||"",occupation:valueText("occupation"),birthplace:birthPlace()?.name||"",life:lifePlaces(),degree:selectedText("degree"),service:selectedText("service"),family:selectedText("family"),speaking:selectedText("speaking"),brand:brandData()};
 }
 const colorsBrand=["#14395d","#8e273c","#125e56","#4b3976","#332d28"];
 const marks=["★","✦","✓","◆"];
@@ -139,7 +139,7 @@ function campaignArt(name,look,age,b,year,office="President"){
 function publicBio(d){
   if(!d)return "";
   const b=d.brand;
-  return `<h3>${b.nickname||"Campaign identity"} · ${b.slogan}</h3><p>${b.message} · HQ in ${b.hq} · ${b.manager} manager</p>
+  return `${lifeMap(d.life)}<h3>${b.nickname||"Campaign identity"} · ${b.slogan}</h3><p>${b.message} · HQ in ${b.hq} · ${b.manager} manager</p>
     <p>${[d.birthplace,d.school,d.degree,d.occupation,d.service,d.family,d.speaking].filter(Boolean).join(" · ")}</p>${join(d.records.map(r=>"<p><b>"+resumes[r.job][0]+"</b> · "+r.fields.map(x=>x.join(" · ")).join(" / ")+" · "+strategies[r.strategy]+"</p>"))}`;
 }
 
@@ -203,7 +203,7 @@ function reviewBio(d){
   if(!d)return "";
   const b=d.brand;
   return `<h3>${b.nickname||"Campaign identity"} · ${b.slogan}</h3>${reviewFacts([["Message",b.message],["Headquarters",b.hq],["Campaign manager",b.manager]])}
-    <h3>Life before politics</h3>${reviewFacts([["Born in",d.birthplace],["School",d.school],["Studied",d.degree],["Worked as",d.occupation],["Military",d.service],["Family money",d.family],["Speaking",d.speaking]])}
+    <h3>Life before politics</h3>${lifeMap(d.life)}${reviewFacts([["Born in",d.birthplace],["School",d.school],["Studied",d.degree],["Worked as",d.occupation],["Military",d.service],["Family money",d.family],["Speaking",d.speaking]])}
     ${join(d.records.map(r=>`<h3>${resumes[r.job][0]}</h3>`+reviewFacts([...r.fields,["Strategy",strategies[r.strategy].split(" · ")[0]]])))}`;
 }
 function reviewDraft(){
@@ -261,6 +261,7 @@ function randomCandidate(){
   randomHometown();
   $("#background").selectedIndex=roll(backgrounds.length);
   $("#education").selectedIndex=roll(5);
+  randomRoots();
   $("#party").selectedIndex=roll(2);
   $("#ideology").selectedIndex=roll(6);
   platformOptions();

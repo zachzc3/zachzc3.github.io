@@ -23,6 +23,7 @@ const scripts = [
   "campaign.js",
   "builder.js",
   "allies.js",
+  "roots.js",
   "family.js",
   "stage.js",
   "mood.js",
@@ -30,6 +31,7 @@ const scripts = [
   "house-data.js",
   "housemap.js",
   "midterm.js",
+  "returns.js",
   "ownrace.js",
   "staff.js",
   "ticket.js",
@@ -198,7 +200,7 @@ function test(name, fn) {
 test("index.html cache-busting versions all match", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const matches = [...html.matchAll(/\?v=(campaign\d+)/g)].map((m) => m[1]);
-  assert.equal(matches.length, 45, "Expected 45 versioned assets in index.html");
+  assert.equal(matches.length, 47, "Expected 47 versioned assets in index.html");
   assert.equal(new Set(matches).size, 1, "All ?v=campaignNN tags must match: " + matches.join(", "));
 });
 
@@ -2240,6 +2242,61 @@ test("The opening midterm sets Congress, governors and the president's approval"
   assert.equal(c.eval("g.midterm"), undefined);
   c.eval("startWithMidterm(0, 0, 0, 15, 0, 1, 1, 1, false, {})");
   assert.equal(c.eval("g.midterm"), undefined);
+});
+
+test("County returns add up, the night rewinds and the paper fits the result", () => {
+  const c = loadGame();
+  c.eval("startWithMidterm(0, 0, 0, 15, 0, 0, 1, 1, false, {}); playMidterm(true)");
+  // Nothing is in at 7 p.m., counts only grow, and the last one matches the margin of every race.
+  assert.equal(c.eval("nationCount(19).n"), 0);
+  assert.ok(c.eval("[20, 21, 22, 23, 25, 28].every((h, i, a) => !i || nationCount(h).n > nationCount(a[i - 1]).n)"));
+  assert.equal(c.eval("g.midterm.races.filter((r) => r.kind !== 'H').filter((r) => { const x = raceCount(r, 28); return x.left || x.rows.some((y) => y.blue < 0 || y.red < 0) || Math.abs((2 * x.blue / x.n - 1) * 100 - r.margin) > 0.05 || (x.blue > x.n - x.blue) !== r.margin > 0; }).length"), 0);
+  assert.ok(c.eval("raceCount(g.midterm.races.find((r) => r.code === 'TX' && r.kind === 'S'), 21.5).left") > 1e6);
+  // Rewinding changes what's called, not who won, and the campaign can still start.
+  c.eval("finishMidtermCount(); var end = JSON.stringify(g.offices); scrubNight(21)");
+  assert.ok(c.eval("chamber('H').open") > 50);
+  assert.ok(c.eval("nightPage()").includes("Back to final results") && c.eval("nightPage()").includes("finishMidterm()"));
+  for (const tab of [0, 1, 2]) for (const code of ["", "TX", "ME", "AK"]) c.eval(`pickMidtermTab(${tab}); focusMidterm("${code}"); nightPage()`);
+  c.eval("toggleMidterm(); pause(); finishMidtermCount()");
+  assert.equal(c.eval("JSON.stringify(g.offices) === end"), true);
+  assert.equal(c.eval("makePaper().head"), "Blue tsunami", "2026’s real margins");
+  assert.equal(c.eval("makePaper().date"), "Wednesday, November 4, 2026");
+  assert.deepEqual([2026, 2030, 2032, 2022].map((y) => c.eval(`paperDate(${y})`).match(/\d+/)[0]), ["4", "6", "3", "9"]);
+  // Headlines mirror each other when the parties trade places.
+  const story = (pres, lead, house, before, senate) => c.eval(`(() => { const keep = chamber; chamber = (k) => k === "H" ? { seats: [${house}, ${435 - house}], gain: ${house - before} } : { seats: [${senate}, ${100 - senate}], gain: 0 }; g.presidentParty = ${pres}; g.midterm.lead = ${lead}; g.midterm.houseBefore = [${before}, ${435 - before}]; const x = nightStory()[0]; chamber = keep; return x; })()`);
+  for (const [lead, house, before, senate, blue, red] of [
+    [11, 260, 215, 47, "Blue tsunami", "Red tsunami"],
+    [8, 237, 215, 47, "Blue wave", "Red wave"],
+    [6, 226, 215, 47, "A rebuke of the president", "A rebuke of the president"],
+    [2, 219, 215, 47, "Split decision", "Split decision"],
+    [2, 217, 215, 47, "A disappointing night for Democrats", "A disappointing night for Republicans"],
+    [6, 216, 215, 47, "More votes, no majority", "More votes, no majority"],
+    [-2, 205, 215, 47, "President defies history", "President defies history"],
+    [-7, 195, 215, 47, "Red wave", "Blue wave"],
+  ]) {
+    assert.equal(story(1, lead, house, before, senate), blue);
+    assert.equal(story(0, -lead, 435 - house, 435 - before, 100 - senate), red);
+  }
+  c.eval("finishMidterm(); midtermArchive()");
+  assert.ok(c.eval("dialog.innerHTML").includes("The Avenue Ledger"));
+  // Randomized worlds count every ballot too.
+  c.eval("startWithMidterm(0, 0, 0, 15, 0, 0, 1, 1, false, { world: 2, worldSeed: 7 }); playMidterm(false); finishMidtermCount()");
+  assert.equal(c.eval("g.midterm.races.filter((r) => r.kind !== 'H' && raceCount(r).left).length"), 0);
+});
+
+test("Birth cities, capitals and colleges sit on the map, and careers set a sensible age", () => {
+  const c = loadGame();
+  assert.equal(c.eval("states.filter((s, i) => !findCity(i, capitals[s.code])).map((s) => s.code).join()"), "");
+  assert.equal(c.eval("states.flatMap((s, i) => collegeList(i).filter((x) => x.county < 0 || !x.name).map((x) => s.code + ' ' + x.name)).join()"), "");
+  assert.ok(c.eval("states.every((s, i) => collegeList(i).length && citiesIn(i).length >= (s.code === 'DC' ? 1 : 5))"));
+  assert.equal(c.eval("citiesIn(codes.indexOf('IA')).slice(0, 2).map((x) => x[0]).join()"), "Des Moines,Cedar Rapids");
+  assert.equal(c.eval("placeAt(codes.indexOf('IA'), 'Nowhere Much').name"), "Nowhere Much, Iowa");
+  assert.equal(c.eval("placeText('<b onx=\"1\">O’Fallon')"), "b onx1O’Fallon");
+  assert.equal((c.eval("lifeMap([['Born', 'A', [1, 1], 0], ['Lives now', 'B', [1, 1], 0]])").match(/<circle/g) || []).length, 2);
+  // A senator from 1999 is no longer assumed to have been 42 then. The player can still choose that.
+  assert.equal(c.eval("resumeAge(false, [[1, 7, 1999], [2, 15, 2006]], 2, 2028)"), 62);
+  assert.equal(c.eval("resumeAge(false, [[1, 7, 1999], [2, 15, 2006]], 2, 2028, 42)"), 71);
+  assert.equal(c.eval("resumeAge(false, [[1, 7, 1999]], 2, 2028, 18)"), 59, "Senators are at least 30");
 });
 
 test("House maps redraw the districts without changing the voters", () => {

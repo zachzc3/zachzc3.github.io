@@ -137,16 +137,24 @@ function playMidterm(real) {
 function midtermTick() {
   if (!midtermOpen() || !g.midterm.races) return pause();
   g.midterm.hour = Math.min(midtermEnd, g.midterm.hour + 0.5);
-  if (g.midterm.hour >= midtermEnd) pause();
+  if (g.midterm.hour >= midtermEnd) {
+    g.midterm.seen = true;
+    pause();
+  }
   render();
 }
 function toggleMidterm() {
   if (timer) pause();
-  else timer = setInterval(midtermTick, 1100);
+  else {
+    // Playing from the end starts the night over.
+    if (g.midterm.hour >= midtermEnd) g.midterm.hour = midtermStart;
+    timer = setInterval(midtermTick, 1100);
+  }
   render();
 }
 function finishMidtermCount() {
   g.midterm.hour = midtermEnd;
+  g.midterm.seen = true;
   pause();
   render();
 }
@@ -197,7 +205,7 @@ const midtermClock = (h) => `${((Math.floor(h) + 11) % 12) + 1}:${h % 1 ? "30" :
 function midtermMap() {
   const { races, hour, tab } = g.midterm,
     kind = "SGH"[tab];
-  const label = (s, fill) => `<path d="${s.path}" fill="${fill[0]}" stroke="white" stroke-width="1.6"><title>${s.name} · ${fill[1]}</title></path>`;
+  const label = (s, fill) => `<path d="${s.path}" fill="${fill[0]}" stroke="white" stroke-width="1.6" onclick="focusMidterm('${s.code}')"><title>${s.name} · ${fill[1]}</title></path>`;
   const paintState = (s) => {
     const rows = races.filter((r) => r.kind === kind && r.code === s.code);
     if (!rows.length) return ["#e3e8ea", kind === "H" ? "No House seat" : "No race this year"];
@@ -229,24 +237,38 @@ function midtermNight() {
     }</div></article></section>`;
     return;
   }
+  const focused = document.activeElement?.id;
+  $("main").innerHTML = nightPage();
+  mountFineMap();
+  if (focused?.startsWith("midterm")) document.getElementById?.(focused)?.focus({ preventScroll: true });
+}
+// m.seen is set once the whole night has been counted, so the campaign can start even while it's rewound.
+function nightPage() {
+  const m = g.midterm,
+    year = midtermYear();
   const finished = m.hour >= midtermEnd,
     calls = m.races.filter((r) => r.at <= m.hour),
     recent = calls
-      .filter((r) => r.kind !== "H" || (r.margin != null && Math.abs(r.margin) < 3))
+      .filter((r) => r.kind !== "H" || (r.margin != null && Math.abs(r.margin) < (m.tab === 2 ? 10 : 3)))
       .sort((a, b) => b.at - a.at || Number(isFlip(b) || 0) - Number(isFlip(a) || 0) || Math.abs(a.margin) - Math.abs(b.margin));
-  const focused = document.activeElement?.id;
-  $("main").innerHTML = `<section class="midterm midtermLive"><div class="hero row"><div><div class=label>${year} midterms · ${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : m.races.some((r) => r.you) ? "Real margins, except your race" : "Real margins") : "Simulated results"} · Fictional candidates · Simulated call times</div><h1>${finished ? "The results are in" : midtermClock(m.hour)}</h1></div><div class=tools>${
-    finished
-      ? `<button class=gold onclick="finishMidterm()">Start your ${g.year} campaign →</button>`
-      : `<button id=midtermPlay onpointerdown="toggleMidterm()" onclick="if(event.detail===0)toggleMidterm()">${timer ? "Pause" : "Play"}</button><button id=midtermSkip onpointerdown="finishMidtermCount()" onclick="if(event.detail===0)finishMidtermCount()">Skip to results</button>`
+  const houseTab = m.tab === 2,
+    listed = (finished ? (houseTab ? closeSeats(calls) : memorable(calls)) : recent.filter((r) => !houseTab || r.kind === "H")).slice(0, 8);
+  return `<section class="midterm midtermLive"><div class="hero row"><div><div class=label>${year} midterms · ${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : m.races.some((r) => r.you) ? "Real margins, except your race" : "Real margins") : "Simulated results"} · Fictional candidates · Simulated call times</div><h1>${finished ? "The results are in" : midtermClock(m.hour)}</h1></div><div class=tools>${
+    finished || m.seen
+      ? `${finished ? "" : `<button id=midtermSkip onclick="finishMidtermCount()">Back to final results</button>`}<button class=gold onclick="finishMidterm()">Start your ${g.year} campaign →</button>`
+      : `<button id=midtermSkip onpointerdown="finishMidtermCount()" onclick="if(event.detail===0)finishMidtermCount()">Skip to results</button>`
   }</div></div>
+ ${timeBar()}
  <div class=chambers aria-live=polite>${["S", "H", "G"].map(chamberCard).join("")}</div>
  ${ownRaceCard()}
- ${finished ? midtermMeaning() : ""}
- <div class=midtermGrid><article><div class="pad midtermTabs">${["Senate", "Governors", "House"].map((x, i) => `<button aria-pressed=${m.tab === i} onclick="g.midterm.tab=${i};render()">${x}</button>`).join("")}</div>${midtermMap()}<div class="legend midtermLegend"><span><i style="background:#5b92c9"></i>Democratic</span><span><i style="background:#d0716a"></i>Republican</span>${m.tab === 2 ? "<span>Darker = over 75% of seats</span>" : `<span>Darker = flip</span><span><i style="background:#f2d27c"></i>Too close to call</span>`}</div></article>
- <article class=pad><h3>${finished ? "Races to remember" : "Latest calls"}</h3><ul class=calls>${(finished ? memorable(calls) : recent).slice(0, 8).map(raceRow).join("") || "<li>First polls close at 7:00 p.m. ET.</li>"}</ul></article></div></section>`;
-  if (focused?.startsWith("midterm")) document.getElementById?.(focused)?.focus({ preventScroll: true });
+ ${finished ? paperPage(makePaper()) : ""}
+ <div class=midtermGrid><article><div class="pad midtermTabs">${["Senate", "Governors", "House"].map((x, i) => `<button aria-pressed=${m.tab === i} onclick="pickMidtermTab(${i})">${x}</button>`).join("")}${mapSwitch()}</div>${nightMap()}<div class="legend midtermLegend">${nightLegend()}</div></article>
+ <article class=pad><h3>${finished ? (houseTab ? "Closest House races" : "Races to remember") : houseTab ? "Latest House calls" : "Latest calls"}</h3><ul class=calls>${listed.map(raceRow).join("") || (m.hour < 20 ? "<li>First polls close at 7:00 p.m. ET.</li>" : "<li>No races called yet.</li>")}</ul></article></div></section>`;
 }
+const closeSeats = (calls) =>
+  calls
+    .filter((r) => r.kind === "H" && r.margin != null)
+    .sort((a, b) => Number(!!b.you) - Number(!!a.you) || Math.abs(a.margin) - Math.abs(b.margin));
 const memorable = (calls) =>
   calls
     .filter((r) => r.kind !== "H" || r.you)
@@ -260,10 +282,6 @@ function midtermHeadline() {
     ? `${partyName(!lead(house))} win the House ${count(house)} and the Senate ${count(senate)}`
     : `${partyName(!lead(house))} win the House ${count(house)}. ${lead(senate) < 0 ? "The Senate is tied 50–50" : `${partyName(!lead(senate))} hold the Senate ${count(senate)}`}`;
 }
-function midtermMeaning() {
-  const { lead } = g.midterm;
-  return `<article class="pad midtermMeaning"><h2>${midtermHeadline()}</h2><p>${partyName(lead > 0)} won the national House vote by ${Math.abs(lead).toFixed(1)} points.${g.mood ? ` The president starts the ${g.year} race at <b>${Math.round(g.mood.approval)}% approval</b>, worth <b>${moodPoints(moodPull())}</b> to you in November if it held.` : ""}</p></article>`;
-}
 function finishMidterm() {
   const m = g.midterm;
   if (!midtermOpen() || !m.races) return;
@@ -275,6 +293,9 @@ function finishMidterm() {
   // Keep the statewide races for the archive and drop 435 House rows from the save.
   m.totals = Object.fromEntries(["S", "H", "G"].map((k) => [k, { seats: chamber(k).seats, gain: chamber(k).gain }]));
   m.headline = headline;
+  m.paper = makePaper();
+  delete m.focus;
+  delete m.county;
   m.year = midtermYear();
   m.races = memorable(m.races);
   m.done = true;
@@ -289,7 +310,7 @@ function midtermArchive() {
   if (!m?.done) return;
   modal(
     `${m.year} midterms`,
-    `<div class=invitation><small>${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : "Real margins") : "Simulated results"} · Fictional candidates</small><h2>${m.headline}</h2><p>Governors: ${m.totals.G.seats[0]} Democratic, ${m.totals.G.seats[1]} Republican</p>${houseMapChosen() != null ? `<p>House map: ${houseMaps[g.houseMap][0]}</p>` : ""}</div><h3>Senate and governor races</h3><ul class=calls>${m.races.map(raceRow).join("")}</ul>`,
+    `${paperPage(m.paper)}<div class=invitation><small>${m.real ? (g.houseMap ? "2026’s votes, redrawn House" : "Real margins") : "Simulated results"} · Fictional candidates</small><h2>${m.headline}</h2><p>Governors: ${m.totals.G.seats[0]} Democratic, ${m.totals.G.seats[1]} Republican</p>${houseMapChosen() != null ? `<p>House map: ${houseMaps[g.houseMap][0]}</p>` : ""}</div><h3>Senate and governor races</h3><ul class=calls>${m.races.map(raceRow).join("")}</ul>`,
   );
 }
 // Starts a campaign with the midterm first.
