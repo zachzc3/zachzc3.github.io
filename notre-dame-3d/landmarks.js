@@ -96,8 +96,8 @@ function makeHippedRoofGeo(w, d, h) {
   return g;
 }
 
-export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, isInsideBuilding }) {
-  const { goldTex, slateTex, woodTex } = textures;
+export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, stone, extras, isInsideBuilding }) {
+  const { goldTex, woodTex } = textures;
 
   const gold = new THREE.MeshStandardMaterial({
     color: 0xf0c24b,
@@ -118,33 +118,33 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
     emissive: 0x4a3300,
     emissiveIntensity: 0.26,
   });
-  const stone = new THREE.MeshStandardMaterial({ color: 0xe6dac0, roughness: 0.84, metalness: 0.02 });
-  const stoneTrim = new THREE.MeshStandardMaterial({ color: 0xf1e8d4, roughness: 0.78, metalness: 0.02 });
+  const stoneTrim = new THREE.MeshStandardMaterial({ color: 0xc4b798, roughness: 0.82 });
   const darkWood = new THREE.MeshStandardMaterial({ color: 0x3a2618, roughness: 0.72 });
   const darkGlass = new THREE.MeshStandardMaterial({ color: 0x1a2634, roughness: 0.14, metalness: 0.25, envMapIntensity: 0.9 });
   const warmGlass = new THREE.MeshStandardMaterial({ color: 0x3b352a, roughness: 0.2, emissive: 0xffb85c, emissiveIntensity: 0.15 });
-  const slate = new THREE.MeshStandardMaterial({
-    color: 0x4d5863,
-    map: slateTex.map,
-    roughness: 0.65,
-    metalness: 0.08,
-  });
   const bronze = new THREE.MeshStandardMaterial({ color: 0x4a554c, roughness: 0.48, metalness: 0.68, envMapIntensity: 0.8 });
-  const granite = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.86 });
+  const granite = new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.8 });
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x1f2429, roughness: 0.45, metalness: 0.72 });
-  const benchWood = new THREE.MeshStandardMaterial({ color: 0xb67845, map: woodTex.map, roughness: 0.68 });
-  const padConcrete = new THREE.MeshStandardMaterial({ color: 0xc8c2b6, roughness: 0.94 });
+  const benchWood = new THREE.MeshStandardMaterial({ color: 0xa89078, map: woodTex.map, roughness: 0.68 });
+  const padConcrete = new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.94 });
   const lampGlobeMat = new THREE.MeshStandardMaterial({
     color: 0xfff5dc,
     roughness: 0.2,
     emissive: 0xffc66e,
     emissiveIntensity: 0.55,
   });
+  const rose = document.createElement('canvas'); rose.width = rose.height = 512;
+  { const c = rose.getContext('2d'), glass = ['#27406f', '#7a2530', '#b98a35', '#2f5d55', '#47315f'];
+    c.fillStyle = '#9d917a'; c.fillRect(0, 0, 512, 512); c.translate(256, 256);
+    const pane = (r, a, w, h, col) => { c.save(); c.rotate(a); c.beginPath(); c.ellipse(0, -r, w, h, 0, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = 3; c.strokeStyle = '#2b2721'; c.stroke(); c.beginPath(); c.moveTo(0, -r - h); c.lineTo(0, -r + h); c.moveTo(-w, -r); c.lineTo(w, -r); c.lineWidth = 2; c.stroke(); c.restore(); };
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; pane(128, a, 24, 62, glass[i % 2]); pane(212, a + Math.PI / 12, 29, 29, glass[2 + i % 3]); }
+    pane(0, 0, 50, 50, glass[2]); }
+  const roseTex = new THREE.CanvasTexture(rose); roseTex.colorSpace = THREE.SRGBColorSpace; roseTex.anisotropy = 8;
   const roseWindowMat = new THREE.MeshStandardMaterial({
-    color: 0x4a6aa8,
+    map: roseTex, emissiveMap: roseTex,
     roughness: 0.25,
-    metalness: 0.2,
-    emissive: 0xd98c38,
+    metalness: 0,
+    emissive: 0xffc890,
     emissiveIntensity: 0.25,
   });
   const candleGlowMat = new THREE.MeshStandardMaterial({
@@ -403,6 +403,10 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
       louver.position.set(tx + Math.sin(a) * (w * 0.51), BAS.h + 15.5, -ty + Math.cos(a) * (w * 0.51));
       louver.rotation.y = a;
       bg.add(louver);
+      for (let k = 0; k < 13; k++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 0.55), darkWood);
+        slat.position.set(tx + Math.sin(a) * (w * 0.53), BAS.h + 11.7 + k * 0.63, -ty + Math.cos(a) * (w * 0.53)); slat.rotation.set(0.5, a, 0, 'YXZ'); bg.add(slat);
+      }
     }
     const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 1.0, 1.3, w + 1.0), stoneTrim);
     cornice.position.set(tx, BAS.h + 22.2, -ty); bg.add(cornice);
@@ -498,7 +502,7 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
     sg.position.set(7.6, 0.1, 134.4);
     const curb = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.5, 0.35, 28), stoneTrim);
     curb.position.y = 0.18; sg.add(curb);
-    const flowerBed = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 5.9, 0.42, 24), new THREE.MeshStandardMaterial({ color: 0x3b632c, roughness: 0.95 }));
+    const flowerBed = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 5.9, 0.42, 24), new THREE.MeshStandardMaterial({ color: 0x3a4a26, roughness: 0.95 }));
     flowerBed.position.y = 0.22; sg.add(flowerBed);
     // Stepped granite pedestal
     const p1 = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.9, 0.45, 8), granite);
@@ -666,7 +670,7 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
   }
 
   // --- Instanced Classic Campus Lampposts (black fluted poles + warm glowing globes)
-  let lampMeshes = [];
+  let lampMeshes = [], poolMat = null;
   if (lampSlots.length) {
     const pParts = [];
     const plinth = new THREE.CylinderGeometry(0.18, 0.26, 0.65, 8); plinth.translate(0, 0.32, 0); pParts.push(normGeo(plinth));
@@ -688,12 +692,20 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, extras, 
     });
     poleM.castShadow = true; poleM.receiveShadow = true;
     scene.add(poleM); scene.add(globeM);
+    // the warm pool each lamp throws on the ground after dark
+    const pc = document.createElement('canvas'); pc.width = pc.height = 128;
+    { const c = pc.getContext('2d'), g = c.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.25, '#8a8a8a'); g.addColorStop(0.6, '#262626'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }
+    poolMat = new THREE.MeshBasicMaterial({ color: 0xffa64d, map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const poolG = new THREE.PlaneGeometry(17, 17); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.14, 0);
+    const poolM = new THREE.InstancedMesh(poolG, poolMat, lampSlots.length); poolM.instanceMatrix = poleM.instanceMatrix; poolM.visible = false; scene.add(poolM);
+    poolMat.userData.mesh = poolM;
     lampMeshes = [poleM, globeM];
   }
 
   return {
     updateLighting(nightFactor, goldenFactor) {
       lampGlobeMat.emissiveIntensity = 0.25 + goldenFactor * 0.9 + nightFactor * 2.2;
+      if (poolMat) { poolMat.opacity = nightFactor * 0.30; poolMat.userData.mesh.visible = nightFactor > 0.02; }
       warmGlass.emissiveIntensity = 0.1 + goldenFactor * 0.35 + nightFactor * 1.4;
       roseWindowMat.emissiveIntensity = 0.15 + goldenFactor * 0.4 + nightFactor * 1.3;
       gold.emissiveIntensity = 0.16 + goldenFactor * 0.22;
