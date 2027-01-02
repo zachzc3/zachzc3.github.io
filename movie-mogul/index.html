@@ -704,7 +704,11 @@ function dirPick(s,d){
 // How well a season suits a genre once rival releases are counted, and the best one. New pictures start there.
 const seasonDraw=(s,w,g)=>s.rivals.reduce((n,r)=>n*(r.plan.win!==w?1:r.plan.genre===g?.88*.82:.88),winMult(s,w,g));
 const bestSeason=(s,g)=>WINDOWS.map(w=>w.id).sort((x,y)=>seasonDraw(s,y,g)-seasonDraw(s,x,g))[0];
-function defaultDraft(s){const gs=GENRES.filter(g=>canMake(s,g));const g=gs.find(x=>x.id===s.trend.hot)||gs[0];const d={title:mkTitle(g.id),genre:g.id,tier:'feature',st:40,fx:30,mk:30,win:bestSeason(s,g.id)};genPlot(s,d);genCast(s,d);if(hasStaff(s,'director'))dirPick(s,d);return d}
+// A new picture's money leans the way its genre does: close enough to cost nothing, with room left to fine-tune.
+const fitSplit=id=>({'Star-driven':{st:50,fx:20,mk:30},'Effects-driven':{st:25,fx:45,mk:30}}[style(G(id))]||{st:35,fx:35,mk:30});
+// Changing genre moves the money along with it, unless the player has set their own split.
+function setGenre(d,id){const was=fitSplit(d.genre),own=['st','fx','mk'].some(k=>d[k]!==was[k]);d.genre=id;if(!own)Object.assign(d,fitSplit(id))}
+function defaultDraft(s){const gs=GENRES.filter(g=>canMake(s,g));const g=gs.find(x=>x.id===s.trend.hot)||gs[0];const d={title:mkTitle(g.id),genre:g.id,tier:'feature',...fitSplit(g.id),win:bestSeason(s,g.id)};genPlot(s,d);genCast(s,d);if(hasStaff(s,'director'))dirPick(s,d);return d}
 // A studio that missed the color lab can rent color film for one picture, from the year black and white starts to hurt.
 // A flat fee plus a share of the budget: cheap enough to be a way back, dear enough that the lab wins in the long run.
 const RENT={flat:4,share:.1};
@@ -3904,7 +3908,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.source!=null){
   const j=+b.dataset.source,f=s.films[j],kind=b.dataset.kind;
   const d=s.draft=defaultDraft(s);
-  openFolds.clear();openFolds.add('lead');allCast=false;d.genre=f.genre;d.win=bestSeason(s,d.genre);d.kind=kind;d.root=j;
+  openFolds.clear();openFolds.add('lead');allCast=false;setGenre(d,f.genre);d.win=bestSeason(s,d.genre);d.kind=kind;d.root=j;
   const base=n=>{const x=s.films[n];return x.kind==='Sequel'&&x.root!=null&&x.root<n?base(x.root):n},b0=kind==='Sequel'?base(j):j,name=s.films[b0].title;
   const tail=kind==='Sequel'?(/\d$/.test(name)?': Part ':' ')+(2+s.films.filter((x,n)=>n!==b0&&x.kind==='Sequel'&&base(n)===b0).length):kind==='Remake'?' '+s.year:' Origins';
   d.title=name.slice(0,40-tail.length).trim()+tail;
@@ -3969,7 +3973,7 @@ app.addEventListener('click',e=>{
  if(b.dataset.u){const u=UPS.find(x=>x.id===b.dataset.u);const c=upCost(s,u);if(c<=s.money){s.money-=c;s.up[u.id]=lvl(s,u.id)+1;justBuilt=u.id;if(u.id==='park')s.fame=clamp(s.fame+15,0,100);s.news=`${s.studio} opens its new ${u.name[s.up[u.id]-1].toLowerCase()}.`}render();return}
  if(s.phase==='make'){const d=s.draft;d.title=document.getElementById('title').value;
   if(b.id==='reroll'){d.title=mkTitle(d.genre);d.titleEdited=false;render();return}
-  if(b.dataset.g){d.partner='';d.genre=b.dataset.g;if(!d.winPicked)d.win=bestSeason(s,d.genre);d.title=d.titleEdited?d.title:mkTitle(d.genre);genPlot(s,d);if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
+  if(b.dataset.g){d.partner='';setGenre(d,b.dataset.g);if(!d.winPicked)d.win=bestSeason(s,d.genre);d.title=d.titleEdited?d.title:mkTitle(d.genre);genPlot(s,d);if(hasStaff(s,'director')&&!d.override)dirPick(s,d);render();return}
   if(b.dataset.p!=null){d.plot=+b.dataset.p;render();return}
   if(b.dataset.l){if('s'+d.partner===b.dataset.l)d.partner='';d.lead=b.dataset.l;render();return}
   if(b.dataset.loc!=null){d.loc=+b.dataset.loc;render();return}
