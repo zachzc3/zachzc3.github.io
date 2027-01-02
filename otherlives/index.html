@@ -2457,11 +2457,12 @@ function kids(L){return L.rel.filter(r=>r.role==="Son"||r.role==="Daughter");}
 // The log. A line is text plus any changes it caused, split by \u0001. A line starting with \u0002 is the situation and choice behind the next line.
 // SNAP is how the life looked before the current action (set on every click); lg() compares against it. null = don't show changes.
 let SNAP=null,CHANGES=[];
-function snap(L){return {id:L.id,world:L.world,s:Object.assign({},L.s),cash:L.cash,fav:favor(L),sc:L.sc&&[L.sc.g,L.sc.st],tr:L.age<18?(L.tn?L.tn.t:50):null,shop:L.shop&&L.shop.v,job:L.job&&L.job.t,perf:L.job&&L.job.perf,close:Object.fromEntries(L.rel.map(r=>[r.id,r.close]))};}
+function snap(L){return {id:L.id,world:L.world,s:Object.assign({},L.s),cash:L.cash,fav:favor(L),sc:L.sc&&[L.sc.g,L.sc.st],tr:L.age<18?(L.tn?L.tn.t:50):null,shop:L.shop&&L.shop.v,job:L.job&&L.job.t,perf:L.job&&L.job.perf,rz:L.rz,close:Object.fromEntries(L.rel.map(r=>[r.id,r.close]))};}
 function changes(L,t){
   const o=SNAP;if(!o||o.id!==L.id)return [];
   const out=[],put=(d,n)=>{if(d)out.push((d>0?"+":"-")+Math.abs(d)+" "+n);};
   STATS.forEach(([k,n])=>put(L.s[k]-o.s[k],n));
+  if(o.rz!=null&&L.rz!=null)put(L.rz-o.rz,"Rizz");
   if(L.world===o.world&&o.fav!=null&&favor(L)!=null)put(favor(L)-o.fav,W(L).rule.long);
   if(o.sc&&inSchool(L)){put(L.sc.g-o.sc[0],"Grades");put(L.sc.st-o.sc[1],"Stress");}
   if(o.tr!=null&&L.tn&&L.age<18)put(L.tn.t-o.tr,"Trust");
@@ -11652,7 +11653,7 @@ function render(){
   const prev=render.last;
   if(prev?.id===L.id&&L.cash>prev.cash)jing("coin");
   render.last={id:L.id,cash:L.cash,s:{...L.s}};
-  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.il?'<p class="ill">'+esc(L.il.st?cap1(L.il.n)+". "+illWord(L.il.hp)+".":"Something isn't right.")+'</p>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
+  $("stats").innerHTML=STATS.map(([k,n])=>{const v=L.s[k];const c=v<25?"lo":v<50?"md":"hi";return '<div class="st"><span>'+n+'</span><i><em class="'+c+'" style="width:'+v+'%"></em></i><b>'+v+'%</b></div>';}).join("")+rzBar(L)+(favor(L)!=null?'<div class="st rule"><span>'+w.rule.n+'</span><i><em style="width:'+favor(L)+'%;background:'+w.rule.col+'"></em></i><b>'+favor(L)+'%</b></div>':"")+(L.il?'<p class="ill">'+esc(L.il.st?cap1(L.il.n)+". "+illWord(L.il.hp)+".":"Something isn't right.")+'</p>':"")+(L.ill?'<p class="ill">Ill with '+esc(L.ill)+'</p>':'');
   const side=$("side");if(side){side.innerHTML=sideHtml(L);side.hidden=false;}
   $("log").innerHTML=L.log.slice(-80).map(e=>'<section><h3>Age '+e.age+' <small>'+esc(e.yr)+'</small></h3>'+e.lines.map(logLine).join("")+'</section>').join("")+tipHtml(L);if($("tipX"))$("tipX").onclick=()=>{S.tips={off:1};save();render();};navDots(L);
   enhanceLife(L);realHUD(L);styleLL(L);
@@ -11697,6 +11698,7 @@ const ACH=[["Extraordinary beginnings",Array.from({length:10},(_,i)=>["origin"+i
   ["phoenix","Phoenix","Go bankrupt, then become worth 30 years of living costs.",L=>!!L.flags.bankrupt&&rich(L,30)],
   ["jail","Doing Time","End up in prison.",L=>!!L.jail],
   ["full","Full Marks","Have all five stats at 90% or more at once.",L=>STATS.every(([k])=>L.s[k]>=90)],
+  ["rizz","Unspoken Rizz","Get your rizz to 90%.",L=>(L.rz||0)>=90],
   ["game","Perfect Game","Get a perfect result in any minigame."],
   ["age90","A Good Innings","Live to 90.",L=>L.age>=90,g=>g.age>=90],
   ["age100","Triple Figures","Live to 100. Hardly anybody does.",L=>L.age>=100,g=>g.age>=100]
@@ -12382,7 +12384,7 @@ function menuNow(L){// everything you could do now that wasn't always there: [pa
   if(starRow(L,{}))put("work","","star");if(canOffice(L))put("work","","post");return o;
 }
 // Two at most, or nothing stands out. The latest go first, then the ones worth knowing about, and whatever's left is just there on the menu.
-const NEWTOP=["ill","love","drive","home0","star","trip","days","sport","hob","friend","post","inv","pet","make","party","tsneak","yo"];
+const NEWTOP=["ill","love","rizz","drive","home0","star","trip","days","sport","hob","friend","post","inv","pet","make","party","tsneak","yo"];
 function fresh(L){
   const l=menuNow(L);if(!L.saw){L.saw={};l.forEach(x=>L.saw[x[3]]=1);}
   const f=l.filter(x=>!L.saw[x[3]]);if(f.length<=2){L.nwk=f.map(x=>x[3]);return f;}
@@ -12435,7 +12437,7 @@ function openActs(){
   let h=tabbed("acts",[["day","Everyday",day],["go","Go out",go],["game","Games",game],["bad","Trouble",bad]]);
   if(!gen.length&&!own.length)h='<p class="note">You are a baby. Your main activity is being adorable.</p>';
   acts.forEach(a=>m[a.k]=()=>{
-    if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);if(a.k==="pet"||a.k==="crime"&&Q.length){closeSheet();save();render();if(a.k==="crime")toast(t,CHANGES);nextEv();return;}after(t,openActs);});bind(mm);return;}
+    if(a.sub){const subs=a.sub(L);if(L.done.includes(a.k))return after(null);sheet(a.n,subs.map((s,i)=>row({a:"s"+i,t:s.l})).join(""),openActs);const mm={};subs.forEach((s,i)=>mm["s"+i]=()=>{const cost=a.cost?Math.round(w.cost*a.cost):0;if(cost&&L.cash<cost){toast("You can't afford that right now.");return;}L.cash-=cost;L.done.push(a.k);const t=tok(L,s.f(L));lg(L,a.k==="move"?t:s.l.replace(/ \(.*\)$/,"")+": "+t);if(a.k==="pet"||/^(crime|love)$/.test(a.k)&&Q.length){closeSheet();save();render();if(a.k==="crime")toast(t,CHANGES);nextEv();return;}after(t,openActs);});bind(mm);return;}
     after(doAct(L,a),openActs);});
   m.trip=openTrip;if(!grounded(L))m.drive=openDrive;m.make=openMake;m.hob=openHobs;m.move=openMove;m.sport=openSport;if(L.il)m.ill=openIll;if(!grounded(L))m.days=openFun;
   m.project=projectPage;m.yearbook=worldDesk;sheet("Activities",row({a:"project",t:tradition(W(L))[0]+" · "+project(L).score+"/100",d:"Build "+tradition(W(L))[1],r:"Passport"})+row({a:"yearbook",t:"Yearbook",d:"News, diary, life paths & seasons",r:"Explore"})+h);bind(m);activitiesLL(L);
@@ -13866,7 +13868,9 @@ function statInfo(L, i, el) {
           (j) => "<p>" + esc(j[0]) + " · " + favorNeed(L, j) + "% required</p>",
         )
         .join("");
-  if (i === 5 && L.world === "cats")
+  if (i === 5 && rzOn(L))
+    content = "<p>" + rzWord(rz(L)) + ". It helps when you meet somebody, and it works on whoever you're with. Read people first: there's always a clue to what they like.</p><p>Work on it under Activities. It goes up when you use it, as well.</p>";
+  else if (i === 5 && L.world === "cats")
     content =
       "<h4>" +
       [
@@ -18224,14 +18228,14 @@ function styleLL(L){
 }
 // The eight things most worth doing at your age. Everything else is under More.
 let ACTPICK={};
-const ACTGRP=[["Look after yourself",/^(ill|gym|read|doc|spa)$/],["People",/^(friend|love|pet|tsneak|legacy|campus|yo|crew)$/],["Out and about",/^(days|trip|drive|sport|move)$/],["For fun",/./]];
+const ACTGRP=[["Look after yourself",/^(ill|gym|read|doc|spa)$/],["People",/^(friend|love|rizz|pet|tsneak|legacy|campus|yo|crew)$/],["Out and about",/^(days|trip|drive|sport|move)$/],["For fun",/./]];
 function actPicks(L,keys){
  const id=L.id+":"+L.age,a=L.age,pins=S.llPins,counts=S.llCounts;
  if(ACTPICK.id!==id){
   const news=fresh(L).filter(x=>x[0]==="acts").map(x=>x[2]),own=keys.filter(k=>/^w\d+$/.test(k)&&!(L.world==="prime"&&L.year<2008&&/phone/i.test(W(L).acts[k.slice(1)].n))),one=own.length?[own[a%own.length]]:[];
   const often=Object.keys(counts).filter(k=>counts[k]>=4&&!/^w\d|^more/.test(k)).sort((x,y)=>counts[y]-counts[x]).slice(0,2);
   const base=a<5?["legacy","friend","read","hob","days"]:a<13?["friend","days","sport","hob","read","arcade","campus","gym"]:a<18?["friend","tsneak","hob","sport","days","drive","read","gym","make"]:
-   a<30?[partner(L)?"days":"love","friend","trip","hob",L.dv?.ok?"make":"drive","gym","days","move"]:a<60?["days","trip","hob","gym",partner(L)?"pet":"love","friend","legacy","doc"]:["doc","days","hob","trip","friend","legacy","read","spa"];
+   a<30?[partner(L)?"days":"love","rizz","friend","trip","hob",L.dv?.ok?"make":"drive","gym","days","move"]:a<60?["days","trip","hob","gym",partner(L)?"pet":"love","friend","legacy","doc"]:["doc","days","hob","trip","friend","legacy","read","spa"];
   const first=["ill"].concat(L.s.hea<45?["doc"]:[],news.slice(0,3),often);
   const l=[...new Set(first.concat(base,["gym","read","make","legacy"]))].filter(k=>keys.includes(k));l.splice(7,0,...one);
   ACTPICK={id,l};
@@ -19151,7 +19155,7 @@ function cbPut(L,k,i,rid,l){
   const c=CB[k];if(!c||!c.i[i]||L.day||L.world!=="prime")return;const all=L.cb??=[];
   all.push({n:all.length,k,i,r:rid||0,a:L.age,l,at:Math.max(c.min,L.age+rr(c.w[0],c.w[1]))});
 }
-function cbKeep(L,e,i,said){const k=cbKey(e.id),c=CB[k];if(!k||!L.alive)return;const r=c.who?c.who(L,i):e.id.split(":")[2];if(c.part&&c.part.includes(i)&&!r)return;cbPut(L,k,i,r,said);if(c.also)cbPut(L,c.also,i,0,said);}// an answer's been given
+function cbKeep(L,e,i,said){if(e.cbx)i=e.cbx[i];const k=cbKey(e.id),c=CB[k];if(!k||!L.alive)return;const r=c.who?c.who(L,i):e.id.split(":")[2];if(c.part&&c.part.includes(i)&&!r)return;cbPut(L,k,i,r,said);if(c.also)cbPut(L,c.also,i,0,said);}// an answer's been given
 function cbWho(L,d){const c=CB[d.k],r=d.r?L.rel.find(x=>x.id===d.r):null;return c.r&&!(r&&r.alive&&!r.gone)?null:[r];}
 function cbCan(L,d){const c=CB[d.k],w=c&&cbWho(L,d);return !!w&&!d.x&&L.world==="prime"&&L.age>=d.at&&L.age<=c.max&&(!c.ok||c.ok(L,w[0],d.i));}
 function cbYear(L,q){// at most one is offered a year, with a gap between them
@@ -21415,17 +21419,84 @@ const MEET_T={
   train:c=>"The train's stuck outside the station for an hour. "+first(c.name)+", "+c.age+", in the seat opposite, has a very good book and shares their crisps.",
   dog:c=>"Your pet and "+first(c.name)+"'s dog have decided that they're best friends. "+first(c.name)+", "+c.age+", seems to like the idea."
 };
+// ===== Rizz, on Earth Prime =====
+// From 18 there's a sixth bar. L.rz is 0 to 100, settled the first time it's looked at. It's used when you meet somebody: everybody you meet
+// likes one of four sorts of thing (cand.ty), there's a clue to it in the scene, and three ways to start (cand.ln), one of which is always the right one.
+// RZ[sort] = {tell: clues, l: [[what you do, how it goes if it works, and if it doesn't]]}
+const odds=(v,a,b)=>Math.max(a,Math.min(b,v));// clamp() rounds to whole numbers, and a chance isn't one
+const rzOn=L=>L.world==="prime"&&!L.day&&L.age>=18;
+const rz=L=>L.rz??=clamp(Math.round(18+mix(L,"rizz")*34+(L.s.loo-50)*0.25),5,65);
+const rzUp=(L,n)=>{const v=rz(L);L.rz=clamp(v+(n>0?Math.max(1,Math.round(n*(1-v/130))):n));};
+const rzWord=v=>v<20?"No rizz yet":v<40?"A bit of rizz":v<60?"Some rizz":v<80?"Serious rizz":"Unspoken rizz";
+const RZ={
+  fun:{tell:["{E}'s been trying not to laugh at a pigeon.","{E}'s just made a joke, and then laughed at it first.","{E}'s got one of those laughs that sets other people off.","{E}'s doing a voice for somebody's hat."],l:[
+    ["Do your impression of a swan","You did your swan. {N} did one back, and it was better. Two swans went for dinner, and you've been together since.","You did your swan. {N} asked if you were all right. Somebody else asked if you needed to sit down."],
+    ["Tell {t} the one about the penguin","You told {N} the one about the penguin. {E} laughed so much that {e} had to hold on to you, and then {e} didn't let go.","You told {N} the one about the penguin. You forgot the end. It hasn't really got one."],
+    ["Say that you've forgotten your own number, so could you have {h}s","{N} laughed, and wrote it on your hand. You didn't wash it until the Thursday. You're together now.","{N} told you to check your phone. It's in there, {e} said. It was."],
+    ["Pretend that you've met before","'The lighthouse,' you said. 'Of course,' said {N}, 'how's the goat?' You kept it up all evening. You're together now, and there still isn't a goat.","You pretended that you'd met before. {N} was very sorry not to remember you, and it went on for far too long."]]},
+  bold:{tell:["{E}'s looked right at you, twice, and {e} didn't look away first.","{E} walks in as if {e}'s paid for the place.","{E}'s told you what {e} thinks of your shoes, and you hadn't asked.","{E} doesn't seem like somebody who waits for a bus."],l:[
+    ["Say 'You should have dinner with me'","'I should,' said {N}, and got {h} coat. You hadn't booked anywhere. You had chips on a wall, and you're together now.","'Should I?' said {N}. {E} really thought about it. {E} shouldn't, it turns out."],
+    ["Hold {h} eye, and don't say a word","You didn't say a word. Neither did {N}. It was about a minute, and then you both said 'Friday?' at once. You're together now.","You held {h} eye, and didn't say a word. {N} asked if {e}'d got something on {h} face."],
+    ["Wink","You winked. {N} winked back, with the other eye. You've been together since, and you've never worked out who started it.","You winked. It was both eyes. {N} handed you a tissue."],
+    ["Write your number on {h} hand","You wrote your number on {N}'s hand. {E} rang it before you'd put the lid back on the pen. You're together now.","You wrote your number on {N}'s hand. It was the wrong number. You'd got two of them the wrong way round."]]},
+  kind:{tell:["{E} asked how your day was, and then waited for the answer.","{E}'s just picked up a glove, and put it where somebody would find it.","{E}'s saying thank you to everybody, and {e} means it.","{E}'s noticed that you're cold."],l:[
+    ["Ask what the best bit of {h} day was","{N} thought about it. 'This is catching up,' {e} said. You talked until they turned the lights off, and you're together now.","{N} said that it was lunch. {E} didn't say any more about it. It was a sandwich."],
+    ["Say that {e}'s got a lovely laugh","{N} went pink, and then laughed, and then tried not to. You've been making {t} do it ever since. You're together now.","You told {N} that {e}'d got a lovely laugh. {E} hadn't laughed yet. {E} didn't after that, either."],
+    ["Offer {t} your scarf","{N} wore it home. {E} brought it back the next day, and it smelled of {t}, and you told {t} to keep it. You're together now.","You gave {N} your scarf. {E} said thank you, and that was the last that you saw of either of them."],
+    ["Say that you're nervous","'Oh, good,' said {N}. 'So am I.' You were both a lot better after that. You're together now.","You told {N} that you were nervous. 'What about?' {e} said. You had to say that it was nothing. It was quite a long nothing."]]},
+  wit:{tell:["{E}'s got a pen out, and {e}'s correcting a sign.","{E} knows why it's called that. {E}'s telling somebody.","{E}'s got a book in {h} pocket, and there's another one behind it.","{E}'s beaten you at something already, and you hadn't known that you were playing."],l:[
+    ["Ask {t} something really hard","You asked {N} if a hole in a sock is part of the sock. {E} rang you at two in the morning with the answer. You're together now.","You asked {N} something really hard. {E} knew it. Then {e} asked you one, and you had to go."],
+    ["Tell {t} that a snail can sleep for three years","'I know,' said {N}, 'but do you know why?' You do now. It took four dates. You're together.","You told {N} about the snail. 'Right,' {e} said. {E} had the look of somebody who'd like to be one."],
+    ["Argue with {t} about soup","You said that cereal's a soup. {N} drew you a diagram. You've still got it, and you've got {N}, as well.","You said that cereal's a soup. {N} looked at you for some time, and then {e} went and stood somewhere else."],
+    ["Guess {h} job from {h} shoes","You got it wrong four times, and {N} enjoyed every one of them. {E}'ll tell you, {e} said, over dinner. You're together now.","You guessed {N}'s job from {h} shoes. You said 'clown'. They were new shoes."]]}
+};
+const RZK=Object.keys(RZ),RZNOT={fun:"wit",wit:"fun",bold:"kind",kind:"bold"};
+const rzSay=(c,s)=>{const t=they(c);return s.replace(/\{N\}/g,first(c.name)).replace(/\{h\}s/g,c.sex==="f"?"hers":"his").replace(/\{e\}/g,t[0]).replace(/\{E\}/g,cap1(t[0])).replace(/\{t\}/g,t[1]).replace(/\{h\}/g,t[2]);};
+function rzCand(L,c){// settled once for each person, so it's the same after a reload
+  if(c.ln)return c;
+  c.ty=pick(RZK);c.tl=notYet(L,"rzt:"+c.ty,RZ[c.ty].tell);
+  const o=RZK.filter(k=>k!==c.ty).sort(()=>Math.random()-0.5).slice(0,2).concat(c.ty).sort(()=>Math.random()-0.5);
+  c.ln=o.map(k=>[k,notYet(L,"rzl:"+k,RZ[k].l.map((_,i)=>i))]);return c;
+}
+const rzOdds=(L,c,k)=>odds(0.36+c.chem/300+rz(L)/250+(k===c.ty?0.25:k===RZNOT[c.ty]?-0.15:0),0.08,0.95);
+function rzMeet(L,e,c){// the scene where you meet somebody, with three ways to start. Waiting, and not being interested, are as they were
+  rzCand(L,c);const x=rxS(L);
+  const go=([k,i])=>{const l=RZ[k].l[i];return {l:rzSay(c,l[0]),f:L=>{
+    const won=ch(rzOdds(L,c,k)),hit=k===c.ty;x.cand=null;
+    if(won){rxStart(L,c,hit?rr(68,84):0);add(L,"hap",10);rzUp(L,hit?6:4);return rzSay(c,l[1]);}
+    add(L,"hap",-4);rzUp(L,2);return rzSay(c,l[2])+(hit?" It was the right idea, though.":"");}};};
+  return {...e,t:e.t+" "+rzSay(c,c.tl),c:[...c.ln.map(go),e.c[1],e.c[2]],cbx:[0,0,0,1,2]};
+}
+// going out to look for somebody, and finding them
+function rzOut(L,sex){
+  const x=rxS(L);x.pref=sex;x.cand=rxCand(L,rxMeetHow(L));x.n.meetY=L.age;const e=rxEv(L,"rx:meet");if(!e)return "Nobody caught your eye this year.";Q.unshift(e);
+  return notYet(L,"rzout",["You put on the good coat, and went out to be looked at.","You went out on your own, with your best face on.","You told everybody that you were only going for a walk.","You left the house with some rizz, and a comb."]);
+}
+const RZWORK=[
+  ["Practise in the mirror",L=>{rzUp(L,rr(3,6));return notYet(L,"rzm",["You said 'Hello' to the mirror, forty different ways. The eleventh one was good.","You've been raising one eyebrow in the mirror. The other one's started coming with it, and you're working on that.","You leaned on the bathroom wall, as if you weren't thinking about it. By the spring, you weren't.","You smiled at yourself every morning for a year. Yesterday you nearly fell for it."]);}],
+  ["Learn to tell a joke",L=>{rzUp(L,rr(3,6));add(L,"hap",2);return notYet(L,"rzj",["You learned a joke about a penguin. You've told it to the dog next door, and it stayed until the end.","You learned to stop laughing before the end of your own jokes. It's much better for everybody.","You've got a joke now. It's only the one, but you can do it with a straight face."]);}],
+  ["Talk to strangers",L=>{if(ch(0.75)){rzUp(L,rr(5,8));return notYet(L,"rzs",["You said something to somebody at every bus stop for a year. You know a lot about knees now, and you're never stuck for a word.","You talked to everybody in every queue. Three of them asked when you'd be back.","You asked a stranger the time, and you were still there an hour later."]);}rzUp(L,1);add(L,"hap",-3);return notYet(L,"rzsn",["You talked to a stranger on the train. It was the quiet carriage. You were asked to get off.","You talked to a stranger for ten minutes. It was a coat."]);}],
+  ["Ask a friend to be honest",L=>{rzUp(L,rr(6,9));add(L,"hap",-3);return notYet(L,"rzf",["Your friend was honest. It took an hour, and there was a list. You've stopped doing the thing with your hands.","'You talk about the boiler,' your friend said. 'You talk about it a lot.' You hadn't known. You've got a lot more rizz without the boiler.","Your friend said that you're lovely once you stop trying. You've been trying to stop."]);},L=>L.rel.some(r=>r.role==="Friend"&&r.alive&&!r.gone)]
+];
+function rzFlirt(L,r){
+  const N=first(r.name),t=they(r),say=a=>rzSay(r,a);
+  if(ch(odds(0.45+rz(L)/180,0,0.97))){r.close=clamp(r.close+Math.round(4+rz(L)/12));add(L,"hap",3);rzUp(L,2);return say(notYet(L,"rzy",["You asked {N} if {e} came here often. {E}'d only gone in for a towel. {E} said that {e} might start.","You told {N} that {e} looked nice, and then you walked into the door. It still worked.","You gave {N} the look, across the room. {E} put {h} book down.","You left {N} a note that said 'You again?', and a heart. It's been on the fridge since.","You asked {N} out, as if you'd never met. {E} said that {e}'d have to ask you first."]));}
+  rzUp(L,1);return say(notYet(L,"rzn",["You winked at {N}. {E} asked if you'd got something in your eye, and fetched the drops.","You tried your best line on {N}. {E} said that you'd used it before, and told you when.","You leaned on the door, and gave {N} the look. The door wasn't shut."]));
+}
+const rzBar=L=>rzOn(L)?'<div class="st"><span>\u2727 Rizz</span><i><em class="'+(rz(L)<25?"lo":rz(L)<50?"md":"hi")+'" style="width:'+rz(L)+'%"></em></i><b>'+rz(L)+'%</b></div>':"";
 function rxMeetEv(L){
-  const x=rxS(L),c=x.cand||(x.cand=rxCand(L,rxMeetHow(L)));const N=first(c.name);
-  const yes=(p,l)=>({l,f:L=>{x.cand=null;if(ch(clamp(p+c.chem/250+rxLooks(L)/400,0.1,0.9))){rxStart(L,c);add(L,"hap",10);return notYet(L,"date",[N+" said yes. You went out for dinner, stayed until they stacked the chairs, and you're officially seeing each other.",N+" said yes. Your first date was mini golf. You lost, and you didn't mind.","You and "+N+" went for a walk that turned into a whole evening. You're together now.",N+" said yes. It rained, and there was one umbrella, and it was broken. You're together now.","You and "+N+" went to see a film, and talked all the way through it. You were asked to leave. You left together.",N+" said yes, and then so did you, though you'd been the one asking."]);}add(L,"hap",-4);return pick([N+" was lovely about it, but just wants to be friends.",N+" said they're seeing somebody, which they could have mentioned before the crisps.","You went on one date with "+N+". It was fine. Neither of you called."]);}});
-  return {id:"rx:meet",t:(MEET_T[c.how]||MEET_T.class)(c),c:[yes(0.38,"Ask "+(c.sex==="f"?"her":"him")+" out"),yes(0.26,"Wait and see if "+(c.sex==="f"?"she":"he")+" asks you"),{l:"Not interested",f:L=>{x.cand=null;return notYet(L,"nah",["You were friendly about it, and nothing more. Some things are just a nice conversation.","You talked about the weather until it went away.","You said that you had to be somewhere. You were. It was the sofa.","You shook hands. It was a good handshake, and that was all of it."]);}}]};
+  const x=rxS(L);if(x.cand&&L.age>=18&&x.cand.age<18)x.cand=null;// somebody you nearly met at school
+  const c=x.cand||(x.cand=rxCand(L,rxMeetHow(L)));const N=first(c.name);
+  const yes=(p,l)=>({l,f:L=>{x.cand=null;if(ch(odds(p+c.chem/250+rxLooks(L)/400,0.1,0.9))){rxStart(L,c);add(L,"hap",10);return notYet(L,"date",[N+" said yes. You went out for dinner, stayed until they stacked the chairs, and you're officially seeing each other.",N+" said yes. Your first date was mini golf. You lost, and you didn't mind.","You and "+N+" went for a walk that turned into a whole evening. You're together now.",N+" said yes. It rained, and there was one umbrella, and it was broken. You're together now.","You and "+N+" went to see a film, and talked all the way through it. You were asked to leave. You left together.",N+" said yes, and then so did you, though you'd been the one asking."]);}add(L,"hap",-4);return pick([N+" was lovely about it, but just wants to be friends.",N+" said they're seeing somebody, which they could have mentioned before the crisps.","You went on one date with "+N+". It was fine. Neither of you called."]);}});
+  const e={id:"rx:meet",t:(MEET_T[c.how]||MEET_T.class)(c),c:[yes(0.38,"Ask "+(c.sex==="f"?"her":"him")+" out"),yes(0.26,"Wait and see if "+(c.sex==="f"?"she":"he")+" asks you"),{l:"Not interested",f:L=>{x.cand=null;return notYet(L,"nah",["You were friendly about it, and nothing more. Some things are just a nice conversation.","You talked about the weather until it went away.","You said that you had to be somewhere. You were. It was the sofa.","You shook hands. It was a good handshake, and that was all of it."]);}}]};
+  return rzOn(L)?rzMeet(L,e,c):e;
 }
 // a dating app: three profiles to choose from
 function rxApp3(L){const b=RX_BIO.slice().sort(()=>Math.random()-0.5);return [0,1,2].map(i=>Object.assign(rxCand(L,"app"),{bio:b[i]}));}
 function rxAppStart(L){const x=rxS(L);x.app=rxApp3(L);Q.unshift(rxEv(L,"rx:app"));return "You downloaded a dating app and spent an evening writing a profile. You rewrote the first line eleven times.";}
 function rxAppEv(L){
   const x=rxS(L),ps=x.app||(x.app=rxApp3(L));
-  return {id:"rx:app",t:"Three people on the app have said hello. Who do you write back to?",c:ps.map((c,i)=>({l:first(c.name)+", "+c.age+": \u201c"+c.bio+"\u201d",f:L=>{x.app=null;if(ch(clamp(0.35+c.chem/220+rxLooks(L)/500,0.15,0.85))){rxStart(L,c);add(L,"hap",9);return pick(["You and "+first(c.name)+" messaged for a week, then met for a drink. It went so well that you both deleted the app on the way home.","Your first date with "+first(c.name)+" was at a taco place. Three hours, two desserts, and you're together now."]);}add(L,"hap",-3);return pick([first(c.name)+" stopped replying after two days. The app says they're 'active now'.","You met "+first(c.name)+" for coffee. They looked nothing like the photos, and talked about their ex for an hour.","You and "+first(c.name)+" had a nice date, and agreed there was no spark. You both said 'good luck out there'."]);}})).concat([{l:"Delete the app",f:L=>{x.app=null;return "You deleted the app. You're going to meet somebody the old way, by accident.";}}])};
+  return {id:"rx:app",t:"Three people on the app have said hello. Who do you write back to?",c:ps.map((c,i)=>({l:first(c.name)+", "+c.age+": \u201c"+c.bio+"\u201d",f:L=>{x.app=null;if(ch(odds(0.35+c.chem/220+rxLooks(L)/500+(rzOn(L)?(rz(L)-40)/400:0),0.15,0.85))){rxStart(L,c);add(L,"hap",9);return pick(["You and "+first(c.name)+" messaged for a week, then met for a drink. It went so well that you both deleted the app on the way home.","Your first date with "+first(c.name)+" was at a taco place. Three hours, two desserts, and you're together now."]);}add(L,"hap",-3);return pick([first(c.name)+" stopped replying after two days. The app says they're 'active now'.","You met "+first(c.name)+" for coffee. They looked nothing like the photos, and talked about their ex for an hour.","You and "+first(c.name)+" had a nice date, and agreed there was no spark. You both said 'good luck out there'."]);}})).concat([{l:"Delete the app",f:L=>{x.app=null;return "You deleted the app. You're going to meet somebody the old way, by accident.";}}])};
 }
 function rxPartnerEv(L,kind,r){
   if(!/^(parents|movein|trip|kidstalk|theyask|jealous|distance|forgot|dump|rut|inlaw|baby)$/.test(kind))return null;
@@ -21705,7 +21776,11 @@ function rxTag(L,r){if(L.world!=="prime")return "";if((r.role==="Partner"||r.rol
 const _rxDoRel=doRel;doRel=function(L,r,a){const t=_rxDoRel(L,r,a);if(t!==null)r.rxY=L.age;return t;};
 // love: remember who you're looking for, and how you met
 const _rxFind=findLove;findLove=function(L,sex){rxS(L).pref=sex;const t=_rxFind(L,sex);const p=partner(L);if(p&&p.role==="Partner"&&!p.dt)p.dt={met:L.age,how:"out",chem:rr(45,85),kids:ch(0.72)};return t;};
-const _rxGen=genActs;genActs=function(L){const a=_rxGen(L);if(L.world==="prime"&&L.year>=2012&&L.age>=18){const lv=a.find(z=>z.k==="love");if(lv&&lv.sub){const s0=lv.sub;lv.sub=L=>s0(L).concat([{l:"Try a dating app",f:L=>rxAppStart(L)}]);}}return a;};
+const _rxGen=genActs;genActs=function(L){const a=_rxGen(L);if(L.world==="prime"&&L.year>=2012&&L.age>=18){const lv=a.find(z=>z.k==="love");if(lv&&lv.sub){const s0=lv.sub;lv.sub=L=>s0(L).concat([{l:"Try a dating app",f:L=>rxAppStart(L)}]);}}
+  if(rzOn(L)){const i=a.findIndex(z=>z.k==="love"),lv=a[i],s1=lv.sub;lv.d="Go out, and use your rizz.";lv.sub=L=>s1(L).map(s=>/^Meet a woman/.test(s.l)?{...s,f:L=>rzOut(L,"f")}:/^Meet a man/.test(s.l)?{...s,f:L=>rzOut(L,"m")}:/^Meet anyone/.test(s.l)?{...s,f:L=>rzOut(L,ch(0.5)?"m":"f")}:s);
+    a.splice(i+1,0,{k:"rizz",n:"Work on your rizz",d:rzWord(rz(L))+": "+rz(L)+"%.",min:18,sub:L=>RZWORK.filter(w=>!w[2]||w[2](L)).map(w=>({l:w[0],f:w[1]}))});}
+  return a;};
+const _rzRel=relList;relList=function(L,r){const o=_rzRel(L,r);if(rzOn(L)&&!L.jail&&r.alive&&!r.gone&&r.age>=18&&/^(Partner|Spouse)$/.test(r.role))o.splice(2,0,{k:"rizz",l:"Use your rizz on "+they(r)[1],f:()=>rzFlirt(L,r)});return o;};
 
 
 // ===== Money and life events on Earth Prime: a budget, bills and windfalls, crashes, a first home, and life awards at the end =====
