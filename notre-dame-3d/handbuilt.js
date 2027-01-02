@@ -51,7 +51,11 @@ export function massing(b, stad) {
 // ---------- detail kit: everything below is placed in a wall's own frame (u along, v up, w outwards)
 function makeKit(scene, extras) {
   const sets = new Map(), M = new THREE.Matrix4(), cache = new Map();
-  const clean = g => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal') n.deleteAttribute(k); return n; };
+  const clean = g => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (k !== 'position' && k !== 'normal') n.deleteAttribute(k);
+    // drop zero-width slivers: they have no surface direction, and some graphics cards turn them into invalid pixels
+    const P = n.attributes.position.array, N = n.attributes.normal.array, p = [], q = [];
+    for (let i = 0; i < P.length; i += 9) { let ok = true; for (let j = 0; j < 9; j += 3) if (!(Math.hypot(N[i + j], N[i + j + 1], N[i + j + 2]) > 0.5)) ok = false; if (ok) for (let j = 0; j < 9; j++) { p.push(P[i + j]); q.push(N[i + j]); } }
+    n.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); n.setAttribute('normal', new THREE.Float32BufferAttribute(q, 3)); return n; };
   const put = (yr, mat, geo, m) => { const k = yr + mat.uuid; if (!sets.has(k)) sets.set(k, { yr, mat, parts: [] }); const g = geo.clone();
     if (mat.userData.glazed && !g.attributes.aGrid) g.setAttribute('aGrid', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4).fill(0.5).map((v, i) => (i % 4 > 1 ? 0 : v)), 4));
     g.applyMatrix4(m); sets.get(k).parts.push(g); };

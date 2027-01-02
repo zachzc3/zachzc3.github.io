@@ -230,6 +230,7 @@ import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/exampl
 import { mergeGeometries } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js';
 import { EffectComposer } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/postprocessing/SMAAPass.js';
@@ -237,7 +238,7 @@ import { N8AOPass } from './vendor/N8AO.js';
 import { makeGoldDomeTextures, makeWoodSlatTexture, makeFallenLeaves } from './textures.js?v=photo1';
 import { makeSky } from './sky.js?v=photo1';
 import { makeForest, makeGrass } from './trees.js?v=photo1';
-import { massing, buildHandmade } from './handbuilt.js?v=1';
+import { massing, buildHandmade } from './handbuilt.js?v=2';
 import { buildLandmarksAndProps } from './landmarks.js?v=photo1';
 import { createExplorer } from './explore.js?v=photo1';
 {
@@ -297,7 +298,27 @@ controls.screenSpacePanning = false;
 const W = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
 
 let composer = null, bloomPass = null, aoPass = null, smaaPass = null;
-const lowPower = matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4;
+// after the graphics card has run out of memory or time once, this tab stays on the lighter settings
+let lite = new URLSearchParams(location.search).has('lite'); try { lite = lite || sessionStorage.getItem('nd3d-lite') === '1'; } catch {}
+renderer.domElement.addEventListener('webglcontextlost', () => { if (lite) return; try { sessionStorage.setItem('nd3d-lite', '1'); } catch { return; } location.reload(); });
+// Some graphics cards return an invalid number for the odd pixel. The glow pass would smear one of those over the whole
+// picture and turn it black, so swap any invalid pixel for a good neighbour first, and cap extreme sun glints.
+const makeGuard = () => new ShaderPass({
+  name: 'PixelGuard', uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    bool bad(vec3 c) { uvec3 b = floatBitsToUint(c) & 0x7f800000u; return b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u; }
+    void main() {
+      ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tDiffuse, 0) - 1; vec3 c = texelFetch(tDiffuse, p, 0).rgb;
+      for (int i = 1; i <= 3 && bad(c); i++) {
+        c = texelFetch(tDiffuse, clamp(p + ivec2(i, 0), ivec2(0), m), 0).rgb; if (!bad(c)) break;
+        c = texelFetch(tDiffuse, clamp(p - ivec2(i, 0), ivec2(0), m), 0).rgb; if (!bad(c)) break;
+        c = texelFetch(tDiffuse, clamp(p + ivec2(0, i), ivec2(0), m), 0).rgb; if (!bad(c)) break;
+        c = texelFetch(tDiffuse, clamp(p - ivec2(0, i), ivec2(0), m), 0).rgb;
+      }
+      gl_FragColor = vec4(bad(c) ? vec3(.02) : clamp(c, 0., 60.), 1.);
+    }` });
+const lowPower = lite || matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4;
 try {
   const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   composer = new EffectComposer(renderer, rt);
@@ -309,6 +330,7 @@ try {
     aoSamples: lowPower ? 8 : 16, denoiseSamples: lowPower ? 4 : 8, halfRes: lowPower,
   });
   composer.addPass(aoPass);
+  composer.addPass(makeGuard());
   bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.55, 0.88);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
@@ -321,6 +343,7 @@ try {
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
     composer = new EffectComposer(renderer, rt);
     composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(makeGuard());
     bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.55, 0.88);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
@@ -840,7 +863,7 @@ if (stadRings) {
   function quad(a,b,c,d,shade){
     const n=pos.length/3;
     pos.push(...a,...b,...c,...d);
-    idx.push(n,n+1,n+2,n+2,n+1,n+3);
+    idx.push(n,n+1,n+2); if(c[0]!==d[0]||c[1]!==d[1]||c[2]!==d[2]) idx.push(n+2,n+1,n+3);
     for(let j=0;j<4;j++) col.push(...colors[shade].toArray());
   }
   const height=t=>1.6+18.6*(.72*t+.28*t*t);
@@ -1726,6 +1749,17 @@ function resize() {
   for (const l of L) l.w = 0;
 }
 addEventListener('resize', resize); resize();
+// Look at the first few finished frames: if the picture is completely black, step down to simpler rendering instead of staying black
+let checksLeft = 6;
+function checkPicture() {
+  if (checksLeft <= 0 || !composer) return; checksLeft--;
+  const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(4); if (w < 8 || h < 8) return;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  for (let i = 0; i < 9; i++) { gl.readPixels(Math.floor(w * (0.2 + 0.3 * (i % 3))), Math.floor(h * (0.2 + 0.3 * Math.floor(i / 3))), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (px[0] + px[1] + px[2] > 0) return; }
+  if (aoPass) { console.warn('Black picture: turning off ambient occlusion'); composer.removePass(aoPass); composer.insertPass(new RenderPass(scene, camera), 0); aoPass = null; }
+  else { console.warn('Black picture: using the plain renderer'); composer = null; }
+  checksLeft = 6; requestAnimationFrame(() => { dirty = true; });
+}
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const COMPASS_DIRS = ['N', 'NW', 'W', 'SW', 'S', 'SE', 'E', 'NE'];
 let last = performance.now();
@@ -1767,6 +1801,7 @@ function frame(now) {
     handmade.frame(camera.position, curYear);
     forest.update(camera.position); grass.update(camera.position, trunks.visible);
     if (composer) composer.render(); else renderer.render(scene, camera);
+    checkPicture();
     placeLabels();
     dirty = false;
   }
