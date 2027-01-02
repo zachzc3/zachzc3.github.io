@@ -27,8 +27,12 @@ function musicMood() {
 // One player for each mood, so a mood picks up where it left off.
 const players = {};
 let musicNow = "",
-  musicReady = false;
+  musicReady = false,
+  musicTimer = null;
 const musicLevel = () => (gameOptionsSaved.music / 100) ** 1.5;
+function musicWake() {
+  if (musicReady && !musicTimer) musicTimer = setInterval(musicTick, 100);
+}
 function musicPlayer(mood) {
   if (players[mood]) return players[mood];
   const [list, gap] = moods[mood],
@@ -59,11 +63,13 @@ function nextPiece() {
   const p = musicPlayer(musicNow || musicMood());
   p.rest = 0;
   musicSkip(musicNow || musicMood());
+  musicWake();
   musicTick();
   musicLabel();
 }
 const pieceNow = () => (musicNow && gameOptionsSaved.music && players[musicNow] ? pieces[moods[musicNow][0][players[musicNow].i]] : null);
 function musicLabel() {
+  if (gameOptionsSaved.music > 0) musicWake();
   const el = document.querySelector("#pieceNow"),
     x = pieceNow();
   if (el) el.textContent = x ? `${x[0]} · ${x[1]}` : "Music is off";
@@ -78,6 +84,7 @@ function musicTick() {
     musicLabel();
   }
   if (on) musicPlayer(mood);
+  let active = false;
   for (const [name, p] of Object.entries(players)) {
     const want = on && name === mood ? musicLevel() : 0,
       now = p.el.volume;
@@ -85,18 +92,24 @@ function musicTick() {
     const step = 0.02 + want * 0.05;
     p.el.volume = Math.min(1, Math.max(0, Math.abs(want - now) <= step ? want : now + Math.sign(want - now) * step));
     if (!want && !p.el.volume && !p.el.paused) p.el.pause();
+    if (!p.el.paused || p.el.volume > 0) active = true;
+  }
+  if (!on && !active && musicTimer) {
+    clearInterval(musicTimer);
+    musicTimer = null;
   }
 }
 function musicStart() {
   if (musicReady) return;
   musicReady = true;
-  setInterval(musicTick, 100);
+  if (gameOptionsSaved.music > 0) musicWake();
 }
 // Browsers allow music only after the first click or key. The app allows it from the start.
 if (inApp()) musicStart();
 else for (const x of ["pointerdown", "keydown"]) addEventListener(x, musicStart, { once: true, capture: true });
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) for (const p of Object.values(players)) p.el.pause();
+  else if (gameOptionsSaved.music > 0) musicWake();
 });
 function musicCredits() {
   modal(

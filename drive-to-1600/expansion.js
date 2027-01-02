@@ -2372,7 +2372,7 @@ const moneyPolicies = [
     about: "Outside groups can raise unlimited money, but they can’t coordinate their ads with you.",
     options: [
       ["Reject them", "Rejects super PACs", { primary: 0.7, turn: -200 }, "Also rules out PAC receptions in the war room."],
-      ["Keep your distance", "Keeps its distance from super PACs", {}, "They stay out of your race."],
+      ["Keep your distance", "Keeps distance from super PACs", {}, "They stay out of your race."],
       ["Welcome them", "Welcomes super PACs", { primary: -1, general: -0.5, risk: 6, ads: 1 }, "Their ads add 2.5 points in a key state every turn."],
     ],
   },

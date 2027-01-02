@@ -57,7 +57,7 @@ function pickHouseMap(i) {
 function houseMapPanel() {
   if (!g.realStart || g.houseMap == null) return "";
   const usual = averageLead(),
-    count = ({ blue, red }) => `${blue} D, ${red} R`;
+    count = ({ blue, red }) => `${blue}\u00a0D, ${red}\u00a0R`;
   return `<article class="pad houseMaps"><h2>Which House map?</h2><p>The voters and the presidential race stay the same. Only the district lines change, so the same votes can elect a friendlier or a tougher House. If you win, its members vote on your agenda.</p><div class=stances>${houseMaps
     .map(([name, note], i) => {
       const real = houseMapSeats(i, midtermRules.real2026),

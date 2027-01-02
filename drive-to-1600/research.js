@@ -477,7 +477,7 @@ function refreshSwing() {
   const format = (x) => (popular ? pct(x / total) : fmt(x));
   $("#labOutcome").innerHTML =
     `<div class=labLead><small>Current → scenario · ${popular ? "national share" : gen ? "electoral votes" : "delegates"}</small><h2>${format(now)} → ${format(then)}</h2></div>
- <svg class=labUSA viewBox="-12 -5 1018 632">${paths}</svg><p>Teal gains · rust losses · gray completed. ${gen ? "Electoral votes" : "Delegate allocation"} use statewide estimates. Group overlap is approximate. ${analystLevels[g.analysisLevel || 0]} · modeled response noise up to ${4 * (4 - (g.analysisLevel || 0))}% of the shift.</p>
+ <svg class=labUSA viewBox="-12 -5 1018 632">${paths}</svg><p>Teal gains · rust losses · gray completed. ${gen ? "Electoral votes use" : "Delegate allocation uses"} statewide estimates. Group overlap is approximate. ${analystLevels[g.analysisLevel || 0]} · modeled response noise up to ${4 * (4 - (g.analysisLevel || 0))}% of the shift.</p>
  ${
    flips
      .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))

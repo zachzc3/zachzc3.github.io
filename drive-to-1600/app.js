@@ -639,20 +639,31 @@ function nightShade(r) {
   if (!lead) return "#dce2e2";
   return nightSide(who)[[0.04, 0.08, 0.16].filter((x) => lead >= x).length];
 }
+function saveTrail() {
+  try {
+    localStorage.trail = JSON.stringify(g);
+  } catch {}
+}
+function liveShare(r) {
+  if (!r) return null;
+  if (general() || !r.v) return r.q;
+  const v = r.v.map((x, i) => (!i || g.people[i - 1]?.active ? x : 0)),
+    n = sum(v, (x) => x);
+  return n ? v[0] / n : r.q;
+}
 function render() {
-  localStorage.trail = JSON.stringify(g);
-  if (midtermOpen()) return midtermNight();
-  if (insiderOpen()) return insiderPage();
-  if (launchOpen()) return launchPage();
-  if (runupOpen()) return runupPage();
-  if(g.ally)return allyPage();
-  if (g.gov) return government();
+  if (midtermOpen()) return saveTrail(), midtermNight();
+  if (insiderOpen()) return saveTrail(), insiderPage();
+  if (launchOpen()) return saveTrail(), launchPage();
+  if (runupOpen()) return saveTrail(), runupPage();
+  if (g.ally) return saveTrail(), allyPage();
+  if (g.gov) return saveTrail(), government();
   if (g.night != null) {
     layer = 0;
-    return night();
+    return saveTrail(), night();
   }
-  if (g.stage) return career();
-  if (g.convention) return convention();
+  if (g.stage) return saveTrail(), career();
+  if (g.convention) return saveTrail(), convention();
   if (!general() && !g.done) matchupPoll();
   let s = states[stateIndex],
     c = s.cs[county],
@@ -662,7 +673,7 @@ function render() {
     gen = general(),
     locked = (gen ? g.final : g.primary)[s.code],
     counted = gen && g.done && states.every((x) => g.final?.[x.code]),
-    national = counted ? sum(states, (x) => g.final[x.code].y) / sum(states, (x) => g.final[x.code].n) : nationwide()?.q ?? sum(ps, (r) => r.y) / sum(ps, (r) => r.n);
+    national = counted ? sum(states, (x) => g.final[x.code].y) / sum(states, (x) => g.final[x.code].n) : liveShare(nationwide()) ?? sum(ps, (r) => r.y) / sum(ps, (r) => r.n);
   let projected = sum(ps, (r) => r.won);
   const rivalsHere =
     !gen && !locked
@@ -670,7 +681,7 @@ function render() {
       : [];
   const panelTop = $("main > .grid > article:last-child")?.scrollTop || 0;
   $("main").innerHTML =
-    `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? (launchTimes[g.launchPlan?.timing] ? launchDate(g.launchPlan.timing) : "Launch, " + g.year) : dates[g.t] + ", " + g.year}</b><p>${g.done || g.watch ? "" : `<span class=moveCount>${g.ap} move${g.ap === 1 ? "" : "s"} left · </span>`}${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
+    `<div class="hero row"><div class=heroId>${playerPortrait()}<div class=heroMeta><div class=label>★ ${g.year} / ${gen ? "General election" : g.partyLabel + " primary"}</div><h1>${g.name} <span class=heroSub>· ${g.done ? "Race complete" : "Campaign HQ"}</span></h1><button class=link onclick="profile()">${g.launchPlan?.resume===5 && g.launchPlan.mayor ? mayorTitle(g.launchPlan.mayor) : g.launchPlan ? heldTitle(resumes[g.launchPlan.resume][0]) : backgrounds[g.bg ?? 0][0]} · ${states[g.origin ?? 15].code} · ${standings[g.standing ?? 1][0]} · ${archetype()[0]} →</button></div></div><div class="row heroTurn"><div class=right><b>${launchWindow() ? (g.runup?.done && g.runup.month >= runupRules.months.length ? "Early January, " + g.year : launchTimes[g.launchPlan?.timing] ? launchDate(g.launchPlan.timing) : "Launch, " + g.year) : dates[g.t] + ", " + g.year}</b><p>${g.done || g.watch ? "" : `<span class=moveCount>${g.ap} move${g.ap === 1 ? "" : "s"} left · </span>`}${turnNote()}</p></div><button class=gold onclick="endTurn()">${turnLabel()} →</button></div></div>
 ${g.done ? allyLink() : ""}${todoStrip()}<section class=stats>${["Cash on hand", "Momentum", "National " + (g.done ? "vote" : "support"), gen ? "Electoral votes" : "Delegates"].map((x, i) => `<div class=stat>${icon(i)}<div><small>${x}</small><b>${[money(g.cash), (g.m >= 0 ? "+" : "") + g.m, pct(national) + pollChange(), fmt(score()) + " <small>/ " + (gen ? "270" : fmt(majority())) + "</small>"][i]}</b></div></div>`).join("")}</section>
 ${moreTools()}${trailWire(national,gen)}<section class=grid><div class=mapSide><article><div class="pad row map-heading"><div class=map-location>${zoom ? '<button class=back-map onclick="home()">← National map</button>' : ""}<h2>${zoom ? s.name : "National"} map</h2></div><select onchange="layer=+this.value;if(layer===6||layer===1){zoom=false;county=-1}render()">${[g.done ? "County margins" : "Counties & results", "State polling", "Party lean", "Population centers", "Primary formats", "Electoral votes", "Delegate cartogram", "TV markets"].map((x, i) => "<option " + (layer === i ? "selected" : "") + " value=" + i + ">" + x + "</option>").join("")}</select></div>
 ${g.done ? "" : surveyControls()}<div class=map><svg viewBox="-12 -5 1018 632" id=atlas></svg><div class=zoom><button aria-label="Zoom to selected state" onclick="choose(stateIndex,county)">+</button><button aria-label="Return to national map" onclick="home()">−</button></div></div>
@@ -682,7 +693,7 @@ ${stateIndex === g.origin ? `<button class=link onclick="choose(g.origin,g.town)
 ${["Hold rally", "Run TV ads", "Open field office", "Fundraise"].map((x, i) => { return `<button onclick="${i ? `action(${i})` : "rallyDesk()"}" ${g.watch || g.done || !g.ap || g.cash < cost(i) || (i === 2 && !c) || (locked && i !== 3) ? "disabled" : ""}>${icon([4, 5, 6, 0][i])}<div>${x}<p>${["Choose a venue. Bigger crowds move more voters", tvInfo(s, null), c ? "Mobilize " + Math.round((g.bg === 0 ? 11 : 8) + teamBonus("field") * 100) + "% more voters" : "Pick a county above ↑", "National donor call" + (sigFundBonus() > 1 ? " · +" + Math.round((sigFundBonus() - 1) * 100) + "% platform" : "")][i]}</p></div><b>${i === 3 ? "+" + money(fundraiseAmount()) : (i ? "" : "from ") + money(cost(i))}</b></button>`; }).join("")}${c && !locked ? button("Regional TV · " + money(warPrice(8)) + " · " + tvInfo(s, c), "work(8)", g.watch || g.done || !g.ap || g.cash < warPrice(8)) : ""}${!c && !locked && !g.done ? '<button class="link countyHint" onclick="focusCounty()">Select a county above to unlock field offices & regional TV ↑</button>' : ""}</div><hr></div><div><div class=row><h3>${locked ? "Final vote" : r.missing ? "National polling" : "State polling"}</h3><p>${locked ? fmt(a.n) + " votes" : "n=" + fmt(r.sample)}</p></div>
 ${r.missing ? "<p>No state survey selected. Showing the national sample.</p>" : ""}${shares(r.missing ? nationwide() : a, !locked)}${locked ? "" : `<button class=link onclick="forecasts()">${r.missing ? "Order state poll" : r.used.some((x) => x.firm < 0) ? (r.used.length === 1 ? "Internal only" : "Published + internal") : "Published polls"} · ${dates[g.t]} →</button>`}</div></aside></article></section>
 <footer class=row><b>${ps.some((r) => r.missing) ? `Projection using ${gen ? "the usual party lean" : "national support"} in unpolled states` : "Projected total"} &nbsp; ${fmt(projected)} ${gen ? "EV" : "delegates"}</b><button onclick="results()">Results & calendar →</button></footer>${actionBar(locked)}`;
-  localStorage.trail = JSON.stringify(g);
+  saveTrail();
   draw(ps);
   layoutDesk();
   const panel = $("main > .grid > article:last-child");
@@ -1237,7 +1248,7 @@ function setup(settings = false) {
  ${homeFields()}
  ${fieldText("birthplace","Birthplace","City and state")}</div>
  <input type=number required min=35 max=80 value=46 id=age hidden>
- <p id=ageNote aria-live=polite></p><div class=looks id=looks>${editor()}</div><button type=button class=link id=moreLooks aria-expanded=false onclick="toggleLooks()">More appearance options</button> <button type=button class=link onclick="randomLook()">${dieSvg}Randomize appearance</button></div></div>
+ <p id=ageNote aria-live=polite></p><div class=looks id=looks>${editor()}</div><div class=lookLinks><button type=button class=link id=moreLooks aria-expanded=false onclick="toggleLooks()">More appearance options</button><button type=button class=link onclick="randomLook()">${dieSvg}Randomize appearance</button></div></div></div>
  <details class=familyFold><summary><b>Your family</b> · Optional. Add a partner, children or pets</summary>${familyCard()}</details>
  <div class=setupSplit>
  <section><h2>Where are you from?</h2><div class=fields>
@@ -1270,7 +1281,7 @@ function setup(settings = false) {
  <div id=brandPage class=paper hidden>${goalField()}${brandFields()}</div>
  <div id=reviewPage class=paper hidden><div id=mayorSummary hidden></div><div id=reviewBody></div></div>
  <section id=assessment hidden></section>
- <div id=rulesPage hidden><h2>Campaign settings</h2>${fieldSetup()}${scenarioForm()}</div>
+ <div id=rulesPage hidden>${fieldSetup()}${scenarioForm()}</div>
  <div class=launch><div class=launchText><b id=launchSummary></b><p id=launchHint class=launchHint></p></div><button id=setupBack onclick="setupPage(setupStep-1)">← Back</button><button type=button id=quickReview hidden onclick="setupPage(6)">Quick review →</button><button class=gold id=announce onclick="setupNext()">Launch campaign →</button></div></div></section>`;
   clearToast(true);
   visitedSteps = new Set([0]);
@@ -3393,7 +3404,7 @@ function openDebate() {
 }
 function answerDebate(i) {
   g.onStage = i;
-  localStorage.trail = JSON.stringify(g);
+  saveTrail();
   openDebate();
 }
 function debate(choice, tactic = 0, closing = null) {
@@ -4863,7 +4874,7 @@ function openingQuote(next) {
   const speaker = by.split(" · ")[0],
     photo = archives.find((x) => x[2] === speaker || x[2].startsWith(speaker + " "));
   $("main").innerHTML =
-    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div><div class=quoteArt>${photo ? `<img src="${photo[0]}" alt="${speaker}" style="max-height:72vh;object-fit:cover;object-position:center 20%">` : ""}</div></div><div class=startFoot>Preparing your campaign…</div></section>`;
+    `<section class="startScreen quoteScreen"><div class=startBrand><span>★ ★ ★</span> The Drive to 1600</div><div class=startBody><div><blockquote>“${quote}”</blockquote><p>${by}</p><button class=gold id=skipQuote>Continue →</button></div><div class=quoteArt>${photo ? `<img src="${photo[0]}" alt="${speaker}" style="max-height:72vh;object-fit:cover;object-position:center 20%">` : ""}</div></div><div class=startFoot>Press Continue to begin</div></section>`;
   window.scrollTo(0, 0);
   let done = false;
   function finish() {
