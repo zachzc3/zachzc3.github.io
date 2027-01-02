@@ -14,31 +14,6 @@
     localStorage.setItem(key, JSON.stringify(stats));
   } catch {} // Storage may be disabled.
 
-  function brand() {
-    const home = 'https://zachzc3.github.io/';
-    const link = [...document.links].find(a => (a.href === home || a.href === location.origin + '/') && /all projects/i.test(a.textContent));
-    const heading = document.querySelector('h1');
-    if (!link && !heading) return false;
-    const a = link || document.createElement('a');
-    a.href = home;
-    a.title = 'All projects';
-    a.setAttribute('aria-label','All projects');
-    const badge = document.createElement('span');
-    badge.style.cssText = 'display:inline-block;background:#2340c4;color:white;border-radius:6px;font:800 13px/24px system-ui;letter-spacing:0;text-transform:none;text-align:center;width:26px;vertical-align:middle;margin-right:5px';
-    badge.textContent = 'Zc';
-    if (link) a.replaceChildren(badge,'All projects');
-    else {
-      a.append(badge);
-      a.style.cssText = 'display:inline-block;line-height:1;text-decoration:none';
-      heading.prepend(a);
-    }
-    return true;
-  }
-  if (!brand()) {
-    const observer = new MutationObserver(() => { if (brand()) observer.disconnect(); });
-    observer.observe(document.body,{childList:true,subtree:true});
-    setTimeout(() => observer.disconnect(),10000);
-  }
   window.shareProject = async (title, text) => {
     const url = location.href;
     try {
