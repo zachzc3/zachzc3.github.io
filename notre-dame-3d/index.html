@@ -216,7 +216,7 @@ body.goog #film,body.goog #history,body.goog #present{display:none}
   <div id="fut">Imagined future: buildings after 2026 are made up on today's parking lots. They are not Notre Dame's plans.</div>
 </section>
 <div id="help">Click any building for details. Switch to Walk, Scooter, Golf cart or Fly at the top to explore at eye level.</div>
-<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), downloaded Dec 23, 2026. Build years from Wikipedia or my guesses, marked on each building. Heights not in the map data are estimates. The dome, Basilica, library, stadium, God Quad details, props, trees and future buildings are custom 3D models. Surface photos: <a href="https://polyhaven.com">Poly Haven</a> and <a href="https://ambientcg.com">ambientCG</a> (CC0).</div>
+<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), downloaded Dec 23, 2026. Build years from Wikipedia or my guesses, marked on each building. Core campus roofs, heights and trees are measured from the <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">USGS 3DEP</a> laser scan (2017); roof colours and paths from State of Indiana aerial photos. Other heights are estimates. The dome, Basilica, library, stadium, God Quad details, props, trees and future buildings are custom 3D models. Surface photos: <a href="https://polyhaven.com">Poly Haven</a> and <a href="https://ambientcg.com">ambientCG</a> (CC0).</div>
 
 <script>
 addEventListener('error', e => { const t = document.getElementById('lt'); if (t && document.getElementById('load')) t.textContent = 'This browser could not draw the 3D map (' + (e.message || 'unknown error') + '). Try Chrome, Edge or Safari with hardware acceleration on.'; });
@@ -237,9 +237,10 @@ import { SMAAPass } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js
 import { N8AOPass } from './vendor/N8AO.js';
 import { makeGoldDomeTextures, makeWoodSlatTexture, makeFallenLeaves } from './textures.js?v=photo1';
 import { makeSky } from './sky.js?v=photo1';
-import { makeForest, makeGrass } from './trees.js?v=photo1';
+import { makeForest, makeGrass } from './trees.js?v=survey1';
+import { loadMeasured, measuredGeometry, campusGround, inBox } from './measured.js?v=1';
 import { massing, buildHandmade } from './handbuilt.js?v=2';
-import { buildLandmarksAndProps } from './landmarks.js?v=photo1';
+import { buildLandmarksAndProps } from './landmarks.js?v=survey1';
 import { createExplorer } from './explore.js?v=photo1';
 {
 const $ = id => document.getElementById(id);
@@ -277,8 +278,10 @@ const texP = Promise.all(['brick', 'brick_n', 'slate', 'slate_n', 'asphalt', 'co
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (n === 'fallen') t.colorSpace = THREE.SRGBColorSpace;
   TEX[n] = t;
 }));
+const measuredP = loadMeasured().catch(e => { console.warn('Survey data unavailable, using estimated shapes', e); return null; });
 const D = await load();
 await texP;
+const MEAS = await measuredP; D.paved = MEAS ? MEAS.paved : () => false;
 const ROOFS = await roofsP; // hipped roofs from footprint straight skeletons (scripts/build-roofs.mjs)
 
 // ---------- renderer / scene / subtle golden-hour bloom composer
@@ -450,6 +453,7 @@ if (water) {
   water.material.customProgramCacheKey = () => 'lakeWater';
 }
 
+if (MEAS) scene.add(campusGround({ groundMat, LAWN, TEX, M: MEAS }));
 // ribbons for roads and paths (with arc-length UVs so sidewalk joints align cleanly along every walkway!)
 function ribbon(p, w, y, tileLen = 3.8) {
   const n = p.length; if (n < 2) return null;
@@ -479,11 +483,12 @@ function ribbon(p, w, y, tileLen = 3.8) {
 const RW = { motorway: 14, trunk: 12, primary: 11, secondary: 10, tertiary: 8, unclassified: 6.5, residential: 6.5, living_street: 5, service: 4.5 };
 const roadW = l => RW[l.c] || (l.c.endsWith('_link') ? 6 : 5);
 const roadG = D.lines.road.map(l => ribbon(l.p, roadW(l), 0.2, 6.0)).filter(Boolean);
-const footG = D.lines.foot.map(l => ribbon(l.p, l.c === 'track' ? 3 : 2.55, 0.18, 3.6)).filter(Boolean);
+const FOOT = MEAS ? D.lines.foot.filter(l => !l.p.every(([x, y]) => inBox(x, y, 2))) : D.lines.foot; // inside the surveyed area paths come from the photo
+const footG = FOOT.map(l => ribbon(l.p, l.c === 'track' ? 3 : 2.55, 0.18, 3.6)).filter(Boolean);
 const fix = gs => { gs.forEach(g => { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k); }); return gs; };
 const addRibbons = (gs, mat) => { if (!gs.length) return null; const m = new THREE.Mesh(mergeGeometries(fix(gs)), mat); m.receiveShadow = true; scene.add(m); return m; };
 // worn soil along path edges, concrete curbs along roads: wider strips laid just underneath, so junctions merge by themselves
-addRibbons(D.lines.foot.map(l => ribbon(l.p, (l.c === 'track' ? 3 : 2.55) + 0.34, 0.165)).filter(Boolean), groundMat({ ...LAWN, color: 0x4c4a2a }));
+addRibbons(FOOT.map(l => ribbon(l.p, (l.c === 'track' ? 3 : 2.55) + 0.34, 0.165)).filter(Boolean), groundMat({ ...LAWN, color: 0x4c4a2a }));
 addRibbons(D.lines.road.map(l => ribbon(l.p, roadW(l) + 0.62, 0.19)).filter(Boolean), groundMat({ ...WALK, color: 0x9d978b }));
 addRibbons(roadG, groundMat(ROAD));
 addRibbons(footG, groundMat(WALK));
@@ -658,14 +663,16 @@ for (let i = 0; i < B.length; i++) {
     if (b.c !== 'fut') wallC.multiplyScalar(0.95 + jit * 0.1);
     roofC.set(rc);
     if (b.con) { wallC.set(0x97928a); roofC.set(0x86827a); }
-    colorize(g, wallC, roofC, b.m, b.m + body);
-    const rf = !dome && !b.con && ROOFS[b.id];
+    const mz = MEAS && b.k === 'bld' && !b.con && b.c !== 'near' && MEAS.roofs[b.id];
+    if (mz) { mz.church = b.n === 'Basilica of the Sacred Heart'; b._walls = mz.w; g = measuredGeometry(mz, wallC); b._roof = b._meas = true; b._faces = mz.f; b.h = mz.h; b.ht = `${Math.round(mz.h)} m (${Math.round(mz.h * 3.281)} ft), measured by aerial laser scan`; }
+    else colorize(g, wallC, roofC, b.m, b.m + body);
+    const rf = !mz && !dome && !b.con && ROOFS[b.id];
     if (rf) {
       roofC.set(b.c === 'near' ? HOUSE_ROOFS[Math.floor(hashI(i + 3) * HOUSE_ROOFS.length)] : 0x5a636c).multiplyScalar(0.92 + jit * 0.16);
       const rg = roofGeometry(b, rf, roofC);
       if (rg) { g = mergeGeometries([g, noWall(rg)]); b._roof = true; }
     }
-    if (dome) {
+    if (dome && !mz) {
       const xs = b.o.map(p => p[0]), ys = b.o.map(p => p[1]);
       const rx = (Math.max(...xs) - Math.min(...xs)) / 2, ry = (Math.max(...ys) - Math.min(...ys)) / 2;
       let s = new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -705,7 +712,7 @@ function patchBuild(mat, full) {
       float cov(float sd, float fw) { return clamp(.5 - sd / fw, 0., 1.); }
     ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 nn = normalize(vWN); float wall = 1.0 - step(0.3, abs(nn.y));
-      float seed = floor(vInfo.w * 997. + .5) / 997.; float fl = floor(vFlag + .5); float ashlar = step(39.5, fl); fl -= 40. * ashlar; float house = step(19.5, fl); fl -= 20. * house; float nowin = step(9.5, fl); fl -= 10.0 * nowin;
+      float seed = floor(vInfo.w * 997. + .5) / 997.; float fl = floor(vFlag + .5); float striped = step(79.5, fl); fl -= 80. * striped; float ashlar = step(39.5, fl); fl -= 40. * ashlar; float house = step(19.5, fl); fl -= 20. * house; float nowin = step(9.5, fl); fl -= 10.0 * nowin;
       float glassy = fl > 1.5 && fl < 2.5 ? 1. : 0.;
       vec2 tg = normalize(vec2(-nn.z, nn.x) + 1e-5); float uu = dot(vWP.xz, tg); float hh = vWP.y - vInfo.y, H = vInfo.z - vInfo.y;
       float isHistoric = step(0.5, vInfo.x) * step(vInfo.x, 1955.0) * (1. - house);
@@ -729,8 +736,8 @@ function patchBuild(mat, full) {
       diffuseColor.rgb *= 1. - streak * panel;
 
       // ---- window bays, spaced per wall
-      float L = vWall.y, pitch = mix(3.3, 3.1, isHistoric), nb = max(1., floor(L / pitch)), bw = L / nb;
-      float floors = max(1., floor((H - .5) / mix(3.75, 2.9, house))), fh = (H - .5) / floors;
+      float L = vWall.y, pitch = mix(3.3, 3.1, isHistoric), nb = max(1., floor(L / pitch)), bw = max(L / nb, .01); // roofs have no wall length: never divide by zero here
+      float floors = max(1., floor((H - .5) / mix(3.75, 2.9, house))), fh = max((H - .5) / floors, .1);
       float x = (fract(vWall.x / bw) - .5) * bw, yI = floor(hh / fh), y = hh - yI * fh, xI = floor(vWall.x / bw);
       float id = h21(vec2(xI, yI) + seed * 17.3);
       float hw = mix(mix(.72, .62, isHistoric), .48, house), y0 = mix(.95, .85, house), y1 = min(fh - .42, y0 + mix(mix(1.95, 2.1, isHistoric), 1.4, house)), arch = isHistoric * step(mod(yI + floor(seed * 3.), 3.), 1.);
@@ -780,6 +787,7 @@ function patchBuild(mat, full) {
       float slope = step(0.3, nn.y) * (1.0 - step(0.97, nn.y)), flatR = step(.97, nn.y);
       vec2 suv = vec2(uu, vWP.y / max(.35, length(nn.xz))) / 5.2;
       vec3 sl = texture2D(tSlate, suv).rgb * 2.; sl *= mix(vec3(1.), texture2D(tSlate, suv * .27 + .2).rgb * 2., .3);
+      sl *= mix(1., mix(.72, 1.28, smoothstep(.47, .53, abs(fract(vWP.y / 1.7) - .5) * 2.)), striped * clamp(1.5 - fwp.y * .8, 0., 1.)); // bands of light and dark slate
       diffuseColor.rgb *= mix(vec3(1.), sl, slope);
       diffuseColor.rgb *= mix(1., (.80 + .4 * vn(vWP.xz * .16)) * (.86 + .28 * vn(vWP.xz * 1.9)) * texture2D(tConc, vWP.xz / 2.7).g * 2., flatR);
 
@@ -961,6 +969,10 @@ const treePts = D.trees.map(t => [t[0], t[1], 1, 0]);
   // a ring of trees around the two lakes
   for (const a of D.areas.water) { if (a.o.length < 40) continue; for (let i = 0; i < a.o.length; i += 2) { const [x, y] = a.o[i]; const [nx, ny] = a.o[(i + 1) % a.o.length]; const dx = nx - x, dy = ny - y, L = Math.hypot(dx, dy) || 1; const ox = x - dy / L * (9 + rnd() * 10), oy = y + dx / L * (9 + rnd() * 10); if (free(ox, oy) && !inside(ox, oy, a.o)) treePts.push([ox, oy, 0.8 + rnd() * 0.5, rnd() < 0.25 ? 1 : 0]); } }
 }
+if (MEAS) { // real trees, one for one: position, height and spread
+  for (let i = treePts.length - 1; i >= 0; i--) if (inBox(treePts[i][0], treePts[i][1])) { treePts[i] = treePts[treePts.length - 1]; treePts.pop(); }
+  for (const [x, y, h, r, con] of MEAS.trees) treePts.push([x, y, 1, con, h, r]);
+}
 let season = 'autumn';
 const forest = makeForest({ treePts, tex: TEX, lowPower });
 const trunks = forest.group; scene.add(trunks);
@@ -980,7 +992,7 @@ const grass = (() => {
       if (o.poly) { if (inPoly(x, y, o.poly)) return false; continue; }
       const t = Math.max(0, Math.min(1, ((x - o.a) * o.dx + (y - o.b) * o.dy) / o.L)), ex = x - o.a - t * o.dx, ey = y - o.b - t * o.dy; if (ex * ex + ey * ey < o.w2) return false;
     }
-    return true;
+    return !(MEAS && MEAS.paved(x, y));
   };
   return makeGrass({ isLawn, lowPower });
 })();
@@ -1231,13 +1243,13 @@ function setSun(hr, presetKey = null) {
   // Strong warm sun, cool dim sky fill: that gap is what makes daylight look like daylight
   sun.color.setRGB(1.0, 0.95 - 0.19 * low, 0.88 - 0.42 * low);
   sun.intensity = 4.9 * day * (1 - 0.15 * low);
-  hemi.intensity = 0.10 + 0.16 * day + 0.22 * night;
-  hemi.color.setRGB(0.55, 0.68, 1.0); hemi.groundColor.setRGB(0.30, 0.27, 0.18);
+  hemi.intensity = 0.10 + 0.16 * day + 0.95 * night; // blue-hour glow, so lawns and roofs still read after sunset
+  hemi.color.setRGB(0.55, 0.66, 1.0); hemi.groundColor.setRGB(0.30, 0.27, 0.18);
 
   su.uSun.value.copy(off).normalize(); su.uNight.value = night;
   su.uSunCol.value.copy(sun.color).multiplyScalar(day).add(tmpC.setRGB(0.035, 0.042, 0.062));
   su.uZenith.value.setRGB(0.045, 0.17, 0.50).multiplyScalar(day * day).add(tmpC.setRGB(0.008, 0.013, 0.035));
-  su.uHorizon.value.setRGB(0.40 + 0.17 * golden, 0.57, 0.80 - 0.16 * golden).multiplyScalar(day * day * 0.95).add(tmpC.setRGB(0.022 + 0.16 * dusk, 0.028 + 0.06 * dusk, 0.055 + 0.05 * dusk));
+  su.uHorizon.value.setRGB(0.40 + 0.17 * golden, 0.57, 0.80 - 0.16 * golden).multiplyScalar(day * day * 0.95).add(tmpC.setRGB(0.022 + 0.13 * dusk, 0.032 + 0.07 * dusk, 0.075 + 0.07 * dusk));
   su.uGlow.value.setRGB(1.0, 0.62, 0.30).multiplyScalar(0.25 * day + 0.5 * golden + 0.35 * dusk);
   su.uGround.value.copy(su.uHorizon.value).multiplyScalar(0.92);
   skyDome.envGround.value.setRGB(0.11, 0.105, 0.06).multiplyScalar(0.05 + day);
@@ -1246,7 +1258,7 @@ function setSun(hr, presetKey = null) {
 
   const lamps = Math.max(night, dusk * 0.8); U.uNight.value = lamps; // windows and lamps come on at dusk
   scene.fog = new THREE.FogExp2(sky.copy(su.uHorizon.value).multiplyScalar(0.92), 0.00021 + golden * 0.00005);
-  renderer.toneMappingExposure = 0.80 + 0.25 * night;
+  renderer.toneMappingExposure = 0.80 + 0.45 * night;
   if (bloomPass) {
     bloomPass.strength = 0.10 + golden * 0.06 + night * 0.25;
     bloomPass.threshold = 1.0 - night * 0.3;
@@ -1799,7 +1811,7 @@ function frame(now) {
     sun.position.copy(sun.target.position).add(off);
     skyDome.mesh.position.copy(camera.position);
     handmade.frame(camera.position, curYear);
-    forest.update(camera.position); grass.update(camera.position, trunks.visible);
+    forest.update(camera.position, false, camera); grass.update(camera.position, trunks.visible);
     if (composer) composer.render(); else renderer.render(scene, camera);
     checkPicture();
     placeLabels();
