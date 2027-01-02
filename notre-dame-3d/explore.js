@@ -24,27 +24,38 @@ function buildAvatarAndVehicles() {
 
   // --- Stylized Student Avatar (faces -Z local forward)
   const avatar = new THREE.Group();
-  const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.78, 8), jeans);
-  legL.position.set(-0.13, 0.39, 0); avatar.add(legL);
-  const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.78, 8), jeans);
-  legR.position.set(0.13, 0.39, 0); avatar.add(legR);
-  // ND Navy hoodie torso with gold chest stripe
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.26), navy);
-  torso.position.y = 1.06; avatar.add(torso);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.28), gold);
-  stripe.position.y = 1.13; avatar.add(stripe);
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.16), darkMetal);
-  pack.position.set(0, 1.07, 0.19); avatar.add(pack);
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.54, 8), navy);
-  armL.position.set(-0.3, 1.04, 0); avatar.add(armL);
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.06, 0.54, 8), navy);
-  armR.position.set(0.3, 1.04, 0); avatar.add(armR);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), skin);
-  head.position.y = 1.52; avatar.add(head);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.172, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), navy);
-  cap.position.y = 1.55; avatar.add(cap);
-  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.14), gold);
-  brim.position.set(0, 1.56, -0.17); avatar.add(brim);
+  const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  // rounded body parts turned from a side profile: [radius, height] pairs, squashed front to back
+  const turned = (profile, depth = 1) => { const g = new THREE.LatheGeometry(new THREE.SplineCurve(profile.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(22), 20); g.scale(1, 1, depth); return g; };
+  const hair = new THREE.MeshStandardMaterial({ color: 0x2e2118, roughness: 0.9 });
+  const shoe = new THREE.MeshStandardMaterial({ color: 0xd8d5cd, roughness: 0.7 });
+  // limbs hang from the hip and shoulder so they swing like real ones
+  const leg = side => {
+    const g = new THREE.Group(); g.position.set(side * 0.095, 0.88, 0); avatar.add(g);
+    add(g, turned([[0.001, 0.03], [0.095, 0], [0.088, -0.2], [0.062, -0.44], [0.062, -0.56], [0.05, -0.8], [0.001, -0.81]]), jeans, 0, 0, 0);
+    const f = add(g, new THREE.CapsuleGeometry(0.048, 0.15, 4, 10), shoe, 0, -0.835, -0.05); f.rotation.x = Math.PI / 2; f.scale.set(0.95, 1, 0.85);
+    return g;
+  };
+  const legL = leg(-1), legR = leg(1);
+  add(avatar, turned([[0.001, -0.33], [0.155, -0.32], [0.168, -0.22], [0.16, -0.05], [0.185, 0.1], [0.195, 0.19], [0.15, 0.265], [0.07, 0.3], [0.001, 0.31]], 0.64), navy, 0, 1.17, 0);
+  const pocket = add(avatar, new THREE.BoxGeometry(0.17, 0.13, 0.02), navy, 0, 0.98, -0.105); pocket.rotation.x = 0.06;
+  const hoodie = add(avatar, new THREE.TorusGeometry(0.085, 0.036, 8, 18), navy, 0, 1.455, 0.03); hoodie.rotation.x = 1.2;
+  add(avatar, new THREE.CapsuleGeometry(0.125, 0.16, 6, 14), darkMetal, 0, 1.19, 0.175).scale.set(1.05, 1, 0.62);
+  add(avatar, new THREE.CapsuleGeometry(0.075, 0.09, 4, 10), darkMetal, 0, 1.11, 0.245).scale.set(1.1, 1, 0.5);
+  for (const s of [-1, 1]) { const st = add(avatar, new THREE.TorusGeometry(0.13, 0.014, 6, 16, Math.PI), darkMetal, s * 0.105, 1.3, 0.01); st.rotation.set(0, Math.PI / 2, 0); st.scale.y = 1.25; }
+  const arm = side => {
+    const g = new THREE.Group(); g.position.set(side * 0.2, 1.38, 0); avatar.add(g);
+    const a = new THREE.Group(); a.rotation.z = side * 0.09; g.add(a);
+    add(a, turned([[0.001, 0.045], [0.055, 0.02], [0.062, -0.05], [0.05, -0.28], [0.042, -0.5], [0.001, -0.51]]), navy, 0, 0, 0);
+    add(a, new THREE.SphereGeometry(0.038, 12, 10), skin, 0, -0.55, 0).scale.set(0.75, 1.35, 1);
+    return g;
+  };
+  const armL = arm(-1), armR = arm(1);
+  add(avatar, new THREE.CylinderGeometry(0.048, 0.055, 0.12, 12), skin, 0, 1.5, 0);
+  add(avatar, turned([[0.001, -0.125], [0.05, -0.115], [0.078, -0.05], [0.088, 0.02], [0.08, 0.085], [0.04, 0.12], [0.001, 0.125]], 1.15), skin, 0, 1.645, 0);
+  add(avatar, new THREE.SphereGeometry(0.097, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hair, 0, 1.655, 0.014).scale.set(0.98, 1, 1.14);
+  add(avatar, new THREE.SphereGeometry(0.1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.46), navy, 0, 1.675, 0.004).scale.set(1, 1.02, 1.16);
+  const brim = add(avatar, new THREE.CylinderGeometry(0.085, 0.085, 0.012, 18, 1, false, Math.PI / 2, Math.PI), navy, 0, 1.69, -0.085); brim.scale.z = 1.05; brim.rotation.x = -0.1;
 
   // --- Electric Campus Scooter (faces -Z)
   const scooter = new THREE.Group();
