@@ -225,14 +225,14 @@ a{color:var(--act)}
 </nav>
 <section id="costsec">
  <div class="cost-head">
-  <h2>What each standard costs you</h2>
+  <h2 id="costh">What each standard costs you</h2>
   <div class="seg" id="cost-mode" role="group" aria-label="Breakdown view"><button type="button" data-v="drop" aria-pressed="true">If you drop one</button><button type="button" data-v="funnel" aria-pressed="false">Step-by-step funnel</button></div>
  </div>
  <p class="mute" id="costp"></p>
  <div class="bars" id="cost"></div>
  <div><button type="button" class="btn sm" id="cost-undo" hidden>Undo last drop</button></div>
 </section>
-<section id="compromises"><h2>Small changes that double your odds</h2><p class="mute" id="compp"></p><div class="opts" id="comp"></div><div><button type="button" class="btn" id="undo" hidden>Undo that change</button></div></section>
+<section id="compromises"><h2 id="comph">Small changes that double your odds</h2><p class="mute" id="compp"></p><div class="opts" id="comp"></div><div><button type="button" class="btn" id="undo" hidden>Undo that change</button></div></section>
 <section id="yousec"><h2>Now you: where do you rank?</h2>
  <p class="mute">See how you compare with people of your own sex, within five years of your age, in the place picked above. It starts with sample answers, so put in your own. They stay in this browser and are never added to your link.</p>
  <div class="you"><form id="yf">
@@ -253,8 +253,8 @@ a{color:var(--act)}
  <p class="mute">Your standards in both places. Changing the first one also changes the place at the top.</p>
  <div class="vs"><label><span class="lab">First place</span><select id="va"></select></label><button type="button" class="btn" id="vswap">Swap</button><label><span class="lab">Second place</span><select id="vb"></select></label></div>
  <div id="vout" aria-live="polite"><p id="vsay">Loading both places</p><div class="duo" id="vduo"></div></div>
- <div id="vwhy" hidden><h3>What makes the difference</h3><p class="mute" id="vwp"></p><div class="pairs" id="vpairs"></div></div></section>
-<section id="mapsec"><h2>Where your odds are best</h2>
+ <div id="vwhy" hidden><h3 id="vwh">What makes the difference</h3><p class="mute" id="vwp"></p><div class="pairs" id="vpairs"></div></div></section>
+<section id="mapsec"><h2 id="maph">Where your odds are best</h2>
  <p id="msay">Every state, colored by your odds</p>
  <figure id="map"><svg id="msvg" viewBox="0 0 975 610" role="img" aria-label="Map of the states colored by your odds"></svg>
   <figcaption><span id="mlo"></span><i id="ramp"></i><span id="mhi"></span><span id="mrare" hidden><svg width="22" height="16" aria-hidden="true"><rect width="22" height="16" fill="url(#hatch)"/></svg> Too rare to measure</span></figcaption><div id="small" class="row"></div></figure>
@@ -386,6 +386,11 @@ function active() {
   if (q.race != 31) add(RACE.filter((_, i) => q.race >> i & 1).join(' or '), { race: 31 });
   return L;
 }
+// With no standards set every share is 100%, so the sections below show what common standards would do instead
+const common = () => [['Age 25 to 35', { a0: 25, a1: 35 }], sex ? [`${ft(65)} or shorter`, { h1: 65 }] : [`${ft(72)} or taller`, { h0: 72 }], ['Earns $100K or more', { inc: meta.steps.indexOf(100) }],
+  ...[['st', 2], ['edu', 3], ['body', 1], ['drug', 1]].map(([k, v]) => [$(k).options[v].text, { [k]: v }]), ...MUST.map(([k, l]) => [l, { [k]: 1 }])];
+// The map and ranked list use singles when nothing is set
+const placeQ = () => active().length ? q : { ...Calc.open, st: 2 };
 function controls() {
   for (const k of ['a0', 'a1', 'h0', 'h1', 'inc', 'st', 'edu', 'body', 'drug']) $(k).value = q[k];
   for (const [k] of MUST) $(k).checked = !!q[k];
@@ -456,9 +461,12 @@ let later;
 function costs(rows, p, s, r, L) {
   lastCost = { rows, p, s, r, L };
   for (const b of $('cost-mode').children) b.setAttribute('aria-pressed', b.dataset.v == costMode);
+  $('cost-mode').hidden = !L.length; $('costh').textContent = L.length ? 'What each standard costs you' : 'What each standard would cost you';
   if (!L.length) {
-    $('costp').textContent = 'Set a standard above to see how much it narrows the field.';
-    $('cost').innerHTML = ''; return;
+    $('costp').textContent = `Share of all ${who()} in ${inPlace(p)} who pass each common standard on its own, toughest first. Click Add to set it.`;
+    $('cost').innerHTML = common().map(([l, d], i) => [l, Calc.run(rows, { ...Calc.open, ...d }, p, s, meta), i]).sort((a, b) => a[1].share - b[1].share).map(([l, x, i]) =>
+      `<div class="bar"><b>${esc(l)}</b><div class="bar-act"><b>${x.few ? '&lt;' + pc(x.hi) : pc(x.share)}</b><button type="button" class="bar-drop" data-add="${i}" aria-label="Add ${esc(l)}">Add</button></div><i><u style="width:${(x.few ? 0 : x.share) * 100}%"></u></i><span>${x.few ? 'Too rare to measure' : `About ${num(x.people)} ${who()}`}</span></div>`).join('');
+    return;
   }
   if (costMode == 'funnel') {
     $('costp').textContent = `Starting from all ${who()} in ${inPlace(p)}, showing how many remain as each standard is added together.`;
@@ -485,7 +493,9 @@ function costs(rows, p, s, r, L) {
     return `<div class="bar"><b>Drop “${esc(l)}”</b><div class="bar-act"><b>${x.few ? '&lt;' + pc(x.hi) : pc(x.share)}</b><button type="button" class="bar-drop" data-drop="${idx}">Drop</button></div><i><u style="width:${x.share / top * 100}%"></u></i><span>${x.few ? 'Still too rare to measure' : r.few ? `Goes from almost nobody to about ${num(x.people)} ${who()}` : g < 1.05 ? 'Barely changes anything' : g < 2 ? `${Math.round((g - 1) * 100)}% more people` : `${g < 10 ? g.toFixed(1) : num(g)} times as many people`}</span></div>`; }).join('');
 }
 $('cost-mode').onclick = e => { const v = e.target.dataset.v; if (!v || v == costMode) return; costMode = v; if (lastCost) costs(lastCost.rows, lastCost.p, lastCost.s, lastCost.r, lastCost.L); };
-$('cost').onclick = e => { const b = e.target.closest('[data-drop]'); if (!b || !activeList[b.dataset.drop]) return; pushUndo('drop'); before = null; q = activeList[b.dataset.drop][1]; update(); };
+$('cost').onclick = e => {
+  const add = e.target.closest('[data-add]'); if (add) { pushUndo('add'); before = null; q = { ...q, ...common()[add.dataset.add][1] }; update(); return; }
+  const b = e.target.closest('[data-drop]'); if (!b || !activeList[b.dataset.drop]) return; pushUndo('drop'); before = null; q = activeList[b.dataset.drop][1]; update(); };
 $('cost-undo').onclick = doUndo;
 function say(c) {
   const t = [];
@@ -498,10 +508,18 @@ function say(c) {
 }
 let offers = [], before = null;
 function compromise(rows, p, s) {
+  const none = !active().length;
+  $('comph').textContent = none ? 'What popular wish lists leave you' : 'Small changes that double your odds';
+  if (none) {
+    const list = presetsFor(s).map(([name, d]) => [name, { ...Calc.open, ...d }]);
+    offers = list.map(([, change]) => ({ change })); $('undo').hidden = !before;
+    $('compp').textContent = `Each quick preset, and the share of all ${who()} in ${inPlace(p)} it leaves. Pick one to try it.`;
+    $('comp').innerHTML = list.map(([name, x], i) => { const r = Calc.run(rows, x, p, s, meta); return `<button type="button" data-i="${i}"><b>${esc(name)}</b><span>${r.few ? 'Too rare to measure' : `${pc(r.share)}, about ${num(r.people)} ${who()}`}</span><u>Try it</u></button>`; }).join('');
+    return;
+  }
   const { now, list } = Calc.compromise(q, meta.steps, x => Calc.run(rows, x, p, s, meta));
   offers = list; $('undo').hidden = !before;
-  $('compp').textContent = !active().length ? 'Set a standard above to see what bending it would do.'
-    : !list.length ? 'No small change doubles your odds. Try dropping a whole standard from the list above.'
+  $('compp').textContent = !list.length ? 'No small change doubles your odds. Try dropping a whole standard from the list above.'
     : now.few ? 'Right now your match is too rare to measure. These are the smallest changes that get you to a group the survey can see. Pick one to try it.'
     : `The smallest compromises that at least double the number of ${who()} who qualify. Pick one to try it.`;
   $('comp').innerHTML = list.map((o, i) => `<button type="button" data-i="${i}"><b>${esc(say(o.change))}</b><span>${o.mix ? 'A little of everything. ' : ''}${now.few ? `About ${num(o.r.people)} ${who()}` : `${(o.r.people / now.people).toFixed(1)} times as many, about ${num(o.r.people)}`}</span><u>Try it</u></button>`).join('');
@@ -530,15 +548,15 @@ async function versus() {
   // a gap counts only if it's bigger than the survey error of the two results together
   const clear = !same && !any && L.length && Math.abs(a.share - b.share) > 1.645 * Math.hypot(se(a), se(b)), w = a.share > b.share ? 0 : 1, x = R[w].share / R[1 - w].share;
   const more = !any && a.people != b.people ? (a.people > b.people ? 0 : 1) : -1, the = i => P[i].kind == 'us' ? 'the U.S.' : N[i];
-  $('vsay').textContent = same ? 'Pick two different places to compare them.' : !L.length ? 'Set a standard above to compare your odds.'
+  $('vsay').textContent = same ? 'Pick two different places to compare them.' : !L.length ? 'With no standards, everyone counts in both places. See below how each standard would compare.'
     : a.few && b.few ? 'Your match is too rare to measure in either place.' : any ? `Your match is too rare to measure in ${the(a.few ? 0 : 1)}, so there’s no fair comparison.`
     : (clear ? `Your odds are ${x < 1.95 ? Math.round((x - 1) * 100) + '% better' : x.toFixed(1) + ' times better'} in ${the(w)}.` : 'Too close to call: the gap is within survey error.')
       + (more >= 0 && P[0].kind != 'us' && P[1].kind != 'us' ? clear && more != w ? ` But ${the(more)} has more matches in total, because it’s bigger.` : ` ${the(more)[0].toUpperCase() + the(more).slice(1)} ${clear ? 'also ' : ''}has more matches in total.` : '');
   $('vsay').textContent = $('vsay').textContent.replace(/\.\.(?= |$)/g, '.');   // "the U.S.."
-  $('vduo').innerHTML = R.map((r, i) => `<div${clear && i == w ? ' class="win"' : ''}><strong>${esc(P[i].name)}</strong><b>${r.few ? '&lt;' + pc(r.hi) : pc(r.share)}</b><span>${r.few ? 'Too rare to measure' : `About ${num(r.people)} ${who()}${r.share < .51 ? `, 1 in ${num(1 / r.share)}` : ''}`}</span>${r.few ? '' : `<span>Likely range ${pc(r.lo)} to ${pc(r.hi)}</span>`}</div>`).join('');
-  $('vwhy').hidden = same || !L.length; if ($('vwhy').hidden) return;
+  $('vduo').innerHTML = R.map((r, i) => `<div${clear && i == w ? ' class="win"' : ''}><strong>${esc(P[i].name)}</strong><b>${r.few ? '&lt;' + pc(r.hi) : pc(r.share)}</b><span>${r.few ? 'Too rare to measure' : `About ${num(r.people)} ${who()}${r.share < .51 ? `, 1 in ${num(1 / r.share)}` : ''}`}</span>${r.few || !L.length ? '' : `<span>Likely range ${pc(r.lo)} to ${pc(r.hi)}</span>`}</div>`).join('');
+  $('vwhy').hidden = same; $('vwh').textContent = L.length ? 'What makes the difference' : 'How common standards compare'; if ($('vwhy').hidden) return;
   $('vwp').textContent = `Share of all ${who()} in each place who pass each standard on its own, biggest gap first.`;
-  const only = L.map(([l, d]) => { const o = { ...Calc.open }; for (const k of KEYS) if (d[k] !== q[k]) o[k] = q[k]; const z = run(o); return [l, z, Math.abs(Math.log(Math.max(z[0].share, 1e-6) / Math.max(z[1].share, 1e-6)))]; }).sort((m, n) => n[2] - m[2]);
+  const only = (L.length ? L : common()).map(([l, d]) => { const o = { ...Calc.open }; if (!L.length) Object.assign(o, d); else for (const k of KEYS) if (d[k] !== q[k]) o[k] = q[k]; const z = run(o); return [l, z, Math.abs(Math.log(Math.max(z[0].share, 1e-6) / Math.max(z[1].share, 1e-6)))]; }).sort((m, n) => n[2] - m[2]);
   $('vpairs').innerHTML = only.map(([l, z]) => { const top = Math.max(z[0].share, z[1].share) || 1; return `<div><h4>${esc(l)}</h4>${z.map((r, i) => `<p><span>${esc(N[i])}</span><i><u style="width:${r.share / top * 100}%"></u></i><b>${r.few ? 'Rare' : pc(r.share)}</b></p>`).join('')}</div>`; }).join('');
 }
 const setOther = v => { other = v; try { localStorage.setItem('delusion-vs', v); } catch {} };
@@ -613,22 +631,24 @@ async function drawMap() {
 }
 async function paintMap() {
   if (!mSeen || !meta) return;
-  const t = ++mTicket, s = sex, P = meta.places.filter(p => p.kind == 'state'), out = []; let i = 0, done = 0;
+  const t = ++mTicket, s = sex, P = meta.places.filter(p => p.kind == 'state'), out = [], none = !active().length, pq = placeQ(); let i = 0, done = 0;
+  $('maph').textContent = none ? 'Where the singles are' : 'Where your odds are best';
   try { await drawMap(); } catch { $('msay').textContent = 'Couldn’t load the map. Change any standard to try again.'; return; }
   const mark = () => { for (const e of $('map').querySelectorAll('[data-id]')) e.classList.toggle('on', e.dataset.id == id); const e = $('msvg').querySelector('path.on'); if (e) $('state-outline').before(e); /* outline on top */ };
   mark();
-  const work = async () => { while (i < P.length && t == mTicket) { const p = P[i++], had = files[`${p.id}-${'mw'[s]}`]; try { const rows = await load(p.id, s); if (t != mTicket) return; out.push([p, Calc.run(rows, q, p, s, meta)]); } catch {} done++; if (!had && t == mTicket) $('msay').textContent = `Loading states: ${done} of ${P.length}`; } };
+  const work = async () => { while (i < P.length && t == mTicket) { const p = P[i++], had = files[`${p.id}-${'mw'[s]}`]; try { const rows = await load(p.id, s); if (t != mTicket) return; out.push([p, Calc.run(rows, pq, p, s, meta)]); } catch {} done++; if (!had && t == mTicket) $('msay').textContent = `Loading states: ${done} of ${P.length}`; } };
   await Promise.all(Array.from({ length: 8 }, work)); if (t != mTicket) return;
-  const ok = out.filter(o => !o[1].few).sort((a, b) => b[1].share - a[1].share), hi = ok[0]?.[1].share, lo = ok.at(-1)?.[1].share, flat = !active().length || !(hi > lo);
+  const ok = out.filter(o => !o[1].few).sort((a, b) => b[1].share - a[1].share), hi = ok[0]?.[1].share, lo = ok.at(-1)?.[1].share, flat = !(hi > lo);
   // One runaway place (often DC) would wash out the rest, so the scale stops at the runner-up. Small spreads stay pale.
   const far = ok.length > 2 && hi > 1.5 * ok[1][1].share, c1 = far ? ok[1][1].share : hi, c0 = Math.min(lo, c1 * .6);
   mRows = {}; out.forEach(([p, r]) => mRows[p.id] = [p, r, ok.findIndex(o => o[0] == p) + 1, ok.length]);
   for (const e of $('map').querySelectorAll('[data-id]')) { const r = mRows[e.dataset.id]?.[1]; (e.querySelector('rect') || e).style.fill = !r ? '' : r.few ? 'url(#hatch)' : `color-mix(in oklab, var(--m1) ${flat ? 50 : Math.round(Math.min(1, (r.share - c0) / (c1 - c0)) * 100)}%, var(--m0))`; }
   $('mlo').textContent = ok.length && !flat ? pc(c0) : ''; $('mhi').textContent = ok.length && !flat ? pc(c1) + (far ? ' or more' : '') : ''; $('ramp').hidden = !ok.length || flat; $('mrare').hidden = ok.length == out.length;
   const bad = P.length - out.length, nm = p => inPlace(p);
-  $('msay').textContent = (!active().length ? 'Set a standard above to see where your odds change.' : !ok.length ? 'Your match is too rare to measure in any single state.'
-    : flat ? `Only ${nm(ok[0][0])} has enough matches to measure.` : `Best in ${nm(ok[0][0])} at ${pc(hi)}, lowest in ${nm(ok.at(-1)[0])} at ${pc(lo)}${ok.length < out.length ? ' among states with enough matches to measure' : ''}. Similar shades are often within survey error.`) + (bad ? ` ${bad} didn’t load.` : '');
-  $('msvg').setAttribute('aria-label', 'Map of the states colored by your odds. ' + $('msay').textContent + ' The ranked list below has every number.');
+  $('msay').textContent = (!ok.length ? 'Your match is too rare to measure in any single state.'
+    : flat ? `Only ${nm(ok[0][0])} has enough matches to measure.` : `${none ? `With no standards every state is 100%, so this shows the share of ${who()} who are single with no live-in partner. Highest` : 'Best'} in ${nm(ok[0][0])} at ${pc(hi)}, lowest in ${nm(ok.at(-1)[0])} at ${pc(lo)}${ok.length < out.length ? ' among states with enough matches to measure' : ''}. Similar shades are often within survey error.`) + (bad ? ` ${bad} didn’t load.` : '');
+  $('msvg').setAttribute('aria-label', (none ? 'Map of the states colored by share single. ' : 'Map of the states colored by your odds. ') + $('msay').textContent + ' The ranked list below has every number.');
+  if (none && !ranked) { showAll = true; rank('state'); }   // the records are already loaded
 }
 // Paint above neighboring states without changing hit targets or tab order.
 function outlineState(path) {
@@ -648,7 +668,7 @@ $('msvg').addEventListener('pointermove', e => {
   const m = mRows[e.target.dataset?.id]; if (!m) return tipOff();
   outlineState(e.target);
   const [p, r, n, of] = m, T = $('tip'), b = document.createElement('b'); b.textContent = p.name;
-  T.replaceChildren(b, r.few ? 'Too rare to measure' : `${pc(r.share)} of ${who()}, about ${num(r.people)}. Rank ${n} of ${of}.`); T.hidden = false;
+  T.replaceChildren(b, r.few ? 'Too rare to measure' : `${pc(r.share)} of ${who()}${active().length ? '' : ' are single'}, about ${num(r.people)}. Rank ${n} of ${of}.`); T.hidden = false;
   T.style.left = Math.max(8, Math.min(innerWidth - T.offsetWidth - 8, e.clientX + 14)) + 'px'; T.style.top = (e.clientY > T.offsetHeight + 24 ? e.clientY - T.offsetHeight - 14 : e.clientY + 18) + 'px';
 });
 $('msvg').addEventListener('pointerleave', tipOff); addEventListener('scroll', tipOff, { passive: true });
@@ -665,7 +685,7 @@ function renderRank() {
   const show = (showAll || query) ? filtered : filtered.filter(([i, p]) => i < 20 || p.id == id);
   for (const b of $('rank-sort').children) b.setAttribute('aria-pressed', b.dataset.v == rankSort);
   $('rank-tools').hidden = false;
-  $('rankp').textContent = `${rankSort == 'people' ? 'Estimated number' : 'Share'} of ${who()} who meet your standards, by ${kind == 'state' ? 'state' : 'metro area (250,000 people or more)'}. Neighbors on the list are often within survey error of each other. Pick one to switch to it.` + (bad ? ` ${bad} didn’t load.` : '');
+  $('rankp').textContent = `${rankSort == 'people' ? 'Estimated number' : 'Share'} of ${who()} who ${active().length ? 'meet your standards' : 'are single with no live-in partner'}, by ${kind == 'state' ? 'state' : 'metro area (250,000 people or more)'}. Neighbors on the list are often within survey error of each other. Pick one to switch to it.` + (bad ? ` ${bad} didn’t load.` : '');
   $('rank').innerHTML = show.length
     ? show.map(([i, p, r]) => `<li><button type="button" data-id="${p.id}"${p.id == id ? ' class="me"' : ''}><span>${r.few ? '' : i + 1}</span><span>${esc(p.name)}</span><b>${r.few ? 'Too rare' : rankSort == 'people' ? num(r.people) : pc(r.share)}<small>${r.few ? '' : rankSort == 'people' ? pc(r.share) : num(r.people)}</small></b></button></li>`).join('')
     : '<li class="mute">No places match that search.</li>';
@@ -673,11 +693,11 @@ function renderRank() {
 }
 async function rank(kind) {
   if (rankCache && rankCache.kind != kind) $('rank-search').value = '';
-  const t = ++rankTicket, s = sex, P = meta.places.filter(p => p.kind == kind), out = []; ranked = kind;
+  const t = ++rankTicket, s = sex, P = meta.places.filter(p => p.kind == kind), out = [], pq = placeQ(); ranked = kind;
   let done = 0, bad = 0, i = 0;
   $('rs').setAttribute('aria-pressed', kind == 'state'); $('rm').setAttribute('aria-pressed', kind == 'metro');
   const work = async () => { while (i < P.length && t == rankTicket) { const p = P[i++], cached = files[`${p.id}-${'mw'[s]}`];
-    try { const rows = await load(p.id, s); if (t != rankTicket) return; out.push([p, Calc.run(rows, q, p, s, meta)]); } catch { bad++; }
+    try { const rows = await load(p.id, s); if (t != rankTicket) return; out.push([p, Calc.run(rows, pq, p, s, meta)]); } catch { bad++; }
     done++; if (!cached) $('rankp').textContent = `Loading ${kind}s: ${done} of ${P.length}`; } };
   await Promise.all(Array.from({ length: 8 }, work));
   if (t != rankTicket) return;

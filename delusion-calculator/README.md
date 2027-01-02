@@ -6,6 +6,7 @@ Set your standards for men or women and see what share of real people in a metro
 
 - **Top toolbar, active filter pills, presets & undo**: see all active standards at a glance, remove any single standard in one click, jump to quick presets, reset all standards from the top or bottom, and undo recent changes (or press `Ctrl+Z` / `Cmd+Z`).
 - **Breakdown views**: switch "What each standard costs you" between leave-one-out impact (with one-click **Drop** buttons) and a **Step-by-step funnel** showing how the pool narrows jointly as each standard is added.
+- **Results with no standards set**: instead of 100% everywhere, the sections show what each common standard and quick preset would leave, and the map and ranked list show the share who are single.
 - **Searchable places & rankings**: type to jump to any of the 51 states or 187 metro areas, filter the ranked list by name, and sort rankings by **%** or **total matches**.
 - **Saved snapshots, sharing & theme**: save up to 6 scenarios locally to reload and compare, copy a shareable link or text summary, generate a 1080×1350 result card image, and toggle light/dark mode.
 
