@@ -525,8 +525,21 @@ const sciCost=n=>Math.ceil(TBASE[n.t]*(1+.15*sciOwned())*(cp('tenure')?.5:1));
 const sciOpen=n=>n.t===1||TREE.some(x=>x.p===n.p&&x.t===n.t-1&&sci(x.id));
 function buySci(id){const n=TREE.find(x=>x.id===id);if(!n||sci(id)||!sciOpen(n))return;const c=sciCost(n);if(S.qc-S.qcSpent<c)return;S.qcSpent+=c;S.sci=S.sci||{};S.sci[id]=1;startPerks();buildBg();syncSprites();toast('Science: <b>'+esc(n.n)+'</b>. '+esc(n.d)+'.');}
 function giveUp(){if(!S.chal)return;const cc=CHALS.find(c=>c.id===S.chal);S.chal=null;toast('You gave up the <b>'+esc(cc.n)+'</b> challenge. The handicap is gone for this universe.');}
-function convene(){if(!councilOpen())return;const g=seatGain();modal('<h2>Call the Multiverse Council?</h2><p>The ant scientists of every universe meet and start the multiverse over. You go back to the first universe with no quantum crumbs and an empty science tree.</p><p>You keep feats, trophies, your album, won challenges and council seats. You earn <b>'+g+' council seat'+(g===1?'':'s')+'</b>. Each seat gives +25% crumbs, and seats buy council powers.</p>',[
- {label:'Call the council',cls:'pri',fn:()=>{const keep={queen:S.queen,paint:S.paint,genes:S.genes,fullTabs:S.fullTabs,crown:S.crown,feats:S.feats,trophies:S.trophies,album:S.album,chalDone:S.chalDone,seats:seats()+g,seatsFree:(S.seatsFree||0)+g,cperks:S.cperks,councils:(S.councils||0)+1,st:S.st,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,life:S.life,mode:S.mode,tab:S.tab};
+/* the first universe again, before and after the council: the same empty colony, so only exact numbers */
+function councilHtml(g){
+ const start={universe:1,ud:1,qc:0,qcSpent:0,sci:{}},a=sideOf(start).mult,b=sideOf({...start,seats:seats()+g}).mult,free=(S.seatsFree||0)+g;
+ const can=COUNCIL.filter(c=>!cp(c.id)&&c.c<=free),all=can.reduce((n,c)=>n+c.c,0)<=free,hs=S.heroes||[],go=hs.filter(h=>h.run&&!h.trip),stay=hs.filter(h=>!go.includes(h)),names=l=>l.map(h=>esc(h.n)).join(', ');
+ const row=(l,x,y,c)=>'<tr'+(c?' class="up"':'')+'><td>'+l+'</td><td>'+x+'</td><td>→</td><td>'+y+'</td></tr>';
+ return '<b class="haul">+'+g+' council seat'+(g===1?'':'s')+'</b><p>The ant scientists of every universe meet and start the multiverse over. Each seat gives +25% crumbs, forever, and seats buy council powers.</p><table class="stats portal">'+
+  row('Council seats',seats(),seats()+g,1)+row('Starting crumb power in the first universe',times(a),times(b),1)+row('Quantum crumbs',fmt(S.qc),0)+row('Science perks',sciOwned(),0)+row('Universe',S.universe,1)+'</table>'+
+  (can.length?'<p><b>'+(all?'You could buy':'You could choose from')+':</b> '+can.map(c=>esc(c.n)+' ('+c.c+')').join(', ')+'. You will have '+free+' seat'+(free===1?'':'s')+' to spend.</p>':'')+
+  '<p class="note">In no hurry? You get one more seat at '+nextSeatAt()+' quantum crumbs. You have earned '+fmt(S.qcEver)+'.</p>'+
+  '<p>You keep feats, trophies, your album, inherited traits and won challenges.</p>'+
+  (go.length?'<p>Coming with you: <b>'+names(go)+'</b>, still hiring for you.</p>':'')+
+  (stay.length?'<p><b>Left behind: '+names(stay)+'.</b> Only heroes with a hiring job who are not exploring come along.</p>':'');
+}
+function convene(){if(!councilOpen())return;const g=seatGain();modal('<h2>Call the Multiverse Council?</h2>'+councilHtml(g),[
+ {label:'Call the council',cls:'pri',fn:()=>{const keep={queen:S.queen,paint:S.paint,genes:S.genes,fullTabs:S.fullTabs,crown:S.crown,feats:S.feats,trophies:S.trophies,album:S.album,chalDone:S.chalDone,seats:seats()+g,seatsFree:(S.seatsFree||0)+g,heroes:(S.heroes||[]).filter(h=>h.run&&!h.trip),mgrOff:S.mgrOff,cperks:S.cperks,councils:(S.councils||0)+1,st:S.st,tut:S.tut,coach:S.coach,daily:S.daily,fest:S.fest,clock:S.clock,sound:S.sound,calm:S.calm,bal:S.bal,taps:S.taps,seeds:S.seeds,wins:S.wins,losses:S.losses,best:S.best,obsSeen:S.obsSeen,life:S.life,mode:S.mode,tab:S.tab};
   streak=0;lastPress=-Infinity;target=order=0;S=Object.assign(fresh(),keep);startPerks();OB=null;buildBg();syncSprites();save();lastRender='';play('fanfare');toast('The Multiverse Council met. You now hold <b>'+seats()+' seats</b>. All crumbs +'+25*seats()+'%.');}},{label:'Not yet'}]);}
 function buyCouncil(id){const c=COUNCIL.find(x=>x.id===id);if(!c||cp(id)||(S.seatsFree||0)<c.c)return;S.seatsFree-=c.c;S.cperks=S.cperks||{};S.cperks[id]=1;startPerks();toast('Council power: <b>'+esc(c.n)+'</b>. '+esc(c.d)+'.');}
 const canRespec=()=>S.total<1000&&sciOwned()>0;
@@ -555,8 +568,11 @@ const COUNCIL=[
 const senateX=()=>Math.max(2,3-.25*(S.universe-1));
 const cp=id=>!!(S.cperks&&S.cperks[id]);
 const seats=()=>S.seats||0;
-const seatGain=()=>Math.max(0,Math.floor(Math.sqrt((S.qcEver||0)/100)));
-const councilOpen=()=>(S.qcEver||0)>=600;
+/* 4 seats at 400 quantum crumbs, 5 at 625, 6 at 900, 7 at 1225 */
+const COUNCILQC=400;
+const seatGain=()=>Math.max(0,Math.floor(2*Math.sqrt((S.qcEver||0)/100)+1e-9));
+const nextSeatAt=()=>25*(seatGain()+1)**2;
+const councilOpen=()=>(S.qcEver||0)>=COUNCILQC;
 /* calendar events: real dates (month*100+day, both included), back every year. Each goal counts something that exists in
    every universe and challenge, so it can always be finished. */
 const FESTS=[
@@ -1345,9 +1361,10 @@ function tellNews(){
 }
 /* small goals on the way to every place, in every universe and every challenge. The longer roads give a bigger push.
    STEPUP is how much harder everyone works per goal, by universe (the last row is for all later ones) and place.
+   After a council it is smaller, because council powers already speed everything up.
    In space, goals count from the moment you arrive (goal.from), because you already earned a lot by then */
 const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],SPACESTEPS=[.02,.07,.18,.38,.62,.9],STEPUP=[[.2,.2,.2,.5,1,1.2,.22,.22,.55],[.3,.3,.3,1,2,2.5,.32,.32,.7],[.2,.2,.2,.6,1.1,1.4,.22,.22,.45]];
-const stepUp=s=>(STEPUP[Math.min(s.universe,STEPUP.length)-1]||[])[s.stage]||0;
+const stepUp=s=>(STEPUP[Math.min(s.universe,STEPUP.length)-1]||[])[s.stage]*(s.councils?.4:1)||0;
 const stepList=()=>stepUp(S)?S.stage>5?SPACESTEPS:S.stage?FARSTEPS:STEPS:null;
 const stepsDone=s=>s.goal&&s.goal.i===s.stage+1&&stepUp(s)?Math.max(0,s.goal.n-(s.goal.skip||0)):0;
 function stepNow(){const l=stepList(),n=S.goal&&S.goal.i===S.stage+1?S.goal.n:0,skip=n&&S.goal.skip||0;if(!l||n>=l.length)return null;const c=stCost(S.stage+1),got=S.total-(S.goal&&S.goal.i===S.stage+1&&S.goal.from||0),from=n?l[n-1]*c:0;return {n:n-skip,of:l.length-skip,at:l[n]*c,k:clamp((got-from)/(l[n]*c-from),0,1)};}
@@ -1538,7 +1555,7 @@ function build(){
   h+='<div class="sec">Heroes</div>';
   const hs=S.heroes||[];
   if(!hs.length)h+='<p class="note">Now and then a special ant hatches with a name and a quirk. Your first hero shows up once you have 15 recruits.</p>';
-  else h+=fold('heroHelp','How heroes work','','<div class="bar">Every hero can do one job: run a room for +2 levels, or hire one kind of recruit for you, even while you are away. They look for hires that pay off fast, so your newest recruits are usually the best job. Heroes who hire come along when you jump to a new universe.</div><div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They send postcards with choices to make, and the postcards wait until you answer. Longer trips have more postcards, bigger hauls and a better chance of a souvenir. Every trip also earns ranks, which make a hero\'s bonus stronger. Higher ranks also let them spend more on hiring. Their bonus and their job wait until they are back.</div>',false);
+  else h+=fold('heroHelp','How heroes work','','<div class="bar">Every hero can do one job: run a room for +2 levels, or hire one kind of recruit for you, even while you are away. They look for hires that pay off fast, so your newest recruits are usually the best job. Heroes who hire come along when you jump to a new universe or call the Multiverse Council.</div><div class="bar">Send up to '+TRIPMAX+' heroes exploring, even while you are away. They send postcards with choices to make, and the postcards wait until you answer. Longer trips have more postcards, bigger hauls and a better chance of a souvenir. Every trip also earns ranks, which make a hero\'s bonus stronger. Higher ranks also let them spend more on hiring. Their bonus and their job wait until they are back.</div>',false);
   for(let i=0;i<hs.length;i++){const hr=hs[i],wt=waiting(hr),jb=hr.trip?(wt?'Postcard waiting':'Exploring'):hr.run?'Hires '+RI[hr.run].pl.toLowerCase():hr.room?'Runs the '+ROOMS.find(x=>x.id===hr.room).name.toLowerCase():'No job yet';if(wt&&!FO['hero:'+hr.n])delete FO['hero:'+hr.n];h+=fold('hero:'+esc(hr.n),'⭐ '+esc(hr.n),esc(jb),'<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+(rankOf(hr)?' · '+RANKS[rankOf(hr)][1]:'')+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+(rankOf(hr)?', '+25*rankOf(hr)+'% stronger':'')+'.</small><label class="note">Job: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No job yet</option><optgroup label="Hire recruits for you">'+R.filter(x=>unlocked(x)||hr.run===x.id).map(x=>'<option value="run:'+x.id+'"'+(hr.run===x.id?' selected':'')+'>'+esc(x.pl)+(boss(x.id)&&boss(x.id)!==hr?' (now '+esc(boss(x.id).n)+')':'')+'</option>').join('')+'</optgroup><optgroup label="Run a room (+2 levels)">'+ROOMS.filter(roomOn).map(rm=>'<option value="room:'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</optgroup></select></label>'+(hr.run?'<small>Spends up to '+allowance(hr)+' seconds of income on a hire that pays off fast, and very little on a weak one.</small>':'')+(hr.trip?tripHtml(hr,i):'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>',!!wt,!!wt||!hr.trip&&!hr.run&&!hr.room);}
  }else if(t==='science'){
   const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
@@ -1553,11 +1570,11 @@ function build(){
   h+='<div class="sec">Bigger adventures</div>';const h1=h;h='<div class="bar">Jump into a universe with a handicap. Take over the planet there to win a reward that lasts forever. '+(S.chal?'You are in the '+esc(CHALS.find(c=>c.id===S.chal).n)+' challenge now.':'You can start one whenever you can jump.')+'</div>';
   for(const c of CHALS){const done=chd(c.id);h+='<button class="item" data-chal="'+c.id+'"'+(done||S.stage<6||qcGain()<1||S.chal?' disabled':'')+'><span class="ic">'+(done?'🏆':'⚔️')+'</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+'</small><small>Reward: '+esc(c.r)+(done?' (won)':'')+'.</small></span><span class="own">'+(done?'✓':'')+'</span></button>';}
   {const wn=CHALS.filter(c=>chd(c.id)).length;h=h1+fold('chal','Challenge universes',S.chal?'In progress':wn+' of '+CHALS.length+' won',h,false,!!S.chal);}const h2=h;h='';
-  if(!councilOpen()&&!seats())h+='<p class="note">Once you have earned 600 quantum crumbs in all ('+fmt(S.qcEver||0)+' so far), the ant scientists of every universe can meet as a council. It starts the multiverse over in exchange for council seats with big powers.</p>';
-  else{h+='<div class="bar">Seats: <b>'+seats()+'</b> ('+(S.seatsFree||0)+' free). Each seat gives +25% crumbs. '+(councilOpen()?'Calling the council now earns '+seatGain()+' seats.':'Earn 600 quantum crumbs in this multiverse to call the council again ('+fmt(S.qcEver||0)+' so far).')+'</div>';
+  if(!councilOpen()&&!seats())h+='<p class="note">Once you have earned '+COUNCILQC+' quantum crumbs in all ('+fmt(S.qcEver||0)+' so far), the ant scientists of every universe can meet as a council. It starts the multiverse over in exchange for council seats with big powers.</p>';
+  else{h+='<div class="bar">Seats: <b>'+seats()+'</b> ('+(S.seatsFree||0)+' free). Each seat gives +25% crumbs. '+(councilOpen()?'Calling the council now earns '+seatGain()+' seats. You get one more at '+nextSeatAt()+' quantum crumbs, and you have earned '+fmt(S.qcEver)+'.':'Earn '+COUNCILQC+' quantum crumbs in this multiverse to call the council again ('+fmt(S.qcEver||0)+' so far).')+'</div>';
    if(councilOpen())h+='<button class="go" data-convene>Call the Multiverse Council</button>';
    for(const c of COUNCIL){const own=cp(c.id);h+='<button class="item" data-council="'+c.id+'"'+(own||(S.seatsFree||0)<c.c?' disabled':'')+'><span class="ic">🏛️</span><span><b>'+esc(c.n)+'</b><small>'+esc(c.d)+(c.id==='senate'?'. Here: '+senateX()+' times':'')+'.</small><span class="cost">'+(own?'Owned':c.c+(c.c===1?' seat':' seats'))+'</span></span><span class="own">'+(own?'✓':'')+'</span></button>';}}
-  {const sf=COUNCIL.some(c=>!cp(c.id)&&(S.seatsFree||0)>=c.c);h=h2+fold('council','Multiverse Council',councilOpen()?'Ready to meet':seats()?seats()+(seats()===1?' seat':' seats')+(sf?', power ready':''):fmt(S.qcEver||0)+' of 600 quantum crumbs',h,councilOpen()||sf,councilOpen()||sf);}
+  {const sf=COUNCIL.some(c=>!cp(c.id)&&(S.seatsFree||0)>=c.c);h=h2+fold('council','Multiverse Council',councilOpen()?'Ready to meet':seats()?seats()+(seats()===1?' seat':' seats')+(sf?', power ready':''):fmt(S.qcEver||0)+' of '+COUNCILQC+' quantum crumbs',h,councilOpen()||sf,councilOpen()||sf);}
  }else{
   const dc=S.daily?DAILY.find(x=>x.id===S.daily.id):null;
   if(dc)h+='<div class="stage now"><h3>Today\'s challenge</h3><p>'+esc(dc.t)+'. '+(S.daily.done?'Done! Come back tomorrow for a new one.':'Finish it for a golden trophy (+2% crumbs, forever).')+'</p><div class="prog"><i data-dp></i></div><div class="note" data-dt></div><p class="note">Golden trophies: <b>'+(S.trophies||0)+'</b></p></div>';
