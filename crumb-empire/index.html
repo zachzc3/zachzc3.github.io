@@ -47,6 +47,8 @@ table.stats td{padding:6px 4px;border-bottom:1px solid var(--line)}
 table.stats td:last-child{text-align:right;font-weight:800;color:var(--honey)}
 .best{display:inline-block;background:#5d8a2e;color:#fff;font:800 11px/1 Nunito,sans-serif;padding:3px 6px;border-radius:6px;vertical-align:2px;margin-left:4px}
 .best[hidden]{display:none}
+.saveup{margin:0 0 8px;padding:10px 12px;border-radius:12px;border:2px solid var(--honey);background:#3a2412;line-height:1.4}
+.saveup[hidden]{display:none}
 #modal .box:focus{outline:none}
 .btns button:disabled{opacity:.5;cursor:default}
 .spec{background:#26170c;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:-4px 0 10px 14px}
@@ -741,7 +743,7 @@ function rates(s,offline){
  if(s.plan===1)g*=1.2;
  if(fest('picnic'))g*=1.2;
  if(supply())g*=1.5;
- g*=1+STEPUP*stepsDone(s);
+ g*=1+(STEPUP[s.stage]||0)*stepsDone(s);
  let cps=base*g;
  if(!offline){
   if(OB&&OB.kind==='blight'&&!OB.done&&!document.hidden)cps*=.5;
@@ -768,6 +770,18 @@ const unlocked=r=>isOpen(S,r);
 const nextGoal=n=>TIER.find(t=>t>n)||Math.floor(n/100+1)*100;
 function buyN(r){const o=S.own[r.id];let n=S.mode==='max'?maxN(r):S.mode==='goal'?nextGoal(o)-o:S.mode;return ch('small')?Math.min(n,60-o):n;}
 /* best value: soonest to pay for itself, counting the time it takes to save up */
+/* time to save up: the odds are good (Guard orders count, you can switch right before you attack) and nothing you could
+   hire pays for itself before you can afford the attack. Starts and stops at different points so it doesn't flicker */
+let SAVING=0;
+function checkSaving(){
+ const nx=S.stage+1,on=SAVING===nx;
+ if(nx>=STAGES.length||pop(S)<20||regroup()){SAVING=0;return;}
+ const r=rates(S),cost=stCost(nx),b=RI[bestBuy(r)],odds=forecast(0,0).odds+(S.plan===2?0:14);
+ if(!b||!r.might||r.cps<=0||S.crumbs>=cost){SAVING=0;return;}
+ const pays=costOf(b,1)/(r.per[b.id].c*r.g),left=(cost-S.crumbs)/r.cps;
+ SAVING=odds>=(on?50:60)&&pays>left*(on?.7:1.1)?nx:0;
+}
+const saving=()=>SAVING===S.stage+1&&S.crumbs<stCost(SAVING);
 function bestBuy(r){let b='',bs=Infinity;for(const x of R){if(!unlocked(x)||(x.id==='soldier'&&ch('nosol'))||(ch('small')&&S.own[x.id]>=60))continue;const c=costOf(x,1),v=c/(r.per[x.id].c*r.g)+Math.max(0,c-S.crumbs)/Math.max(r.cps,.1);if(v<bs){bs=v;b=x.id;}}return pop(S)>=5?b:'';}
 function eta(c,r){const inc=r.cps+r.tap*sc('robo');if(c<=S.crumbs||inc<=0)return '';const t=(c-S.crumbs)/inc;if(t>1800&&S.stage===0)return ' · recruit to speed up';return t>259200?' · days away':' · in '+dur(Math.ceil(t));}
 
@@ -941,7 +955,7 @@ function forecast(t,k){
 /* what would help right now, biggest first. Might counts by its logarithm, as in forecast() */
 function warTips(b){
  const pts=x=>Math.round(45*Math.log2(x)),o=[];
- if(S.plan!==2)o.push([pts(1.25),'switch orders to Guard']);
+ if(S.plan!==2)o.push([pts(1.25),'switch orders to Guard just before you attack']);
  if(!S.posts?.[2]&&b.t!==2)o.push([pts(1.15),'take the Watchtower']);
  if(b.intel<10&&fearKnown())o.push([10-b.intel,'finish scouting']);
  const w=weakness();if(w&&!b.fear)o.push([15,fearKnown()?'get '+fmt(w.n-S.own[w.r.id])+' more '+w.r.pl.toLowerCase():'scout halfway to learn their weakness']);
@@ -1076,7 +1090,7 @@ function taunt(r,line){toast('<b style="color:'+r.col+'">'+esc(r.q)+':</b> “'+
 const income=n=>{const r=rates(S,true);return (r.cps+r.tap*sc('robo'))*n;};
 const nextCost=()=>stCost(Math.min(S.stage+1,STAGES.length-1));
 const spyCost=()=>(1-sc('spy'))*Math.max(50,Math.min(nextCost()*.03,income(60)));
-function spy(id){const v=S.rv[id],c=spyCost();if(!v||S.held[S.stage+1]||now()<v.spy||S.crumbs<c||v.p<=0)return;S.crumbs-=c;v.p=Math.max(0,v.p-.25);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.spy=now()+45000;inc('spies');
+function spy(id){const v=S.rv[id],c=spyCost();if(!v||S.held[S.stage+1]||now()<v.spy||S.crumbs<c||v.p<=0)return;S.crumbs-=c;v.p=Math.max(0,v.p-.25);v.tt=v.p>=.66?2:v.p>=.33?1:0;v.spy=now()+45000;S.spied=S.stage+1;inc('spies');
  toast('Your spies swapped '+esc(RV(id).q)+"'s map for a pizza menu. They lost ground!");}
 const giftCost=()=>Math.max(40,Math.min(nextCost()*.02,income(40)));
 const tradeCost=()=>Math.max(80,nextCost()*.04,S.crumbs*.08);
@@ -1282,7 +1296,7 @@ function dailyCheck(r){const k=todayKey();S.st=S.st||{};
 const COACH=[
  {k:'war',on:()=>S.universe===1&&!S.stage&&rates(S).might>0&&(S.crumbs>=stCost(1)*.4||(CO&&CO.c.k==='war'))&&RIVALS[0].id,t:()=>"You can nearly attack McDougal's farm! Save up "+fmt(stCost(1))+' crumbs, then try a Probe.',go:()=>'[data-conquer]'},
  {k:'held',on:()=>S.held[S.stage+1],t:r=>r.q+' got to '+STAGES[S.stage+1].name+' first, but you can win it back. It takes extra might. If you topple her when she leads a raid, you need a lot less.',go:()=>'[data-conquer]'},
- {k:'spy',on:()=>!(S.st||{}).spies&&leadAt(.4,()=>S.crumbs>=spyCost()),t:r=>r.q+' is racing you to '+STAGES[S.stage+1].name+'. Send spies to set her back 25%.',go:r=>'[data-spy="'+r.id+'"]'},
+ {get k(){return S.stage&&S.universe===1?'spy'+S.stage:'spy';},on:()=>(S.stage&&S.universe===1?S.spied!==S.stage+1:!(S.st||{}).spies)&&leadAt(.4,()=>S.crumbs>=spyCost()),t:r=>r.q+' is racing you to '+STAGES[S.stage+1].name+'. Send spies to set her back 25%.',go:r=>'[data-spy="'+r.id+'"]'},
  {k:'truce',on:()=>(S.st||{}).spies&&!(S.st||{}).truces&&leadAt(.5,v=>S.crumbs>=giftCost()&&v.mood>-6&&now()>=v.gift),t:r=>'Rivals can be friends, too. Send '+r.q+' a gift, then sign a truce to freeze her race for 3 minutes.',go:r=>'[data-dip="'+(S.rv[r.id].mood>=30?'truce':'gift')+'"][data-r="'+r.id+'"]'}];
 function leadAt(p,ok){const nx=S.stage+1;if(nx>=STAGES.length||pop(S)<5||S.held[nx])return null;const l=RIVALS.slice().sort((a,b)=>S.rv[b.id].p-S.rv[a.id].p)[0],v=S.rv[l.id];return v.p>=p&&v.truce<now()&&ok(v)?l.id:null;}
 let CO=null;
@@ -1310,10 +1324,10 @@ function tellNews(){
  if(a.length)o.push('New in your album: <b>'+few(a)+'</b>.');
  toast(o.join(' '));
 }
-/* small goals on the way to the first three places. Each pays crumbs and speeds up the colony until the place is yours */
-const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],STEPUP=.2;
-const stepList=()=>S.universe===1&&!S.chal&&S.stage<3?S.stage?FARSTEPS:STEPS:null;
-const stepsDone=s=>s.goal&&s.goal.i===s.stage+1&&s.universe===1&&!s.chal&&s.stage<3?Math.max(0,s.goal.n-(s.goal.skip||0)):0;
+/* small goals on the way to every place up to Planet Earth, in the first universe. The longer roads give a bigger push. Each pays crumbs and speeds up the colony until the place is yours */
+const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],STEPUP=[.2,.2,.2,.5,1,1.2];
+const stepList=()=>S.universe===1&&!S.chal&&S.stage<6?S.stage?FARSTEPS:STEPS:null;
+const stepsDone=s=>s.goal&&s.goal.i===s.stage+1&&s.universe===1&&!s.chal&&s.stage<6?Math.max(0,s.goal.n-(s.goal.skip||0)):0;
 function stepNow(){const l=stepList(),n=S.goal&&S.goal.i===S.stage+1?S.goal.n:0,skip=n&&S.goal.skip||0;if(!l||n>=l.length)return null;const c=stCost(S.stage+1),from=n?l[n-1]*c:0;return {n:n-skip,of:l.length-skip,at:l[n]*c,k:clamp((S.total-from)/(l[n]*c-from),0,1)};}
 function checkSteps(){
  const l=stepList();if(!l)return;
@@ -1321,9 +1335,9 @@ function checkSteps(){
  if(!S.goal||S.goal.i!==S.stage+1){const n=l.filter(x=>S.total>=x*stCost(S.stage+1)).length;S.goal={i:S.stage+1,n,skip:n};return;}
  const g=stepNow();if(!g||g.k<1)return;
  S.goal.n++;const pay=Math.max(rates(S,true).cps*60,g.at*.1);earn(pay);play('gold');
- toast('Goal '+(g.n+1)+' of '+g.of+' on the way to '+esc(STAGES[S.stage+1].name)+'! <b>+'+fmt(pay)+' crumbs</b>, and everyone works '+Math.round(STEPUP*100)+'% harder until you take it.');
+ toast('Goal '+(g.n+1)+' of '+g.of+' on the way to '+esc(STAGES[S.stage+1].name)+'! <b>+'+fmt(pay)+' crumbs</b>, and everyone works '+Math.round(STEPUP[S.stage]*100)+'% harder until you take it.');
 }
-function checkFeats(r){tellNews();checkSteps();S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
+function checkFeats(r){tellNews();checkSteps();checkSaving();S.ms=S.ms||{};for(const m of MS)if(!S.ms[m.id]&&m.req(S)){S.ms[m.id]=1;toast('Milestone: <b>'+esc(m.name)+'</b>! '+esc(m.d));lastRender='';if(m.at===25)syncSprites();}
  for(const[id,n,,fn]of FEATS)if(!S.feats[id]&&fn(S,r)){S.feats[id]=1;if(id==='p1'){
   confetti(.3*W,GY*H);
   toast('<b>★ First worker!</b>Automatic income · +1% crumbs');
@@ -1336,7 +1350,7 @@ function canAfford(){const o=[],nx=STAGES[S.stage+1],r=rates(S);
  if(nx&&readyForWar(r))o.push(['conquer','Attack '+nx.name,forecast(0,0).odds+'% odds']);
  const u=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)&&ucost(u)<=S.crumbs);if(u.length)o.push(['upgrades',u.length===1?u[0].name:u.length+' upgrades',u.length===1?fmt(ucost(u[0])):'Ready']);
  const rm=ROOMS.filter(x=>roomOn(x)&&rbase(x.id)<RMAX&&roomCost(x.id)<=S.crumbs);if(rm.length)o.push(['rooms',rm.length===1?'Level up the '+rm[0].name:'Level up '+rm.length+' rooms','Ready']);
- const b=RI[bestBuy(r)],n=b?(ch('small')?Math.min(maxN(b),60-S.own[b.id]):maxN(b)):0;if(n>0)o.push(['recruit',n===1?'1 '+b.name:n+' '+b.pl,'Best value']);
+ const b=RI[bestBuy(r)],n=b?(ch('small')?Math.min(maxN(b),60-S.own[b.id]):maxN(b)):0;if(n>0)o.push(['recruit',n===1?'1 '+b.name:n+' '+b.pl,saving()?'Or save up':'Best value']);
  return o;}
 function countUp(){const el=$('mbody').querySelector('[data-count]');if(!el)return;const n=+el.dataset.count,t0=performance.now();
  if(S.calm||matchMedia('(prefers-reduced-motion:reduce)').matches)return;play('gold');
@@ -1449,10 +1463,11 @@ function build(){
   {const hs=S.heroes||[],free=hs.find(x=>!x.run&&!x.room&&!x.trip)||hs.find(x=>!x.trip);
    if(hs.some(x=>x.run))h+='<div class="bar">Managers<button data-mgr aria-pressed="'+!S.mgrOff+'" class="'+(S.mgrOff?'':'on')+'">'+(S.mgrOff?'Paused':'Hiring')+'</button></div>';
    else if(free)h+='<div class="bar">'+esc(free.n)+' could hire recruits for you.<button data-job>Give '+esc(free.n)+' a job</button></div>';}
+  h+='<div class="saveup" data-saveup hidden></div>';
   let shown=0;
   for(const r of R){
    if(unlocked(r)){h+='<button class="item" data-buy="'+r.id+'"><span class="ic">'+icon(r)+'</span><span><b>'+esc(r.name)+' <span class="best" hidden>Best value</span></b><small>'+esc(r.d)+'</small><small data-rate></small><small class="scare" data-scare hidden></small>'+(boss(r.id)?'<small class="boss">'+esc(boss(r.id).n)+(boss(r.id).trip?' is exploring, hiring waits':S.mgrOff?' is on a break':' hires these for you')+'</small>':'')+'<span class="cost" data-cost></span></span><span class="own" data-own></span></button>';}
-   else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Next recruit · '+esc(r.name)+'</b><small>Take over '+esc(STAGES[r.st].name)+', or own 25 '+esc(prevOf(r).pl.toLowerCase())+', to recruit them.</small></span><span></span></div>';}
+   else if(shown<1){shown++;h+='<div class="item locked" aria-disabled="true"><span class="ic">'+icon(r)+'</span><span><b>Next recruit · '+esc(r.name)+'</b><small>Take over '+esc(STAGES[r.st].name)+(r.st<=S.stage+1?', or own 25 '+esc(prevOf(r).pl.toLowerCase())+', to recruit them.':' to recruit them. Once you hold '+esc(STAGES[r.st-1].name)+', 25 '+esc(prevOf(r).pl.toLowerCase())+' will do.')+'</small></span><span></span></div>';}
   }
  }else if(t==='upgrades'){
   const av=SPECIAL.filter(u=>!S.ups[u.id]&&u.req(S)).sort((a,b)=>a.cost-b.cost);
@@ -1565,7 +1580,8 @@ function update(){
  $('rC').textContent=fmt(S.crumbs);$('rCs').textContent=fmt(r.cps)+' crumbs a second';$('rM').textContent=fmt(r.might);
  $('qcChip').hidden=!S.qc;$('rQ').textContent=S.qc;
  const L=$('list');
- const best=S.tab==='recruit'?bestBuy(r):'';
+ const best=S.tab==='recruit'&&!saving()?bestBuy(r):'';
+ {const el=L.querySelector('[data-saveup]');if(el){const on=saving();el.hidden=!on;if(on){const c=stCost(S.stage+1),hx='<b>🏦 Time to save up</b><br>You are strong enough for '+esc(STAGES[S.stage+1].name)+'. New recruits would take longer to pay off than the attack takes to afford.<br><small>'+fmt(Math.max(0,c-S.crumbs))+' crumbs to go'+eta(c,rates(S,true))+'. Keep Harvest orders while you save, then switch to Guard right before you attack.</small>';if(el.innerHTML!==hx)el.innerHTML=hx;}}}
  for(const el of L.querySelectorAll('[data-buy]')){
   const rc=RI[el.dataset.buy];const n=Math.max(1,buyN(rc)),full=ch('small')&&S.own[rc.id]>=60,c=costOf(rc,n);const ok=c<=S.crumbs&&!full;
   el.style.setProperty('--saved',full?'0%':Math.min(100,100*S.crumbs/c)+'%');el.disabled=!ok;const ce=el.querySelector('[data-cost]');ce.textContent=(n>1?'x'+n+' for ':'')+fmt(c)+' crumbs'+eta(c,r);if(full)ce.textContent='Full: 60 at most in this challenge';ce.classList.toggle('no',!ok);
@@ -1616,7 +1632,8 @@ function update(){
    const cost=stCost(S.stage+1);
    [title,ratio]=can?['Plan attack · '+nx.name,1]:!r.might?['Hire a soldier for Conquer',0]:regroup()?['Troops regrouping · '+secs(regroup()),1-regroup()/120000]:['Save up '+fmt(cost)+' crumbs',S.crumbs/cost];
    reward=territory[S.stage+1];
-   const g=stepNow();if(g&&!can&&r.might&&!regroup()&&S.crumbs<cost*.5){title='Gather '+fmt(g.at)+' crumbs in total';ratio=g.k;reward='Goal '+(g.n+1)+' of '+g.of+' to '+nx.name+' · bonus crumbs';}
+   const g=stepNow();if(saving()){title='Time to save up · '+fmt(cost);}
+   else if(g&&!can&&r.might&&!regroup()&&S.crumbs<cost*.5){title='Gather '+fmt(g.at)+' crumbs in total';ratio=g.k;reward='Goal '+(g.n+1)+' of '+g.of+' to '+nx.name+' · bonus crumbs';}
   }
   tags.push('<div class="tag goal">'+esc(title)+'<i style="--p:'+clamp(Math.floor(100*ratio),0,100)+'%"></i><small>'+esc(reward)+'</small></div>');
  }
