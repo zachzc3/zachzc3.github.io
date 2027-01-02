@@ -13,6 +13,11 @@
   let isTransitioning = false;
   let lastResult = null;
   let votedThisResult = false;
+  let plea = null; // House the sorted person asked for when the Hat was torn
+  let ceremonyId = 0; // Bumped to cancel a ceremony that is still running
+  let skipWait = null;
+  const crestImages = {};
+  let crestsReady = Promise.resolve();
 
   const $ = (id) => document.getElementById(id);
 
@@ -47,43 +52,28 @@
     });
   }
 
-  /* -------------------- SVG Heraldic Shields -------------------- */
-  function createShieldSVG(houseId, size) {
-    const h = DATA.houses[houseId];
-    const fill = h.color;
-    const ink = h.textOnColor;
-    const innerStroke = houseId === 'hufflepuff' ? 'rgba(14, 26, 54, 0.25)' : 'rgba(255, 255, 255, 0.35)';
+  /* -------------------- House Crests -------------------- */
+  function crestHTML(houseId) {
+    return `<img class="crest" src="img/${houseId}.webp" alt="${DATA.houses[houseId].name} crest" data-house="${houseId}" />`;
+  }
 
-    // Subtle emblematic top pip inside each shield
-    let emblem = '';
-    if (houseId === 'gryffindor') {
-      // Three-point crown/flame pip
-      emblem = `<path d="M29 19l3-5 3 5 3-3-1 6H27l-1-6 3 3z" fill="${ink}" opacity="0.28"/>`;
-    } else if (houseId === 'slytherin') {
-      // Diamond/scale pip
-      emblem = `<path d="M32 13l5 5-5 5-5-5 5-5z" fill="${ink}" opacity="0.28"/>`;
-    } else if (houseId === 'ravenclaw') {
-      // Four-point star pip
-      emblem = `<path d="M32 13l1.6 3.8 3.9 1.2-3.9 1.2L32 23l-1.6-3.8-3.9-1.2 3.9-1.2L32 13z" fill="${ink}" opacity="0.32"/>`;
-    } else {
-      // Three-dot trefoil pip
-      emblem = `<circle cx="32" cy="15.5" r="2" fill="${ink}" opacity="0.3"/><circle cx="28.5" cy="19.5" r="2" fill="${ink}" opacity="0.3"/><circle cx="35.5" cy="19.5" r="2" fill="${ink}" opacity="0.3"/>`;
-    }
-
-    return `
-      <svg class="shield-svg" viewBox="0 0 64 76" width="${size}" height="${Math.round(size * 76 / 64)}" role="img" aria-label="${h.name} shield">
-        <path d="M4 4h56v44L32 72 4 48V4z" fill="${fill}" />
-        <path d="M8.5 8.5h47v37.5L32 66.2 8.5 46V8.5z" fill="none" stroke="${innerStroke}" stroke-width="2" />
-        ${emblem}
-        <text x="32" y="49" text-anchor="middle" fill="${ink}" font-family="Newsreader, Georgia, serif" font-weight="800" font-size="30">${h.letter}</text>
-      </svg>
-    `;
+  function preloadCrests() {
+    crestsReady = Promise.all(
+      HOUSE_ORDER.map((id) => {
+        const img = new Image();
+        img.src = `img/${id}.webp`;
+        return img.decode().then(
+          () => { crestImages[id] = img; },
+          () => {} // The card still renders, just without a crest
+        );
+      })
+    );
   }
 
   function renderCrestBanners() {
-    const markup = HOUSE_ORDER.map((id) => createShieldSVG(id, 68)).join('');
+    const markup = HOUSE_ORDER.map(crestHTML).join('');
     $('hero-crests').innerHTML = markup;
-    $('calc-crests').innerHTML = HOUSE_ORDER.map((id) => createShieldSVG(id, 40)).join('');
+    $('calc-crests').innerHTML = markup;
   }
 
   /* -------------------- View Switching -------------------- */
@@ -106,6 +96,8 @@
 
   /* -------------------- Quiz Flow -------------------- */
   function startQuiz() {
+    ceremonyId += 1;
+    plea = null;
     currentIndex = 0;
     answers = new Array(DATA.scenarios.length).fill(null);
     optionOrders = DATA.scenarios.map((s) => shuffledCopy(s.options));
@@ -175,7 +167,7 @@
         currentIndex += 1;
         renderQuestion();
       } else {
-        runDeliberation();
+        runCeremony();
       }
     }, delay);
   }
@@ -186,29 +178,159 @@
     renderQuestion();
   }
 
-  function runDeliberation() {
+  /* -------------------- Sorting Hat Ceremony -------------------- */
+  const HAT_OPENERS = [
+    'Hmm. Let me have a proper look in here.',
+    'Ah. Now this is an interesting head.',
+    'Hold still. I hear everything, you know.',
+    'Well, well. Ten hard calls, and not one of them dull.',
+  ];
+
+  const HAT_MUSINGS = {
+    gryffindor: 'There is nerve here. Rather a lot of it.',
+    slytherin: 'Ambition, yes. A real thirst to prove yourself.',
+    ravenclaw: 'A sharp mind. It never stops asking why.',
+    hufflepuff: 'A loyal heart. You would carry a friend for miles.',
+  };
+
+  function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  // Resolves after ms, or at once when the skip button is pressed
+  function pause(ms) {
+    return new Promise((resolve) => {
+      const timer = window.setTimeout(done, ms);
+      function done() {
+        window.clearTimeout(timer);
+        skipWait = null;
+        resolve();
+      }
+      skipWait = done;
+    });
+  }
+
+  function lightCrests(ids) {
+    $('calc-crests').querySelectorAll('.crest').forEach((el) => {
+      el.classList.toggle('is-lit', ids.includes(el.dataset.house));
+    });
+  }
+
+  function askForHouse(res) {
+    return new Promise((resolve) => {
+      const box = $('hat-choice');
+      box.innerHTML = '';
+      const options = [res.winner, res.runnerUp].map((r) => ({
+        id: r.id,
+        html: `${crestHTML(r.id)}<span>${r.house.name}</span>`,
+      }));
+      options.push({ id: null, html: '<span>You decide, Hat</span>' });
+      options.forEach((o) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hat-pick';
+        btn.innerHTML = o.html;
+        const crest = btn.querySelector('.crest');
+        if (crest) crest.alt = '';
+        btn.addEventListener('click', () => {
+          box.hidden = true;
+          resolve(o.id);
+        });
+        box.appendChild(btn);
+      });
+      box.hidden = false;
+      box.querySelector('button').focus({ preventScroll: true });
+      box.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  async function runCeremony() {
+    ceremonyId += 1;
+    const run = ceremonyId;
+    const cancelled = () => run !== ceremonyId;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      finalizeResult(answers.slice(), false);
-      return;
+    const picked = answers.slice();
+    let res = computeResult(picked);
+    let skipping = false;
+
+    const card = $('hat-card');
+    const line = $('hat-line');
+    const skip = $('btn-skip');
+
+    card.classList.remove('is-verdict', 'is-talking');
+    card.style.removeProperty('--house');
+    $('hat-verdict').innerHTML = '';
+    $('hat-choice').hidden = true;
+    $('hat-spoken').textContent = '';
+    line.textContent = '';
+    line.hidden = false;
+    skip.hidden = false;
+    skip.onclick = () => {
+      skipping = true;
+      if (skipWait) skipWait();
+    };
+    lightCrests([]);
+    showView('calc');
+
+    async function say(text) {
+      if (cancelled()) return;
+      $('hat-spoken').textContent = text;
+      if (reduced || skipping) {
+        line.textContent = text;
+      } else {
+        card.classList.add('is-talking');
+        for (let i = 1; i <= text.length && !skipping; i++) {
+          line.textContent = text.slice(0, i);
+          await pause(/[.,?]/.test(text[i - 1]) ? 130 : 24);
+          if (cancelled()) return;
+        }
+        line.textContent = text;
+        card.classList.remove('is-talking');
+      }
+      if (!skipping) await pause(reduced ? 1700 : 750);
     }
 
-    showView('calc');
-    const fill = $('calc-bar-fill');
-    fill.style.width = '0%';
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        fill.style.width = '100%';
-      });
-    });
+    if (!reduced) await pause(900); // Hat drops into place
+    await say(pickRandom(HAT_OPENERS));
+    if (cancelled()) return;
 
-    window.setTimeout(() => {
-      finalizeResult(answers.slice(), false);
-    }, 820);
+    lightCrests([res.runnerUp.id]);
+    await say(HAT_MUSINGS[res.runnerUp.id]);
+    if (cancelled()) return;
+
+    if (res.isHatstall) {
+      lightCrests([res.winner.id, res.runnerUp.id]);
+      skip.hidden = true;
+      await say(`But ${res.winner.house.name} or ${res.runnerUp.house.name}? I am torn. Your choice counts for something.`);
+      if (cancelled()) return;
+      plea = await askForHouse(res);
+      if (cancelled()) return;
+      res = computeResult(picked, plea);
+      skip.hidden = false;
+      skipping = false;
+      await say(plea ? 'If you are sure, then it had better be\u2026' : 'Leave it to me, then. Better be\u2026');
+    } else {
+      lightCrests([res.winner.id]);
+      await say(`And yet, what you did in \u201c${res.evidence[0].scenario.label}\u201d settles it. Better be\u2026`);
+    }
+    if (cancelled()) return;
+
+    const house = res.winner.house;
+    lightCrests([house.id]);
+    line.hidden = true;
+    card.style.setProperty('--house', house.color);
+    card.classList.add('is-verdict');
+    $('hat-verdict').innerHTML = `${crestHTML(house.id)}<strong></strong>`;
+    $('hat-verdict').querySelector('.crest').alt = '';
+    $('hat-verdict').querySelector('strong').textContent = `${house.name.toUpperCase()}!`;
+    $('hat-spoken').textContent = `${house.name}!`;
+    await pause(2300);
+    if (cancelled()) return;
+    finalizeResult(picked, false, plea);
   }
 
   /* -------------------- Scoring -------------------- */
-  function computeResult(answerIds) {
+  function computeResult(answerIds, askedFor = null) {
     const scores = { gryffindor: 0, slytherin: 0, ravenclaw: 0, hufflepuff: 0 };
     const primaryHits = { gryffindor: 0, slytherin: 0, ravenclaw: 0, hufflepuff: 0 };
     const calls = [];
@@ -268,10 +390,16 @@
       }))
       .sort((a, b) => b.score - a.score || b.primaryHits - a.primaryHits || HOUSE_ORDER.indexOf(a.id) - HOUSE_ORDER.indexOf(b.id));
 
-    const winner = ranked[0];
-    const runnerUp = ranked[1];
+    let winner = ranked[0];
+    let runnerUp = ranked[1];
     const gap = winner.pct - runnerUp.pct;
     const isHatstall = gap <= 5;
+
+    // In a Hatstall the Hat listens, but only about the two houses it was torn between
+    const pleaded = isHatstall && (askedFor === winner.id || askedFor === runnerUp.id);
+    if (pleaded && askedFor === runnerUp.id) {
+      [winner, runnerUp] = [runnerUp, winner];
+    }
 
     let archetype = '';
     if (winner.pct >= 50 || gap >= 18 || runnerUp.score === 0) {
@@ -297,6 +425,7 @@
       runnerUp,
       gap,
       isHatstall,
+      pleaded,
       archetype,
       evidence,
       calls,
@@ -304,13 +433,18 @@
   }
 
   /* -------------------- Hash URL State -------------------- */
-  function encodeAnswers(answerIds) {
-    return `#r=${answerIds.join('')}`;
+  // "#r=" + ten answers, plus "-" and a house initial when a Hatstall was settled by choice
+  function encodeAnswers(answerIds, askedFor) {
+    return `#r=${answerIds.join('')}${askedFor ? `-${askedFor[0]}` : ''}`;
   }
 
   function decodeHash() {
-    const m = /^#r=([a-d]{10})$/.exec(window.location.hash.trim());
-    return m ? m[1].split('') : null;
+    const m = /^#r=([a-d]{10})(?:-([gsrh]))?$/.exec(window.location.hash.trim());
+    if (!m) return null;
+    return {
+      answerIds: m[1].split(''),
+      askedFor: HOUSE_ORDER.find((id) => id[0] === m[2]) || null,
+    };
   }
 
   function clearHash() {
@@ -320,12 +454,13 @@
   }
 
   /* -------------------- Render Result -------------------- */
-  function finalizeResult(answerIds, isSharedLink) {
-    const res = computeResult(answerIds);
+  function finalizeResult(answerIds, isSharedLink, askedFor = null) {
+    ceremonyId += 1;
+    const res = computeResult(answerIds, askedFor);
     lastResult = res;
     votedThisResult = false;
 
-    const hash = encodeAnswers(answerIds);
+    const hash = encodeAnswers(answerIds, res.pleaded ? askedFor : null);
     if (window.location.hash !== hash) {
       history.replaceState(null, '', hash);
     }
@@ -337,7 +472,7 @@
     const card = $('result-card');
     card.style.borderTopColor = winHouse.color;
 
-    $('result-shield').innerHTML = createShieldSVG(winHouse.id, 82);
+    $('result-shield').innerHTML = crestHTML(winHouse.id);
     $('result-house').textContent = winHouse.name;
     $('result-rule').style.background = winHouse.color;
     $('result-archetype').textContent = res.archetype;
@@ -345,7 +480,9 @@
     const hatstallEl = $('hatstall-badge');
     if (res.isHatstall) {
       hatstallEl.hidden = false;
-      hatstallEl.textContent = `Hatstall call — razor-close between ${res.winner.house.name} (${res.winner.pct}%) and ${res.runnerUp.house.name} (${res.runnerUp.pct}%).`;
+      hatstallEl.textContent = res.pleaded
+        ? `Hatstall: the Hat was torn between ${res.winner.house.name} (${res.winner.pct}%) and ${res.runnerUp.house.name} (${res.runnerUp.pct}%). You asked for ${res.winner.house.name}.`
+        : `Hatstall call — razor-close between ${res.winner.house.name} (${res.winner.pct}%) and ${res.runnerUp.house.name} (${res.runnerUp.pct}%).`;
     } else {
       hatstallEl.hidden = true;
     }
@@ -429,12 +566,15 @@
     reply.hidden = true;
     reply.textContent = '';
 
-    // Generate shareable PNG card
-    const dataUrl = generateResultCardPNG(res);
-    $('card-preview-img').src = dataUrl;
-    const dl = $('btn-download');
-    dl.href = dataUrl;
-    dl.download = `hogwarts-house-${winHouse.id}.png`;
+    // Generate shareable PNG card once the crest art can be drawn
+    crestsReady.then(() => {
+      if (lastResult !== res) return;
+      const dataUrl = generateResultCardPNG(res);
+      $('card-preview-img').src = dataUrl;
+      const dl = $('btn-download');
+      dl.href = dataUrl;
+      dl.download = `hogwarts-house-${winHouse.id}.png`;
+    });
   }
 
   /* -------------------- Shareable PNG Card (Canvas) -------------------- */
@@ -465,41 +605,6 @@
     ctx.closePath();
   }
 
-  function drawCanvasShield(ctx, cx, cy, w, h, house) {
-    const x = cx - w / 2;
-    const y = cy - h / 2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w, y);
-    ctx.lineTo(x + w, y + h * 0.64);
-    ctx.lineTo(cx, y + h);
-    ctx.lineTo(x, y + h * 0.64);
-    ctx.closePath();
-    ctx.fillStyle = house.color;
-    ctx.fill();
-
-    // Inner trim
-    const pad = 7;
-    ctx.beginPath();
-    ctx.moveTo(x + pad, y + pad);
-    ctx.lineTo(x + w - pad, y + pad);
-    ctx.lineTo(x + w - pad, y + h * 0.62);
-    ctx.lineTo(cx, y + h - pad * 1.35);
-    ctx.lineTo(x + pad, y + h * 0.62);
-    ctx.closePath();
-    ctx.strokeStyle = house.id === 'hufflepuff' ? 'rgba(14, 26, 54, 0.28)' : 'rgba(255, 255, 255, 0.38)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = house.textOnColor;
-    ctx.font = '800 54px Georgia, "Times New Roman", serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(house.letter, cx, cy + 4);
-    ctx.restore();
-  }
-
   function generateResultCardPNG(res) {
     const W = 1080;
     const H = 1350;
@@ -523,8 +628,13 @@
     ctx.fillStyle = '#d9a426';
     ctx.fillRect(0, headerH, W, 12);
 
-    // Shield on right of header
-    drawCanvasShield(ctx, W - 135, 192, 118, 140, win);
+    // Crest on right of header
+    const crest = crestImages[win.id];
+    if (crest) {
+      const crestH = 270;
+      const crestW = (crestH * crest.naturalWidth) / crest.naturalHeight;
+      ctx.drawImage(crest, W - 60 - crestW, 55, crestW, crestH);
+    }
 
     // Header text (left-aligned)
     ctx.fillStyle = '#c3cfe9';
@@ -726,6 +836,7 @@
 
     $('brand-home').addEventListener('click', (e) => {
       e.preventDefault();
+      ceremonyId += 1;
       clearHash();
       showView('start');
     });
@@ -772,7 +883,7 @@
     window.addEventListener('hashchange', () => {
       const decoded = decodeHash();
       if (decoded) {
-        finalizeResult(decoded, true);
+        finalizeResult(decoded.answerIds, true, decoded.askedFor);
       } else if (!views.result.hidden) {
         showView('start');
       }
@@ -792,12 +903,13 @@
       return;
     }
 
+    preloadCrests();
     renderCrestBanners();
     bindEvents();
 
     const fromHash = decodeHash();
     if (fromHash) {
-      finalizeResult(fromHash, true);
+      finalizeResult(fromHash.answerIds, true, fromHash.askedFor);
     } else {
       showView('start');
     }
