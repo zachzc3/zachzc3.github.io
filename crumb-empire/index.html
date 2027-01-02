@@ -135,6 +135,11 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 .feat.got{border-color:var(--honey)}
 .feat.got b{color:var(--honey)}
 .feat:not(.got){opacity:.55}
+#editTab{position:absolute;left:0;top:58%;z-index:4;min-height:44px;padding:6px 10px;background:var(--honey);color:#2a1a10;border:2px solid #2a1a10;border-left:0;border-radius:0 10px 10px 0;font-size:13px;font-weight:800}
+#editor{position:fixed;left:0;top:0;bottom:0;z-index:8;width:min(270px,82vw);overflow:auto;padding:14px;background:var(--soil2);border-right:3px solid var(--honey);box-shadow:6px 0 28px #0009;display:flex;flex-direction:column;gap:10px}
+#editor[hidden],#editTab[hidden]{display:none}#editor .top{display:flex;justify-content:space-between;align-items:center}#editor h2{margin:0;font:700 22px/1.1 Fredoka,sans-serif;color:var(--honey)}#editor p{margin:0;font-size:14px;color:var(--mut)}
+#editor button{min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:800;text-align:left}#editor #editClose{min-width:44px;min-height:44px;text-align:center}
+#editor [data-edit=restart]{background:#7a2414;border-color:var(--red);margin-top:auto}#editor button:disabled{opacity:.45;cursor:default}
 #modal{position:fixed;inset:0;background:rgba(10,5,2,.7);display:grid;place-items:center;padding:16px;z-index:9}
 #modal[hidden]{display:none}
 #modal .box{background:var(--soil2);border:2px solid var(--honey);border-radius:18px;padding:18px 20px;max-width:440px;width:100%;max-height:90vh;overflow:auto}
@@ -396,6 +401,7 @@ header{background:linear-gradient(110deg,#372014,#502b16 55%,#321a11)}
   <canvas id="cv" tabindex="0" aria-label="Your ant colony. Tap to gather crumbs."></canvas>
   <div id="rivalbar" hidden></div>
   <button id="fold" aria-expanded="true" aria-label="Shrink view" title="Shrink view"></button><div id="hud"><div id="tags"></div><button class="more" id="hudMore" aria-expanded="false" hidden><span></span></button></div>
+  <button id="editTab" aria-expanded="false" aria-controls="editor">Editor</button>
   <div id="toasts" aria-live="polite"></div>
   <div id="tut" hidden><span id="tutx"></span><button id="tutgo" hidden>Show me</button><button id="tutskip">Skip tips</button></div>
   <div id="ticker" aria-hidden="true"><span id="tick">Breaking: a lone ant queen moves in behind the garden shed</span></div>
@@ -412,6 +418,13 @@ header{background:linear-gradient(110deg,#372014,#502b16 55%,#321a11)}
   <div id="list"></div>
  </aside>
 </main>
+<aside id="editor" aria-label="Editor mode" hidden>
+ <div class="top"><h2>Editor mode</h2><button id="editClose" aria-label="Close editor">✕</button></div>
+ <p>Changes your real game. Undo takes back the last one.</p>
+ <button data-edit="t2">+2 minutes</button><button data-edit="t10">+10 minutes</button>
+ <button data-edit="crumbs">Crumbs for next place</button><button data-edit="win">Take over next place</button>
+ <button data-edit="undo">Undo last change</button><button data-edit="restart">Restart from the beginning</button>
+</aside>
 <div id="modal" hidden><div class="box" role="dialog" aria-modal="true" tabindex="-1"><div id="mbody"></div><div class="btns" id="mbtns"></div></div></div>
 
 <script>
@@ -419,7 +432,8 @@ header{background:linear-gradient(110deg,#372014,#502b16 55%,#321a11)}
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
 const KEY='crumb-empire-v1';
-const now=()=>Date.now();
+let CLOCK=0; /* set while the editor skips time, see skipTime */
+const now=()=>CLOCK||Date.now();
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -854,7 +868,7 @@ const secs=ms=>Math.max(0,Math.ceil(ms/1000))+'s';
 
 /* ---------- toasts & modal ---------- */
 /* keep: a message shown only once. Phones show just the newest message, so its clock runs only while it can be seen. */
-function toast(html,bad,keep){if(SCENE){SCENE.push([html,bad,keep]);return;}const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.innerHTML=html;$('toasts').prepend(d);if(keep){d.dataset.keep=1;let left=5200;const iv=setInterval(()=>{if(d.offsetParent)left-=200;if(left<=0||!d.isConnected){clearInterval(iv);d.remove();}},200);}else setTimeout(()=>d.remove(),5200);
+function toast(html,bad,keep){if(CLOCK)return;if(SCENE){SCENE.push([html,bad,keep]);return;}const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.innerHTML=html;$('toasts').prepend(d);if(keep){d.dataset.keep=1;let left=5200;const iv=setInterval(()=>{if(d.offsetParent)left-=200;if(left<=0||!d.isConnected){clearInterval(iv);d.remove();}},200);}else setTimeout(()=>d.remove(),5200);
  const T=$('toasts');while(T.children.length>4)([...T.children].reverse().find(x=>!x.dataset.keep)||T.lastChild).remove();}
 /* auto: a pop-up the player did not ask for. It waits its turn, and its buttons wake up after a moment so a stray tap can't pick an answer. */
 const MQ=[];
@@ -1352,11 +1366,11 @@ function tick(){
  if(ch('rot')){const cap=rotCap(r);if(S.crumbs>cap)S.crumbs-=Math.min(S.crumbs-cap,r.cps*.5*dt);}
  if(rk('melt')){const nx=STAGES[S.stage+1];const cap=Math.max(r.cps*1200,nx?stCost(S.stage+1)*1.05:0,1000);if(S.crumbs>cap)S.crumbs-=(S.crumbs-cap)*.003*dt;}
  dailyCheck(r);festTick(r);tutCheck();
- if(!document.hidden)obTick(dt);seedTick();
+ if(!document.hidden&&!CLOCK)obTick(dt);seedTick();
  {const l=tripTick();if(document.hidden)AWAY.l.push(...l);else l.forEach(x=>toast(x));}
  rivalTick(dt);
  if(!S.nextHero)S.nextHero=t+rnd(180,360)*1000;if(!S.nextEv)S.nextEv=t+rnd(150,300)*1000;
- const free=$('modal').hidden&&!document.hidden&&!fxOn('frenzy')&&!fxOn('rush');
+ const free=$('modal').hidden&&!document.hidden&&!CLOCK&&!fxOn('frenzy')&&!fxOn('rush');
  if(free&&(!OB||OB.done)&&t>S.nextHero&&pop(S)>=15&&(S.heroes||[]).length<6){S.nextHero=t+rnd(240,480)*1000/(1+sc('hero'));hatchHero();}
  else if(free&&t>S.nextEv&&S.taps>=30&&(!OB||OB.done)){S.nextEv=t+rnd(180,360)*1000;runEvent();}
  if(t-lastHire>1000){lastHire=t;manage(3);}
@@ -1975,7 +1989,7 @@ function noise(d,vol,freq){const a=ac();if(!a)return;const b=a.createBuffer(1,Ma
 const SFX={tap:()=>noise(.05,.18,1300+Math.random()*900),buy:i=>tone(480+i*45,.12,'triangle',.07,0,1.8),squeak:i=>{tone(1000-i*35,.08,'square',.035,0,1.6);tone(1300-i*35,.07,'square',.03,.08,.7);},
  gold:()=>[0,1,2,3].forEach(k=>tone(880*Math.pow(1.26,k),.15,'sine',.06,k*.06)),alarm:()=>{tone(440,.16,'sawtooth',.04);tone(330,.16,'sawtooth',.04,.18);},bonk:()=>tone(240,.08,'square',.06,0,.5),
  fanfare:()=>[523,659,784,1047,784,1047].forEach((f,k)=>tone(f,.2,'square',.05,k*.11)),bad:()=>tone(300,.35,'triangle',.07,0,.4)};
-function play(k,a){if(S.sound&&S.sound.fx)try{SFX[k](a||0);}catch(e){}}
+function play(k,a){if(CLOCK)return;if(S.sound&&S.sound.fx)try{SFX[k](a||0);}catch(e){}}
 const MEL=[0,4,7,4,9,7,4,2,0,4,7,12,11,7,9,null,5,9,12,9,7,4,2,4,0,2,4,7,4,2,0,null],BASS=[0,0,7,7,5,5,7,7];let mStep=0,mNext=0;
 function musicTick(){if(!(S.sound&&S.sound.music)||!AC||AC.state!=='running')return;if(mNext<AC.currentTime)mNext=AC.currentTime+.05;while(mNext<AC.currentTime+.45){const n=MEL[mStep%32],w=mNext-AC.currentTime;if(n!==null)tone(392*Math.pow(2,n/12),.17,'triangle',.03,w);if(mStep%4===0)tone(98*Math.pow(2,BASS[(mStep/4|0)%8]/12),.34,'square',.02,w);mStep++;mNext+=.2;}}
 function shake(){if(S.calm)return;const st=$('stage');st.classList.remove('shake');void st.offsetWidth;st.classList.add('shake');}
@@ -2543,6 +2557,57 @@ function pointer(e){
 }
 cv.addEventListener('pointerdown',e=>{e.preventDefault();pointer(e);});
 cv.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();const p=E();if(OB&&!OB.done&&OB.kind!=='swarm'&&hitOb(OB.x*W,OB.y*H))return;tap(p[0]*W,rk('sky')?GY*H*.5:p[1]*H-10);}});
+
+/* ---------- editor mode ---------- */
+/* shortcuts for trying things out. They act on the real save, so the last state is kept for Undo */
+const UNDO='crumb-empire-undo';
+const undoable=()=>{try{return !!localStorage.getItem(UNDO);}catch(e){return false;}};
+/* plays the game forward on a pretend clock, without obstacles or surprise events, then moves every timer back to real time */
+function skipTime(sec){
+ const t0=Date.now(),ms=sec*1000,c0=S.crumbs,held=S.held[S.stage+1],ob=OB;OB=null;lastTick=t0;
+ try{for(let i=1;i<=sec*4;i++){CLOCK=t0+i*250;tick();}}
+ finally{
+  CLOCK=0;OB=ob;
+  const back=(o,...ks)=>{for(const k of ks)if(o&&o[k])o[k]-=ms;};
+  back(S,'nextSeed','nextPizza','nextHero','nextEv','regroup','tutT');back(S.fx,...Object.keys(S.fx));
+  for(const v of Object.values(S.rv))back(v,'truce','tcd','spy','gift','raid','trade','bl');
+  for(const h of S.heroes||[])if(h.trip){back(h.trip,'until');for(const x of h.trip.steps||[])back(x,'at');}
+  back(SEED,'b','until');if(newsAt>t0)newsAt-=ms;
+  lastHire=lastFeat=0;lastTick=Date.now();S.last=lastTick;
+  /* surprises that came due wait a moment, so you can skip several times in a row */
+  S.nextOb-=ms;for(const k of ['nextOb','nextHero','nextEv'])S[k]=Math.max(S[k]||0,lastTick+15000);
+ }
+ const d=S.crumbs-c0,h=S.held[S.stage+1];
+ toast('<b>+'+sec/60+' minutes.</b> '+(d<0?'-':'+')+fmt(Math.abs(d))+' crumbs.'+(h&&!held?' '+esc(RV(h).q)+' took '+esc(STAGES[S.stage+1].name)+' first.':''));
+}
+function redrawAll(){OB=null;SEED=null;ROCKET=null;NEWS=[];CO=null;lastHill=-1;lastTick=now();sndUI();calmUI();buildBg();syncSprites();save();lastRender='';render();}
+function edit(what){
+ if(what==='undo'){
+  let o=null;try{o=JSON.parse(localStorage.getItem(UNDO));}catch(e){}
+  if(!load(o))return;
+  try{localStorage.removeItem(UNDO);}catch(e){}
+  redrawAll();toast('Undone.');return;
+ }
+ try{localStorage.setItem(UNDO,JSON.stringify(S));}catch(e){}
+ if(what==='t2')skipTime(120);
+ if(what==='t10')skipTime(600);
+ if(what==='crumbs'||what==='win')S.crumbs=Math.max(S.crumbs,Math.ceil(stCost(S.stage+1)));
+ if(what==='crumbs')toast('You can now pay for '+esc(STAGES[S.stage+1].name)+'.');
+ if(what==='win'){editor(false);target=order=0;conquer();}
+ if(what==='restart'){const {sound,calm}=S;S=fresh();S.sound=sound;S.calm=calm;streak=0;lastPress=-Infinity;target=order=0;editor(false);redrawAll();toast('New game. Open Editor to undo.');}
+ save();lastRender='';render();
+}
+function paintEditor(){
+ if($('editor').hidden)return;
+ const top=!STAGES[S.stage+1];
+ for(const b of $('editor').querySelectorAll('[data-edit]')){const k=b.dataset.edit;b.disabled=!!ROCKET||(k==='undo'?!undoable():(k==='crumbs'||k==='win')&&top);}
+}
+function editor(show){$('editor').hidden=!show;$('editTab').hidden=show;$('editTab').setAttribute('aria-expanded',show);paintEditor();}
+$('editTab').onclick=()=>{editor(true);$('editClose').focus();};
+$('editClose').onclick=()=>{editor(false);$('editTab').focus();};
+$('editor').onclick=e=>{const b=e.target.closest('[data-edit]');if(b&&!b.disabled){edit(b.dataset.edit);paintEditor();}};
+$('editor').onkeydown=e=>{if(e.key==='Escape')$('editClose').click();};
+setInterval(paintEditor,500);
 
 /* ---------- boot ---------- */
 function start(data){
