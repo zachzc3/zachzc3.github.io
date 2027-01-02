@@ -346,6 +346,8 @@ $('theme-btn').onclick = () => { const next = isDark() ? 'light' : 'dark'; docum
 
 // "m" + place + every standard, dash-separated, so a link carries the whole question
 const code = () => ['mw'[sex], id, ...KEYS.map(k => q[k])].join('-');
+// The address bar stays clean; only copied links carry the standards
+const link = () => location.origin + location.pathname + '#' + code();
 function read(s) {
   const p = (s || '').replace('#', '').split('-');
   if (p.length != KEYS.length + 2 && p.length != 15 && p.length != 18 && p.length != 20 || !'mw'.includes(p[0]) || !meta.places.some(x => x.id == p[1])) return false;
@@ -428,7 +430,7 @@ function controls() {
 }
 async function update() {
   controls();
-  try { history.replaceState(null, '', '#' + code()); } catch {}
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
   try { localStorage.setItem('delusion', code()); } catch {}
   const t = ++ticket, p = place(), s = sex;
   let rows;
@@ -812,8 +814,8 @@ $('undo-top').onclick = doUndo;
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() == 'z' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && undoStack.length) { e.preventDefault(); doUndo(); }
 });
-$('copy').onclick = async () => { let m = 'Copied'; try { await navigator.clipboard.writeText(text + (location.protocol.startsWith('http') && location.hostname.endsWith('github.io') ? '\n' + location.href : '')); } catch { m = 'Copy was blocked'; } $('copy').textContent = m; setTimeout(() => $('copy').textContent = 'Copy my result', 1800); };
-$('copylink').onclick = async () => { let m = 'Link copied'; try { await navigator.clipboard.writeText(location.href); } catch { m = 'Copy was blocked'; } $('copylink').textContent = m; setTimeout(() => $('copylink').textContent = 'Copy link', 1800); };
+$('copy').onclick = async () => { let m = 'Copied'; try { await navigator.clipboard.writeText(text + (location.protocol.startsWith('http') && location.hostname.endsWith('github.io') ? '\n' + link() : '')); } catch { m = 'Copy was blocked'; } $('copy').textContent = m; setTimeout(() => $('copy').textContent = 'Copy my result', 1800); };
+$('copylink').onclick = async () => { let m = 'Link copied'; try { await navigator.clipboard.writeText(link()); } catch { m = 'Copy was blocked'; } $('copylink').textContent = m; setTimeout(() => $('copylink').textContent = 'Copy link', 1800); };
 $('save-snap').onclick = () => {
   if (!meta || !last) return;
   const c = code(), p = place(), L = active();
@@ -839,7 +841,7 @@ $('rank-search').addEventListener('input', () => renderRank());
 $('rank-sort').onclick = e => { const v = e.target.dataset.v; if (!v || v == rankSort) return; rankSort = v; renderRank(); };
 $('rank').onclick = e => { const b = e.target.closest('button'); if (b) { id = b.dataset.id; update(); } };
 $('mini').onclick = () => $('hero').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-addEventListener('hashchange', () => { if (meta && location.hash.slice(1) != code() && read(location.hash)) update(); });
+addEventListener('hashchange', () => { if (meta && read(location.hash)) update(); });
 const ro = new ResizeObserver(() => crowd()); ro.observe($('crowd'));
 const themeWatch = new MutationObserver(() => { crowd(); syncThemeBtn(); }); themeWatch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { crowd(); syncThemeBtn(); });

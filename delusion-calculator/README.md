@@ -8,7 +8,7 @@ Set your standards for men or women and see what share of real people in a metro
 - **Breakdown views**: switch "What each standard costs you" between leave-one-out impact (with one-click **Drop** buttons) and a **Step-by-step funnel** showing how the pool narrows jointly as each standard is added.
 - **Results with no standards set**: instead of 100% everywhere, the sections show what each common standard and quick preset would leave, and the map and ranked list show the share who are single.
 - **Searchable places & rankings**: type to jump to any of the 51 states or 187 metro areas, filter the ranked list by name, and sort rankings by **%** or **total matches**.
-- **Saved snapshots, sharing & theme**: save up to 6 scenarios locally to reload and compare, copy a shareable link or text summary, generate a 1080×1350 result card image, and toggle light/dark mode.
+- **Saved snapshots, sharing & theme**: save up to 6 scenarios locally to reload and compare, copy a shareable link (the address bar stays clean; only copied links carry the standards) or text summary, generate a 1080×1350 result card image, and toggle light/dark mode.
 
 ## How it counts
 
