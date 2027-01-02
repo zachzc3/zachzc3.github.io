@@ -2882,6 +2882,7 @@ function viewKin(s){
 /* ---------- family ambitions ---------- */
 // What each head of the family wants to be remembered for. One a reign, chosen when they take over, and an heir can finish what the last one started.
 // full: how many it takes with a whole career ahead. Fewer years left means fewer needed. suit: the skill that makes it come naturally, which makes it a little easier.
+// min: the fewest it can take, where one alone could be bought on the spot.
 // perk: what the family keeps for good, once for each kind. deed: a few words for the story card.
 const VOW_FX={best:{q:.1},raves:{fee:.96},crowns:{gross:1.02},range:{kp:1},fortune:{run:.96},bigger:{build:.94},rival:{hype:.03},house:{kin:1.2}};
 const VOW={from:1931,years:30,least:9,fame:5,again:10};
@@ -2893,7 +2894,7 @@ const VOWS=[
  {id:'crowns',deed:'Full houses',suit:'show',full:4,name:'Fill every theater',desc:v=>`Be the season’s top earner ${v.need===1?'once':v.need===2?'twice':v.need+' times'}.`,n:(s,v,f)=>f.filter(x=>x.crown).length,perk:'Every picture earns 2% more.'},
  {id:'range',deed:'Hits for all',suit:'show',full:5,name:'Something for everyone',desc:v=>`Have hits in ${manyOf(v.need,'different genre')}.`,n:(s,v,f)=>new Set(f.filter(isHit).map(x=>x.genre)).size,perk:'You gain 1 more know-how with every release.'},
  {id:'fortune',deed:'A fortune',suit:'biz',full:1,cash:1,name:'Make the family fortune',desc:v=>`Have ${money(v.need)} in the bank when a picture finishes its run.`,n:s=>Math.max(0,s.money),perk:'Running costs are 4% lower.'},
- {id:'bigger',deed:'A bigger lot',suit:'biz',full:5,name:'Leave it bigger than you found it',desc:v=>`Add ${manyOf(v.need,'building or upgrade','buildings or upgrades')} to the lot.`,n:(s,v)=>builtUp(s)-v.was,when:(s,n)=>UPS.reduce((a,u)=>a+(u.year<=s.year+15?u.base.length-lvl(s,u.id):0),0)>n+1,perk:'Buildings cost 6% less.'},
+ {id:'bigger',deed:'A bigger lot',suit:'biz',full:5,min:3,name:'Leave it bigger than you found it',desc:v=>`Add ${manyOf(v.need,'building or upgrade','buildings or upgrades')} to the lot.`,n:(s,v)=>builtUp(s)-v.was,when:(s,n)=>UPS.reduce((a,u)=>a+(u.year<=s.year+15?u.base.length-lvl(s,u.id):0),0)>n+1,perk:'Buildings cost 6% less.'},
  {id:'rival',deed:'Beat a rival',suit:'show',full:6,name:'Show up a rival family',desc:v=>`Earn more than ${v.who} in ${manyOf(v.need,'season')}, or take them over.`,n:(s,v)=>s.rivals[v.ri].yours?v.need:v.won,when:s=>openRivals(s).length>0,perk:'Every picture opens with a little more buzz.'},
  {id:'house',deed:'A dynasty',suit:null,full:2,name:'Raise a family of movie people',desc:v=>`Have ${manyOf(v.need,'relative')} with four stars in any skill. The head of the studio doesn’t count.`,n:s=>s.dyn.kin.filter(m=>around(m)&&m.id!==s.dyn.head&&!m.ruled&&kinAge(s,m)>=KIN.adult&&Math.max(...Object.values(m.st))>=3.5).length,when:(s,n)=>s.dyn.kin.filter(m=>around(m)&&m.id!==s.dyn.head&&!m.ruled&&!m.regent).length>=n,perk:'Relatives learn 20% faster in their posts.'}
 ];
@@ -2909,7 +2910,7 @@ const vowPrize=(s,id)=>keptVow(s,id)?`You gain ${VOW.again} fame. The family alr
 function makeVow(s,m,id){
  const x=VOWS.find(x=>x.id===id),part=clamp(KIN.slow-kinAge(s,m),VOW.least,VOW.years+6)/VOW.years,easy=bestSkill(m)===x.suit&&!!x.suit,v={id,by:[m.id],from:s.year,at:s.films.length,easy};
  if(x.cash){const big=Math.max(s.money*(1+1.6*part),K(150+250*part,s))*(easy?.8:1),step=10**Math.floor(Math.log10(big))/2;v.need=Math.ceil(big/step)*step}
- else v.need=Math.max(1,Math.round(x.full*part)-(easy?1:0));
+ else v.need=Math.max(x.min||1,Math.round(x.full*part)-(easy?1:0));
  if(id==='bigger')v.was=builtUp(s);
  if(id==='rival'){const l=openRivals(s);if(!l.length)return null;v.ri=l.find(i=>feuding(s,i))??l.reduce((a,b)=>s.rivals[b].fame>s.rivals[a].fame?b:a);v.who=`the ${houseOf(s,v.ri)?.sur||''} family of ${s.rivals[v.ri].name}`.replace('the  family of ','');v.won=0}
  return v;
