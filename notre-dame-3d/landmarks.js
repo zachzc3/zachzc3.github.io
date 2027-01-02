@@ -52,6 +52,8 @@ function orientedBBox(poly) {
 }
 
 // Hipped roof BufferGeometry centered at (0,0,0) with base w x d and ridge height h
+// height of a building's measured roof at a point
+function deckAt(b, x, y) { let z = 24; for (const [rings, p] of b._faces || []) { const a = rings[0]; let c = false; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) if ((a[i + 1] > y) !== (a[j + 1] > y) && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) c = !c; if (c) z = p[0] * x + p[1] * y + p[2]; } return z; }
 function makeHippedRoofGeo(w, d, h) {
   const hw = w * 0.5, hd = d * 0.5;
   const ridgeAlongX = w >= d;
@@ -154,6 +156,7 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
     roughness: 0.3,
   });
 
+  let bayGlassRef = null;
   const nightMaterials = [warmGlass, lampGlobeMat, roseWindowMat];
   let extraYear = 0;
 
@@ -177,103 +180,58 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
     const mbTilt = 0.045;
     const mbGroup = new THREE.Group();
 
-    // --- Mansard / gabled slate roofs over Main Building wings
-    const ewRoof = new THREE.Mesh(makeHippedRoofGeo(92, 22.5, 6.2), slate);
-    ewRoof.position.set(1.2, top, -3.5);
-    ewRoof.rotation.y = mbTilt;
-    mbGroup.add(ewRoof);
-
-    const nsRoof = new THREE.Mesh(makeHippedRoofGeo(23.5, 58, 6.8), slate);
-    nsRoof.position.set(1.8, top, -0.5);
-    nsRoof.rotation.y = mbTilt;
-    mbGroup.add(nsRoof);
-
-    // Roofline limestone cornice bands
-    const corniceEW = new THREE.Mesh(new THREE.BoxGeometry(94, 0.9, 23.5), stoneTrim);
-    corniceEW.position.set(1.2, top + 0.15, -3.5);
-    corniceEW.rotation.y = mbTilt;
-    mbGroup.add(corniceEW);
-
-    // --- Flanking octagonal corner turrets with steep dark slate conical spires
-    const turrets = [
-      [-15.1, -21.8, 3.6, 12.2], // front-west
-      [18.8, -20.2, 3.6, 12.2],  // front-east
-      [-45.0, 2.2, 3.8, 10.5],   // far-west pavilion
-      [46.5, 6.2, 3.8, 10.5],    // far-east pavilion
-    ];
-    for (const [tx, ty, rad, spireH] of turrets) {
-      const tg = new THREE.Group();
-      tg.position.set(tx, top, -ty);
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.04, 3.2, 8), stone);
-      drum.position.y = 1.6; tg.add(drum);
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.12, rad * 1.06, 0.7, 8), stoneTrim);
-      collar.position.y = 3.35; tg.add(collar);
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(rad * 1.04, spireH, 8), slate);
-      spire.position.y = 3.7 + spireH * 0.5; tg.add(spire);
-      const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 2.2, 6), goldSolid);
-      finial.position.y = 3.7 + spireH + 1.0; tg.add(finial);
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), goldSolid);
-      orb.position.y = 3.7 + spireH + 0.5; tg.add(orb);
-      mbGroup.add(tg);
+    // Body, roofs, decks and dormers come from the survey (measured.js). Here: porch, steps, skylights, turrets and the dome.
+    const at = (x, y, z = 0) => [x, z, -y];
+    const box = (m, w, h, d, x, y, z, rot = 0) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); q.position.set(...at(x, y, z + h / 2)); q.rotation.y = rot; mbGroup.add(q); return q; };
+    // front steps and the low covered porch across the entrance
+    for (let s = 0; s < 14; s++) box(stoneTrim, 5.4, 0.235 * (s + 1), 0.42, 2.3, -39.4 + s * 0.36, 0, mbTilt);
+    for (const sx of [-1, 1]) { box(stone, 0.7, 3.9, 5.4, 2.3 + sx * 3.1, -37, 0, mbTilt); box(stoneTrim, 0.9, 0.25, 5.6, 2.3 + sx * 3.1, -37, 3.9, mbTilt); }
+    box(stone, 16.4, 3.3, 3.8, 2.2, -32.7, 0, mbTilt); box(stoneTrim, 16.8, 0.3, 4.1, 2.2, -32.7, 3.2, mbTilt);
+    for (const cx of [-7.4, -5.2, -3.1, 3.1, 5.2, 7.4]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 4.3, 12), stoneTrim); c.position.set(...at(2.2 + cx, -34.2 + cx * 0.045, 5.6)); mbGroup.add(c); box(stoneTrim, 0.8, 0.35, 0.8, 2.2 + cx, -34.2 + cx * 0.045, 7.6, mbTilt); }
+    for (const cx of [-6.3, 6.3]) box(stoneTrim, 2.6, 0.9, 0.25, 2.2 + cx, -34.2, 3.5, mbTilt);
+    box(stoneTrim, 17, 0.75, 4.5, 2.2, -32.6, 7.9, mbTilt); box(slate, 16.6, 0.35, 4.2, 2.2, -32.6, 8.65, mbTilt);
+    box(stoneTrim, 4.2, 4.3, 0.4, 2.2, -30.9, 3.5, mbTilt); box(darkWood, 3.2, 3.4, 0.5, 2.2, -31, 3.5, mbTilt);
+    const bayGlass = new THREE.MeshStandardMaterial({ color: 0x272d33, roughness: 0.15, metalness: 0.3, emissive: 0xffc46b, emissiveIntensity: 0 }); bayGlassRef = bayGlass;
+    // tall centre bay above the porch: arched windows, string courses and a gable
+    {
+      const c = new THREE.Group(); c.position.set(2.4, 0, 30.1); c.rotation.y = mbTilt; mbGroup.add(c);
+      const put = (m, g, x, y, z) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; c.add(q); };
+      put(stone, new THREE.BoxGeometry(16.2, 12.6, 2.2), 0, 14.6, -0.4);
+      for (const [y, h] of [[12.7, 0.3], [16.7, 0.3], [20.6, 0.75]]) put(stoneTrim, new THREE.BoxGeometry(16.6, h, 2.6), 0, y, -0.4);
+      for (const s of [-1, 1]) put(stoneTrim, new THREE.BoxGeometry(0.7, 11.6, 2.5), s * 7.9, 14.8, -0.4);
+      const arch = (w, h) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, h - w / 2); s.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); s.closePath(); return s; };
+      for (const y of [9.6, 13.4, 17.4]) for (const x of [-6.1, -3.5, 0, 3.5, 6.1]) {
+        const w = x ? 1.3 : 2.2, h = 2.7, o = arch(w + 0.5, h + 0.3); o.holes.push(new THREE.Path(arch(w, h).getPoints(10)));
+        put(stoneTrim, new THREE.ExtrudeGeometry(o, { depth: 0.2, bevelEnabled: false }), x, y, 0.7); put(bayGlass, new THREE.ShapeGeometry(arch(w, h), 10), x, y, 0.76);
+        put(stoneTrim, new THREE.BoxGeometry(0.1, h - 0.2, 0.08), x, y + h / 2 - 0.1, 0.8); put(stoneTrim, new THREE.BoxGeometry(w, 0.1, 0.08), x, y + h * 0.5, 0.8); put(stoneTrim, new THREE.BoxGeometry(w + 0.8, 0.2, 0.35), x, y - 0.1, 0.85);
+      }
+      const gb = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-4, 0), new THREE.Vector2(4, 0), new THREE.Vector2(0, 4.6)]), { depth: 7, bevelEnabled: false }); gb.translate(0, 0, -6.4); put(stone, gb, 0, 20.9, 0);
+      for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(6.6, 0.3, 7.6); g.rotateZ(-s * Math.atan2(4.6, 4)); put(slate, g, s * 2.1, 23.35, -2.8); const t = new THREE.BoxGeometry(6.6, 0.42, 0.4); t.rotateZ(-s * Math.atan2(4.6, 4)); put(stoneTrim, t, s * 2.1, 23.33, 0.95); }
+      put(stoneTrim, new THREE.ExtrudeGeometry(arch(1.9, 2.5), { depth: 0.15, bevelEnabled: false }), 0, 21.2, 0.6); put(darkGlass, new THREE.ShapeGeometry(arch(1.3, 2.1), 10), 0, 21.35, 0.78);
     }
-
-    // --- Grand South Front Portico (facing God Quad, +Z)
-    const port = new THREE.Group();
-    port.position.set(2.4, 0, 31.8);
-    port.rotation.y = mbTilt;
-    // Wide grand staircase
-    for (let s = 0; s < 7; s++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(17.2 - s * 0.25, 0.42, 7.6 - s * 0.55), stoneTrim);
-      step.position.set(0, 0.21 + s * 0.4, 3.2 - s * 0.25);
-      port.add(step);
+    // glass skylights on the decks (positions read off the aerial photo)
+    const teal = new THREE.MeshStandardMaterial({ color: 0x2f8f9c, roughness: 0.12, metalness: 0.35, emissive: 0x0d4650, emissiveIntensity: 0.4 });
+    for (const [px, py, w, d] of [[333, 500, 7, 3.6], [900, 477, 7, 3.6], [620, 600, 3.6, 3.6], [610, 360, 3.6, 3.6], [487, 487, 2.9, 1.9], [743, 477, 2.9, 1.9]]) {
+      const x = (px / 8 - 75 - 0.974) / 0.99837, y = (65 - py / 8 + 0.779) / 1.00333, sh = new THREE.CylinderGeometry(0.001, Math.SQRT1_2, 1, 4, 1); sh.rotateY(Math.PI / 4);
+      const zt = deckAt(MB, x, y); box(stoneTrim, w + 0.5, 0.5, d + 0.5, x, y, zt - 0.1, mbTilt); const g = new THREE.Mesh(sh, teal); g.scale.set(w, 1.3, d); g.rotation.y = mbTilt; g.position.set(...at(x, y, zt + 1.05)); mbGroup.add(g);
     }
-    // Portico deck
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(16.8, 2.9, 5.2), stone);
-    deck.position.set(0, 1.45, 0.4);
-    port.add(deck);
-    // 6 tall classical white columns
-    for (const cx of [-7.0, -4.2, -1.4, 1.4, 4.2, 7.0]) {
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.1), stoneTrim);
-      plinth.position.set(cx, 3.25, 2.3); port.add(plinth);
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.46, 10.2, 12), stoneTrim);
-      shaft.position.set(cx, 8.7, 2.3); port.add(shaft);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.6, 1.15), stoneTrim);
-      cap.position.set(cx, 13.9, 2.3); port.add(cap);
+    // the pair of slim stair turrets in the front inner corners
+    for (const [px, py] of [[455, 556], [783, 540]]) {
+      const x = (px / 8 - 75 - 0.974) / 0.99837, y = (65 - py / 8 + 0.779) / 1.00333;
+      box(stone, 3.6, 27, 3.6, x, y, 0, mbTilt); box(stoneTrim, 4.1, 0.5, 4.1, x, y, 26.8, mbTilt);
+      for (const a of [0, 1, 2, 3]) { const w = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 0.2), darkGlass); w.position.set(x + Math.sin(a * Math.PI / 2 + mbTilt) * 1.78, 24.4, -y + Math.cos(a * Math.PI / 2 + mbTilt) * 1.78); w.rotation.y = a * Math.PI / 2 + mbTilt; mbGroup.add(w); }
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(2.9, 6.2, 4).rotateY(Math.PI / 4), slate); sp.rotation.y = mbTilt; sp.position.set(x, 30.4, -y); mbGroup.add(sp);
+      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 1.8, 6), stoneTrim); f.position.set(x, 34.2, -y); mbGroup.add(f);
     }
-    // Entablature & classical triangular pediment
-    const entab = new THREE.Mesh(new THREE.BoxGeometry(17.6, 1.4, 5.6), stoneTrim);
-    entab.position.set(0, 14.9, 0.5);
-    port.add(entab);
-    const pedShape = new THREE.Shape([new THREE.Vector2(-8.8, 0), new THREE.Vector2(8.8, 0), new THREE.Vector2(0, 3.6)]);
-    const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 5.2, bevelEnabled: false });
-    pedGeo.translate(0, 0, -2.6);
-    const ped = new THREE.Mesh(pedGeo, stoneTrim);
-    ped.position.set(0, 15.6, 0.5);
-    port.add(ped);
-    // Recessed dark-wood double doors & arched transom fanlight
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.4, 0.9), stoneTrim);
-    doorFrame.position.set(0, 6.1, -1.7);
-    port.add(doorFrame);
-    const doors = new THREE.Mesh(new THREE.BoxGeometry(4.4, 5.0, 0.6), darkWood);
-    doors.position.set(0, 5.4, -1.4);
-    port.add(doors);
-    const transom = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.55, 16, 1, false, 0, Math.PI), warmGlass);
-    transom.rotation.z = Math.PI / 2;
-    transom.rotation.x = Math.PI / 2;
-    transom.position.set(0, 7.9, -1.4);
-    port.add(transom);
-    // Two warm portico entry lanterns
-    for (const lx of [-3.6, 3.6]) {
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), lampGlobeMat);
-      lamp.position.set(lx, 7.2, -1.0);
-      port.add(lamp);
-    }
-    mbGroup.add(port);
+    // square stone base under the drum, with its balustrade and corner urns
+    box(stone, 15.6, 9.6, 15.6, 0.45, 5, 20.4, mbTilt); box(stoneTrim, 16.5, 0.7, 16.5, 0.45, 5, 29.6, mbTilt); box(stoneTrim, 16, 0.4, 16, 0.45, 5, 24.6, mbTilt);
+    for (let k = -7; k <= 7; k++) for (const s of [-1, 1]) { const u = k * 1.08; for (const [ex, ey] of [[u, s * 7.7], [s * 7.7, u]]) box(stoneTrim, 0.34, 1, 0.34, 0.45 + ex + ey * 0.045, 5 + ey - ex * 0.045 * -1, 30.3, mbTilt); }
+    for (const s of [-1, 1]) { box(stoneTrim, 15.8, 0.25, 0.5, 0.45, 5 + s * 7.7, 31.2, mbTilt); box(stoneTrim, 0.5, 0.25, 15.8, 0.45 + s * 7.7, 5, 31.2, mbTilt); for (const t of [-1, 1]) { box(stoneTrim, 1.3, 2.2, 1.3, 0.45 + s * 7.5, 5 + t * 7.5, 30.3, mbTilt); const o = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), stoneTrim); o.position.set(...at(0.45 + s * 7.5, 5 + t * 7.5, 32.9)); mbGroup.add(o); } }
 
     // --- Iconic Golden Dome + Pilastered Drum + Lantern Cupola + Mary Statue
-    const dx = 1.5, dz = -4.0;
+    const dx = 0.45, dz = -5; // centre, width and height from the laser scan: drum to 41 m, statue to 61 m
     const dg = new THREE.Group();
-    dg.position.set(dx, top, dz);
+    dg.position.set(dx, 29.2, dz); dg.scale.set(0.76, 0.985, 0.76); dg.rotation.y = mbTilt;
     // Eight copper-clad bays, recessed arched lights and paired pilasters.
     const bronze = new THREE.MeshStandardMaterial({color:0x695244,roughness:.56,metalness:.24});
     const trim = new THREE.MeshStandardMaterial({color:0xad8970,roughness:.48,metalness:.28});
@@ -323,13 +281,6 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
     oct(bronze,2.02,1.9,24);
     for(const y of [23.5,24.2,24.9]) oct(trim,2.17,.14,y);
     oct(goldSolid,1.68,.48,25.16);
-    // Slate-roof dormers across the south elevation.
-    for(const x of [-39,-33,-27,-21,-15,15,21,27,33,39]){
-      const z=9.9-x*.045;
-      detail(stoneTrim,new THREE.BoxGeometry(2.55,2.85,3.4),x,1.46,z,mbTilt);
-      detail(darkGlass,new THREE.BoxGeometry(1.68,2.12,.22),x,1.4,z+1.72,mbTilt);
-      detail(slate,new THREE.ConeGeometry(2.36,1.76,4).rotateY(Math.PI/4),x,3.74,z,mbTilt);
-    }
     for(const [material,parts] of batches) dg.add(new THREE.Mesh(mergeGeometries(parts),material));
     // Sculpted Golden Statue of Mary atop the Dome (facing South toward God Quad)
     const mary = new THREE.Group();
@@ -377,46 +328,46 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
   if (BAS) {
     extraYear = BAS.yr;
     const bg = new THREE.Group();
-    const tx = -60.3, ty = -77.4, w = 8.4;
+    const tx = -60.3, ty = -77.4, w = 8.4, basH = 20;
 
     // Belfry tower shaft + Gothic louvered arches + 4 corner pinnacles + spire
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, 22, w), stone);
-    shaft.position.set(tx, BAS.h + 11, -ty); bg.add(shaft);
+    shaft.position.set(tx, basH + 11, -ty); bg.add(shaft);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       // Corner buttress strips
       const but = new THREE.Mesh(new THREE.BoxGeometry(1.1, 21.5, 1.1), stoneTrim);
-      but.position.set(tx + sx * (w * 0.5), BAS.h + 10.75, -ty + sz * (w * 0.5));
+      but.position.set(tx + sx * (w * 0.5), basH + 10.75, -ty + sz * (w * 0.5));
       bg.add(but);
       // 4 Gothic corner pinnacles at spire base
       const pinBase = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.2, 1.3), stoneTrim);
-      pinBase.position.set(tx + sx * (w * 0.48), BAS.h + 23.6, -ty + sz * (w * 0.48));
+      pinBase.position.set(tx + sx * (w * 0.48), basH + 23.6, -ty + sz * (w * 0.48));
       bg.add(pinBase);
       const pinTop = new THREE.Mesh(new THREE.ConeGeometry(0.85, 5.2, 4), stoneTrim);
       pinTop.rotation.y = Math.PI / 4;
-      pinTop.position.set(tx + sx * (w * 0.48), BAS.h + 27.8, -ty + sz * (w * 0.48));
+      pinTop.position.set(tx + sx * (w * 0.48), basH + 27.8, -ty + sz * (w * 0.48));
       bg.add(pinTop);
     }
     // Belfry dark arched louvers on all 4 sides
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
       const louver = new THREE.Mesh(new THREE.BoxGeometry(3.2, 8.5, 0.5), darkGlass);
-      louver.position.set(tx + Math.sin(a) * (w * 0.51), BAS.h + 15.5, -ty + Math.cos(a) * (w * 0.51));
+      louver.position.set(tx + Math.sin(a) * (w * 0.51), basH + 15.5, -ty + Math.cos(a) * (w * 0.51));
       louver.rotation.y = a;
       bg.add(louver);
       for (let k = 0; k < 13; k++) {
         const slat = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 0.55), darkWood);
-        slat.position.set(tx + Math.sin(a) * (w * 0.53), BAS.h + 11.7 + k * 0.63, -ty + Math.cos(a) * (w * 0.53)); slat.rotation.set(0.5, a, 0, 'YXZ'); bg.add(slat);
+        slat.position.set(tx + Math.sin(a) * (w * 0.53), basH + 11.7 + k * 0.63, -ty + Math.cos(a) * (w * 0.53)); slat.rotation.set(0.5, a, 0, 'YXZ'); bg.add(slat);
       }
     }
     const cornice = new THREE.Mesh(new THREE.BoxGeometry(w + 1.0, 1.3, w + 1.0), stoneTrim);
-    cornice.position.set(tx, BAS.h + 22.2, -ty); bg.add(cornice);
+    cornice.position.set(tx, basH + 22.2, -ty); bg.add(cornice);
     const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.32, w * 0.6, 29, 8), slate);
-    spire.position.set(tx, BAS.h + 37.2, -ty); bg.add(spire);
+    spire.position.set(tx, basH + 37.2, -ty); bg.add(spire);
     // Gold cross atop spire
     const cV = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.6, 6), goldSolid);
-    cV.position.set(tx, BAS.h + 53.3, -ty); bg.add(cV);
+    cV.position.set(tx, basH + 53.3, -ty); bg.add(cV);
     const cH = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 0.28), goldSolid);
-    cH.position.set(tx, BAS.h + 54.1, -ty); bg.add(cH);
+    cH.position.set(tx, basH + 54.1, -ty); bg.add(cH);
 
     // Gabled slate roofs: nave (N-S) + transept (E-W)
     const gable = (gw, rise, len) => {
@@ -425,26 +376,20 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
       g.translate(0, 0, -len / 2);
       return g;
     };
-    const nave = new THREE.Mesh(gable(21.8, 10.6, 67), slate);
-    nave.position.set(-60.6, BAS.h, 41); bg.add(nave);
-    const trans = new THREE.Mesh(gable(12.6, 8.4, 35.5), slate);
-    trans.position.set(-61.0, BAS.h, 43);
-    trans.rotation.y = Math.PI / 2;
-    bg.add(trans);
-
-    // Gothic flying-style buttresses along east & west nave walls
-    for (let z = 14; z <= 68; z += 9) {
-      if (Math.abs(z - 43) < 8) continue;
-      for (const sx of [-1, 1]) {
-        const bWall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 17.5, 1.3), stoneTrim);
-        bWall.position.set(-60.6 + sx * 11.4, 8.75, z);
-        bg.add(bWall);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.8, 4), stoneTrim);
-        cap.rotation.y = Math.PI / 4;
-        cap.position.set(-60.6 + sx * 11.4, 18.9, z);
-        bg.add(cap);
+    // tall pointed windows with stone surrounds, and a stepped buttress between each pair, along the surveyed walls
+    const lancet = (w, h, r) => { const q = new THREE.Shape(); q.moveTo(-w / 2, 0); q.lineTo(w / 2, 0); q.lineTo(w / 2, h - r); q.quadraticCurveTo(w / 2, h - r * 0.35, 0, h); q.quadraticCurveTo(-w / 2, h - r * 0.35, -w / 2, h - r); q.closePath(); return q; };
+    const stained = new THREE.MeshStandardMaterial({ color: 0x25304a, roughness: 0.18, metalness: 0.4 }), parts = { a: [], b: [], c: [] };
+    for (const [x0, y0, x1, y1, , , za, zb] of BAS._walls || []) {
+      const L = Math.hypot(x1 - x0, y1 - y0), eave = Math.min(za, zb); if (L < 2.6 || eave < 5) continue;
+      const n = Math.max(1, Math.round(L / 4.6)), ux = (x1 - x0) / L, uy = (y1 - y0) / L, nx = uy, ny = -ux, rot = Math.atan2(uy, ux), h = Math.min(9.5, eave * 0.62), w = Math.min(1.7, L / n * 0.42), base = Math.max(1.6, eave * 0.18);
+      const put = (g, k, u, z, d) => { g.rotateY(rot); g.translate(x0 + ux * u + nx * d, z, -(y0 + uy * u + ny * d)); parts[k].push(normGeo(g)); };
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) * L / n, o = lancet(w + 0.7, h + 0.5, w * 1.1); o.holes.push(new THREE.Path(lancet(w, h, w).getPoints(8)));
+        put(new THREE.ExtrudeGeometry(o, { depth: 0.25, bevelEnabled: false }), 'a', u, base, 0.02); put(new THREE.ShapeGeometry(lancet(w, h, w), 8), 'b', u, base, 0.14); put(new THREE.BoxGeometry(0.12, h * 0.8, 0.14), 'a', u, base + h * 0.4, 0.16);
       }
+      if (L > 6) for (let i = 0; i <= n; i++) { const u = Math.min(L - 0.5, Math.max(0.5, i * L / n)); put(new THREE.BoxGeometry(0.95, eave * 0.55, 1.3), 'c', u, eave * 0.275, 0.55); put(new THREE.BoxGeometry(0.8, eave * 0.36, 0.8), 'c', u, eave * 0.7, 0.3); put(new THREE.BoxGeometry(1.1, 0.25, 1.5), 'a', u, eave * 0.56, 0.6); put(new THREE.BoxGeometry(0.95, 0.25, 1.0), 'a', u, eave * 0.89, 0.34); }
     }
+    for (const [k, m] of [['a', stoneTrim], ['b', stained], ['c', stone]]) if (parts[k].length) { const q = new THREE.Mesh(mergeGeometries(parts[k]), m); q.castShadow = q.receiveShadow = true; bg.add(q); }
 
     // Stained-glass rose window on south facade facing God Quad approach
     const roseRing = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.4, 10, 24), stoneTrim);
@@ -477,7 +422,7 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
   ];
   for (const name of pitchedNames) {
     const b = byName(name);
-    if (!b || !b.o || b.o.length < 4 || b._roof) continue; // _roof: already roofed from roofs.json
+    if (!b || !b.o || b.o.length < 4 || b._roof || b._meas) continue; // _roof: already roofed from roofs.json
     const ob = orientedBBox(b.o);
     if (!ob) continue;
     const rise = Math.min(5.6, Math.max(2.6, Math.min(ob.w, ob.d) * 0.22));
@@ -587,6 +532,8 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
     for (const o of list) if (Math.hypot(o.x - x, o.y - y) < minD) return true;
     return false;
   };
+  // first spot beside the path that is grass, not paving
+  const verge = (px, py, nx, ny, side, d0) => { for (const d of [d0, d0 + 0.8, d0 + 1.6, d0 + 2.6, d0 + 3.8]) for (const s of [side, -side]) { const x = px + nx * s * d, y = py + ny * s * d; if (!D.paved(x, y)) return [x, y, s]; } return null; };
   for (const l of D.lines.foot) {
     const p = l.p;
     for (let i = 1; i < p.length; i++) {
@@ -604,8 +551,8 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
 
         // Place benches along God Quad paths
         if (inGodQuad && benchSlots.length < 44) {
-          const side = (benchSlots.length % 2 === 0) ? 1 : -1;
-          const bx = px + nx * side * 2.25, by = py + ny * side * 2.25;
+          const at = verge(px, py, nx, ny, (benchSlots.length % 2 === 0) ? 1 : -1, 2.25); if (!at) continue;
+          const [bx, by, side] = at;
           if (!isInsideBuilding(bx, by) && !nearAny(benchSlots, bx, by, 14)) {
             // Face the footpath: vector toward path is (-nx*side, -ny*side) in data -> (-nx*side, +ny*side) in Three XZ
             const fx = -nx * side, fz = ny * side;
@@ -613,10 +560,10 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
           }
         }
         // Place lampposts across God Quad & core quads
-        const lampStep = inGodQuad ? 19 : 34;
-        if (lampSlots.length < 130) {
-          const side = (lampSlots.length % 2 === 0) ? -1 : 1;
-          const lx = px + nx * side * 2.0, ly = py + ny * side * 2.0;
+        const lampStep = inGodQuad ? 17 : 24;
+        if (lampSlots.length < 420) {
+          const at = verge(px, py, nx, ny, (lampSlots.length % 2 === 0) ? -1 : 1, 2.0); if (!at) continue;
+          const [lx, ly] = at;
           if (!isInsideBuilding(lx, ly) && !nearAny(lampSlots, lx, ly, lampStep) && !nearAny(benchSlots, lx, ly, 3.5)) {
             lampSlots.push({ x: lx, y: ly });
           }
@@ -696,7 +643,7 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
     const pc = document.createElement('canvas'); pc.width = pc.height = 128;
     { const c = pc.getContext('2d'), g = c.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.25, '#8a8a8a'); g.addColorStop(0.6, '#262626'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }
     poolMat = new THREE.MeshBasicMaterial({ color: 0xffa64d, map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    const poolG = new THREE.PlaneGeometry(17, 17); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.14, 0);
+    const poolG = new THREE.PlaneGeometry(20, 20); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.14, 0);
     const poolM = new THREE.InstancedMesh(poolG, poolMat, lampSlots.length); poolM.instanceMatrix = poleM.instanceMatrix; poolM.visible = false; scene.add(poolM);
     poolMat.userData.mesh = poolM;
     lampMeshes = [poleM, globeM];
@@ -704,9 +651,10 @@ export function buildLandmarksAndProps({ scene, D, B, byName, textures, slate, s
 
   return {
     updateLighting(nightFactor, goldenFactor) {
-      lampGlobeMat.emissiveIntensity = 0.25 + goldenFactor * 0.9 + nightFactor * 2.2;
-      if (poolMat) { poolMat.opacity = nightFactor * 0.30; poolMat.userData.mesh.visible = nightFactor > 0.02; }
+      lampGlobeMat.emissiveIntensity = 0.25 + goldenFactor * 0.9 + nightFactor * 3.4;
+      if (poolMat) { poolMat.opacity = nightFactor * 0.62; poolMat.userData.mesh.visible = nightFactor > 0.02; }
       warmGlass.emissiveIntensity = 0.1 + goldenFactor * 0.35 + nightFactor * 1.4;
+      if (bayGlassRef) bayGlassRef.emissiveIntensity = nightFactor * 0.9;
       roseWindowMat.emissiveIntensity = 0.15 + goldenFactor * 0.4 + nightFactor * 1.3;
       gold.emissiveIntensity = 0.16 + goldenFactor * 0.22;
       goldSolid.emissiveIntensity = 0.2 + goldenFactor * 0.24;

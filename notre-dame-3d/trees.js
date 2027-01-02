@@ -83,11 +83,12 @@ function broadleaf(seed, { fork, spread, crown, centre }) {
   const lumps = [...Array(11)].map(() => { const a = rnd() * 6.283, y = rnd() * 1.7 - 0.75, r = Math.sqrt(Math.max(0, 1 - y * y * 0.8)); return V(Math.cos(a) * r, y, Math.sin(a) * r).multiplyScalar(0.62).multiply(crown).add(centre); });
   for (const t of tips) spots.push(t);
   const fill = (n, arr) => { for (let i = 0; i < n; i++) { const l = lumps[i % lumps.length], a = rnd() * 6.283, y = rnd() * 2 - 1, r = Math.sqrt(1 - y * y), k = Math.cbrt(0.25 + 0.75 * rnd()); arr.push(l.clone().add(V(Math.cos(a) * r * 2.3 * k, y * 1.9 * k, Math.sin(a) * r * 2.3 * k))); } return arr; };
+  const stem = { pos: [], nor: [], uv: [] }; limb([V(0, -0.1, 0), V(0, 4, 0), V(0, 8, 0)], [0.36, 0.25, 0.1], 4, stem);
   const build = (pts, size) => { const o = { pos: [], nor: [], uv: [], col: [] }; for (const p of pts) card(o, p, size * (0.8 + rnd() * 0.45), rnd, centre, crown); return toGeo(o); };
   const near = [...spots]; for (const t of tips) near.push(t.clone().add(V((rnd() - 0.5) * 1.5, (rnd() - 0.5) * 1.1, (rnd() - 0.5) * 1.5)));
   return {
-    wood: [toGeo(wood), toGeo(thin), toGeo(thin)],
-    leaf: [build(fill(330, near), 1.6), build(fill(210, []), 2.1), build(fill(58, []), 3.5)],
+    wood: [toGeo(wood), toGeo(thin), toGeo(thin), toGeo(stem)],
+    leaf: [build(fill(330, near), 1.6), build(fill(210, []), 2.1), build(fill(58, []), 3.5), build(fill(22, []), 5.4)],
   };
 }
 
@@ -113,7 +114,8 @@ function spruce(seed) {
   };
   const w = { pos: [], nor: [], uv: [] }; limb([V(0, -0.1, 0), V(0, 5, 0), V(0, H - 0.4, 0)], [0.3, 0.19, 0.03], 7, w);
   const g = toGeo(w);
-  return { wood: [g, g, g], leaf: [mk(22, 11, 0.85), mk(13, 8, 1.1), mk(7, 6, 1.5)] };
+  const w2 = { pos: [], nor: [], uv: [] }; limb([V(0, -0.1, 0), V(0, 6, 0), V(0, H - 1, 0)], [0.3, 0.18, 0.04], 4, w2); const g2 = toGeo(w2);
+  return { wood: [g, g, g2, g2], leaf: [mk(22, 11, 0.85), mk(13, 8, 1.1), mk(7, 6, 1.5), mk(5, 4, 1.9)] };
 }
 
 // Hands out every tree to a near, middle or far version by distance from the camera.
@@ -155,13 +157,15 @@ export function makeForest({ treePts, tex, lowPower }) {
   const N = treePts.length, mats = new Float32Array(N * 16), cols = new Float32Array(N * 3), kind = new Uint8Array(N);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = V(0, 1, 0);
   const count = [0, 0, 0];
-  treePts.forEach(([x, y, k, con], i) => {
+  const SIZE = kinds.map(k => { const g = k.leaf[0]; g.computeBoundingBox(); const b = g.boundingBox; return { h: b.max.y, r: (b.max.x - b.min.x + b.max.z - b.min.z) / 4 }; });
+  treePts.forEach(([x, y, k, con, H, R], i) => {
     kind[i] = con ? 2 : ((i * 7) % 5 < 3 ? 0 : 1); count[kind[i]]++;
     const sc = k * (0.84 + ((i * 7919) % 100) / 260);
     q.setFromAxisAngle(up, (i * 2.399) % 6.283);
+    if (H) { const z = SIZE[kind[i]], v = H / z.h, w = Math.min(1.9 * v, Math.max(0.5 * v, R * 0.86 / z.r)); m4.compose(V(x, 0, -y), q, s.set(w, v, w)).toArray(mats, i * 16); return; } // measured tree
     m4.compose(V(x, 0, -y), q, s.set(sc, sc * (0.86 + ((i * 31) % 36) / 100), sc * (0.9 + ((i * 47) % 20) / 100))).toArray(mats, i * 16);
   });
-  const sets = kinds.map((g, k) => [0, 1, 2].map(l => {
+  const sets = kinds.map((g, k) => [0, 1, 2, 3].map(l => {
     const mk = (geo, mat) => {
       const im = new THREE.InstancedMesh(geo, mat, Math.max(1, count[k]));
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; group.add(im); return im;
@@ -171,14 +175,19 @@ export function makeForest({ treePts, tex, lowPower }) {
     leaf.customDepthMaterial = k === 2 ? needleDepth : broadDepth;
     return { wood, leaf };
   }));
-  const R1 = lowPower ? 45 : 85, R2 = lowPower ? 150 : 330, last = V(1e9, 0, 0);
-  function update(cam, force) {
-    if (!group.visible || (!force && last.distanceTo(cam) < Math.max(5, cam.y * 0.08))) return;
+  const R1 = lowPower ? 36 : 85, R2 = lowPower ? 115 : 330, R3 = lowPower ? 330 : 700, last = V(1e9, 0, 0);
+  const lastDir = V(0, 0, 0), dir = V(0, 0, 0), frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), ball = new THREE.Sphere(V(0, 0, 0), 60); // 60 m: room for shadows and for small turns of the head
+  let view = null, lastFov = 0;
+  function update(cam, force, camera) {
+    if (camera) { view = camera; camera.getWorldDirection(dir); }
+    if (!group.visible || (!force && last.distanceTo(cam) < Math.max(5, cam.y * 0.08) && dir.dot(lastDir) > 0.995 && view && Math.abs(view.fov * view.aspect - lastFov) < 0.5)) return;
     last.copy(cam);
+    if (view) { lastDir.copy(dir); lastFov = view.fov * view.aspect; view.updateMatrixWorld(); frustum.setFromProjectionMatrix(pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse)); }
     for (const k of sets) for (const l of k) l.leaf.count = 0;
     for (let i = 0; i < N; i++) {
       const o = i * 16, dx = mats[o + 12] - cam.x, dz = mats[o + 14] - cam.z, d = Math.sqrt(dx * dx + dz * dz + cam.y * cam.y);
-      const { wood, leaf } = sets[kind[i]][d < R1 ? 0 : d < R2 ? 1 : 2], n = leaf.count++;
+      if (view && d > 120) { ball.center.set(mats[o + 12], 10, mats[o + 14]); if (!frustum.intersectsSphere(ball)) continue; }
+      const { wood, leaf } = sets[kind[i]][d < R1 ? 0 : d < R2 ? 1 : d < R3 ? 2 : 3], n = leaf.count++;
       const a = leaf.instanceMatrix.array, c = leaf.instanceColor.array, t = n * 16;
       for (let j = 0; j < 16; j++) a[t + j] = mats[o + j];
       c[n * 3] = cols[i * 3]; c[n * 3 + 1] = cols[i * 3 + 1]; c[n * 3 + 2] = cols[i * 3 + 2];
@@ -190,8 +199,8 @@ export function makeForest({ treePts, tex, lowPower }) {
     }
   }
   // Mid-October in northern Indiana: many trees still green or just turning, with gold, orange and a few reds
-  const AUTUMN = [[0.235, 0.52, 0.17], [0.205, 0.58, 0.20], [0.165, 0.68, 0.25], [0.135, 0.82, 0.30], [0.118, 0.86, 0.33], [0.095, 0.84, 0.30], [0.062, 0.80, 0.26], [0.025, 0.72, 0.20]];
-  const ODDS = [0.17, 0.33, 0.47, 0.62, 0.76, 0.87, 0.95, 1];
+  const AUTUMN = [[0.265, 0.40, 0.155], [0.235, 0.46, 0.175], [0.185, 0.52, 0.20], [0.145, 0.62, 0.24], [0.118, 0.70, 0.27], [0.092, 0.72, 0.26], [0.062, 0.72, 0.23], [0.025, 0.64, 0.18]];
+  const ODDS = [0.42, 0.66, 0.76, 0.83, 0.89, 0.94, 0.98, 1];
   function setSeason(season) {
     const c = new THREE.Color();
     for (let i = 0; i < N; i++) {
