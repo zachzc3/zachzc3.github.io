@@ -2812,7 +2812,7 @@ const GEN=[
   {id:"g_wedding",a:[22,70],p:0.06,f:L=>{add(L,"hap",4);return line(L,"wed");}},
   {id:"g_reunion",a:[28,70],p:0.04,req:L=>L.world===(L.visited||[L.world])[0],f:L=>{const o=L.rel.filter(r=>r.alive&&!r.gone&&r.role==="Old classmate"),r=o.length?pick(o):null;if(r)r.close=clamp(r.close+5);add(L,"hap",5);return line(L,"reun",r,"",r?"":tok(L,"{any}"));}},
   {id:"g_ridebreak",a:[18,90],p:0.07,req:L=>hasA(L,"ride"),f:L=>{const c=Math.round(W(L).cost*0.05);L.cash-=c;return "Your "+L.assets.find(a=>a.k==="ride").t.replace(/ \(.*\)/,"").replace(/^(?!Icelandic)[A-Z](?=[a-z'-]*( [a-z]|$))/,x=>x.toLowerCase())+" gave up halfway into town. Putting that right cost "+fmt(L,c)+".";}},
-  {id:"g_kidwant",a:[24,42],p:0.12,req:L=>{const p=partner(L);return p&&p.role==="Spouse"&&kids(L).length<4;},t:L=>"{partner} says it's time to start, or grow, your family.",c:[
+  {id:"g_kidwant",a:[24,42],p:0.12,req:L=>{const p=partner(L);return L.world!=="prime"&&p&&p.role==="Spouse"&&kids(L).length<4;},t:L=>"{partner} says it's time to start, or grow, your family.",c:[
     {l:"Let's do it",f:L=>babyTry(L,0.8)},
     {l:"Not yet",f:L=>{const p=partner(L);p.close=clamp(p.close-6);return "{partner} was disappointed, but understood.";}}]},
   {id:"g_propose",a:[19,70],p:0.12,req:L=>{const p=partner(L);return p&&p.role==="Partner"&&p.close>65;},t:"{partner} gets down on one knee and asks you to marry them.",c:[
@@ -4547,7 +4547,7 @@ function findLove(L,sex){
   add(L,"hap",-3);return "Nobody caught your eye this year.";
 }
 function babyTry(L,p){
-  const pt=partner(L);if(!pt)return "You have no partner.";
+  const pt=partner(L);if(!pt)return "You have no partner.";delete L.noKids;
   const mAge=L.sex==="f"?L.age:pt.age; if(L.sex===pt.sex){ if(ch(0.6)){return adopt(L);} return "The adoption agency put you on a waiting list.";}
   if(mAge>46)return "You tried for a baby, but it seems that ship has sailed.";
   if(ch(p*(mAge>38?0.5:1))){const sx=ch(0.5)?"m":"f";const k=mkRel(L,sx==="m"?"Son":"Daughter",{sex:sx,age:0,close:rr(80,100),name:first(newName(L,sx))+" "+L.name.split(" ").slice(-1)[0]});if(L.novel?.namesake){k.name=first(L.novel.namesake)+" "+L.name.split(" ").at(-1);delete L.novel.namesake}snapMoment(L,"Welcome "+k.name);add(L,"hap",15);L.flags.kids=(L.flags.kids||0)+1;return "You welcomed a baby "+(sx==="m"?"boy":"girl")+", "+first(k.name)+"!";}
@@ -16312,7 +16312,7 @@ function novelEvent(L,id){
  if(i===13)legacy(L).hours+=12;
  if(i===14){legacy(L).deadline+=2;add(L,"sma",-5)}
  if(i===15&&!legacy(L).twin){legacy(L).twin=true;mkRel(L,"Friend",{name:L.name+" II",age:L.age,close:85})}
- if(i===16)return "Your gift of "+legacy(L).power+" saved the crew.";
+ if(i===16)return "Your gift of "+(legacy(L).power||"Flight")+" saved the crew.";
  if(i===17){legacy(L).device=true;L.year-=25;return "You arrived in "+L.year+" with a device from the future."}
  if(i===1)L.cash+=W(L).cost;if(i===2)d.dream=1;if(i===3)add(L,"sma",-9);if(i===5)d.redraw=true;if(i===11)d.patched=L.age;if(i===6)d.shelter=L.age;
  if([7,8,9].includes(i)){let score=d[k]=(d[k]||0)+1;
@@ -20295,6 +20295,63 @@ function lsEv(L,id){
 // for the story page and the last page
 const lsAll=L=>L.rel.filter(r=>r.ls&&LS[r.ls.k]&&r.ls.a.length),lsState=d=>d.x||lsDone(d)?"the end":"chapter "+d.st+" of 5";
 
+// ===== Starting a family =====
+// On Earth Prime, meeting somebody, getting married and having children each come up in time, if you want them. They take the year's one turn, like everything else.
+// L.fam = {n: times you've been asked about a baby, at: your age the last time, r: "try" (no luck), "later" or "born", p: who asked}. L.noKids = 1 once you've said that you don't want any (or any more), and then nobody asks.
+const FAM_T={
+  first:[(N,t,T)=>N+" has started stopping at shop windows full of tiny shoes. "+T+" thinks it might be time to start a family.",
+    (N,t,T)=>N+"'s been measuring the small room. "+T+" says that it's for shelves. Now "+t[0]+"'s asked what you think of the name Bernard.",
+    (N,t,T)=>N+"'s been holding somebody's baby for an hour, and won't give it back. "+T+"'s looking at you, over the top of its head.",
+    (N,t)=>N+"'s put two cups on the table, and then a third one, which is very small. 'I've been thinking,' "+t[0]+" says."],
+  later:[(N,t,T)=>"You told "+N+" that you weren't ready for a baby. That was a while ago. "+T+"'s just asked if you are now.",
+    (N,t,T)=>N+" hasn't said a word about babies for a good while. Today "+t[0]+" said 'ah' at a pram, very quietly, and then looked at you.",
+    (N,t,T)=>N+"'s tidied the small room again. There's nothing in it. "+T+"'s standing in the doorway, looking at where a cot might go."],
+  try:[(N,t,T)=>"There wasn't a baby last time. "+N+"'s kept the tiny hat anyway. 'Again?' "+t[0]+" says.",
+    (N,t,T)=>N+"'s put up a new calendar, and bought a better pen. "+T+"'d like to try again for a baby, if you would.",
+    (N,t,T)=>"You and "+N+" have still got one room too many. "+T+"'s holding your hand, under the table. 'Once more?' "+t[0]+" says."],
+  more:[(N,t,T,K)=>N+"'s found the tiny clothes, and hasn't put them back. "+T+" says that "+K+" could do with somebody to boss about.",
+    (N,t,T,K)=>K+"'s drawn the family. There's you, and there's "+N+", and there's somebody very small at the end. 'Who's that?' you said. "+K+" doesn't know yet.",
+    (N,t,T,K)=>K+"'s asked for a brother, or a sister, or a goat. "+N+"'s looking at you. You haven't got room for a goat."],
+  round:[(N,t)=>N+" told you once that "+t[0]+" didn't want children, and you've left it at that. 'I've been thinking about it,' "+t[0]+" says tonight. 'I might have been wrong.'"]
+};
+const famKids=L=>kids(L).filter(k=>k.alive&&!k.gone),famHome=r=>r.role==="Spouse"||!!(r.dt&&r.dt.live);
+// whether the baby question makes sense with this person, this year
+function famCan(L,r){
+  const d=dtOf(L,r),a=L.age,n=famKids(L).length;
+  if(L.noKids||L.jail||L.world!=="prime"||!famHome(r)||a<22||a>46||n>2||d.kt&&d.you===0)return false;
+  if(r.sex!==L.sex&&(L.sex==="f"?a:r.age)>43)return false;
+  return d.kids!==false||!!(d.clash&&d.ka!=null&&a-d.ka>=3&&mix(L,"round"+r.id)<0.6);
+}
+function famDue(L,r){
+  if(!famCan(L,r))return false;const f=L.fam||{},a=L.age,n=famKids(L),d=r.dt;
+  if(a-Math.max(d.met,0)<2&&r.role!=="Spouse"||n.some(k=>k.age<3)||n.length===2&&mix(L,"third")>0.35)return false;
+  return f.at==null||a-f.at>=(f.r==="try"?1:f.r==="born"?3:f.p===r.id?3:1);
+}
+function famYear(L,q){
+  if(!L.alive||L.day||L.jail||L.world!=="prime"||L.age<20)return;
+  const a=L.age,x=rxS(L),p=partner(L),put=id=>{if(q.some(e=>e&&e.id===id))return;const e=rxEv(L,id);if(e)q.push(e);};
+  if(!p){if(a<=38&&x.split!==a&&a-(x.n.meetY??-9)>=2&&!q.some(e=>e&&/^rx:(meet|app|ex)/.test(e.id))){put("rx:meet");x.n.meetY=a;}return;}
+  const d=dtOf(L,p),y=a-d.met;
+  if(famDue(L,p)){put("rx:baby:"+p.id);return;}
+  if(p.role==="Partner"&&y>=2&&!d.asked&&p.close>=60&&a>=22&&a<=45&&!q.some(e=>e&&e.id==="g_propose"))put("rx:theyask:"+p.id);
+  if(!d.kt&&!L.noKids&&!L.fam&&y>=2&&a>=22&&a<=40&&!famKids(L).length)put("rx:kidstalk:"+p.id);
+}
+function famBaby(L,r,N,t,T,d,cl){
+  if(!famCan(L,r))return null;
+  const f=L.fam||{},ks=famKids(L),k=ks[ks.length-1],same=f.p===r.id,w=d.kids===false?"round":same&&f.r==="try"?"try":ks.length?"more":same&&f.r==="later"?"later":"first";
+  const pool=w==="more"&&!(k.age>=4&&k.age<=11)?FAM_T.more.slice(0,1):FAM_T[w],used=(f.u||{})[w]||0,i=(Math.floor(mix(L,"fam"+w)*pool.length)+used)%pool.length,two=r.sex===L.sex;
+  const mark=(L,how)=>{const g=L.fam??={n:0};g.n++;g.at=L.age;g.r=how;g.p=r.id;(g.u??={})[w]=used+1;d.kids=true;d.kt=1;};
+  const o=[{l:two?"Start on the forms":w==="try"?"Try again":ks.length?"Try for another baby":"Start trying for a baby",f:L=>{
+    const was=new Set(kids(L)),s=babyTry(L,0.7),b=kids(L).find(z=>!was.has(z));mark(L,b?"born":"try");cl(b?8:3);
+    if(!b)return two?s:notYet(L,"fam:no",[s,"It didn't happen this year. You and "+N+" painted the small room anyway, and then sat in it.","There wasn't a baby this year. You and "+N+" don't talk about it much. You hold hands more.","No luck yet. "+N+" bought a very small hat, just in case. It's in the drawer."]);
+    if(two)return s;const h=they(b),H=cap1(h[0]);
+    return s+" "+notYet(L,"fam:born",["You and "+N+" both counted the toes, and got different numbers.",N+" cried, and you cried, and "+first(b.name)+" slept right through it.","You drove home at nine miles an hour.",H+" was three hours old, and already cross with you.",H+" held on to your finger, and you didn't move for an hour."]);}}];
+  if(!two)o.push({l:"Talk about adopting",f:L=>{mark(L,"born");cl(8);return adopt(L);}});
+  o.push({l:"Say you're not ready yet",f:L=>{mark(L,"later");cl(-5);return notYet(L,"fam:later",["You told "+N+" that you weren't ready. "+T+" said that "+t[0]+" understood, and put the kettle on.","You said not yet. "+N+" nodded. 'Not yet' isn't no, "+t[0]+" said, to the cat next door.","You asked for a bit more time. "+N+" said that there was some, and squeezed your hand."]);}});
+  o.push({l:ks.length||w==="try"?"Say that you're happy as you are":"Say that you don't want any",f:L=>{mark(L,"no");L.noKids=1;if(ks.length){cl(3);return "You counted everybody round the table, and it was the right number. "+N+" counted them too, and got the same.";}if(w==="try"){cl(4);return "You said that it was time to stop. "+N+" had been thinking the same. You went out for breakfast, and didn't look at the calendar for a month.";}cl(-9);return "You told "+N+" that you don't want children. "+T+" didn't say anything for a while. Then "+t[0]+" said that "+t[0]+"'d rather have you, and meant it.";}});
+  return [FAM_T[w][i](N,t,T,k&&first(k.name)),o];
+}
+
 // ===== One thing a year =====
 // Everything that could happen this year is in q, and only one of them does. What can't be missed goes first, in this order.
 const YEAR_FIRST=[/^firstMemory$/,/^il_(k?say|k?sign|k?last|k?clear)$/,/^s_grad$/,/^bankrupt$/,/^v_day$/,/^duty:(draft|orders)/,/^u_/,/^nov:(farewell|split|estate)/,/^(v_(sign|line)|m_wed)$/,/^cr:/,/^s_(meet|exam|shield|blame|share)/,/^(townChoice|echoChoice|apprentice|air\d+)$/,/^roots:/];
@@ -20312,7 +20369,7 @@ function oneAYear(L,q){
   if(!L.alive)return [];
   if(!L.jail&&!L.day&&L.age>=18){add(L,"hap",L.age<60?ch(0.6)?2:1:3);if(ch(0.35))add(L,"rep",1);}// the good that all the other things would have done
   const o=[],add_=(id,at,e,x)=>{if(!o.some(y=>y.id===id))o.push({id,at,e,p:x.p,w:x.w});};
-  cbYear(L,q);jtYear(L,q);lsYear(L,q);q.forEach(e=>{if(e&&e.id)add_(e.id,L.age,e,now);});
+  cbYear(L,q);jtYear(L,q);lsYear(L,q);famYear(L,q);q.forEach(e=>{if(e&&e.id)add_(e.id,L.age,e,now);});
   old.forEach(x=>{const r=L.rel.find(z=>z.id===x.id.split(":")[2]),ok=x.w===L.world&&L.age-x.at<=(yearRank(x.id)<99?4:/^rx:teen/.test(x.id)?1:2)&&(!r||r.alive&&!r.gone)&&(x.p===now.p||!/^(rx:|mx:|v_day)/.test(x.id));if(ok)add_(x.id,x.at,null,x);else if(!o.some(y=>y.id===x.id))putBack(L,x.id);});
   const w=x=>x.e==null?(L.jail?0:1.5):/^(cb|jt|ls):/.test(x.id)?14:/^(rift|arc:|living:milestone)/.test(x.id)?3:/^rx:(movein|parents|theyask|kidstalk|baby|kwed|fbaby)|^g_(propose|kidwant)$/.test(x.id)?8:/^n[wxy]_[a-z]+2$|^pm_[a-z]+2$/.test(x.id)?4:1;
   let got=null;const left=o.slice(),spent=[];
@@ -20802,7 +20859,7 @@ function rxAppEv(L){
 }
 function rxPartnerEv(L,kind,r){
   if(!/^(parents|movein|trip|kidstalk|theyask|jealous|distance|forgot|dump|rut|inlaw|baby)$/.test(kind))return null;
-  const e=rxPartnerEv1(L,kind,r),d=dtOf(L,r),v=(d.nth??={})[kind]??=rxDid(L,"v"+kind)??rxN(L,"v"+kind);// which partner this is, for this scene
+  const e=rxPartnerEv1(L,kind,r);if(!e)return null;const d=dtOf(L,r),v=(d.nth??={})[kind]??=rxDid(L,"v"+kind)??rxN(L,"v"+kind);// which partner this is, for this scene
   const again=v>1&&!(kind==="movein"&&d.nos)&&RX2[kind];if(again)e[0]=again[(v-2)%again.length](first(r.name),they(r),cap1(they(r)[0]));
   return e;
 }
@@ -20835,9 +20892,9 @@ function rxPartnerEv1(L,kind,r){
     {l:"A city full of museums",f:L=>{d.trip=1;cl(ch(0.5)?6:-3);up("sma",2);return "You dragged "+N+" round four museums in a day. "+T+" fell asleep in front of a very famous painting, and you took a photo.";}},
     {l:"Let "+t[1]+" plan everything",f:L=>{d.trip=1;cl(9);up("hap",5);return N+" planned every minute of it in a shared spreadsheet. It was one of the best weeks of your life.";}}]];
   if(kind==="kidstalk")return ["Over dinner, "+N+" asks the big question: do you want children one day?",[
-    {l:"Yes, definitely",f:L=>{d.kt=1;d.you=1;if(d.kids){cl(10);return N+" smiled so much "+t[0]+" knocked over the wine. You both want the same thing.";}cl(-14);d.clash=1;return N+" went quiet. "+T+" doesn't want children, and never has. It's going to sit there between you.";}},
-    {l:"No, I don't think so",f:L=>{d.kt=1;d.you=0;if(!d.kids){cl(10);return N+" looked relieved. "+T+" doesn't either. More holidays, you agreed.";}cl(-14);d.clash=1;return N+" said 'oh'. "+T+"'s always pictured a family. Neither of you finished dessert.";}},
-    {l:"I'm not sure yet",f:L=>{d.kt=1;cl(-2);return "You said you weren't sure. "+N+" said that's honest, and that you'll talk about it again. You will.";}}]];
+    {l:"Yes, definitely",f:L=>{d.kt=1;d.ka=L.age;d.you=1;if(d.kids){cl(10);return N+" smiled so much "+t[0]+" knocked over the wine. You both want the same thing.";}cl(-14);d.clash=1;return N+" went quiet. "+T+" doesn't want children, and never has. It's going to sit there between you.";}},
+    {l:"No, I don't think so",f:L=>{d.kt=1;d.ka=L.age;d.you=0;L.noKids=1;if(!d.kids){cl(10);return N+" looked relieved. "+T+" doesn't either. More holidays, you agreed.";}cl(-14);d.clash=1;return N+" said 'oh'. "+T+"'s always pictured a family. Neither of you finished dessert.";}},
+    {l:"I'm not sure yet",f:L=>{d.kt=1;d.ka=L.age;cl(-2);return "You said you weren't sure. "+N+" said that's honest, and that you'll talk about it again. You will.";}}]];
   if(kind==="theyask")return [N+" has gone down on one knee in the middle of your favourite restaurant. The whole room has gone quiet.",[
     {l:"Say yes",f:L=>{d.asked=1;wedNow(L,r);nextYear(L);cl(10);up("hap",14);return "You said yes before "+N+" had finished the question. The whole restaurant clapped, and the waiter brought free cake.";}},
     {l:"Ask for more time",f:L=>{d.asked=1;cl(-16);up("hap",-4);return "You asked for more time. "+N+" put the ring back in "+t[2]+" pocket and said 'of course'. The cake was very awkward.";}},
@@ -20862,10 +20919,7 @@ function rxPartnerEv1(L,kind,r){
     {l:"Book a surprise weekend away",f:L=>{cl(12);up("hap",8);L.cash-=Math.round(W(L).cost*0.05);return "You took "+N+" away for the weekend without telling "+t[1]+" where. It felt like the early days again.";}},
     {l:"Start a new hobby together",f:L=>{cl(9);up("hea",2);return "You and "+N+" took up salsa. You're both terrible, and you laugh the whole way home.";}},
     {l:"It's fine. Comfortable is good",f:L=>{cl(-4);return "You told yourself comfortable is good. Mostly it is. Sometimes "+N+" looks out of the window for a long time.";}}]];
-  if(kind==="baby")return [N+" has started stopping at shop windows full of tiny shoes. "+T+" thinks it might be time to start a family.",[
-    {l:"Start trying for a baby",f:L=>{d.by=1;return babyTry(L,0.6);}},
-    {l:"Talk about adopting",f:L=>{d.by=1;return adopt(L);}},
-    {l:"Say you're not ready yet",f:L=>{cl(-7);return "You told "+N+" you weren't ready. "+T+" said "+t[0]+" understood, and put the tiny shoes back.";}}]];
+  if(kind==="baby")return famBaby(L,r,N,t,T,d,cl);
   if(kind==="inlaw")return [N+"'s mother has come to stay for a week, and has already reorganised your kitchen, your cupboards and your opinions.",[
     {l:"Smile and keep the peace",f:L=>{cl(6);up("hap",-3);return "You smiled for seven days straight. "+N+" said thank you, very quietly, at the airport.";}},
     {l:"Ask "+N+" to have a word",f:L=>{cl(ch(0.5)?3:-6);return "You asked "+N+" to have a word with "+t[2]+" mother. The kitchen went back. Some of the opinions stayed.";}},
@@ -21026,13 +21080,12 @@ function rxYear(L,q){
     if(y>=1&&!d.par)push(3,"rx:parents:"+p.id);
     if(y>=1&&!d.live&&a>=19&&!(d.nos>1)&&a-(d.noAt??-9)>=3)push(3,"rx:movein:"+p.id);
     if(y>=1&&!d.trip&&a>=18)push(2,"rx:trip:"+p.id);
-    if(y>=2&&!d.kt&&a>=22&&a<=44)push(2,"rx:kidstalk:"+p.id);
-    if(y>=2&&!d.asked&&p.close>=65&&a>=21&&a<=70)push(2.5,"rx:theyask:"+p.id);
+    if(y>=2&&!d.asked&&p.close>=65&&a>45&&a<=70)push(2.5,"rx:theyask:"+p.id);
     if(y>=1&&!d.jl)push(0.9,"rx:jealous:"+p.id);
     if(y>=1&&!d.far&&a<=50)push(0.7,"rx:distance:"+p.id);
     if(y>=1&&!d.fg)push(0.9,"rx:forgot:"+p.id);
     if(d.clash&&y>=3&&ch(0.3))push(4,"rx:dump:"+p.id);}
-  if(p&&p.role==="Spouse"){if(!rxN(L,"rut")&&p.mg&&a-(p.mg.at||a)>=7)push(1,"rx:rut:"+p.id);if(!rxN(L,"inlaw")&&a<=65)push(0.7,"rx:inlaw:"+p.id);if(a>=24&&a<=42&&rxN(L,"baby")<3&&kids(L).filter(k=>k.alive).length<3&&!(p.dt&&p.dt.kids===false&&p.dt.kt))push(1.6,"rx:baby:"+p.id);}
+  if(p&&p.role==="Spouse"){if(!rxN(L,"rut")&&p.mg&&a-(p.mg.at||a)>=7)push(1,"rx:rut:"+p.id);if(!rxN(L,"inlaw")&&a<=65)push(0.7,"rx:inlaw:"+p.id);}
   // an ex, years later
   L.rel.forEach(r=>{if(r.role==="Ex"&&r.exAt==null)r.exAt=a;});
   const ex=L.rel.find(r=>r.alive&&!r.gone&&r.role==="Ex"&&r.exAt!=null&&a-r.exAt>=3&&!r.rxEx);
