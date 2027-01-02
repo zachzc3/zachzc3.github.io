@@ -201,6 +201,8 @@ ul.rules{margin:4px 0 6px 18px;padding:0}ul.rules li{margin:2px 0;font-size:14px
 .item small.boss{color:var(--honey);font-weight:700}
 #mbody .can{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;min-height:44px;color:inherit}
 #mbody .can b{color:var(--honey);white-space:nowrap}
+#mbody .ways{display:grid;grid-template-columns:1.25fr 1.35fr 1fr;gap:5px 8px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px;font-size:13px}
+#mbody .ways b,#mbody .ways p{grid-column:1/-1;margin:0}
 #mbody .haul{font:700 34px/1.1 Fredoka,sans-serif;color:var(--honey);display:block;font-variant-numeric:tabular-nums}
 #mbody ul.away{margin:8px 0;padding-left:18px}
 .gd{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
@@ -731,12 +733,15 @@ MS.forEach(m=>{m.req=s=>s.own[m.rec]>=m.at;m.pr=s=>s.own[m.rec]/m.at;m.hint='Own
 const fxOn=(k,s)=>((s||S).fx[k]||0)>now();
 const setFx=(k,ms)=>{S.fx[k]=Math.max(S.fx[k]||0,now()+ms);};
 const um=()=>uni(S.universe).m;
+/* what the colony learned from every portal so far, so a jump never makes it weaker. A universe with its own crumb bonus uses that instead */
+let _tx=[1,1];
+function travelX(n){for(let u=_tx.length;u<=n;u++)_tx[u]=_tx[u-1]*(uni(u).m.cps||(u<=6?1.6:1.25));return _tx[n];}
 let OB=null; /* active obstacle */
 
 function rates(s,offline){
  const q=1+qcPct()/100*s.qc;
  const f=1+.01*Object.keys(s.feats).length;
- let g=q*f*(has('naps')?1.1:1)*(has('reactor')?1.15:1)*(has('school')?1+.0005*s.own.worker:1)*scm('cps')*(1+.25*seats())*(1+(cp('senate')?senateX()-1:0)+(cp('clones')?1:0))*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(1.15,Math.max(0,s.stage-6))*(um().cps||1)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
+ let g=q*f*(has('naps')?1.1:1)*(has('reactor')?1.15:1)*(has('school')?1+.0005*s.own.worker:1)*scm('cps')*(1+.25*seats())*(1+(cp('senate')?senateX()-1:0)+(cp('clones')?1:0))*(chd('rot')?1.15:1)*albMult()*Math.pow(1.25,s.stage)*Math.pow(1.15,Math.max(0,s.stage-6))*travelX(S.universe)*(s.ups.c1?1+.001*pop(s):1)*(s.ups.c2?1.5:1)*(s.ups.c3?2:1)*(1+.1*Object.keys(s.court).length)*(s.held[s.stage+1]?.9:1);
  let base=0,might=0;const per={};
  const hd=hundreds(s),tinyU=rk('tiny'),win=season()===3;for(let ri=0;ri<R.length;ri++){const r=R[ri],n=s.own[r.id];const tm=tierMult(s,r.id)*(1+(.05+sc('parade'))*(hd-(n>=100?1:0)))*(tinyU?clamp(Math.pow(2,(6-ri)/4),.8,4):1)*(win&&r.id==='worker'&&!sc('winter')?.7:1)*(rk('pricey')?1.5:1);per[r.id]={c:r.cps*tm,m:r.might*tm};base+=n*r.cps*tm;might+=n*r.might*tm;}
  g*=s.own[R[R.length-1].id]>=25?1.25:1;
@@ -1137,17 +1142,17 @@ function sideOf(o){const real=S;try{S=Object.assign(fresh(),{genes:real.genes,fe
   x.could=sciOwned();return x;}finally{S=real;}}
 const times=n=>'x'+(n<10?String(+n.toFixed(1)):fmt(n));
 let PV={k:'',v:null};
-function portalSides(g){const k=[g,S.qc,S.qcSpent,S.universe,Object.keys(S.feats).length,albItems(),S.trophies,season(),fest('picnic'),Object.keys(S.cperks||{})].join();if(PV.k!==k){const a=sideOf({}),b=sideOf({qc:S.qc+g,universe:S.universe+1,ud:1});PV={k,v:{a,b,up:b.mult/a.mult}};}return PV.v;}
-/* what the next place would add, at the very least: its price has to be gathered first */
-function stayGain(g){const i=S.stage+1;return i<STAGES.length?qcFor(S.total+Math.max(0,stCost(i)-S.crumbs))-g:0;}
+function portalSides(g){const far=spaceGain(),k=[g,far,S.qc,S.qcSpent,S.universe,Object.keys(S.feats).length,albItems(),S.trophies,season(),fest('picnic'),Object.keys(S.cperks||{})].join();if(PV.k!==k){const a=sideOf({}),b=sideOf({qc:S.qc+g,universe:S.universe+1,ud:1});PV={k,v:{a,b,up:b.mult/a.mult,far,farUp:far>g?sideOf({qc:S.qc+far,universe:S.universe+1,ud:1}).mult/a.mult:0}};}return PV.v;}
+/* quantum crumbs for finishing space first, at the very least: the price of every place has to be gathered first */
+function spaceGain(){if(S.stage<6||S.stage>=STAGES.length-1)return 0;let c=-S.crumbs;for(let i=S.stage+1;i<STAGES.length;i++)c+=stCost(i);return qcFor(S.total+Math.max(0,c));}
 /* minutes each place took this universe, if the clock ran from the start */
 const runTimes=()=>{const l=(S.chronicle||[]).filter(e=>e&&e.t>0);return l.length&&(S.run||l[0].i===1)?Object.fromEntries(l.map(e=>[e.i,Math.round(e.t)])):null;};
-function portalHtml(g,next){const v=portalSides(g),n=S.universe+1,row=(l,a,b,c)=>'<tr'+(c?' class="'+c+'"':'')+'><td>'+l+'</td><td>'+a+'</td><td>→</td><td>'+b+'</td></tr>',ru=rulesFor(n),t=runTimes(),last=t&&Math.max(...Object.keys(t).map(Number)),more=stayGain(g);
+function portalHtml(g,next){const v=portalSides(g),n=S.universe+1,row=(l,a,b,c)=>'<tr'+(c?' class="'+c+'"':'')+'><td>'+l+'</td><td>'+a+'</td><td>→</td><td>'+b+'</td></tr>',ru=rulesFor(n),t=runTimes(),last=t&&Math.max(...Object.keys(t).map(Number));
  return '<b class="haul">'+(v.up>=1.05?times(v.up)+' crumbs':'+'+g+' quantum crumbs')+'</b><p>'+(v.up>=1.05?'That is how much more every recruit makes over there, from the very first ant.':'Spend them on science for perks that last forever.')+'</p><table class="stats portal">'+
   row('Crumb power',times(v.a.mult),times(v.b.mult),'up')+row('Quantum crumbs',fmt(S.qc),fmt(S.qc+g),'up')+(v.b.could>v.a.perks?row('Science perks',v.a.perks,'up to '+v.b.could,'up'):'')+row('Price of places',times(v.a.cost),times(v.b.cost))+'</table>'+
   (ru.length?'<p><b>Rules there:</b> '+ru.map(x=>esc(x.n)).join(', ')+'</p>':'')+
   (last?'<p><b>Time to beat:</b> '+esc(STAGES[last].name)+' in '+dur(t[last])+'</p>':'')+
-  (more>=2?'<p class="note">In no hurry? Taking over '+esc(STAGES[S.stage+1].name)+' first earns at least '+more+' more quantum crumbs.</p>':'');}
+  (v.far>g+1?'<div class="ways"><b>Two ways to do this</b><span>Jump now</span><span>+'+g+' quantum crumbs</span><span>'+times(v.up)+' crumbs</span><span>Finish space first</span><span>at least +'+v.far+'</span><span>'+times(v.farUp)+' or more</span>'+(v.farUp>=v.up*1.25?'<p>Finishing space takes longer, but you arrive a lot stronger.</p>':'')+'</div>':'');}
 function jump(cid){
  const g=qcGain();if(S.stage<6||g<1)return;S.chalNext=cid||null;const cc=cid?CHALS.find(c=>c.id===cid):null;
  const next=uni(S.universe+1);
@@ -1332,11 +1337,11 @@ function tellNews(){
  if(a.length)o.push('New in your album: <b>'+few(a)+'</b>.');
  toast(o.join(' '));
 }
-/* small goals on the way to every place in the first two universes. The longer roads give a bigger push.
-   STEPUP is how much harder everyone works per goal, by universe and place.
+/* small goals on the way to every place, in every universe (not in challenges). The longer roads give a bigger push.
+   STEPUP is how much harder everyone works per goal, by universe (the last row is for all later ones) and place.
    In space, goals count from the moment you arrive (goal.from), because you already earned a lot by then */
-const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],SPACESTEPS=[.02,.07,.18,.38,.62,.9],STEPUP=[[.2,.2,.2,.5,1,1.2,.22,.22,.55],[.3,.3,.3,1,2,2.5,.32,.32,.7]];
-const stepUp=s=>!s.chal&&(STEPUP[s.universe-1]||[])[s.stage]||0;
+const STEPS=[.01,.06,.2,.5],FARSTEPS=[.0005,.003,.015,.06,.2,.5],SPACESTEPS=[.02,.07,.18,.38,.62,.9],STEPUP=[[.2,.2,.2,.5,1,1.2,.22,.22,.55],[.3,.3,.3,1,2,2.5,.32,.32,.7],[.2,.2,.2,.6,1.1,1.4,.22,.22,.45]];
+const stepUp=s=>!s.chal&&(STEPUP[Math.min(s.universe,STEPUP.length)-1]||[])[s.stage]||0;
 const stepList=()=>stepUp(S)?S.stage>5?SPACESTEPS:S.stage?FARSTEPS:STEPS:null;
 const stepsDone=s=>s.goal&&s.goal.i===s.stage+1&&stepUp(s)?Math.max(0,s.goal.n-(s.goal.skip||0)):0;
 function stepNow(){const l=stepList(),n=S.goal&&S.goal.i===S.stage+1?S.goal.n:0,skip=n&&S.goal.skip||0;if(!l||n>=l.length)return null;const c=stCost(S.stage+1),got=S.total-(S.goal&&S.goal.i===S.stage+1&&S.goal.from||0),from=n?l[n-1]*c:0;return {n:n-skip,of:l.length-skip,at:l[n]*c,k:clamp((got-from)/(l[n]*c-from),0,1)};}
@@ -1531,7 +1536,7 @@ function build(){
   for(let i=0;i<hs.length;i++){const hr=hs[i],wt=waiting(hr),jb=hr.trip?(wt?'Postcard waiting':'Exploring'):hr.run?'Hires '+RI[hr.run].pl.toLowerCase():hr.room?'Runs the '+ROOMS.find(x=>x.id===hr.room).name.toLowerCase():'No job yet';if(wt&&!FO['hero:'+hr.n])delete FO['hero:'+hr.n];h+=fold('hero:'+esc(hr.n),'⭐ '+esc(hr.n),esc(jb),'<div class="item hero'+(hr.trip?' away':'')+'"><span class="ic">⭐</span><span><b>'+esc(hr.n)+(rankOf(hr)?' · '+RANKS[rankOf(hr)][1]:'')+'</b><small>'+esc(hr.n)+' '+esc(QUIRKS[hr.q].t)+'. Bonus: '+esc(QUIRKS[hr.q].fx)+(rankOf(hr)?', '+25*rankOf(hr)+'% stronger':'')+'.</small><label class="note">Job: <select data-hero="'+i+'"'+(hr.trip?' disabled':'')+'><option value="">No job yet</option><optgroup label="Hire recruits for you">'+R.filter(x=>unlocked(x)||hr.run===x.id).map(x=>'<option value="run:'+x.id+'"'+(hr.run===x.id?' selected':'')+'>'+esc(x.pl)+(boss(x.id)&&boss(x.id)!==hr?' (now '+esc(boss(x.id).n)+')':'')+'</option>').join('')+'</optgroup><optgroup label="Run a room (+2 levels)">'+ROOMS.filter(roomOn).map(rm=>'<option value="room:'+rm.id+'"'+(hr.room===rm.id?' selected':'')+'>'+esc(rm.name)+'</option>').join('')+'</optgroup></select></label>'+(hr.run?'<small>Spends up to '+allowance(hr)+' seconds of income on a hire that pays off fast, and very little on a weak one.</small>':'')+(hr.trip?tripHtml(hr,i):'<div class="acts">'+TRIPS.map(t=>'<button data-trip="'+t.id+'" data-h="'+i+'"'+(tripsOut()>=TRIPMAX?' disabled':'')+'>'+esc(t.n)+' ('+dur(t.s).replace(/ 0 min$/,'')+')</button>').join('')+'</div>')+'</span><span></span></div>',!!wt,!!wt||!hr.trip&&!hr.run&&!hr.room);}
  }else if(t==='science'){
   const u=uni(S.universe),g=qcGain(),free=S.qc-S.qcSpent;
-  h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p>'+(rules().length?'<p><b>Rules here'+(rules().length>1?' ('+rules().length+', each one +'+Math.round(ruleQc()*100)+'% quantum crumbs)':' (+'+Math.round(ruleQc()*100)+'% quantum crumbs)')+':</b></p><ul class="rules">'+rules().map(r=>'<li><b>'+esc(r.n)+':</b> '+esc(r.d)+'</li>').join('')+'</ul>':'')+'<p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+qcPct()+'% to everything.</p>'+(S.universe>1?'<p class="note">Every universe is harder than the last. Places here cost '+(uniD()<10?uniD().toFixed(1):fmt(uniD()))+' times as much as in the first one.</p>':'');
+  h+='<div class="stage now"><h3>'+esc(u.name)+'</h3><p>'+esc(u.d)+'</p>'+(rules().length?'<p><b>Rules here'+(rules().length>1?' ('+rules().length+', each one +'+Math.round(ruleQc()*100)+'% quantum crumbs)':' (+'+Math.round(ruleQc()*100)+'% quantum crumbs)')+':</b></p><ul class="rules">'+rules().map(r=>'<li><b>'+esc(r.n)+':</b> '+esc(r.d)+'</li>').join('')+'</ul>':'')+'<p>Quantum crumbs: <b>'+S.qc+'</b> ('+free+' to spend). Each gives +'+qcPct()+'% to everything.</p>'+(S.universe>1?'<p class="note">Every universe is harder than the last. Places here cost '+(uniD()<10?uniD().toFixed(1):fmt(uniD()))+' times as much as in the first one. But your ants learn from every portal: they make '+times(travelX(S.universe))+' crumbs here.</p>':'');
   if(S.stage<6)h+='<p class="note">The ant scientists need the whole planet before they can build a portal. You are at '+esc(STAGES[S.stage].name)+'.</p>';
   else h+='<p class="note" data-qc></p><p class="note" data-pv></p><button class="go" data-jump>See what is through the portal</button>';
   h+='</div><div class="sec">Science tree</div><div class="bar">Spend quantum crumbs on three paths. To buy a level, you need something from the level above it in the same path. Every node you buy makes the rest cost 15% more, so pick a style.'+(sciOwned()?' You can reset the tree for free right after a jump.':'')+'</div>';
@@ -1626,7 +1631,7 @@ function update(){
    if(k==='raid'){const cd=v.raid-t;el.textContent=S.own.soldier<1?'Raid (needs soldiers)':cd>0?'Raid again in '+secs(cd):'Raid them ('+Math.round(raidChance(id)*100)+'% win)';el.disabled=cd>0||S.own.soldier<1;}}
   for(const el of L.querySelectorAll('[data-spy]')){const v=S.rv[el.dataset.spy],c=spyCost(),cd=v.spy-now();el.textContent=cd>0?'Spies in '+secs(cd):'Send spies ('+fmt(c)+')';el.disabled=cd>0||S.crumbs<c||v.p<=0||!!S.held[S.stage+1];}
  }
- const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+ruleQc()*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more. Going further into space earns a lot more.';const pv=L.querySelector('[data-pv]');if(g>0){const v=portalSides(g),tx='On the other side: '+(v.up>=1.05?times(v.up)+' crumbs from every recruit, and ':'')+'up to '+v.b.could+' science perks instead of '+v.a.perks+'.';if(pv.textContent!==tx)pv.textContent=tx;}}
+ const jb=L.querySelector('[data-jump]');if(jb){const g=qcGain();jb.disabled=g<1;const m=(1+.1*rlv('lab'))*(1+.05*hq('nerd'))*(1+sc('qc'))*(has('fridge')?1.2:1)*(cp('printer')?1.5:1)*(1+ruleQc()*rules().length),nt=QC0*uniD()*Math.pow((g+1)/(20*m),10)-S.total;L.querySelector('[data-qc]').textContent='Jumping now earns '+g+' quantum crumbs. Gather '+fmt(Math.max(0,nt))+' more crumbs this universe for one more.'+(spaceGain()>g+1?' Finish space first and you get at least '+spaceGain()+'.':'');const pv=L.querySelector('[data-pv]');if(g>0){const v=portalSides(g),tx='On the other side: '+(v.up>=1.05?times(v.up)+' crumbs from every recruit, and ':'')+'up to '+v.b.could+' science perks instead of '+v.a.perks+'.';if(pv.textContent!==tx)pv.textContent=tx;}}
  const nxt=SPECIAL.some(u=>!S.ups[u.id]&&u.req(S)&&S.crumbs>=ucost(u));
  const ub=document.querySelector('#tabs [data-tab=upgrades]');const uh='Upgrades'+(nxt?'<span class="dot"></span>':'');if(ub.innerHTML!==uh)ub.innerHTML=uh;
  const cb=document.querySelector('#tabs [data-tab=conquer]');const can=nx&&readyForWar(r);const cqh='Conquer'+(can?'<span class="dot"></span>':'');if(cb.innerHTML!==cqh)cb.innerHTML=cqh;
