@@ -216,7 +216,7 @@ body.goog #film,body.goog #history,body.goog #present{display:none}
   <div id="fut">Imagined future: buildings after 2026 are made up on today's parking lots. They are not Notre Dame's plans.</div>
 </section>
 <div id="help">Click any building for details. Switch to Walk, Scooter, Golf cart or Fly at the top to explore at eye level.</div>
-<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), downloaded Dec 23, 2026. Build years from Wikipedia or my guesses, marked on each building. Heights not in the map data are estimates. The dome, Basilica, God Quad details, props, trees and future buildings are custom 3D models. Surface photos: <a href="https://polyhaven.com">Poly Haven</a> and <a href="https://ambientcg.com">ambientCG</a> (CC0).</div>
+<div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), downloaded Dec 23, 2026. Build years from Wikipedia or my guesses, marked on each building. Heights not in the map data are estimates. The dome, Basilica, library, stadium, God Quad details, props, trees and future buildings are custom 3D models. Surface photos: <a href="https://polyhaven.com">Poly Haven</a> and <a href="https://ambientcg.com">ambientCG</a> (CC0).</div>
 
 <script>
 addEventListener('error', e => { const t = document.getElementById('lt'); if (t && document.getElementById('load')) t.textContent = 'This browser could not draw the 3D map (' + (e.message || 'unknown error') + '). Try Chrome, Edge or Safari with hardware acceleration on.'; });
@@ -237,6 +237,7 @@ import { N8AOPass } from './vendor/N8AO.js';
 import { makeGoldDomeTextures, makeWoodSlatTexture, makeFallenLeaves } from './textures.js?v=photo1';
 import { makeSky } from './sky.js?v=photo1';
 import { makeForest, makeGrass } from './trees.js?v=photo1';
+import { massing, buildHandmade } from './handbuilt.js?v=1';
 import { buildLandmarksAndProps } from './landmarks.js?v=photo1';
 import { createExplorer } from './explore.js?v=photo1';
 {
@@ -532,11 +533,11 @@ if (STAD && STAD.hl && STAD.hl[0]) {
       const t = ((x1 - cx) * ey - (y1 - cy) * ex) / den, u = ((x1 - cx) * dy - (y1 - cy) * dx) / den;
       if (t > 0 && u >= 0 && u <= 1 && t > best) best = t; }
     return best; };
-  const out = [], wallIn = [], inner = [];
+  const out = [], wallIn = [], mid = [], inner = [];
   for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2, ro = rayHit(STAD.o, a), ri = rayHit(STAD.hl[0], a);
-    const c = Math.cos(a), sn = Math.sin(a); out.push([cx + c * ro, cy + sn * ro]); wallIn.push([cx + c * (ro - 6), cy + sn * (ro - 6)]); inner.push([cx + c * ri, cy + sn * ri]); }
+    const c = Math.cos(a), sn = Math.sin(a); out.push([cx + c * ro, cy + sn * ro]); wallIn.push([cx + c * (ro - 6), cy + sn * (ro - 6)]); mid.push([cx + c * (ro - 5.2), cy + sn * (ro - 5.2)]); inner.push([cx + c * ri, cy + sn * ri]); }
   STAD.o = out; STAD.hl = [wallIn]; STAD.h = 21; STAD.s = 'est';
-  stadRings = { out: wallIn, inner, cx, cy };
+  stadRings = { out: wallIn, outer: out, mid, inner, cx, cy };
 }
 // Hipped roof from a precomputed straight skeleton: t (inset distance) becomes height via the pitch.
 // Wide buildings get a gentler pitch so roofs never tower; houses sit a little flatter than halls.
@@ -599,13 +600,24 @@ function roofGeometry(b, r, color) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
+// Joins a hand-built set of masses (handbuilt.js) into one building, keeping each piece's own height range for the wall shader
+function massGeometry(b, pieces) {
+  const gs = pieces.map(q => {
+    let g = new THREE.ExtrudeGeometry(shapeOf(q.o, q.hl), { depth: q.z1 - q.z0, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, q.z0, 0); g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv');
+    let k = 0; const nr = g.attributes.normal; while (k < nr.count && Math.abs(nr.getY(k)) > 0.5) k++; wallCoords(g, k);
+    colorize(g, wallC.set(q.wall), roofC.set(q.roof), q.z0, q.z1);
+    const a = new Float32Array(nr.count * 3); for (let i = 0; i < nr.count; i++) a.set([q.z0, q.z1, q.stone ? 50 : 10], i * 3); g.setAttribute('aPiece', new THREE.BufferAttribute(a, 3)); return g;
+  });
+  return mergeGeometries(gs);
+}
 const ROOFED = new Set(['Main Building', 'Basilica of the Sacred Heart', 'Notre Dame Stadium']);
 const bGeoms = [], ranges = [];
 let vcount = 0;
 for (let i = 0; i < B.length; i++) {
   const b = B[i];
   let g;
-  try {
+  const pieces = massing(b, stadRings);
+  if (pieces) { g = massGeometry(b, pieces); if (b.n === 'Hesburgh Library') { b.h = 64; b.ht = 'Tower 64 m (210 ft), base about 13 m'; } } else try {
     const h = Math.max(1, b.h - b.m);
     const dome = b.r === 'dome';
     const body = dome ? h * 0.5 : h;
@@ -645,6 +657,7 @@ for (let i = 0; i < B.length; i++) {
   { const n = g.attributes.position.count, inf = new Float32Array(n * 4), fl = new Float32Array(n);
     const flag = b.c === 'fut' ? 2 : !b.yr ? 1 : b.ys === 'g' ? 3 : 0;
     for (let v = 0; v < n; v++) { inf[v * 4] = b.yr || 0; inf[v * 4 + 1] = b.m; inf[v * 4 + 2] = b.h; inf[v * 4 + 3] = (i * 0.618) % 1; fl[v] = (b.r === 'dome' || b.b === 'roof' ? flag + 10 : flag) + (b.c === 'near' && b.h - b.m < 11 ? 20 : 0); }
+    if (g.attributes.aPiece) { const a = g.attributes.aPiece.array; for (let v = 0; v < n; v++) { inf[v * 4 + 1] = a[v * 3]; inf[v * 4 + 2] = a[v * 3 + 1]; fl[v] = flag + a[v * 3 + 2]; } g.deleteAttribute('aPiece'); }
     g.setAttribute('aInfo', new THREE.BufferAttribute(inf, 4)); g.setAttribute('aFlag', new THREE.BufferAttribute(fl, 1)); }
   bGeoms.push(g); ranges.push([vcount, i]); b._g = g; b._v0 = vcount; vcount += g.attributes.position.count; b._v1 = vcount;
 }
@@ -669,7 +682,7 @@ function patchBuild(mat, full) {
       float cov(float sd, float fw) { return clamp(.5 - sd / fw, 0., 1.); }
     ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec3 nn = normalize(vWN); float wall = 1.0 - step(0.3, abs(nn.y));
-      float seed = floor(vInfo.w * 997. + .5) / 997.; float fl = floor(vFlag + .5); float house = step(19.5, fl); fl -= 20. * house; float nowin = step(9.5, fl); fl -= 10.0 * nowin;
+      float seed = floor(vInfo.w * 997. + .5) / 997.; float fl = floor(vFlag + .5); float ashlar = step(39.5, fl); fl -= 40. * ashlar; float house = step(19.5, fl); fl -= 20. * house; float nowin = step(9.5, fl); fl -= 10.0 * nowin;
       float glassy = fl > 1.5 && fl < 2.5 ? 1. : 0.;
       vec2 tg = normalize(vec2(-nn.z, nn.x) + 1e-5); float uu = dot(vWP.xz, tg); float hh = vWP.y - vInfo.y, H = vInfo.z - vInfo.y;
       float isHistoric = step(0.5, vInfo.x) * step(vInfo.x, 1955.0) * (1. - house);
@@ -682,9 +695,12 @@ function patchBuild(mat, full) {
       bk *= mix(vec3(1.), texture2D(tBrick, buv * .31 + .37).rgb * 2., .22);
       float lap = fract(hh / .16), sideAA = clamp(1. - fwp.y * 7., 0., 1.);
       vec3 siding = vec3(1. - .38 * smoothstep(.16, .0, lap) * sideAA + .05 * lap);
-      float isBrick = panel * (1. - house) * (1. - glassy);
+      float isBrick = panel * (1. - house) * (1. - glassy) * (1. - ashlar);
       diffuseColor.rgb *= mix(vec3(1.), bk * (.90 + .2 * vn(vec2(uu, vWP.y) * vec2(.35, .5))), isBrick);
       diffuseColor.rgb *= mix(vec3(1.), siding, panel * house);
+      // large cut-stone panels (library, stadium concrete)
+      vec2 sp = vec2(vWall.x / 1.5, vWP.y / .76), sj = abs(fract(sp) - .5); float sjt = max(smoothstep(.485, .495, sj.x), smoothstep(.47, .49, sj.y)) * clamp(1. - fwp.y * 9., 0., 1.);
+      diffuseColor.rgb *= mix(1., (.88 + .24 * h21(floor(sp))) * (1. - .35 * sjt) * mix(1., texture2D(tConc, vec2(uu, vWP.y) / 2.1).g * 2., .6), panel * ashlar);
       // rain streaks under the eaves and splash dirt at the base
       float streak = vn(vec2(uu * 2.3, vWP.y * .12)) * smoothstep(6., 0., vInfo.z - vWP.y) * .22 + .24 * smoothstep(1.3, 0., hh) * (.6 + .4 * vn(vec2(uu * .8, 3.)));
       diffuseColor.rgb *= 1. - streak * panel;
@@ -716,8 +732,8 @@ function patchBuild(mat, full) {
       float ring = (cov(openSD(vec2(x, y), hw + .15, y0 - .02, y1 + .17, arch), fw)) * (1. - house);
       float sill = cov(max(abs(x) - hw - .24, abs(y - y0 + .1) - .1), fw);
       float trimW = mix(cov(openSD(vec2(x, y), hw + .1, y0 - .1, y1 + .1, 0.), fw), max(ring * mix(.75, 1., isHistoric), sill), 1. - house) * okWin * clamp(1.6 - fw * 1.5, 0., 1.);
-      float campusB = panel * (1. - house) * (1. - glassy) * step(5., H);
-      float band = campusB * max(max(cov(abs(vWP.y - vInfo.z + .36) - .36, fwp.y), cov(hh - .75, fwp.y)), cov(abs(hh - fh - .02) - .13, fwp.y) * step(1.5, floors));
+      float campusB = panel * (1. - house) * (1. - glassy) * step(5., H) * (1. - ashlar);
+      float band = campusB * max(max(cov(abs(vWP.y - vInfo.z + .36) - .36, fwp.y), cov(hh - .75, fwp.y)), cov(abs(hh - fh - .02) - .13, fwp.y) * step(1.5, floors) * (1. - nowin));
       float eave = panel * house * cov(vInfo.z - vWP.y - .22, fwp.y);
       float stone = clamp(max(trimW, band) * (1. - open), 0., 1.);
       vec3 lime = mix(vec3(.56, .50, .40), vec3(.66, .65, .61), house) * (.86 + .28 * texture2D(tConc, vec2(uu, vWP.y) / 1.9).g);
@@ -811,30 +827,8 @@ const landmarks = buildLandmarksAndProps({
   extras,
   isInsideBuilding,
 });
-// Word of Life mural spot on the library tower: an original abstract tile pattern, not a copy of the real artwork
-{
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 512; const c = cv.getContext('2d');
-  let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-  const base = ['#8a7560', '#9c8466', '#7d6b5c', '#a8916f', '#6f6458', '#b09a76'];
-  const warm = ['#d9a83a', '#e6bf5c', '#c98f2a', '#f0d27a'], cool = ['#3f6f9a', '#5f8db5', '#2c4f73', '#7fa7c8'], red = ['#9c3b2f', '#b5503f', '#7f2f27'];
-  const T = 6;
-  for (let y = 0; y < 512; y += T) for (let x = 0; x < 256; x += T) {
-    const dx = (x - 128) / 128, dy = (y - 150) / 150, r = Math.hypot(dx, dy * 0.75), ang = Math.atan2(dy, dx);
-    let pal = base;
-    if (r < 0.32) pal = warm;
-    else if (r < 0.5 && Math.sin(ang * 12) > 0.2) pal = warm;
-    else if (Math.abs(Math.sin(ang * 6 + r * 4)) < 0.18 && r < 1.4) pal = cool;
-    else if (y > 300 && ((x / T + y / T) % 9) < 2) pal = red;
-    c.fillStyle = pal[Math.floor(rnd() * pal.length)]; c.fillRect(x + 0.5, y + 0.5, T - 1, T - 1);
-  }
-  c.strokeStyle = '#e8dcc0'; c.lineWidth = 6; c.strokeRect(3, 3, 250, 506);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18 });
-  const pl = new THREE.Mesh(new THREE.PlaneGeometry(21, 42), mat);
-  pl.position.set(406.3, 41.5, 90.7); scene.add(pl); pl.userData.yr = 1964; extras.push(pl);
-}
-
 // ---------- stadium bowl, field and video board (drawn by me between the map's outlines)
+let drawMonogram = () => {};
 if (stadRings) {
   const { out: ro, inner: ri } = stadRings, N = ro.length, ROWS = 78;
   const pos = [], col = [], idx = [];
@@ -903,40 +897,6 @@ if (stadRings) {
   const field = new THREE.Mesh(new THREE.PlaneGeometry(48.8, 109.7), new THREE.MeshStandardMaterial({ map: ftex, roughness: 0.95 }));
   field.rotation.x = -Math.PI / 2; field.position.set(422.2, 0.3, 510.7); field.receiveShadow = true; scene.add(field); field.userData.yr = 1930; extras.push(field);
 
-  // Campus Crossroads press and club levels facing the sidelines.
-  const suites=new THREE.Group();
-  const facade=document.createElement('canvas'); facade.width=1024; facade.height=128;
-  const face=facade.getContext('2d');
-  for(let level=0;level<3;level++){
-    const y=level*43;
-    const grad=face.createLinearGradient(0,y,0,y+43);
-    grad.addColorStop(0,'#263746'); grad.addColorStop(.65,'#7291a1'); grad.addColorStop(1,'#b7c6cb');
-    face.fillStyle=grad; face.fillRect(0,y,1024,43);
-    face.fillStyle='#b5ac96'; face.fillRect(0,y,1024,6);
-    for(let x=0;x<1024;x+=16){
-      face.fillStyle='#27333f'; face.fillRect(x,y,2,43);
-      if(x%128===0){face.fillStyle='#c5ad86';face.fillRect(x,y,9,43);}
-    }
-  }
-  const glazing=new THREE.CanvasTexture(facade); glazing.colorSpace=THREE.SRGBColorSpace;
-  const windows=new THREE.MeshStandardMaterial({map:glazing,roughness:.27,metalness:.24});
-  const limestone=new THREE.MeshStandardMaterial({color:0xe1d6ba});
-  for(const side of [-1,1]){
-    const x=side<0?333:507;
-    const club=new THREE.Mesh(new THREE.BoxGeometry(4,15,135),windows);
-    club.position.set(x,29,510.8); suites.add(club);
-    for(const h of [21.4,26.5,31.5,36.6]){
-      const band=new THREE.Mesh(new THREE.BoxGeometry(5.6,.55,136),limestone);
-      band.position.set(x,h,510.8); suites.add(band);
-    }
-    for(let j=-3;j<=3;j++){
-      const bay=new THREE.Mesh(new THREE.BoxGeometry(5.8,16,1.25),limestone);
-      bay.position.set(x,29,510.8+j*21.6); suites.add(bay);
-    }
-    const roof=new THREE.Mesh(new THREE.BoxGeometry(32,.64,125),slate);
-    roof.position.set(x+side*18,38.34,510.8); suites.add(roof);
-  }
-  suites.userData.yr=2017; extras.push(suites); scene.add(suites);
   const posts=new THREE.Group();
   const yellow=new THREE.MeshStandardMaterial({color:0xffca30});
   for(const side of [-1,1]){
@@ -949,23 +909,9 @@ if (stadRings) {
     for(const x of [-2.82,2.82]) pipe(x,8.68,10.68);
   }
   scene.add(posts); posts.userData.yr=1930; extras.push(posts);
-  const vb = new THREE.Group();
-  const board=document.createElement('canvas'); board.width=1080; board.height=324;
-  const ctx=board.getContext('2d');
-  ctx.fillStyle='#102840'; ctx.fillRect(0,0,1080,324);
-  ctx.fillStyle='#c6ab71'; ctx.fillRect(0,12,1080,6); ctx.fillRect(0,306,1080,6);
-  ctx.fillStyle='#fff'; ctx.font='bold 78px Georgia'; ctx.textAlign='center';
-  ctx.fillText('NOTRE',235,191); ctx.fillText('DAME',847,191);
-  monogram(ctx,540,162,1.86);
-  const display=new THREE.CanvasTexture(board); display.colorSpace=THREE.SRGBColorSpace;
-  const screen=new THREE.Mesh(new THREE.PlaneGeometry(54,16),new THREE.MeshBasicMaterial({map:display}));
-  screen.rotation.y=Math.PI; screen.position.set(0,30,-1.08); vb.add(screen);
-  const frame=new THREE.Mesh(new THREE.BoxGeometry(55.4,17.4,2),slate);
-  frame.position.y=30; vb.add(frame);
-  vb.position.set(422.2,0,-stadRings.out[3*N/4][1]);
-  vb.traverse(o=>{o.castShadow=true;}); scene.add(vb); vb.userData.yr=2017; extras.push(vb);
-
+  drawMonogram = monogram;
 }
+const handmade = buildHandmade({ scene, B, D, extras, worldMat, TEX, stad: stadRings, monogram: drawMonogram, lowPower });
 
 // ---------- trees: map trees, plus trees I scatter in woods and on lawns (their exact spots are made up)
 const treePts = D.trees.map(t => [t[0], t[1], 1, 0]);
@@ -1125,7 +1071,7 @@ function select(l, fly = true) {
   if (note) h += `<p>${esc(note)}</p>`;
   h += '<dl>';
   if (b) {
-    const htxt = b.s === 'map' ? `${Math.round(b.h)} m (${ft(b.h)} ft), from the map data` : b.s === 'levels' ? `${b.lv} floors in the map data, drawn about ${Math.round(b.h)} m tall` : `About ${Math.round(b.h)} m (${ft(b.h)} ft), estimated`;
+    const htxt = b.ht ? b.ht : b.s === 'map' ? `${Math.round(b.h)} m (${ft(b.h)} ft), from the map data` : b.s === 'levels' ? `${b.lv} floors in the map data, drawn about ${Math.round(b.h)} m tall` : `About ${Math.round(b.h)} m (${ft(b.h)} ft), estimated`;
     const yt = b.c === 'fut' ? `${b.yr}, imagined` : !b.yr ? 'Date unknown' : b.ys === 'w' ? `${b.yr} (from Wikipedia)` : `About ${b.yr} (my guess, not checked)`;
     h += `<dt>Built</dt><dd>${esc(yt)}${b.yn ? '. ' + esc(b.yn) : ''}</dd>`;
     h += `<dt>Height</dt><dd>${esc(htxt)}</dd>`;
@@ -1190,6 +1136,7 @@ const VIEWS = [
   ['Whole campus', 80, -300, 2300, 0.9, 0.35],
   ['Golden Dome', 1.5, 4, 132, .26, .12, 35],
   ['Stadium', 422.2, -510.8, 380, .86, -.28],
+  ['Hesburgh Library', 406, -85, 165, .16, .08, 27],
   ['God Quad', 4, -125, 310, 0.52, 0.06],
   ['South Quad', -150, -360, 520, 0.8, 0.5],
   ['North Quad', 200, 60, 520, 0.8, -0.4],
@@ -1281,7 +1228,7 @@ function setSun(hr, presetKey = null) {
     bloomPass.strength = 0.10 + golden * 0.06 + night * 0.25;
     bloomPass.threshold = 1.0 - night * 0.3;
   }
-  landmarks.updateLighting(lamps, golden);
+  landmarks.updateLighting(lamps, golden); handmade.updateLighting(lamps);
 
   const h12 = ((Math.floor(hr) + 11) % 12) + 1, mm = Math.round((hr % 1) * 60);
   const mmStr = mm === 60 ? '' : mm ? ':' + String(mm).padStart(2, '0') : '';
@@ -1817,6 +1764,7 @@ function frame(now) {
       sun.target.position.addScaledVector(r, Math.round(a / tx) * tx - a).addScaledVector(u2, Math.round(b / tx) * tx - b); }
     sun.position.copy(sun.target.position).add(off);
     skyDome.mesh.position.copy(camera.position);
+    handmade.frame(camera.position, curYear);
     forest.update(camera.position); grass.update(camera.position, trunks.visible);
     if (composer) composer.render(); else renderer.render(scene, camera);
     placeLabels();
